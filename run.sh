@@ -65,6 +65,7 @@ fi
 
 export PYTHONIOENCODING=utf-8
 export PYTHONUNBUFFERED=1
+export PYTORCH_ALLOC_CONF=expandable_segments:True
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 
 # === 5. Configuration globale du Pipeline ACE-Step ===
@@ -72,7 +73,7 @@ export PYTHON_PATH="$SCRIPT_DIR/.venv/bin/python"
 
 # Racine du Studio
 export ACESTEP_PATH="$SCRIPT_DIR/ACE-Step-1.5"
-export DEFAULT_MODEL="marcorez8/acestep-v15-xl-turbo-bf16"
+export DEFAULT_MODEL="acestep-v15-base"
 export MANAGE_PIPELINE="true"
 
 # Chemins absolus explicites pour les datasets
@@ -95,7 +96,8 @@ if [ -f "$SCRIPT_DIR/ACE-Step-1.5/.env" ]; then
     source "$SCRIPT_DIR/ACE-Step-1.5/.env"
     set +a
 fi
-
+# export INIT_LLM="false"
+# export ACESTEP_INIT_LLM="false"
 if [ -f "cuda_version.txt" ]; then
     CUDA_VERSION=$(cat cuda_version.txt)
     echo "Configuration GPU/CUDA : $CUDA_VERSION"
