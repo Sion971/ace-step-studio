@@ -62,6 +62,7 @@ set "CUDA_VERSION=cu118"
 set "CUDA_NAME=CUDA 11.8 (GTX 10xx)"
 set "TORCH_VERSION=2.7.1"
 set "TORCHAUDIO_VERSION=2.7.1"
+set "TORCHAO_VERSION===0.13.0"
 goto :gpu_done
 
 :gpu_20xx
@@ -69,6 +70,7 @@ set "CUDA_VERSION=cu126"
 set "CUDA_NAME=CUDA 12.6 (RTX 20xx)"
 set "TORCH_VERSION=2.7.1"
 set "TORCHAUDIO_VERSION=2.7.1"
+set "TORCHAO_VERSION===0.13.0"
 goto :gpu_done
 
 :gpu_30xx
@@ -76,6 +78,7 @@ set "CUDA_VERSION=cu126"
 set "CUDA_NAME=CUDA 12.6 (RTX 30xx)"
 set "TORCH_VERSION=2.7.1"
 set "TORCHAUDIO_VERSION=2.7.1"
+set "TORCHAO_VERSION===0.13.0"
 goto :gpu_done
 
 :gpu_40xx
@@ -83,6 +86,7 @@ set "CUDA_VERSION=cu128"
 set "CUDA_NAME=CUDA 12.8 (RTX 40xx)"
 set "TORCH_VERSION=2.7.1"
 set "TORCHAUDIO_VERSION=2.7.1"
+set "TORCHAO_VERSION===0.13.0"
 goto :gpu_done
 
 :gpu_50xx
@@ -90,6 +94,15 @@ set "CUDA_VERSION=cu128"
 set "CUDA_NAME=CUDA 12.8 (RTX 50xx)"
 set "TORCH_VERSION=2.7.1"
 set "TORCHAUDIO_VERSION=2.7.1"
+set "TORCHAO_VERSION===0.13.0"
+REM Support Blackwell natif (sm_120, torch 2.10.0/cu130) disponible en
+REM version experimentale separee : install-blackwell-native.bat. Gain de
+REM performance reel (evite le mode de compatibilite PTX, 20-30% plus
+REM lent), mais s'appuie sur une roue flash-attn communautaire non
+REM officielle et casse actuellement l'export MP3 (bug amont torchcodec
+REM connu sur cette combinaison precise, FLAC/WAV non affectes). Ce
+REM fichier-ci reste le choix eprouve par defaut, identique au chemin
+REM RTX 40xx.
 goto :gpu_done
 
 :gpu_cpu
@@ -97,6 +110,7 @@ set "CUDA_VERSION=cpu"
 set "CUDA_NAME=CPU only"
 set "TORCH_VERSION=2.7.1"
 set "TORCHAUDIO_VERSION=2.7.1"
+set "TORCHAO_VERSION===0.13.0"
 goto :gpu_done
 
 :gpu_rocm
@@ -202,6 +216,14 @@ REM ============================================================
 echo [3/10] Installing PyTorch %TORCH_VERSION% (%CUDA_NAME%)...
 if "%CUDA_VERSION%"=="cpu" (
     uv pip install torch==%TORCH_VERSION% torchaudio==%TORCHAUDIO_VERSION% torchvision --index-url https://download.pytorch.org/whl/cpu
+) else if "%CUDA_VERSION%"=="cu130" (
+    REM --extra-index-url, pas --index-url : l'index cu130 ne publie pas
+    REM (encore) sa propre copie de cuda-bindings==13.0.3, une dependance
+    REM de torch pour cette version - confirme comme un vrai defaut connu
+    REM (pytorch/pytorch#172926). --index-url seul echoue avec "no matching
+    REM distribution found" ; --extra-index-url laisse uv completer via
+    REM PyPI, ou cuda-bindings est correctement publie.
+    uv pip install torch==%TORCH_VERSION% torchaudio==%TORCHAUDIO_VERSION% torchvision --extra-index-url https://download.pytorch.org/whl/%CUDA_VERSION%
 ) else (
     uv pip install torch==%TORCH_VERSION% torchaudio==%TORCHAUDIO_VERSION% torchvision --index-url https://download.pytorch.org/whl/%CUDA_VERSION%
 )
@@ -212,14 +234,18 @@ REM ============================================================
 echo [4/10] Installing ACE-Step dependencies...
 uv pip install hatchling editables
 REM Install nano-vllm first (local package, needed before ace-step).
-REM CPU-only : --no-deps est INDISPENSABLE ici. Le pyproject.toml de
+REM --no-deps INDISPENSABLE sur CPU et cu130. Le pyproject.toml de
 REM nano-vllm epingle en dur flash-attn sur une roue CUDA (sdbds/
-REM flash-attention-for-windows, cu128) sans condition de plateforme -
-REM confirme en pratique : uv l'installait meme avec CUDA_VERSION=cpu,
-REM telechargement inutile d'une roue qui ne pourra de toute facon jamais
-REM se charger sans GPU NVIDIA. Sur les builds GPU, on garde les deps
-REM completes de nano-vllm (flash-attn y est reellement utilise).
+REM flash-attention-for-windows, cu128, torch2.7.1) sans condition de
+REM plateforme - confirme en pratique : uv l'installait meme avec
+REM CUDA_VERSION=cpu (roue inutilisable sans GPU), ET avec CUDA_VERSION=
+REM cu130 (roue torch2.7.1 ecrasant silencieusement celle qu'on choisit
+REM nous-memes plus loin pour torch 2.10.0/cu130). Sur cu118/cu126/cu128
+REM (RTX 10xx-40xx), on garde les deps completes de nano-vllm : la roue
+REM qu'il epingle correspond exactement au torch 2.7.1 installe la-bas.
 if "%CUDA_VERSION%"=="cpu" (
+    uv pip install -e ACE-Step-1.5/acestep/third_parts/nano-vllm/ --no-deps
+) else if "%CUDA_VERSION%"=="cu130" (
     uv pip install -e ACE-Step-1.5/acestep/third_parts/nano-vllm/ --no-deps
 ) else (
     uv pip install -e ACE-Step-1.5/acestep/third_parts/nano-vllm/
@@ -235,11 +261,20 @@ REM lui-meme (issue #98). torchao 0.13.0 est explicitement liste comme
 REM compatible avec torch 2.7.1 dans cette meme table. Cote Linux
 REM (install.sh), torch==2.10.0 correspond deja exactement a ce que veut
 REM torchao 0.16.0 - la paire y est deja coherente, rien a changer.
-uv pip install "transformers>=4.51.0,<4.58.0" diffusers gradio==6.2.0 matplotlib scipy soundfile loguru einops accelerate fastapi diskcache "uvicorn[standard]" numba vector-quantize-pytorch torchcodec "torchao==0.13.0" toml peft modelscope tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors xxhash "pytorch-wavelets>=1.3.0" "pywavelets>=1.9.0" "bitsandbytes>=0.50.0"
+uv pip install "transformers>=4.51.0,<4.58.0" diffusers gradio==6.2.0 matplotlib scipy soundfile loguru einops accelerate fastapi diskcache "uvicorn[standard]" numba vector-quantize-pytorch torchcodec "torchao%TORCHAO_VERSION%" toml peft modelscope tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors xxhash "pytorch-wavelets>=1.3.0" "pywavelets>=1.9.0" "bitsandbytes>=0.50.0"
 REM Install triton-windows for torch.compile + CUDA graphs (skip on CPU-only)
 if not "%CUDA_VERSION%"=="cpu" (
     echo Installing Triton for torch.compile...
-    uv pip install "triton-windows>=3.0.0,<3.4"
+    REM torch epingle une version de Triton PRECISE par version mineure -
+    REM confirme par le projet triton-windows lui-meme ^(notes de version^) :
+    REM Triton 3.6 exige torch >= 2.10, torch 2.10.0 exige Triton 3.6.0.
+    REM Notre ancienne contrainte ^(>=3.0.0,<3.4^) etait calee pour torch
+    REM 2.7.1 ^(voir les autres branches GPU^) - completement decalee ici.
+    if "%CUDA_VERSION%"=="cu130" (
+        uv pip install "triton-windows>=3.6.0,<3.7"
+    ) else (
+        uv pip install "triton-windows>=3.0.0,<3.4"
+    )
     REM Les distributions Python de uv (python-build-standalone) incluent
     REM deja les en-tetes de developpement, contrairement au zip embarque
     REM d'origine qui en etait volontairement depourvu - cette etape ne
@@ -259,15 +294,44 @@ if not "%CUDA_VERSION%"=="cpu" (
         )
     )
 )
+REM Ces trois echo (ici et les deux suivants avant/dans la section
+REM flash-attn) semblent superflus mais NE PAS LES RETIRER : leur ajout a
+REM fait disparaitre, de facon reproductible, un plantage intermittent
+REM ("... etait inattendu.", cmd.exe pur, hors PowerShell) survenant a cet
+REM endroit precis sur torch 2.10.0/cu130. Cause exacte non confirmee
+REM (probable course entre l'affichage de progression de uv et la lecture
+REM de la ligne suivante du script), mais le correctif empirique est net
+REM et reproductible - confirme sur plusieurs tentatives.
+echo   [OK] Environnement pret
 REM Install Flash Attention 2 (pre-built wheel for RTX 40xx/50xx).
 REM Source : marcorez8/flash-attn-windows-blackwell sur HuggingFace,
-REM combinaison verifiee Python 3.11 + PyTorch 2.7 + CUDA 12.8 + Blackwell.
+REM combinaison verifiee Python 3.11 + PyTorch 2.7 + CUDA 12.8 (RTX 40xx,
+REM et RTX 50xx avant le passage a torch 2.10.0/cu130 ci-dessous).
 REM Comme la roue Linux, prebuilt avec un vrai toolchain a jour - pas besoin
 REM de verification nvcc locale ici, contrairement au cas de compilation
 REM depuis les sources rencontre sous Linux (voir TROUBLESHOOTING.md).
+echo Detection de l'architecture GPU pour Flash Attention...
 if "%CUDA_VERSION%"=="cu128" (
     echo Installing Flash Attention 2...
     uv pip install "https://huggingface.co/marcorez8/flash-attn-windows-blackwell/resolve/main/flash_attn-2.7.4.post1-cp311-cp311-win_amd64-torch2.7.0-cu128/flash_attn-2.7.4.post1-cp311-cp311-win_amd64.whl"
+    if errorlevel 1 (
+        echo ERROR: Flash Attention failed to install!
+        pause
+        exit /b 1
+    )
+    echo [OK] Flash Attention 2 installed
+) else if "%CUDA_VERSION%"=="cu130" (
+    echo   Blackwell sm_120 detecte ^(cu130^)
+    REM Source : ussoewwin/Flash-Attention-2_for_Windows sur HuggingFace -
+    REM build communautaire explicitement marque "unofficial, use at your
+    REM own risk" par son propre auteur, le depot officiel Dao-AILab ne
+    REM publiant pas encore de roue Windows pour torch 2.10 au moment
+    REM d'ecrire ceci. Accepte en connaissance de cause : verifie disponible
+    REM pour Python 3.11 specifiquement, contrairement a la variante 3.12
+    REM du meme depot, documentee cassee ^(erreurs d'import DLL _fused^) sur
+    REM d'autres projets rencontrant la meme combinaison torch2.10+cu130.
+    echo Installing Flash Attention 2 ^(build communautaire torch 2.10/cu130^)...
+    uv pip install "https://huggingface.co/ussoewwin/Flash-Attention-2_for_Windows/resolve/main/flash_attn-2.8.3+cu130torch2.10.0cxx11abiTRUE-cp311-cp311-win_amd64.whl"
     if errorlevel 1 (
         echo ERROR: Flash Attention failed to install!
         pause
