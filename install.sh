@@ -146,50 +146,38 @@ echo "[4/13] Outils de build (hatchling, cmake, ninja)..."
 uv pip install hatchling editables cmake "ninja>=1.13.0" setuptools wheel
 
 # === 5. PyTorch ==============================================================
-echo "[5/13] PyTorch 2.11.0 ($CUDA_NAME)..."
+echo "[5/13] PyTorch 2.10.0 ($CUDA_NAME)..."
+# Torch 2.11.0 teste puis abandonne comme base par defaut : necessite
+# torchao>=0.17.0, dont la structure de tenseurs quantifies (Int8Tensor)
+# est incompatible avec le motif de dechargement CPU/GPU utilise par
+# ACE-Step-1.5, provoquant un plantage bloquant sur tout GPU <20 Go de
+# VRAM (chemin ou la quantification s'active automatiquement — voir
+# TROUBLESHOOTING.md et l'issue signalee en amont). torch 2.11.0 reste
+# disponible en variante experimentale separee (install2.11.0.sh),
+# reservee aux cartes >=20 Go de VRAM ou la quantification ne
+# s'active jamais, evitant ce probleme entierement.
+#
 # Installation via pip CLASSIQUE, pas uv, pour ce paquet precis — uv
 # echouait de facon reproductible avec "The wheel is invalid: Invalid
 # Wheel-Version in WHEEL file: None" sur nvidia-nccl-cu12, une roue NVIDIA
-# tierce dont le format semble declencher un bug de validation cote uv.
-# torchvision/torchcodec volontairement NON epingles (voir l'incident deja
-# rencontre cote Windows avec un pin explicite devenu incompatible) — le
-# resolveur de pip choisit automatiquement la version compagnon correcte
-# de torch==2.11.0.
-# torchaudio EST epingle, a l'inverse, et deliberement : le projet est
-# officiellement en fin de vie a partir de torch 2.11 (torchaudio 2.11.0
-# est la DERNIERE version jamais publiee, construite sur l'ABI stable de
-# PyTorch pour rester fonctionnelle avec toutes les versions futures sans
-# necessiter de nouvelle publication — confirme sur docs.pytorch.org).
-# Laisser "torchaudio" sans version pourrait tenter de resoudre autre
-# chose de facon imprevisible vu ce changement d'architecture recent ;
-# 2.11.0 est la seule version qui existera desormais, correspondant
-# precisement a torch 2.11.0.
+# tierce dont le format semble declencher un bug de validation cote uv
+# (ce correctif reste valable independamment de la version de torch).
 uv pip install --upgrade pip
 if [ "$CUDA_VERSION" = "cpu" ]; then
-    # torchao doit rester DANS la serie 0.17.x — PAS >=0.17.0 seul.
-    # >=0.17.0 sans plafond a deja provoque un vrai plantage bloquant en
-    # conditions reelles : le resolveur grimpait jusqu'a 0.18.0, dont la
-    # nouvelle structure de tenseurs quantifies (Int8Tensor, stockage
-    # dans des attributs internes .qdata/.scale) est incompatible avec le
-    # motif de dechargement CPU/GPU utilise par ACE-Step-1.5
-    # (param.data.to(device)), provoquant "RuntimeError: Attempted to set
-    # the storage of a tensor on device cuda:0 to a storage on different
-    # device cpu" des qu'un modele quantifie est decharge — soit le
-    # chemin par defaut sur tout GPU <20 Go de VRAM. torchao==0.17.0
-    # (plafonne) confirme fonctionnel en conditions reelles, generation
-    # complete reussie (RTX 5060, 8 Go, MP3 sauvegarde sans erreur).
+    # torchao 0.16.0 est le seul compatible avec torch 2.10.0 selon sa
+    # propre table officielle (0.17.0+ exige torch 2.11.0+).
     .venv/bin/python -m pip install \
-        torch==2.11.0 \
-        torchvision \
-        torchaudio==2.11.0 \
-        torchcodec \
+        torch==2.10.0 \
+        torchvision==0.25.0 \
+        torchaudio==2.10.0 \
+        torchcodec==0.10.0 \
         --index-url https://download.pytorch.org/whl/cpu
 else
     .venv/bin/python -m pip install \
-        torch==2.11.0 \
-        torchvision \
-        torchaudio==2.11.0 \
-        torchcodec \
+        torch==2.10.0 \
+        torchvision==0.25.0 \
+        torchaudio==2.10.0 \
+        torchcodec==0.10.0 \
         --index-url https://download.pytorch.org/whl/$CUDA_VERSION
 fi
 
@@ -235,7 +223,7 @@ if [ "$FLASH_ATTN_OK" = true ] && [ "$CUDA_VERSION" = "cu128" ] && [ "$FLASH_ATT
     # quelconque, repli silencieux sur la compilation habituelle
     # ci-dessous (FLASH_ATTN_PREBUILT_DONE reste false).
     echo "  Blackwell detecte — tentative de roue flash-attn precompilee..."
-    FLASH_WHEEL_URL="https://github.com/mjun0812/flash-attention-prebuild-wheels/releases/download/v0.9.4/flash_attn-2.8.3+cu128torch2.11-cp312-cp312-linux_x86_64.whl"
+    FLASH_WHEEL_URL="https://github.com/mjun0812/flash-attention-prebuild-wheels/releases/download/v0.9.4/flash_attn-2.8.3+cu128torch2.10-cp312-cp312-linux_x86_64.whl"
     if uv pip install "$FLASH_WHEEL_URL"; then
         echo "  OK — flash-attn installe via roue precompilee (pas de compilation)."
         FLASH_ATTN_PREBUILT_DONE=true
@@ -333,22 +321,21 @@ fi
 # PyTorch : ils sont volontairement absents de cette liste.
 uv pip install "transformers>=4.51.0,<4.58.0" diffusers gradio==6.2.0 matplotlib \
     scipy soundfile loguru einops accelerate fastapi diskcache "uvicorn[standard]" \
-    numba vector-quantize-pytorch "torchao>=0.17.0,<0.18.0" toml peft modelscope \
+    numba vector-quantize-pytorch "torchao>=0.16.0,<0.17.0" toml peft modelscope \
     tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors \
     xxhash "pytorch-wavelets>=1.3.0" "pywavelets>=1.9.0" "bitsandbytes>=0.50.0"
 
 if [ "$FLASH_ATTN_ARCH" -ge 120 ] 2>/dev/null && command -v nvcc &> /dev/null; then
     # torchao 0.16.0, compile depuis les sources avec ciblage explicite
     # sm_120 (Blackwell) — OPTIONNEL, tente une amelioration par rapport
-    # au torchao>=0.17.0,<0.18.0 (deja installe ci-dessus, roue generique)
-    # : confirme en pratique sans l'avertissement cosmetique "Unable to
-    # import torchao Tensor objects" que 0.17.0 affiche (0.16.0 utilise
-    # encore l'architecture AffineQuantizedTensor d'origine, avant la
-    # restructuration Int8Tensor de 0.17+), et cible nativement le GPU
-    # exact plutot qu'une roue generique multi-architecture.
+    # au torchao>=0.16.0,<0.17.0 deja installe ci-dessus (roue generique,
+    # deja fonctionnelle) : confirme en pratique sans l'avertissement
+    # cosmetique "Unable to import torchao Tensor objects" que la roue
+    # generique affiche encore, et cible nativement le GPU exact plutot
+    # qu'une roue generique multi-architecture.
     # Sans danger d'echouer : en cas de probleme quelconque (reseau,
-    # compilation, permissions...), le torchao 0.17.0 deja installe
-    # ci-dessus reste en place, deja confirme fonctionnel.
+    # compilation, permissions...), le torchao 0.16.0 (roue generique)
+    # deja installe ci-dessus reste en place, deja confirme fonctionnel.
     echo ""
     echo "Blackwell detecte — tentative de compilation torchao 0.16.0 (sm_120 natif)..."
     TORCHAO_BUILD_DIR=$(mktemp -d)
@@ -373,13 +360,13 @@ if [ "$FLASH_ATTN_ARCH" -ge 120 ] 2>/dev/null && command -v nvcc &> /dev/null; t
             if [ -n "$TORCHAO_WHEEL" ] && uv pip install "$TORCHAO_WHEEL" --force-reinstall; then
                 echo "  OK — torchao compile nativement pour sm_120 installe."
             else
-                echo "  ATTENTION : echec d'installation de la roue compilee — torchao 0.17.0 (roue generique) reste actif."
+                echo "  ATTENTION : echec d'installation de la roue compilee — torchao 0.16.0 (roue generique) reste actif."
             fi
         else
-            echo "  ATTENTION : echec de compilation — torchao 0.17.0 (roue generique) reste actif."
+            echo "  ATTENTION : echec de compilation — torchao 0.16.0 (roue generique) reste actif."
         fi
     else
-        echo "  ATTENTION : clonage impossible (reseau ?) — torchao 0.17.0 (roue generique) reste actif."
+        echo "  ATTENTION : clonage impossible (reseau ?) — torchao 0.16.0 (roue generique) reste actif."
     fi
     rm -rf "$TORCHAO_BUILD_DIR"
 fi
