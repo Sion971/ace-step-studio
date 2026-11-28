@@ -2208,8 +2208,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
               t={t}
             />
 
-            {!simpleView && (<>
-            {/* LRC Toggle */}
+            {/* LRC Toggle — in both modes, under the vocal settings: switching modes, the user finds it in the same place
+                (in Simple it used to be hidden while still applied). */}
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wide">
                   LRC
@@ -2228,6 +2228,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
                 </button>
               </div>
 
+            {!simpleView && (<>
             {/* Style Input */}
             <div className="bg-white dark:bg-suno-card rounded-[14px] border border-zinc-200 dark:border-white/5 overflow-hidden transition-colors group focus-within:border-zinc-400 dark:focus-within:border-white/20">
               <div className="flex items-center justify-between px-3 py-2.5 bg-zinc-50 dark:bg-white/5 border-b border-zinc-100 dark:border-white/5">
