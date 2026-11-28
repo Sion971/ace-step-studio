@@ -11,6 +11,7 @@ import { estimateDurationFromLyrics } from './lyrics-duration.js';
 import { describeGenerationArgs } from './generation-log.js';
 import { buildTrackInstruction, isTrackTask, validateTrackTask } from './track-tasks.js';
 import { captionFor } from './empty-style.js';
+import { hasSungLyrics } from './sung-lyrics.js';
 import { clampLevel, mixSkipReason, mixStemWithSource, shouldMix } from './track-mix.js';
 import { classifyGenerationFailure, friendlyTimeoutMessage, friendlyCudaRestartMessage, CudaFailureTracker } from './generation-errors.js';
 import { aiCover, waitForCoverBeforeGeneration } from './ai-cover.js';
@@ -245,7 +246,8 @@ async function buildGradioArgs(params: GenerationParams): Promise<Record<string,
     constrained_decoding_debug: params.constrainedDecodingDebug ?? false,
     allow_lm_batch: params.allowLmBatch ?? true,
     auto_score: params.getScores ?? false,
-    auto_lrc: params.getLrc ?? false,
+    // No lyric timing without words to sing (an instrumental): the engine would run an alignment pass for nothing.
+    auto_lrc: (params.getLrc ?? false) && hasSungLyrics(lyrics),
     score_scale: params.scoreScale ?? 0.5,
     lm_batch_chunk_size: params.lmBatchChunkSize ?? 8,
     track_name: params.trackName || null,

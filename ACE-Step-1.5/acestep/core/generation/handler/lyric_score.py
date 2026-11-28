@@ -51,6 +51,13 @@ class LyricScoreMixin(LyricAlignmentCommonMixin):
 
         custom_layers_config = self._resolve_custom_layers_config(custom_layers_config)
 
+        # An instrumental (or lyrics made only of an empty header) leaves no lyric token to align: the aligner would
+        # fail on an empty attention matrix ("quantile() input tensor must be non-empty") after a whole DiT pass.
+        _, lyric_ids_only, _, _ = self._extract_lyric_segment(lyric_token_ids=lyric_token_ids, vocal_language=vocal_language)
+        if not lyric_ids_only:
+            logger.info("[get_lyric_score] No lyrics to align (instrumental): no lyric score.")
+            return self._lyric_score_error("No lyrics to align")
+
         try:
             (
                 pred_latent,

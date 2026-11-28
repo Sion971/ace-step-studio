@@ -216,6 +216,30 @@ class LyricAlignmentMixinTests(unittest.TestCase):
         self.assertEqual(result["lrc_text"], "[00:00.00]hello")
         self.assertIsNone(result["error"])
 
+    def test_instrumental_gives_no_lrc_without_running_the_decoder(self):
+        """No lyric token (instrumental: header then <|endoftext|>): a clean "no lyrics" answer, no DiT pass, no crash."""
+        calls = []
+
+        class _CountingDecoder(_Decoder):
+            def __call__(self, **kwargs):
+                calls.append(kwargs)
+                return super().__call__(**kwargs)
+
+        host = _Host(decoder=_CountingDecoder(cross_attns=[torch.randn(1, 2, 7, 6)]))
+        pred, enc, enc_mask, ctx, _ = self._sample_inputs()
+        empty_lyrics = torch.tensor([[1, 2, 151643]], dtype=torch.long)
+        common = dict(pred_latent=pred, encoder_hidden_states=enc, encoder_attention_mask=enc_mask,
+                      context_latents=ctx, lyric_token_ids=empty_lyrics)
+
+        result = host.get_lyric_timestamp(total_duration_seconds=3.0, **common)
+        self.assertFalse(result["success"])
+        self.assertEqual(result["error"], "No lyrics to align")
+        self.assertEqual(result["lrc_text"], "")
+
+        score = host.get_lyric_score(**common)
+        self.assertFalse(score["success"])
+        self.assertEqual(calls, [])
+
     def test_get_lyric_score_success(self):
         """Score generation should return LM and DiT scores from the scorer output."""
         decoder = _Decoder(cross_attns=[torch.randn(2, 2, 7, 6)])

@@ -17,6 +17,7 @@ import { AudioPlayerPanel } from './AudioPlayerPanel';
 import { AudioLibraryModal } from './AudioLibraryModal';
 import { SavedStylesButtons, useFavoriteStyle } from './SavedStylesButtons';
 import { emptyStyleUse } from '../utils/emptyStyle';
+import { hasSungLyrics } from '../utils/sungLyrics';
 import { VoiceRecorder } from './VoiceRecorder';
 import { LmSettings } from './LmSettings';
 import { ModelMenu } from './ModelMenu';
@@ -1622,7 +1623,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
         constrainedDecodingDebug,
         allowLmBatch,
         getScores,
-        getLrc,
+        // Lyric timing needs words to sing: never for an instrumental (the engine used to fail on it).
+        getLrc: getLrc && !instrumental && hasSungLyrics(effLyrics),
         scoreScale,
         lmBatchChunkSize,
         mixWithSource: (taskType === 'lego' || taskType === 'complete') ? mixWithSource : undefined,
@@ -2212,12 +2214,17 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
                 <label className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wide">
                   LRC
                 </label>
+                {/* Instrumental: no lyrics to time, so the switch shows off and cannot be turned on (the choice is kept for later). */}
                 <button
                   type="button"
-                  onClick={() => setGetLrc(!getLrc)}
-                  className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 ${getLrc ? 'bg-pink-500' : 'bg-zinc-300 dark:bg-zinc-600'}`}
+                  onClick={() => { if (!instrumental) setGetLrc(!getLrc); }}
+                  disabled={instrumental}
+                  title={instrumental ? t('lrcOffInstrumental') : undefined}
+                  aria-pressed={getLrc && !instrumental}
+                  data-testid="lrc-toggle"
+                  className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${getLrc && !instrumental ? 'bg-pink-500' : 'bg-zinc-300 dark:bg-zinc-600'}`}
                 >
-                  <span className={`absolute top-[2px] w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${getLrc ? 'left-[22px]' : 'left-[2px]'}`} />
+                  <span className={`absolute top-[2px] w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${getLrc && !instrumental ? 'left-[22px]' : 'left-[2px]'}`} />
                 </button>
               </div>
 

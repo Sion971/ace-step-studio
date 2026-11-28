@@ -407,6 +407,7 @@ export const en = {
     myStyles: "My styles",
     searchStyles: "Search styles",
     noSavedStyles: "No saved style yet",
+    lrcOffInstrumental: "No synced lyrics for an instrumental",
     favoriteStyle: "Favorite style (click to remove the star)",
     makeFavoriteStyle: "Make it the favorite style: used when Style is empty",
     favoriteBadge: "favorite",

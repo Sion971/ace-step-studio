@@ -403,6 +403,7 @@ export const ru = {
     myStyles: "Мои стили",
     searchStyles: "Поиск стиля",
     noSavedStyles: "Сохранённых стилей пока нет",
+    lrcOffInstrumental: "Для инструментала нет синхронизированного текста",
     favoriteStyle: "Любимый стиль (нажмите, чтобы снять звезду)",
     makeFavoriteStyle: "Сделать любимым: используется, когда поле «Стиль» пустое",
     favoriteBadge: "любимый",

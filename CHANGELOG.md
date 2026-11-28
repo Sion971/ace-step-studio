@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-28
+
+### Fixed
+- **Synced lyrics (LRC) no longer fail on an instrumental.** With LRC on and Instrumental ticked, the lyric timing pass ran on lyrics with nothing to sing and the engine printed a long error ("quantile() input tensor must be non-empty"); the song itself was saved. In Custom mode, the LRC switch now shows off and cannot be turned on while Instrumental is ticked (the choice comes back when it is unticked). The Studio no longer asks for LRC without words to sing (lyrics made only of [tags] included), on the panel side and on the server side. The engine now answers "no lyrics to align" at once, without a DiT pass, for the lyric timing and for the lyric score (`lyric_timestamp.py`, `lyric_score.py`).
+
 ## 2026-11-27
 
 ### Changed

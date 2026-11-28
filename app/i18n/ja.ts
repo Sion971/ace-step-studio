@@ -399,6 +399,7 @@ export const ja = {
   myStyles: "マイスタイル",
   searchStyles: "スタイルを検索",
   noSavedStyles: "保存したスタイルはまだありません",
+  lrcOffInstrumental: "インストゥルメンタルには同期歌詞はありません",
   favoriteStyle: "お気に入りのスタイル（クリックで星を外す）",
   makeFavoriteStyle: "お気に入りにする：スタイルが空のときに使われます",
   favoriteBadge: "お気に入り",

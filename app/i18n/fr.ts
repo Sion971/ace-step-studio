@@ -420,6 +420,7 @@ export const fr = {
     myStyles: "Mes styles",
     searchStyles: "Rechercher un style",
     noSavedStyles: "Aucun style mémorisé pour le moment",
+    lrcOffInstrumental: "Pas de paroles synchronisées pour un instrumental",
     favoriteStyle: "Style favori (cliquer pour retirer l'étoile)",
     makeFavoriteStyle: "En faire le style favori : utilisé quand Style est vide",
     favoriteBadge: "favori",

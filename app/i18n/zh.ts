@@ -399,6 +399,7 @@ export const zh = {
     myStyles: "我的风格",
     searchStyles: "搜索风格",
     noSavedStyles: "还没有保存的风格",
+    lrcOffInstrumental: "纯音乐没有同步歌词",
     favoriteStyle: "收藏的风格（点击取消星标）",
     makeFavoriteStyle: "设为收藏风格：风格为空时使用",
     favoriteBadge: "收藏",

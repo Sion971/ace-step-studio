@@ -399,6 +399,7 @@ export const ko = {
     myStyles: "내 스타일",
     searchStyles: "스타일 검색",
     noSavedStyles: "아직 저장한 스타일이 없습니다",
+    lrcOffInstrumental: "연주곡에는 동기화 가사가 없습니다",
     favoriteStyle: "즐겨찾는 스타일 (클릭하여 별 해제)",
     makeFavoriteStyle: "즐겨찾는 스타일로 지정: 스타일이 비어 있을 때 사용됩니다",
     favoriteBadge: "즐겨찾기",
