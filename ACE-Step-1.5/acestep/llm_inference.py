@@ -125,20 +125,36 @@ class LLMHandler:
             if hasattr(torch.mps, "empty_cache"):
                 torch.mps.empty_cache()
 
-    def unload(self) -> None:
-        """Release LM weights/tokenizer and clear caches to free memory."""
+    def unload(self) -> bool:
+        """Release LM weights/tokenizer and clear caches to free memory.
+
+        Returns True when a new engine can be built (nothing was loaded, or the old one was released), False when the
+        nano-vLLM engine's exit() raised: its weights, KV cache, CUDA graphs or workers may still be held, so
+        initialize() must not build a second engine on top of it (upstream #1311 / #1349).
+        """
         try:
-            if self.llm_backend == "vllm":
+            if self.llm_backend == "vllm" and getattr(self, "llm", None) is not None:
+                exit_ok = True
                 try:
-                    # Our fix: prefer exit() over reset() for vLLM, otherwise
-                    # CUDA graphs and KV cache stay pinned in VRAM.
+                    # exit() rather than reset(): reset() only clears the sequences, CUDA graphs and KV cache stay in
+                    # VRAM. The engine's exit() now waits for a running generation and unregisters its atexit hook.
                     if hasattr(self.llm, "exit"):
                         self.llm.exit()
                     elif hasattr(self.llm, "reset"):
                         self.llm.reset()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    exit_ok = False
+                    logger.warning("[LLM unload] nano-vLLM engine exit() failed (teardown incomplete): {}", exc)
                 self._cleanup_torch_distributed_state()
+                if not exit_ok:
+                    self.llm = None
+                    self.llm_tokenizer = None
+                    self.constrained_processor = None
+                    self._hf_model_for_scoring = None
+                    self.llm_initialized = False
+                    self.llm_backend = None
+                    gc.collect()
+                    return False
             # Explicitly delete to break reference cycles before gc.collect() — RAM leak fix
             old_llm = self.llm
             old_tokenizer = self.llm_tokenizer
@@ -147,6 +163,8 @@ class LLMHandler:
             self.llm_tokenizer = None
             self.constrained_processor = None
             del old_llm, old_tokenizer, old_processor
+            # The scoring copy of a nano-vLLM model belongs to the model being released.
+            self._hf_model_for_scoring = None
             self.llm_initialized = False
             self.llm_backend = None
             self._mlx_model = None
@@ -163,8 +181,10 @@ class LLMHandler:
             elif hasattr(torch, "xpu") and torch.xpu.is_available():
                 torch.xpu.empty_cache()
                 torch.xpu.synchronize()
-        except Exception:
-            pass
+            return True
+        except Exception as exc:
+            logger.warning("[LLM unload] cleanup failed: {}", exc)
+            return False
 
     def _cleanup_torch_distributed_state(self) -> None:
         """Destroy default torch distributed process group when already initialized."""
@@ -591,6 +611,28 @@ class LLMHandler:
             (status_message, success)
         """
         try:
+            # The model path is checked before anything is released: a wrong path keeps the loaded LM.
+            if lm_model_path is None:
+                lm_model_path = "acestep-5Hz-lm-1.7B"
+                logger.info(f"[initialize] lm_model_path is None, using default: {lm_model_path}")
+
+            full_lm_model_path = os.path.join(checkpoint_dir, lm_model_path)
+            if not os.path.exists(full_lm_model_path):
+                return f"❌ 5Hz LM model not found at {full_lm_model_path}", False
+
+            # A re-initialization (LM switched or reloaded from the Studio) releases the previous LM first, so the
+            # old and the new model are not held at the same time (with nano-vLLM: weights, KV cache, CUDA graphs).
+            # If the nano-vLLM engine could not be torn down, stop rather than stack a second engine on it.
+            if getattr(self, "llm", None) is not None or self.llm_initialized:
+                logger.info(f"[initialize] Releasing the previous LM before loading {lm_model_path}")
+                if not self.unload():
+                    return (
+                        "❌ Failed to release the previously-loaded LM engine; its runtime may not be fully torn down "
+                        "(weights/KV cache/CUDA graphs/workers). Re-initialization aborted to avoid stacking a second "
+                        "engine on it.",
+                        False,
+                    )
+
             if device == "auto":
                 if torch.cuda.is_available():
                     device = "cuda"
@@ -653,14 +695,6 @@ class LLMHandler:
                     )
                     self.dtype = torch.float32
 
-            # If lm_model_path is None, use default
-            if lm_model_path is None:
-                lm_model_path = "acestep-5Hz-lm-1.7B"
-                logger.info(f"[initialize] lm_model_path is None, using default: {lm_model_path}")
-
-            full_lm_model_path = os.path.join(checkpoint_dir, lm_model_path)
-            if not os.path.exists(full_lm_model_path):
-                return f"❌ 5Hz LM model not found at {full_lm_model_path}", False
 
             # Proactive CUDA cleanup before LM load to reduce fragmentation on mode/model switch
             if device == "cuda" and torch.cuda.is_available():

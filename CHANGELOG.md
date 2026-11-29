@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-29
+
+### Fixed
+- **Switching or reloading the language model releases the old one first** (ports of upstream #1311 and #1349). A re-initialization (LM changed or reloaded from the Studio) loaded the new LM while the old one was still held, so both sat in memory during the load; the previous LM is now released first. The model path is checked before anything is released, so a wrong path keeps the loaded LM. With the nano-vLLM backend: `unload()` reports whether the engine was really torn down, and a re-initialization stops ("Failed to release the previously-loaded LM engine…") rather than build a second engine on one that could not be closed; the engine's `exit()` waits for a running generation, can be called twice, and unregisters its own exit hook; `reset()` takes the generation lock (now reentrant); a request on a closed engine fails with "nano-vLLM runtime is closed" instead of running on a released worker. The cached scoring copy of a nano-vLLM model is dropped with it.
+
 ## 2026-11-28
 
 ### Fixed
