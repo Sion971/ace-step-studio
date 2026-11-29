@@ -17,7 +17,7 @@
 
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
-import { spawn } from 'child_process';
+import { AUDIO_TOOL_TIMEOUT_MS, runTool, toolFailure } from '../services/run-tool.js';
 import { existsSync, mkdtempSync, rmSync } from 'fs';
 import path from 'path';
 import os from 'os';
@@ -42,20 +42,11 @@ interface LoudnormMeasurement {
  *  d'analyse, le bloc JSON mesure (ffmpeg n'ecrit jamais de donnees
  *  sur stdout pour un filtre audio, seulement le flux encode lui-meme
  *  si une sortie fichier est demandee). */
-function runFfmpeg(args: string[]): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const proc = spawn('ffmpeg', args, { windowsHide: true });
-    let stderr = '';
-    proc.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
-    proc.on('close', (code) => {
-      if (code !== 0) {
-        reject(new Error(`ffmpeg a echoue (code ${code}) : ${stderr.slice(-800)}`));
-        return;
-      }
-      resolve(stderr);
-    });
-    proc.on('error', reject);
-  });
+async function runFfmpeg(args: string[]): Promise<string> {
+  // The loudnorm JSON is at the very end of stderr: keeping its last 200 000 characters is plenty.
+  const r = await runTool('ffmpeg', args, { timeoutMs: AUDIO_TOOL_TIMEOUT_MS, keepStderr: 200_000 });
+  if (r.code !== 0 || r.timedOut) throw new Error(toolFailure('ffmpeg', r, AUDIO_TOOL_TIMEOUT_MS, 800));
+  return r.stderr;
 }
 
 /** Extrait le bloc JSON que loudnorm ecrit en fin de passe d'analyse —

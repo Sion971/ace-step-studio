@@ -3,7 +3,7 @@
 // Converts an audio file to FLAC or MP3 with ffmpeg (already needed by the mastering, the loudness and the track mix). Used by the Studio's
 // "Export to the library": the editor hands over its mix as a WAV (large), the song of the library is stored in the format that was asked for.
 
-import { spawn } from 'node:child_process';
+import { AUDIO_TOOL_TIMEOUT_MS, runTool, toolFailure } from './run-tool.js';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,14 +29,9 @@ const CODEC_ARGS: Record<'flac' | 'mp3', string[]> = {
   mp3: ['-c:a', 'libmp3lame', '-q:a', '0'], // variable bit rate, about 245 kbit/s
 };
 
-function run(args: string[]): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const proc = spawn('ffmpeg', args, { windowsHide: true });
-    let stderr = '';
-    proc.stderr.on('data', (d) => { stderr += d.toString(); if (stderr.length > 20_000) stderr = stderr.slice(-10_000); });
-    proc.on('error', (e) => reject(new Error(`ffmpeg could not be started: ${e.message}`)));
-    proc.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg failed (code ${code}): ${stderr.slice(-600)}`))));
-  });
+async function run(args: string[]): Promise<void> {
+  const r = await runTool('ffmpeg', args, { timeoutMs: AUDIO_TOOL_TIMEOUT_MS });
+  if (r.code !== 0 || r.timedOut) throw new Error(toolFailure('ffmpeg', r, AUDIO_TOOL_TIMEOUT_MS));
 }
 
 // The Python of the engine (soundfile, which writes FLAC and MP3 through libsndfile) takes over when ffmpeg cannot be run: on Windows,
@@ -51,14 +46,10 @@ export const PYTHON_ENCODE = [
   '    sf.write(sys.argv[2], data, rate, format=fmt)',
 ].join('\n');
 
-function runPython(input: string, output: string, format: 'flac' | 'mp3'): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const proc = spawn(config.pipeline.pythonPath, ['-c', PYTHON_ENCODE, input, output, format.toUpperCase()], { windowsHide: true });
-    let stderr = '';
-    proc.stderr.on('data', (d) => { stderr += d.toString(); if (stderr.length > 20_000) stderr = stderr.slice(-10_000); });
-    proc.on('error', (e) => reject(new Error(`Python could not be started: ${e.message}`)));
-    proc.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`Python failed (code ${code}): ${stderr.slice(-600)}`))));
-  });
+async function runPython(input: string, output: string, format: 'flac' | 'mp3'): Promise<void> {
+  const python = config.pipeline.pythonPath;
+  const r = await runTool(python, ['-c', PYTHON_ENCODE, input, output, format.toUpperCase()], { timeoutMs: AUDIO_TOOL_TIMEOUT_MS });
+  if (r.code !== 0 || r.timedOut) throw new Error(toolFailure(python, r, AUDIO_TOOL_TIMEOUT_MS));
 }
 
 export interface TranscodeDeps {

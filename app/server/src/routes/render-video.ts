@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { execSync, spawn } from 'child_process';
+import { execSync } from 'child_process';
+import { AUDIO_TOOL_TIMEOUT_MS, runTool } from '../services/run-tool.js';
 import { writeFile, mkdir, readFile, rm, chmod } from 'fs/promises';
 import { existsSync, createWriteStream, createReadStream, statSync } from 'fs';
 import path from 'path';
@@ -156,36 +157,23 @@ function hasAssFilter(ffmpegPath: string): boolean {
   return assSupport.get(ffmpegPath)!;
 }
 
-function spawnFfmpeg(ffmpegPath: string, args: string[], cwd?: string, signal?: AbortSignal): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    if (signal?.aborted) { reject(new Error('cancelled')); return; }
-    const proc = spawn(ffmpegPath, args, { stdio: 'pipe', cwd });
-    signal?.addEventListener('abort', () => proc.kill('SIGKILL'), { once: true });
-    let stderr = '';
-    proc.stderr?.on('data', d => {
-      stderr += d.toString();
-      if (stderr.length > 8192) stderr = stderr.slice(-4096);
-    });
-    proc.on('close', code => {
-      if (code === 0) resolve();
-      else reject(new Error(`ffmpeg exited ${code}: ${stderr.slice(-500)}`));
-    });
-    proc.on('error', reject);
-  });
+// The video encode has no time limit (a long song in 4K can rightly take a while; the user can cancel it), but its stdin
+// is closed like every other ffmpeg run (services/run-tool.ts).
+async function spawnFfmpeg(ffmpegPath: string, args: string[], cwd?: string, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) throw new Error('cancelled');
+  const r = await runTool(ffmpegPath, args, { cwd, signal, keepStderr: 4096 });
+  if (r.aborted) throw new Error('cancelled');
+  if (r.code !== 0) throw new Error(`ffmpeg exited ${r.code}: ${r.stderr.slice(-500)}`);
 }
 
 /** Loudness of a song file (ffmpeg's loudnorm measuring pass), or null when it cannot be measured. */
-function measureLoudness(ffmpegPath: string, audioPath: string, mastering: string): Promise<LoudnessMeasure | null> {
-  return new Promise((resolve) => {
-    const proc = spawn(ffmpegPath, loudnessMeasureArgs(audioPath, mastering), { stdio: 'pipe' });
-    let stderr = '';
-    proc.stderr?.on('data', d => {
-      stderr += d.toString();
-      if (stderr.length > 65536) stderr = stderr.slice(-8192);
-    });
-    proc.on('close', () => resolve(parseLoudnorm(stderr)));
-    proc.on('error', () => resolve(null));
-  });
+async function measureLoudness(ffmpegPath: string, audioPath: string, mastering: string): Promise<LoudnessMeasure | null> {
+  try {
+    const r = await runTool(ffmpegPath, loudnessMeasureArgs(audioPath, mastering), { timeoutMs: AUDIO_TOOL_TIMEOUT_MS, keepStderr: 65_536 });
+    return r.timedOut ? null : parseLoudnorm(r.stderr);
+  } catch {
+    return null;
+  }
 }
 
 /** The song's file on disk for an audio URL of this Studio ("/audio/..."), or null. */

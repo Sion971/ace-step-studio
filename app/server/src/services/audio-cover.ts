@@ -3,7 +3,7 @@
 // The picture embedded in an audio file (the cover of an MP3's ID3 tag, of an M4A or a FLAC), taken out with ffmpeg so that an
 // imported song shows its own cover in the library, the player and the Video Studio.
 
-import { spawn } from 'node:child_process';
+import { runTool } from './run-tool.js';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -25,12 +25,16 @@ export function embeddedCoverArgs(input: string, output: string): string[] {
     '-vf', "scale='min(1500,iw)':-2", '-c:v', 'mjpeg', '-q:v', '3', '-y', output];
 }
 
-function run(bin: string, args: string[]): Promise<boolean> {
-  return new Promise((resolve) => {
-    const proc = spawn(bin, args, { windowsHide: true, stdio: 'ignore' });
-    proc.on('error', () => resolve(false));
-    proc.on('close', (code) => resolve(code === 0));
-  });
+/** One picture out of a file: a minute is far more than it takes. */
+const COVER_TIMEOUT_MS = 60_000;
+
+async function run(bin: string, args: string[]): Promise<boolean> {
+  try {
+    const r = await runTool(bin, args, { timeoutMs: COVER_TIMEOUT_MS, keepStderr: 2_000 });
+    return r.code === 0 && !r.timedOut;
+  } catch {
+    return false;
+  }
 }
 
 /** The embedded cover of an audio file as a JPEG, or null when it has none (or ffmpeg cannot be run). */

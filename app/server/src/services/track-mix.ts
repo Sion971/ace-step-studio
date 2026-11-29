@@ -4,7 +4,7 @@
  * Le moteur ne renvoie que la NOUVELLE piste (la guitare seule, par exemple). Pour l'entendre avec le morceau d'origine, le Studio
  * fabrique en plus un mix : source + nouvelle piste, avec un limiteur pour éviter l'écrêtage.
  */
-import { spawn } from 'node:child_process';
+import { AUDIO_TOOL_TIMEOUT_MS, runTool, toolFailure } from './run-tool.js';
 import { isTrackTask } from './track-tasks.js';
 import { oneLine, runFallbackTool } from './audio-fallback.js';
 
@@ -57,22 +57,16 @@ export const buildMixArgs = (sourcePath: string, stemPath: string, outPath: stri
 };
 
 /** Lance ffmpeg ; renvoie true si le mix a été écrit, false sinon (ffmpeg absent ou en échec : la piste seule reste disponible). */
-const mixWithFfmpeg = (sourcePath: string, stemPath: string, outPath: string, levelPercent: number): Promise<boolean> =>
-  new Promise((resolve) => {
-    let stderr = '';
-    try {
-      const proc = spawn('ffmpeg', buildMixArgs(sourcePath, stemPath, outPath, levelPercent), { windowsHide: true });
-      proc.stderr.on('data', (d) => { stderr += d.toString(); });
-      proc.on('error', (err) => { console.warn(`[Mix] ffmpeg could not start: ${err.message}`); resolve(false); });
-      proc.on('close', (code) => {
-        if (code !== 0) console.warn(`[Mix] ffmpeg failed (code ${code}): ${stderr.slice(-400)}`);
-        resolve(code === 0);
-      });
-    } catch (err) {
-      console.warn(`[Mix] ffmpeg could not start: ${(err as Error).message}`);
-      resolve(false);
-    }
-  });
+const mixWithFfmpeg = async (sourcePath: string, stemPath: string, outPath: string, levelPercent: number): Promise<boolean> => {
+  try {
+    const r = await runTool('ffmpeg', buildMixArgs(sourcePath, stemPath, outPath, levelPercent), { timeoutMs: AUDIO_TOOL_TIMEOUT_MS });
+    if (r.code !== 0 || r.timedOut) console.warn(`[Mix] ${toolFailure('ffmpeg', r, AUDIO_TOOL_TIMEOUT_MS, 400)}`);
+    return r.code === 0 && !r.timedOut;
+  } catch (err) {
+    console.warn(`[Mix] ffmpeg could not start: ${(err as Error).message}`);
+    return false;
+  }
+};
 
 export interface MixDeps {
   ffmpeg: typeof mixWithFfmpeg;

@@ -23,6 +23,8 @@ import numpy as np
 import torchaudio
 from loguru import logger
 
+from acestep.audio_ffmpeg_export import encode_with_ffmpeg
+
 
 class AudioExportDegradedError(RuntimeError):
     """Raised when audio generation succeeded but the requested export format failed.
@@ -236,14 +238,14 @@ class AudioSaver:
                 backend='soundfile',
             )
             cmd = [
-                'ffmpeg', '-y', '-hide_banner', '-loglevel', 'error',
+                'ffmpeg', '-nostdin', '-y', '-hide_banner', '-loglevel', 'error',
                 '-i', str(temp_wav_path),
                 '-codec:a', 'libmp3lame',
                 '-ar', str(int(target_sample_rate)),
                 '-b:a', bitrate,
                 str(output_path),
             ]
-            subprocess.run(cmd, check=True, capture_output=True, timeout=120)
+            subprocess.run(cmd, check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
             logger.debug(f"[AudioSaver] Saved audio to {output_path} (mp3, {target_sample_rate}Hz, {bitrate})")
         except (FileNotFoundError, subprocess.TimeoutExpired, subprocess.CalledProcessError) as e:
             if isinstance(e, FileNotFoundError):
@@ -352,14 +354,9 @@ class AudioSaver:
                 )
                 return str(output_path)
             elif format in ["opus", "aac"]:
-                # Opus and AAC use ffmpeg backend
-                torchaudio.save(
-                    str(output_path),
-                    audio_tensor,
-                    sample_rate,
-                    channels_first=True,
-                    backend='ffmpeg',
-                )
+                # The ffmpeg CLI (upstream #1396): torchaudio.save ignores backend= since torchaudio 2.9 and needs
+                # torchcodec. Bounded in time, stdin closed (audio_ffmpeg_export.py).
+                encode_with_ffmpeg(audio_tensor, output_path, sample_rate, format)
             elif format in ["flac", "wav", "wav32"]:
                 # FLAC and WAV use soundfile backend (fastest)
                 # handle 32-bit float wav
@@ -399,9 +396,10 @@ class AudioSaver:
             return str(output_path)
             
         except Exception as e:
-            if format == "mp3":
+            if format in ("mp3", "opus", "aac"):
+                # soundfile cannot write Opus/AAC either: a fallback would only hide the error.
                 if not isinstance(e, AudioExportDegradedError):
-                    logger.error(f"[AudioSaver] MP3 export failed without fallback: {e}")
+                    logger.error(f"[AudioSaver] {format} export failed without fallback: {e}")
                 raise
             try:
                 import soundfile as sf
