@@ -7,6 +7,7 @@ import { SeedSettings } from './SeedSettings';
 import { FlowEditSettings } from './FlowEditSettings';
 import { OutputSettings } from './OutputSettings';
 import { SamplingSettings } from './SamplingSettings';
+import { MashupOptions } from './MashupOptions';
 import { TrackPicker, type TrackMode } from './TrackPicker';
 import { GuidanceSettings } from './GuidanceSettings';
 import { CotDebugToggles, type CotDebugTogglesValues } from './CotDebugToggles';
@@ -25,7 +26,7 @@ import { isTurboModel, isPureBaseModel } from '../utils/modelNames';
 import { withoutModelSettings } from '../utils/modelSettings';
 import { getModelPrefs, rememberModelPref } from '../utils/modelPrefs';
 import { defaultGuidance, isTrackAudioMode, BASE_GUIDANCE, TRACK_TASK_GUIDANCE } from '../utils/guidanceDefaults';
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Sparkles, ChevronDown, Settings2, Trash2, Sliders, Dices, Upload, Loader2, Undo2, Wand2, Square } from 'lucide-react';
 import { GenerationParams, Song } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -559,7 +560,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     showAudioModal, sourceAudioRef, sourceAudioTitle, sourceAudioUrl, sourceDuration, sourceInputRef, toggleAudio,
     uploadError, uploadReferenceTrack, useReferenceTrack, processingKind, processError,
     speedFactor, speedKeepPitch, chooseSpeed, cropDone, cropSource, extendSeconds, setExtendSeconds,
-    sampleSeconds, setSampleSeconds,
+    sampleSeconds, setSampleSeconds, mashupSource, songOfAudio,
   } = useAudioSource({
     token, createdSongs, importedSongs, onReferenceTracksChanged, onImportCreated, pendingAudioSelection, onAudioSelectionApplied,
     setTaskType, setAudioCoverStrength, setCoverNoiseStrength, offerAnalysis, analysisAuto,
@@ -1120,6 +1121,13 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const extendWaitsForLength = outpaint !== null && Boolean(sourceAudioUrl) && !(sourceDuration > 0);
   // Crop mode, whole song loaded: the part to keep is chosen on the waveform (the repaint region), then cut.
   const isCropSelecting = audioMode === 'crop' && Boolean(sourceAudioUrl) && !cropDone;
+  // Mashup: song A loaded, song B and the parts still to choose (setup), then the mix made and loaded (ready).
+  const isMashupSetup = audioMode === 'mashup' && Boolean(sourceAudioUrl) && !cropDone;
+  const isMashupReady = audioMode === 'mashup' && Boolean(sourceAudioUrl) && cropDone;
+  const mashupCandidates = useMemo(
+    () => [...createdSongs, ...importedSongs].filter(s => s.audioUrl && !s.isGenerating && s.audioUrl !== sourceAudioUrl),
+    [createdSongs, importedSongs, sourceAudioUrl],
+  );
   const isRegionSelecting = isCropSelecting || isSampleSelecting;
   const cropEnd = repaintingEnd < 0 ? sourceDuration : repaintingEnd;
   const cropRegionUsable = sourceDuration > 0 && cropEnd - repaintingStart >= 1
@@ -1184,7 +1192,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // gresillement. Le mode reste utilisable, mais l'utilisateur doit savoir
   // qu'il ne fait pas un cover.
   const coverModeMissingSource =
-    (audioMode === 'cover' || audioMode === 'reverse' || audioMode === 'speed' || audioMode === 'crop' || audioMode === 'extend' || audioMode === 'sample') && !sourceAudioUrl.trim();
+    (audioMode === 'cover' || audioMode === 'reverse' || audioMode === 'speed' || audioMode === 'crop' || audioMode === 'extend' || audioMode === 'sample' || audioMode === 'mashup') && !sourceAudioUrl.trim();
 
   // Regroupe les deux raisons qui doivent griser le bouton Creer. Les
   // messages restent distincts (l'un est une erreur bloquante de charge
@@ -1205,6 +1213,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       ? tf('warnCoverNoSource', 'Sans audio chargé, Cover génère du texte-à-musique — dépose un fichier pour un vrai cover.')
       : isCropSelecting
         ? t('cropFirst')
+        : isMashupSetup
+          ? t('mashupFirst')
         : isSampleSelecting
           ? t('sampleFirst')
         : extendWaitsForLength
@@ -2063,15 +2073,39 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
                   <span className="text-zinc-500">{t('cropHint')}</span>
                 </div>
               )}
+              {isMashupSetup && (
+                <MashupOptions
+                  aSong={songOfAudio(sourceAudioUrl) ?? null}
+                  songs={mashupCandidates}
+                  busy={processingKind !== null}
+                  onMake={(choice) => void mashupSource(choice)}
+                  t={t}
+                />
+              )}
+              {isMashupReady && (
+                <div className="px-2 space-y-1.5 text-[11px]" data-mashup-ready>
+                  <p className="text-zinc-600 dark:text-zinc-300">{t('mashupReady')}</p>
+                  <button
+                    type="button"
+                    onClick={() => changeAudioMode('lego')}
+                    className="px-2 py-0.5 rounded-md border border-pink-500 text-pink-600 dark:text-pink-300 hover:bg-pink-500/10"
+                    data-testid="mashup-add-voice"
+                  >
+                    {t('mashupAddVoice')}
+                  </button>
+                  <p className="text-zinc-500 leading-snug">{t('mashupAddVoiceHint')}</p>
+                  <p className="text-zinc-500 leading-snug">{t('mashupCoverHint')}</p>
+                </div>
+              )}
               {processingKind && (
                 <div className="px-2 flex items-center gap-2 text-[11px] text-zinc-500" data-reversing>
                   <Loader2 size={12} className="animate-spin" />
-                  {t(processingKind === 'speed' ? 'changingSpeed' : processingKind === 'crop' || processingKind === 'sample' ? 'croppingAudio' : 'reversingAudio')}
+                  {t(processingKind === 'speed' ? 'changingSpeed' : processingKind === 'mashup' ? 'mixingMashup' : processingKind === 'crop' || processingKind === 'sample' ? 'croppingAudio' : 'reversingAudio')}
                 </div>
               )}
               {processError && !processingKind && (
                 <div className="px-2 text-[11px] text-rose-500">
-                  {t(processError.kind === 'speed' ? 'speedFailed' : processError.kind === 'crop' || processError.kind === 'sample' ? 'cropFailed' : 'reverseFailed')} {processError.message}
+                  {t(processError.kind === 'speed' ? 'speedFailed' : processError.kind === 'mashup' ? 'mashupFailed' : processError.kind === 'crop' || processError.kind === 'sample' ? 'cropFailed' : 'reverseFailed')} {processError.message}
                 </div>
               )}
 
@@ -2746,8 +2780,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
             {tf('errNothingToGenerate', 'Rien à envoyer au moteur : active OpenRouter pour développer la description, ou remplis Style ou Paroles.')}
           </p>
         )}
-        {!descriptionCannotBeUsed && !coverModeMissingSource && isRegionSelecting && (
-          <p className="text-[11px] text-amber-500 leading-snug">{t(isSampleSelecting ? 'sampleFirst' : 'cropFirst')}</p>
+        {!descriptionCannotBeUsed && !coverModeMissingSource && (isRegionSelecting || isMashupSetup) && (
+          <p className="text-[11px] text-amber-500 leading-snug">{t(isMashupSetup ? 'mashupFirst' : isSampleSelecting ? 'sampleFirst' : 'cropFirst')}</p>
         )}
         {!descriptionCannotBeUsed && !coverModeMissingSource && !isRegionSelecting && trackModeBlock && (
           <p className="text-[11px] text-amber-500 leading-snug">{trackModeBlock}</p>

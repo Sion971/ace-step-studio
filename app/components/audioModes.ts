@@ -42,9 +42,11 @@ export const AUDIO_MODES: AudioModeDef[] = [
   { id: 'inspiration', group: 'remix', field: 'reference', taskType: 'text2music',
     labelKey: 'audioModeInspiration', shortKey: 'audioModeInspiration', descKey: 'audioModeInspirationDesc',
     icon: Sparkles, available: true },
+  // Mashup: the source is song A; song B and the parts kept are chosen in the panel (MashupOptions), the server mixes them
+  // into a new import that takes A's place. Then a voice can be added (Add a track) or the mix covered with lyrics.
   { id: 'mashup',      group: 'remix', field: 'source',    taskType: 'cover',
     labelKey: 'audioModeMashup', shortKey: 'audioModeMashup', descKey: 'audioModeMashupDesc',
-    icon: Layers, available: false },
+    icon: Layers, available: true },
   // Sample: built and tested, but greyed out. In listening tests the join after the clip stayed unnatural, at 2 s and at 5 s
   // of overlap; Crop then Inspiration gives the spirit of a clip more simply. The code (useAudioSource, CreatePanel) is kept.
   { id: 'sample',      group: 'remix', field: 'source',    taskType: 'repaint',

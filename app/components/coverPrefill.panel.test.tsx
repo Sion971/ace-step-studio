@@ -313,6 +313,68 @@ describe('Cover source loaded from the library or by drag', () => {
     expect(container.querySelector('[data-crop-options]')).not.toBeNull();
   });
 
+  it('Mashup: song B and the parts are chosen, B is brought to A, the server mix becomes the source ready for a voice', async () => {
+    const bodies: any[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/reference-tracks/mashup') {
+        bodies.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ track: { id: 'm1', filename: 'x.flac', audio_url: '/audio/ref/m1.flac' } }), { status: 201, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }));
+    const songB = { ...SONG, id: 's2', title: 'Gospel du dimanche', audioUrl: '/audio/s2.mp3', bpm: 112, keyScale: 'F major', style: 'gospel' } as Song;
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <CreatePanel onGenerate={() => {}} isGenerating={false} createdSongs={[SONG, songB]}
+            pendingAudioSelection={{ target: 'source', url: '/audio/s1.mp3', title: 'Pas sur la route', mode: 'mashup' }} />
+        </I18nProvider>,
+      );
+    });
+    const q = <T extends Element>(sel: string) => container.querySelector<T>(sel);
+    expect(q('[data-mashup-options]')).not.toBeNull();
+    expect(container.textContent).toContain(en.mashupFirst);
+    const make = () => q<HTMLButtonElement>('[data-testid="mashup-make"]')!;
+    expect(make().disabled).toBe(true); // no song B yet
+
+    // Song B from the list (A itself is not offered).
+    await act(async () => { q<HTMLButtonElement>('[data-testid="mashup-pick-b"]')!.click(); });
+    const listed = Array.from(container.querySelectorAll('[data-testid="mashup-b-list"] button')).map(b => b.textContent);
+    expect(listed.some(t => t?.includes('Gospel du dimanche'))).toBe(true);
+    expect(listed.some(t => t?.includes('Pas sur la route'))).toBe(false);
+    await act(async () => { Array.from(container.querySelectorAll<HTMLButtonElement>('[data-testid="mashup-b-list"] button')).find(b => b.textContent?.includes('Gospel'))!.click(); });
+    expect(q('[data-testid="mashup-b-title"]')!.textContent).toBe('Gospel du dimanche');
+    // A at 84 BPM in D minor (F major's relative): B 112 -> 84 BPM, same key.
+    const timing = q('[data-testid="mashup-timing"]')!.textContent!;
+    expect(timing).toContain('112 → 84 BPM');
+    expect(timing).toContain(en.mashupSameKey);
+
+    // Bass of B too, B starts 4 s later.
+    await act(async () => { Array.from(container.querySelectorAll<HTMLButtonElement>('[data-testid="mashup-b-stems"] button')).find(b => b.textContent === en.trackBass)!.click(); });
+    const offset = q<HTMLInputElement>('[data-testid="mashup-offset"]')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => { setValue.call(offset, '4'); offset.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => { make().click(); });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+
+    expect(bodies[0]).toEqual({
+      audioUrl: '/audio/s1.mp3', filename: 'Pas sur la route × Gospel du dimanche', bAudioUrl: '/audio/s2.mp3',
+      aStems: ['drums', 'bass'], b: { stems: ['other', 'bass'], tempoRatio: 0.75, semitones: 0, offset: 4, volume: 1 },
+    });
+    // The mix is now the source, named after both songs, without A's lyrics; ready for a voice.
+    expect(Array.from(container.querySelectorAll('audio')).map(a => a.getAttribute('src'))).toContain('/audio/ref/m1.flac');
+    expect(Array.from(container.querySelectorAll('input')).some(i => i.value === 'Pas sur la route × Gospel du dimanche')).toBe(true);
+    expect(Array.from(container.querySelectorAll('textarea')).some(a => a.value.includes('Dans le vent du soir'))).toBe(false);
+    expect(q('[data-mashup-options]')).toBeNull();
+    expect(container.textContent).not.toContain(en.mashupFirst);
+    expect(container.textContent).toContain(en.mashupReady);
+    // "Add a voice": the Add a track mode, with the mix kept as its source.
+    await act(async () => { q<HTMLButtonElement>('[data-testid="mashup-add-voice"]')!.click(); });
+    const modeTitle = Array.from(container.querySelectorAll('button')).map(b => b.title).find(t => t.startsWith(en.audioModeLego));
+    expect(modeTitle).toBeTruthy();
+    expect(Array.from(container.querySelectorAll('audio')).map(a => a.getAttribute('src'))).toContain('/audio/ref/m1.flac');
+  });
+
   it('Extend: the song keeps its words and style, and the repaint sent goes from 5 s before the end to the length added', async () => {
     const onGenerate = vi.fn();
     const song = { ...SONG, style: 'piano ballad, french pop' } as Song;

@@ -207,3 +207,6 @@ export async function cropAudio(data: Buffer, inputName: string, start: number, 
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }
+
+/** ffmpeg run with the Studio's limits (services/run-tool.ts); throws with the end of its error output. */
+export const runFfmpegChecked = run;
