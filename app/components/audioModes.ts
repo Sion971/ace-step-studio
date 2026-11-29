@@ -1,6 +1,6 @@
 // The audio modes of the Create panel (one audio field, one mode menu). Taken out of CreatePanel.tsx as is.
 import type React from 'react';
-import { Sparkles, RefreshCw, Disc3, Wand2, Scissors, Repeat, Gauge, Layers, ArrowRightToLine, Blocks, Split, Puzzle } from 'lucide-react';
+import { Sparkles, RefreshCw, Wand2, Scissors, Repeat, Gauge, ArrowRightToLine, Blocks, Split, Puzzle } from 'lucide-react';
 import type { TranslationKey } from '../i18n/translations';
 
 // ---------------------------------------------------------------------------
@@ -14,7 +14,7 @@ import type { TranslationKey } from '../i18n/translations';
 // `taskType`, qui est unique. Le menu rend cette exclusivite explicite.
 // ---------------------------------------------------------------------------
 export type AudioModeId =
-  | 'cover' | 'inspiration' | 'mashup' | 'sample'
+  | 'cover' | 'inspiration'
   | 'extend' | 'repaint' | 'crop' | 'reverse' | 'speed'
   | 'lego' | 'extract' | 'complete';
 
@@ -42,16 +42,6 @@ export const AUDIO_MODES: AudioModeDef[] = [
   { id: 'inspiration', group: 'remix', field: 'reference', taskType: 'text2music',
     labelKey: 'audioModeInspiration', shortKey: 'audioModeInspiration', descKey: 'audioModeInspirationDesc',
     icon: Sparkles, available: true },
-  // Mashup: the source is song A; song B and the parts kept are chosen in the panel (MashupOptions), the server mixes them
-  // into a new import that takes A's place. Then a voice can be added (Add a track) or the mix covered with lyrics.
-  { id: 'mashup',      group: 'remix', field: 'source',    taskType: 'cover',
-    labelKey: 'audioModeMashup', shortKey: 'audioModeMashup', descKey: 'audioModeMashupDesc',
-    icon: Layers, available: true },
-  // Sample: built and tested, but greyed out. In listening tests the join after the clip stayed unnatural, at 2 s and at 5 s
-  // of overlap; Crop then Inspiration gives the spirit of a clip more simply. The code (useAudioSource, CreatePanel) is kept.
-  { id: 'sample',      group: 'remix', field: 'source',    taskType: 'repaint',
-    labelKey: 'audioModeSample', shortKey: 'audioModeSample', descKey: 'audioModeSampleDesc',
-    icon: Disc3, available: false },
   // --- MODIFICATION ------------------------------------------------------
   { id: 'repaint',     group: 'edit',  field: 'source',    taskType: 'repaint',
     labelKey: 'audioModeRepaint', shortKey: 'audioModeRepaintShort', descKey: 'audioModeRepaintDesc',

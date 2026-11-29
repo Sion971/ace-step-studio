@@ -15,7 +15,7 @@
 
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
-import { runSeparation } from '../services/demucs-runner.js';
+import { spawn } from 'child_process';
 import { existsSync, mkdtempSync, mkdirSync, renameSync, rmSync, readdirSync, statSync } from 'fs';
 import path from 'path';
 import os from 'os';
@@ -53,6 +53,60 @@ setInterval(purgeExpiredStems, 10 * 60 * 1000);
 // 16 bits pese ~214 Mo, 250 Mo couvre confortablement ce cas avec de la
 // marge pour un format deja compresse (mp3/flac) plus long encore.
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 250 * 1024 * 1024 } });
+
+interface SeparateResult {
+  success: boolean;
+  model?: string;
+  stems?: Record<string, string>;
+  elapsedSeconds?: number;
+  error?: string;
+}
+
+/** Lance le script Python dans le venv isole, avec timeout. Retourne le
+ *  JSON qu'il ecrit sur stdout (voir demucs_separate.py — contrat
+ *  strict, une seule ligne JSON, jamais du texte libre). */
+function runSeparation(inputPath: string, outputDir: string, stemMode: '4' | '6'): Promise<SeparateResult> {
+  return new Promise((resolve, reject) => {
+    if (!existsSync(config.demucs.pythonPath)) {
+      reject(new Error(
+        `Demucs environment not found: ${config.demucs.pythonPath}. ` +
+        `Run setup-demucs-venv.sh from app/server/ before using this feature.`
+      ));
+      return;
+    }
+
+    const proc = spawn(config.demucs.pythonPath, [config.demucs.scriptPath, inputPath, outputDir, stemMode], {
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    let stdout = '';
+    proc.stdout.on('data', (chunk) => { stdout += chunk.toString(); });
+    // stderr = progression/diagnostic (voir le script), on le relaie tel
+    // quel dans les logs serveur sans bloquer sur son contenu.
+    proc.stderr.on('data', (chunk) => { console.log(`[demucs] ${chunk.toString().trim()}`); });
+
+    const timeout = setTimeout(() => {
+      proc.kill('SIGKILL');
+      reject(new Error(`Separation interrupted after ${config.demucs.timeoutMs / 1000}s (timeout).`));
+    }, config.demucs.timeoutMs);
+
+    proc.on('close', () => {
+      clearTimeout(timeout);
+      const line = stdout.trim().split('\n').pop() || '';
+      try {
+        resolve(JSON.parse(line) as SeparateResult);
+      } catch {
+        reject(new Error(`Unexpected output from the separation script: ${stdout.slice(0, 500)}`));
+      }
+    });
+
+    proc.on('error', (err) => {
+      clearTimeout(timeout);
+      reject(err);
+    });
+  });
+}
 
 router.post('/separate', upload.single('audio'), async (req: Request, res: Response) => {
   if (!req.file) {

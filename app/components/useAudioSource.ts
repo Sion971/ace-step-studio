@@ -6,7 +6,6 @@ import type { Song } from '../types';
 import { AUDIO_MODE_MAP, type AudioModeId } from './audioModes';
 import type { LibraryTab, ReferenceTrack } from './AudioLibraryModal';
 import { coverMetaFromSong, type CoverMeta } from './coverPrefill';
-import type { MashupStem } from '../utils/mashup';
 import { KEY_SIGNATURES, TIME_SIGNATURES } from './musicalOptions';
 
 interface CoverFields { title: string; style: string; lyrics: string; bpm: number; keyScale: string; timeSignature: string; vocalLanguage: string; instrumental: boolean }
@@ -14,15 +13,7 @@ interface CoverFields { title: string; style: string; lyrics: string; bpm: numbe
 type Setter<T> = (value: T) => void;
 
 /** The modes whose source is a copy made by the server first. */
-export type ProcessKind = 'reverse' | 'speed' | 'crop' | 'sample' | 'mashup';
-
-/** Mashup mode: song B and how it goes onto the source (song A); see utils/mashup.ts and the server's services/mashup.ts. */
-export interface MashupChoice {
-  bUrl: string;
-  bTitle: string;
-  aStems: MashupStem[];
-  b: { stems: MashupStem[]; tempoRatio: number; semitones: number; offset: number; volume: number };
-}
+export type ProcessKind = 'reverse' | 'speed' | 'crop';
 // Reverse and Speed process the source as soon as it is loaded; Crop waits for the part to keep to be chosen.
 const processKindOf = (mode: AudioModeId): 'reverse' | 'speed' | null => (mode === 'reverse' || mode === 'speed' ? mode : null);
 
@@ -32,14 +23,6 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.fl
  * on from what is heard rather than from silence. */
 export const EXTEND_CHOICES = [15, 30, 60];
 export const EXTEND_OVERLAP = 5;
-
-/** Sample mode: the clip kept (3 to 30 s), the seconds that can follow it, and the overlap. 2 s was tried first, to
- * leave the clip almost untouched, but what followed started like the beginning of a song; 5 s, as for Extend, gives
- * the model enough of the clip's end to go on from it. */
-export const SAMPLE_MIN = 3;
-export const SAMPLE_MAX = 30;
-export const SAMPLE_CHOICES = [60, 90];
-export const SAMPLE_OVERLAP = 5;
 
 /** The factors offered in Speed mode. */
 export const SPEED_FACTORS = [0.75, 0.9, 1.1, 1.25, 1.5];
@@ -152,8 +135,6 @@ export function useAudioSource({
   const speedOriginRef = useRef<{ url: string; title?: string; meta?: CoverMeta } | null>(null);
   // Extend mode: how many seconds to add after the end of the source.
   const [extendSeconds, setExtendSeconds] = useState(30);
-  // Sample mode: how many seconds the new song goes on after the clip.
-  const [sampleSeconds, setSampleSeconds] = useState(60);
   // Crop mode: the source loaded is the cut copy (the part kept), not yet the whole song to choose it in.
   const [cropDone, setCropDone] = useState(false);
 
@@ -493,29 +474,24 @@ export function useAudioSource({
     kind: ProcessKind, url: string, title: string | undefined, meta: CoverMeta | undefined,
     speed = { factor: speedFactor, keepPitch: speedKeepPitch },
     range?: { start: number; end: number },
-    mashup?: MashupChoice,
   ): Promise<boolean> => {
     const run = ++processRunRef.current;
     const original = meta ?? (songOfAudio(url) ? coverMetaFromSong(songOfAudio(url)!) : undefined);
     const base = title ? title.replace(/\.[^/.]+$/, '') : getAudioLabel(url);
     const label = kind === 'reverse' ? reversedSuffix
       : kind === 'speed' ? speedLabel(speed.factor)
-      : kind === 'mashup' ? ''
-      : `${kind === 'sample' ? 'sample ' : ''}${clock(range!.start)}–${clock(range!.end)}`;
-    // A mashup is named after both songs: "A × B".
-    const name = kind === 'mashup' ? `${base} × ${mashup!.bTitle.replace(/\.[^/.]+$/, '')}` : `${base} (${label})`;
+      : `${clock(range!.start)}–${clock(range!.end)}`;
+    const name = `${base} (${label})`;
     speedOriginRef.current = kind === 'speed' ? { url, title, meta } : null;
     setProcessError(null);
     if (!token) { setProcessError({ kind, message: 'Please sign in.' }); return false; }
     setProcessingKind(kind);
     try {
-      // A sample is cut like a crop; what differs is what is made of it.
-      const response = await fetch(`/api/reference-tracks/${kind === 'sample' ? 'crop' : kind}`, {
+      const response = await fetch(`/api/reference-tracks/${kind}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(kind === 'reverse' ? { audioUrl: url, filename: name }
           : kind === 'speed' ? { audioUrl: url, filename: name, factor: speed.factor, keepPitch: speed.keepPitch }
-          : kind === 'mashup' ? { audioUrl: url, filename: name, bAudioUrl: mashup!.bUrl, aStems: mashup!.aStems, b: mashup!.b }
           : { audioUrl: url, filename: name, start: range!.start, end: range!.end }),
       });
       const data = await response.json().catch(() => ({}));
@@ -528,24 +504,14 @@ export function useAudioSource({
       setSourceTime(0);
       setSourceDuration(0);
       setTaskType(AUDIO_MODE_MAP[kind].taskType);
-      // Sample: a new song opens on the clip, untouched. It keeps the original's tempo, key and language (the new part
-      // must fall right after the clip) and proposes its style; not its words nor its title, which are the new song's.
-      // "[Intro]" takes the time of the clip, as the engine spreads the lyrics over the whole length.
-      // Mashup: an instrumental on A's tempo and key, ready for new words (none yet; the user writes them).
-      const adjusted: CoverMeta = kind === 'mashup'
-        ? { bpm: original?.bpm, keyScale: original?.keyScale, timeSignature: original?.timeSignature, language: original?.language,
-            instrumental: false, title: name, lyrics: '' }
-        : kind === 'sample'
-        ? { bpm: original?.bpm, keyScale: original?.keyScale, timeSignature: original?.timeSignature, language: original?.language,
-            instrumental: false, title: '', lyrics: '[Intro]\n\n', style: songOfAudio(url)?.style?.trim() || undefined }
-        : { ...original, title: name };
+      const adjusted: CoverMeta = { ...original, title: name };
       if (kind === 'speed') {
         if (original?.bpm) adjusted.bpm = Math.round(original.bpm * speed.factor);
         // Pitch following the speed: the key is no longer the original's, so it goes back to Auto.
         if (!speed.keepPitch) adjusted.keyScale = '';
       }
       applyCoverMeta(adjusted);
-      setCropDone(kind === 'crop' || kind === 'sample' || kind === 'mashup');
+      setCropDone(kind === 'crop');
       // The part kept is now the source of a plain cover: the mode menu says so, rather than still "Crop" over the
       // cover settings. Choosing Crop again cuts the part itself.
       if (kind === 'crop') setAudioMode('cover');
@@ -572,15 +538,9 @@ export function useAudioSource({
 
   // Crop mode: the part of the source chosen (in seconds) is cut by the server; the copy, "Title (0:30–1:15)", takes
   // its place and is the source of a cover. The whole song stays shown until the copy is there (or if it fails).
-  // Mashup mode: the source (song A) and song B are mixed by the server into a new import, which takes A's place.
-  const mashupSource = (choice: MashupChoice) => {
+  const cropSource = (start: number, end: number) => {
     if (!sourceAudioUrl) return Promise.resolve(false);
-    return processIntoSource('mashup', sourceAudioUrl, sourceAudioTitle || undefined, undefined, undefined, undefined, choice);
-  };
-
-  const cropSource = (start: number, end: number, kind: 'crop' | 'sample' = 'crop') => {
-    if (!sourceAudioUrl) return Promise.resolve(false);
-    return processIntoSource(kind, sourceAudioUrl, sourceAudioTitle || undefined, undefined, undefined, { start, end });
+    return processIntoSource('crop', sourceAudioUrl, sourceAudioTitle || undefined, undefined, undefined, { start, end });
   };
 
   const applyCoverMeta = (meta: CoverMeta) => {
@@ -653,7 +613,7 @@ export function useAudioSource({
     setShowAudioMenu(false);
     setAudioMode(id);
     // Crop chosen again with a part already cut: that part is shown to be cut in turn.
-    if (id === 'crop' || id === 'sample' || id === 'mashup') setCropDone(false);
+    if (id === 'crop') setCropDone(false);
 
     const modeDefaults = AUDIO_MODE_DEFAULTS[id];
     if (modeDefaults) {
@@ -803,6 +763,5 @@ export function useAudioSource({
     showAudioModal, sourceAudioRef, sourceAudioTitle, sourceAudioUrl, sourceDuration, sourceInputRef, toggleAudio,
     uploadError, uploadReferenceTrack, useReferenceTrack, processingKind, processError,
     speedFactor, speedKeepPitch, chooseSpeed, cropDone, cropSource, extendSeconds, setExtendSeconds,
-    sampleSeconds, setSampleSeconds, mashupSource, songOfAudio,
   };
 }

@@ -14,8 +14,6 @@ import { zh } from './zh';
 const KEYS = [
   'audioModeCover',
   'audioModeInspiration',
-  'audioModeMashup',
-  'audioModeSample',
   'audioModeRepaint',
   'audioModeRepaintShort',
   'audioModeExtend',
@@ -24,8 +22,6 @@ const KEYS = [
   'audioModeSpeed',
   'audioModeCoverDesc',
   'audioModeInspirationDesc',
-  'audioModeMashupDesc',
-  'audioModeSampleDesc',
   'audioModeRepaintDesc',
   'audioModeExtendDesc',
   'audioModeCropDesc',
@@ -74,7 +70,7 @@ const KEYS = [
 ] as const;
 
 // Genuine terms, identical in every language, and words that are the same in French and in English.
-const SAME_IN_ALL = ['audioModeCover', 'audioModeInspiration', 'audioModeMashup', 'audioModeSample'];
+const SAME_IN_ALL = ['audioModeCover', 'audioModeInspiration'];
 const SAME_AS_ENGLISH: Record<string, readonly string[]> = { fr: ['audioModeRepaintShort'] };
 
 const languages: Record<string, Record<string, string>> = { en, fr, ja, ko, ru, zh };

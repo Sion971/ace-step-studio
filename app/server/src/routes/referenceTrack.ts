@@ -10,7 +10,6 @@ import { withAnalysis } from '../services/track-analysis.js';
 import { findWhisperExecutable, transcribeWithWhisper } from '../services/whisper.js';
 import { coverKeyFor, extractEmbeddedCover } from '../services/audio-cover.js';
 import { cropAudio, reverseAudio, speedAudio } from '../services/audio-transcode.js';
-import { makeMashup, mashupProblems, type MashupRequest } from '../services/mashup.js';
 import { localAudioFile } from '../services/local-audio.js';
 import { getAudioDuration } from '../services/audio-duration.js';
 
@@ -240,38 +239,6 @@ router.post('/crop', authMiddleware, (req: AuthenticatedRequest, res: Response) 
     return;
   }
   return importProcessedCopy(req, res, 'cropped', (data, file) => cropAudio(data, file, start, end));
-});
-
-// Mashup: { audioUrl (A), bAudioUrl, aStems, b: { stems, tempoRatio, semitones, offset, volume } }. Both songs are split
-// into their parts (Demucs), the parts chosen are mixed on A's tempo and length (services/mashup.ts). Slow the first
-// time (a few minutes per song, Demucs on the processor); the parts are kept a while for another try.
-router.post('/mashup', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
-  const bFile = localAudioFile(req.body?.bAudioUrl, AUDIO_DIR);
-  if (!bFile) {
-    res.status(400).json({ error: 'Song B must be an audio of the Studio' });
-    return;
-  }
-  const request: MashupRequest = {
-    aStems: req.body?.aStems,
-    b: {
-      stems: req.body?.b?.stems,
-      tempoRatio: Number(req.body?.b?.tempoRatio ?? 1),
-      semitones: Number(req.body?.b?.semitones ?? 0),
-      offset: Number(req.body?.b?.offset ?? 0),
-      volume: Number(req.body?.b?.volume ?? 1),
-    },
-  };
-  const problems = mashupProblems(request);
-  if (problems.length) {
-    res.status(400).json({ error: problems.join('; ') });
-    return;
-  }
-  return importProcessedCopy(req, res, 'mixed into a mashup', async (_data, aFile) => {
-    const started = Date.now();
-    const data = await makeMashup(aFile, bFile, request);
-    console.log(`[mashup] ${path.basename(aFile)} (${request.aStems.join('+')}) x ${path.basename(bFile)} (${request.b.stems.join('+')}, tempo x${request.b.tempoRatio.toFixed(3)}, ${request.b.semitones} st, start ${request.b.offset} s, volume ${request.b.volume}) in ${((Date.now() - started) / 1000).toFixed(1)} s`);
-    return data;
-  });
 });
 
 // Set the cover of an import from the cover window (an uploaded picture or one made by the AI).
