@@ -45,6 +45,7 @@ import { pipelineManager } from './services/pipeline-manager.js';
 import { maybeOpenBrowser } from './services/open-browser.js';
 import { windowsBlockHint } from './services/windows-block-hint.js';
 import { isLanMode, listenHost, localHostGuard } from './services/local-only.js';
+import { MAIN_PAGE_CSP } from './services/main-csp.js';
 import { pool } from './db/pool.js';
 import './db/migrate.js';
 
@@ -70,39 +71,7 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
   crossOriginEmbedderPolicy: false,
   contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      baseUri: ["'self'"],
-      fontSrc: ["'self'", 'https:', 'data:'],
-      formAction: ["'self'"],
-      frameAncestors: ["'self'"],
-      // `blob:` is required for the cover-regen modal preview — generated
-      // (or uploaded) images are held as a Blob and rendered via
-      // `<img src={URL.createObjectURL(blob)}>`. Without `blob:` here
-      // the preview shows as a broken image even though the bytes are fine
-      // (Save still works, but the user can't see what they're saving).
-      imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-      // `blob:` — MP4 importé localement dans Video Studio, via
-      // URL.createObjectURL(file). Sans cette directive, le navigateur
-      // retombe sur `defaultSrc: 'self'` et bloque la vidéo : fond noir
-      // en prévisualisation comme au rendu, sans autre signal qu'une
-      // ligne de CSP dans la console.
-      mediaSrc: ["'self'", 'data:', 'blob:', 'https:', 'http://localhost:*'],
-      objectSrc: ["'none'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
-      scriptSrcAttr: ["'none'"],
-      // `blob:` — Tone.js (lecture MIDI du piano roll, voir
-      // MidiPianoRoll.tsx) demarre en interne un worker via une URL
-      // blob:, pour le traitement audio. Sans cette directive, le
-      // navigateur bloque silencieusement sa creation (worker-src
-      // retombe sinon sur script-src, qui n'autorise pas blob:) — le
-      // piano roll s'affiche normalement, mais aucun son n'est produit,
-      // sans la moindre erreur visible hors de la console elle-meme.
-      workerSrc: ["'self'", 'blob:'],
-      styleSrc: ["'self'", 'https:', "'unsafe-inline'"],
-      connectSrc: ["'self'", 'https://openrouter.ai', 'http://localhost:*', 'ws://localhost:*'],
-      upgradeInsecureRequests: [],
-    },
+    directives: MAIN_PAGE_CSP,
   },
 }));
 
