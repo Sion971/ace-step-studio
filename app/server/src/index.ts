@@ -47,6 +47,7 @@ import { windowsBlockHint } from './services/windows-block-hint.js';
 import { isLanMode, listenHost, localHostGuard } from './services/local-only.js';
 import { MAIN_PAGE_CSP } from './services/main-csp.js';
 import { pool } from './db/pool.js';
+import { SONG_COLUMNS } from './db/song-columns.js';
 import './db/migrate.js';
 
 // Don't crash on unhandled rejections from third-party clients (e.g. @gradio/client
@@ -182,10 +183,8 @@ app.get('/api/search', async (req, res) => {
 
     if (!type || type === 'all' || type === 'songs') {
       const songsResult = await pool.query(
-        `SELECT s.id, s.title, s.lyrics, s.style, s.caption, s.cover_url, s.audio_url,
-                s.duration, s.tags, s.like_count, s.view_count, s.is_public, s.created_at,
-                u.username as creator, u.avatar_url as creator_avatar,
-                s.dit_model, s.lm_model, s.lm_backend, s.generation_time, s.lrc_content, s.openrouter_model
+        `SELECT ${SONG_COLUMNS},
+                u.username as creator, u.avatar_url as creator_avatar
          FROM songs s
          LEFT JOIN users u ON s.user_id = u.id
          WHERE s.is_public = 1

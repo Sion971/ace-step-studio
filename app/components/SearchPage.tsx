@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Search, Play, Pause, Heart, ChevronRight, ChevronLeft, Copy, Check, X, Loader2 } from 'lucide-react';
 import { Song, Playlist } from '../types';
-import { songsApi, usersApi, playlistsApi, searchApi, UserProfile, getAudioUrl, getCoverUrl } from '../services/api';
+import { songsApi, usersApi, playlistsApi, searchApi, UserProfile, getCoverUrl } from '../services/api';
+import { toSong } from '../services/songMapper';
 import { useI18n } from '../context/I18nContext';
 import { GENRE_KEYS } from '../data/genres';
 import type { TranslationKey } from '../i18n/translations';
 
-import { parseServerDate } from '../utils/serverDate';
 interface SearchPageProps {
   onPlaySong?: (song: Song, list?: Song[]) => void;
   currentSong?: Song | null;
@@ -54,22 +54,11 @@ export const SearchPage: React.FC<SearchPageProps> = ({
     loadFeaturedContent();
   }, []);
 
+  // services/songMapper.ts; the search also shows a caption when a song has no style.
   const transformSong = (s: any): ExtendedSong => ({
     ...s,
-    id: s.id,
-    title: s.title,
-    lyrics: s.lyrics || '',
+    ...toSong(s),
     style: s.style || s.caption || '',
-    coverUrl: s.cover_url || s.coverUrl || getCoverUrl(s.id),
-    duration: s.duration ? (typeof s.duration === 'string' ? s.duration : `${Math.floor(s.duration / 60)}:${String(Math.floor(s.duration % 60)).padStart(2, '0')}`) : '0:00',
-    createdAt: parseServerDate(s.created_at || s.createdAt),
-    tags: s.tags || [],
-    audioUrl: getAudioUrl(s.audio_url || s.audioUrl, s.id),
-    isPublic: s.is_public ?? s.isPublic,
-    likeCount: s.like_count || s.likeCount || 0,
-    viewCount: s.view_count || s.viewCount || 0,
-    creator: s.creator,
-    creator_avatar: s.creator_avatar || s.creatorAvatar || null,
   });
 
   // Shuffle array randomly

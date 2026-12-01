@@ -2,6 +2,9 @@
 
 ## 2026-12-01
 
+### Changed
+- **One list of song columns, one conversion of a song.** Each of the 9 queries that return songs (my songs, liked, featured, public, a song, its page, a playlist, a user's songs, the search) had its own column list, and the interface had 8 hand-written conversions to its `Song` (4 in App.tsx). They had drifted: the liked list came without BPM, key, time signature, caption or synced lyrics, a song's page without synced lyrics, a playlist with 8 columns; a song's page ignored its cover, and a song added from the recorder got only part of its fields until a reload. The server now selects `SONG_COLUMNS` (`db/song-columns.ts`) everywhere, and the interface converts with `toSong()` (`services/songMapper.ts`) everywhere. Adding a song field now takes 4 places instead of 7, listed in `AGENTS.md`. Tests: `routes/song-fields.test.ts` calls each route on a real SQLite database and checks every column comes back; `services/songMapper.test.ts`.
+
 ### Fixed
 - **Several extra folders for Gradio now work.** `EXTRA_ALLOWED_PATHS` (run.sh / run.bat) is documented as "several folders separated by commas", but the whole value reached the engine as one folder named "a,b", so building a dataset from either failed. The engine now splits each `--allowed-path` on commas (`_expand_allowed_paths` in `acestep_v15_pipeline.py`).
 - **The training audio preview only serves audio.** `GET /api/training/audio` served any file of the engine folder, its `.env`, weights and scripts included, to a logged-in page. It now serves only audio files (wav, mp3, flac, ogg, opus, m4a, aac, webm, aiff) of the engine folder, `temp/` and `output/`, and its refusal no longer lists the folders (`services/training-audio-path.ts`).

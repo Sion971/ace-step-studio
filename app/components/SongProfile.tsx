@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Song } from '../types';
-import { songsApi, getAudioUrl, getCoverUrl } from '../services/api';
+import { songsApi } from '../services/api';
+import { toSong } from '../services/songMapper';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { ArrowLeft, Play, Pause, Heart, Share2, MoreHorizontal, ThumbsDown, Music as MusicIcon, Edit3, Eye } from 'lucide-react';
 import { ShareModal } from './ShareModal';
 import { SongDropdownMenu } from './SongDropdownMenu';
 
-import { parseServerDate } from '../utils/serverDate';
 import { openInStudio, songItem } from './openInStudio';
 interface SongProfileProps {
     songId: string;
@@ -112,25 +112,7 @@ export const SongProfile: React.FC<SongProfileProps> = ({ songId, onBack, onPlay
         try {
             const response = await songsApi.getFullSong(songId, token);
 
-            const transformedSong: Song = {
-                id: response.song.id,
-                title: response.song.title,
-                lyrics: response.song.lyrics,
-                style: response.song.style,
-                coverUrl: getCoverUrl(response.song.id),
-                duration: response.song.duration
-                    ? `${Math.floor(response.song.duration / 60)}:${String(Math.floor(response.song.duration % 60)).padStart(2, '0')}`
-                    : '0:00',
-                createdAt: parseServerDate(response.song.created_at),
-                tags: response.song.tags || [],
-                audioUrl: getAudioUrl(response.song.audio_url, response.song.id),
-                isPublic: response.song.is_public,
-                likeCount: response.song.like_count || 0,
-                viewCount: response.song.view_count || 0,
-                userId: response.song.user_id,
-                creator: response.song.creator,
-                creator_avatar: response.song.creator_avatar,
-            };
+            const transformedSong: Song = toSong(response.song);
 
             setSong(transformedSong);
         } catch (error) {

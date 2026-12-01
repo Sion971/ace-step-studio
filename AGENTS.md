@@ -108,20 +108,15 @@ Songs table notable columns:
 - `generation_time` — seconds from job start to completion (INTEGER)
 - `generation_params` — full params JSON
 
-When adding new song fields: update ALL places:
-1. `migrate.ts` — ALTER TABLE
-2. ALL SELECT queries in `songs.ts` (there are 6+) and `index.ts` (search)
-3. `acestep.ts` — `job.result` object
-4. `generate.ts` — INSERT statements (there are 2: success + fallback). Use `activeLoadedModel`/`activeLmModel` for model fields, NOT `params.*`
-5. `api.ts` — `Song` interface + `transformSongs` + `getSong` + `getFullSong` + `updateSong` mappers
-6. `App.tsx` — ALL THREE song mapping functions: initial `mapSong`, `refreshSongsList` mapper, and `loadSongs` merge. Each must have `s.snake_case || s.camelCase` fallback
-7. `types.ts` — `Song` interface
+When adding a new song field, there are four places:
+1. `migrate.ts` — `ALTER TABLE songs ADD COLUMN ...`
+2. `app/server/src/db/song-columns.ts` — add the column to `SONG_COLUMN_NAMES`. Every route that returns songs (`songs.ts`, `playlists.ts`, `users.ts`, the search in `index.ts`) selects `${SONG_COLUMNS}`; `routes/song-fields.test.ts` checks that each of them returns every column.
+3. `app/services/songMapper.ts` — `toSong()`, the one conversion from a server row (snake_case) to the app's `Song`. App.tsx, SongProfile, UserProfile, SearchPage and the playlists (`playlistSongs.ts`) all go through it. Read `s.snake_case ?? s.camelCase` (it also receives objects already converted).
+4. `types.ts` — `Song` interface (and the raw `Song` of `services/api.ts` if a component reads the raw field).
 
-**This is the #1 source of bugs.** Data gets lost because:
-- `mapSong` creates new objects with explicit fields (no spread from API response)
-- `transformSongs` maps snake→camel but `mapSong` may only read camelCase
-- Liked songs can overwrite my songs in Map merge (liked go first, my songs overwrite)
-- Always use `s.snake_case || s.camelCase` pattern in mappers
+Writing a field is separate: `acestep.ts` (`job.result`) and the INSERTs of `generate.ts` (2: success + fallback; use `activeLoadedModel`/`activeLmModel` for model fields, NOT `params.*`).
+
+Never write a new hand-made `{ id: s.id, title: s.title, ... }` conversion: that is how fields used to get lost (each place had its own subset).
 
 ## i18n
 

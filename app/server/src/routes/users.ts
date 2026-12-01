@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import multer from 'multer';
 import path from 'path';
 import { pool } from '../db/pool.js';
+import { SONG_COLUMNS } from '../db/song-columns.js';
 import { authMiddleware, optionalAuthMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { getStorageProvider } from '../services/storage/factory.js';
 
@@ -104,9 +105,7 @@ router.get('/:username/songs', async (req, res: Response) => {
         const userId = userResult.rows[0].id;
 
         const songsResult = await pool.query(
-            `SELECT s.id, s.title, s.lyrics, s.style, s.caption, s.cover_url, s.audio_url,
-              s.duration, s.bpm, s.key_scale, s.time_signature, s.tags, s.like_count,
-              s.view_count, s.created_at, u.username as creator
+            `SELECT ${SONG_COLUMNS}, u.username as creator
        FROM songs s
        LEFT JOIN users u ON s.user_id = u.id
        WHERE s.user_id = $1 AND s.is_public = 1

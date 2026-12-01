@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Song, Playlist } from '../types';
-import { usersApi, getAudioUrl, getCoverUrl, UserProfile as UserProfileType, songsApi } from '../services/api';
+import { usersApi, UserProfile as UserProfileType, songsApi } from '../services/api';
+import { toSong } from '../services/songMapper';
 import { useAuth } from '../context/AuthContext';
 import { ArrowLeft, Play, Pause, Heart, Eye, Users, Music as MusicIcon, ChevronRight, Share2, MoreHorizontal, Edit3, X, Camera, Image as ImageIcon, Upload, Loader2, Move } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
@@ -109,21 +110,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
             setEditAvatarUrl(profileRes.user.avatar_url || '');
             setEditBannerUrl(profileRes.user.banner_url || '');
 
-            const transformedSongs: Song[] = songsRes.songs.map(s => ({
-                id: s.id,
-                title: s.title,
-                lyrics: s.lyrics,
-                style: s.style,
-                coverUrl: (s as any).cover_url || (s as any).coverUrl || getCoverUrl(s.id),
-                duration: s.duration ? `${Math.floor(s.duration / 60)}:${String(Math.floor(s.duration % 60)).padStart(2, '0')}` : '0:00',
-                createdAt: parseServerDate(s.created_at),
-                tags: s.tags || [],
-                audioUrl: getAudioUrl(s.audio_url, s.id),
-                isPublic: true,
-                likeCount: s.like_count || 0,
-                viewCount: s.view_count || 0,
-                creator: s.creator,
-            }));
+            const transformedSongs: Song[] = songsRes.songs.map(toSong);
             setPublicSongs(transformedSongs);
             setPublicPlaylists(playlistsRes.playlists || []);
         } catch (error) {

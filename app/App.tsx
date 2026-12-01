@@ -61,7 +61,8 @@ function useResizablePanel(key: string, defaultWidth: number, min: number, max: 
 
   return { width, handle };
 }
-import { generateApi, songsApi, playlistsApi, settingsApi, studioProjectsApi, getAudioUrl, getCoverUrl } from './services/api';
+import { generateApi, songsApi, playlistsApi, settingsApi, studioProjectsApi, getCoverUrl } from './services/api';
+import { toSong } from './services/songMapper';
 import { useAuth } from './context/AuthContext';
 import { useResponsive } from './context/ResponsiveContext';
 import { I18nProvider, useI18n } from './context/I18nContext';
@@ -571,42 +572,8 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
 
     const loadSongs = async () => {
       try {
-        const mapSong = (s: any): Song => ({
-          id: s.id,
-          title: s.title,
-          lyrics: s.lyrics,
-          style: s.style,
-          // Prefer the real cover saved by the audio-gen pipeline (local AI cover).
-          // Fallback vers une pochette generee localement pour les
-          // chansons sans cover_url (voir getCoverUrl dans services/api.ts).
-          coverUrl: s.cover_url || s.coverUrl || getCoverUrl(s.id),
-          duration: s.duration && s.duration > 0 ? `${Math.floor(s.duration / 60)}:${String(Math.floor(s.duration % 60)).padStart(2, '0')}` : '0:00',
-          createdAt: parseServerDate(s.created_at || s.createdAt),
-          tags: s.tags || [],
-          audioUrl: getAudioUrl(s.audio_url, s.id),
-          isPublic: s.is_public,
-          likeCount: s.like_count || 0,
-          viewCount: s.view_count || 0,
-          userId: s.user_id,
-          creator: s.creator,
-          ditModel: s.dit_model,
-          lmModel: s.lm_model,
-          lmBackend: s.lm_backend,
-          generationTime: s.generation_time,
-          lrcContent: s.lrc_content,
-          openrouterModel: s.openrouter_model,
-          bpm: s.bpm || (s as any).bpm || 0,
-          keyScale: s.key_scale || (s as any).keyScale || '',
-          timeSignature: s.time_signature || (s as any).timeSignature || '',
-          generationParams: (() => {
-            try {
-              if (!s.generation_params) return undefined;
-              return typeof s.generation_params === 'string' ? JSON.parse(s.generation_params) : s.generation_params;
-            } catch {
-              return undefined;
-            }
-          })(),
-        });
+        // One conversion for every list (services/songMapper.ts).
+        const mapSong = toSong;
 
         // Load my songs (always works)
         const mySongsRes = await songsApi.getMySongs(token);
@@ -1121,40 +1088,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     if (!token) return;
     try {
       const response = await songsApi.getMySongs(token);
-      const loadedSongs: Song[] = response.songs.map(s => ({
-        id: s.id,
-        title: s.title,
-        lyrics: s.lyrics,
-        style: s.style,
-        // Prefer the real cover saved by the local AI cover job.
-        coverUrl: (s as any).cover_url || (s as any).coverUrl || getCoverUrl(s.id),
-        duration: s.duration && s.duration > 0 ? `${Math.floor(s.duration / 60)}:${String(Math.floor(s.duration % 60)).padStart(2, '0')}` : '0:00',
-        createdAt: parseServerDate(s.created_at),
-        tags: s.tags || [],
-        audioUrl: getAudioUrl(s.audio_url, s.id),
-        isPublic: s.is_public,
-        likeCount: s.like_count || 0,
-        viewCount: s.view_count || 0,
-        userId: s.user_id,
-        creator: s.creator,
-        ditModel: s.dit_model || s.ditModel,
-        lmModel: s.lm_model || s.lmModel,
-        lmBackend: s.lm_backend || s.lmBackend,
-        generationTime: s.generation_time || s.generationTime,
-        lrcContent: s.lrc_content || s.lrcContent,
-        openrouterModel: s.openrouter_model || s.openrouterModel,
-        bpm: s.bpm || (s as any).bpm || 0,
-        keyScale: s.key_scale || (s as any).keyScale || '',
-        timeSignature: s.time_signature || (s as any).timeSignature || '',
-        generationParams: (() => {
-          try {
-            if (!s.generation_params) return undefined;
-            return typeof s.generation_params === 'string' ? JSON.parse(s.generation_params) : s.generation_params;
-          } catch {
-            return undefined;
-          }
-        })(),
-      }));
+      const loadedSongs: Song[] = response.songs.map(toSong);
 
       // Preserve any generating songs that aren't in the loaded list
       setSongs(prev => {
@@ -1902,17 +1836,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
   const loadStudioWorkspaceSongs = useCallback(async (workspaceId: string): Promise<Song[]> => {
     if (!token) return [];
     const res = await playlistsApi.getPlaylist(workspaceId, token);
-    return (res.songs || []).map((s: any): Song => ({
-      id: s.id,
-      title: s.title,
-      lyrics: s.lyrics || '',
-      style: s.style || '',
-      coverUrl: s.cover_url || s.coverUrl || getCoverUrl(s.id),
-      duration: s.duration && s.duration > 0 ? `${Math.floor(s.duration / 60)}:${String(Math.floor(s.duration % 60)).padStart(2, '0')}` : '0:00',
-      createdAt: parseServerDate(s.created_at),
-      tags: s.tags || [],
-      audioUrl: getAudioUrl(s.audio_url, s.id),
-    }));
+    return (res.songs || []).map(toSong);
   }, [token]);
 
   // Studio tab, "Add an instrument": runs Lego on a song over its whole length, without mixing, and hands back the
@@ -2341,24 +2265,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
                   // generation IA (ditModel, lmModel, etc.) volontairement
                   // absents ici : une chanson enregistree au micro n'en a
                   // jamais.
-                  setSongs(prev => [{
-                    id: song.id,
-                    title: song.title,
-                    lyrics: song.lyrics,
-                    style: song.style,
-                    coverUrl: song.cover_url || song.coverUrl || getCoverUrl(song.id),
-                    duration: song.duration && song.duration > 0
-                      ? `${Math.floor(song.duration / 60)}:${String(Math.floor(song.duration % 60)).padStart(2, '0')}`
-                      : '0:00',
-                    createdAt: parseServerDate(song.created_at || song.createdAt),
-                    tags: song.tags || [],
-                    audioUrl: getAudioUrl(song.audio_url, song.id),
-                    isPublic: song.is_public,
-                    likeCount: song.like_count || 0,
-                    viewCount: song.view_count || 0,
-                    userId: song.user_id,
-                    creator: song.creator,
-                  } as Song, ...prev]);
+                  setSongs(prev => [toSong(song), ...prev]);
                   refreshWorkspaceSongIds();
                 }}
                 waitForJobsToDrain={waitForJobsToDrain}

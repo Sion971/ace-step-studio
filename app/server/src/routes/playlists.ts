@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { pool } from '../db/pool.js';
+import { SONG_COLUMNS } from '../db/song-columns.js';
 import { authMiddleware, optionalAuthMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { getStorageProvider } from '../services/storage/factory.js';
 import { importTrackId, importRowsAsSongs } from '../services/playlist-imports.js';
@@ -195,8 +196,7 @@ router.get('/:id', optionalAuthMiddleware, async (req: AuthenticatedRequest, res
 
         // Get songs
         const songsResult = await pool.query(
-            `SELECT s.id, s.title, s.lyrics, s.style, s.cover_url, s.audio_url, s.duration,
-                    s.user_id, s.is_public, u.username as creator, ps.added_at, ps.position
+            `SELECT ${SONG_COLUMNS}, u.username as creator, ps.added_at, ps.position
              FROM playlist_songs ps
              JOIN songs s ON ps.song_id = s.id
              JOIN users u ON s.user_id = u.id
