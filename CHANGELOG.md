@@ -3,6 +3,7 @@
 ## 2026-12-01
 
 ### Fixed
+- **Closing the Studio waits for the engine to be gone.** The engine got SIGTERM and a SIGKILL was planned 5 s later, but the server exited at once, so the SIGKILL was never sent: an engine stuck (in CUDA, for instance) stayed alive and kept the graphics card. Stopping the engine now waits for it to exit, sends SIGKILL after 5 s if it is still there, and gives up waiting 2 s later at most, so closing never hangs. Stopping the engine before a LoRA training waits the same way, so the training starts once the memory is really free (`services/pipeline-manager.shutdown.test.ts`). An unexpected error caught by the server is logged with its whole stack, not only its message.
 - **Cancelling the running generation no longer loses the next one.** With A running and B, C waiting, cancelling A took A out of the queue, then the end of A removed "the first job of the queue", which was by then B: B stayed "queued" forever and C ran. A finished job is now taken out by its id, so B runs next and C waits behind it (test `services/acestep-queue-cancel.test.ts`).
 
 ### Security

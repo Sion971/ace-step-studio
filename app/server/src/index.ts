@@ -54,8 +54,9 @@ process.on('unhandledRejection', (reason: unknown) => {
   const msg = (reason instanceof Error) ? reason.message : String(reason);
   console.error('[unhandledRejection]', msg);
 });
+// Kept running on purpose (same reason), but with the whole stack: a message alone does not say where it came from.
 process.on('uncaughtException', (err: Error) => {
-  console.error('[uncaughtException]', err.message);
+  console.error('[uncaughtException]', err?.stack || err?.message || String(err));
 });
 
 const app = express();

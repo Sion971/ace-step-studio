@@ -58,8 +58,9 @@ describe('pipelineManager start-up delay', () => {
     await load(proc);
     const started = manager.start();
     await vi.advanceTimersByTimeAsync(1_000);
-    await manager.stopForTraining();
+    const stopped = manager.stopForTraining(); // waits for the engine to exit
     proc.emit('exit', 1, null);
+    await stopped;
     await started;
     await vi.advanceTimersByTimeAsync(400_000);
     expect(warn.mock.calls.some(c => String(c[0]).includes('Startup timeout'))).toBe(false);

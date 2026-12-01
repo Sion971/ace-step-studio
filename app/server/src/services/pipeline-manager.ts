@@ -26,6 +26,10 @@ interface PipelineStatus {
   download: DownloadSnapshot;
 }
 
+/** Time an engine gets to exit after SIGTERM before SIGKILL, then the longest wait for its exit after SIGKILL. */
+const KILL_GRACE_MS = 5000;
+const KILL_WAIT_MAX_MS = 2000;
+
 class PipelineManager {
   private process: ChildProcess | null = null;
   private state: PipelineState = 'stopped';
@@ -464,23 +468,41 @@ class PipelineManager {
     }
   }
 
-  private killProcess() {
+  /**
+   * Stops the engine: SIGTERM, then SIGKILL after KILL_GRACE_MS if it is still there (taskkill /F on Windows). The promise
+   * settles once the process has exited, or at most KILL_WAIT_MAX_MS after SIGKILL, so a caller can wait for the card to be
+   * free (shutdown before the Studio exits, a training) and is never stuck. Callers that do not wait lose nothing.
+   */
+  private killProcess(): Promise<void> {
     this.clearStartupTimer();
-    if (!this.process?.pid) return;
     const proc = this.process;          // capture : évite de tuer un futur process
+    this.process = null;
+    if (!proc?.pid) return Promise.resolve();
+    if (proc.exitCode != null || proc.signalCode != null) return Promise.resolve();
+
+    let killTimer: NodeJS.Timeout | null = null;
+    let maxTimer: NodeJS.Timeout | null = null;
+    const exited = new Promise<void>((resolve) => {
+      if (typeof proc.once !== 'function') { resolve(); return; }
+      proc.once('exit', () => resolve());
+      maxTimer = setTimeout(resolve, KILL_GRACE_MS + KILL_WAIT_MAX_MS);
+    });
     try {
       if (process.platform === 'win32') {
         execSync(`taskkill /pid ${proc.pid} /T /F`, { stdio: 'ignore' });
       } else {
         proc.kill('SIGTERM');
-        setTimeout(() => {
+        killTimer = setTimeout(() => {
           try { proc.kill('SIGKILL'); } catch { /* already dead */ }
-        }, 5000);
+        }, KILL_GRACE_MS);
       }
     } catch {
       // Process may already be dead
     }
-    this.process = null;
+    return exited.finally(() => {
+      if (killTimer) clearTimeout(killTimer);
+      if (maxTimer) clearTimeout(maxTimer);
+    });
   }
 
 /** Arrêt temporaire (entraînement LoRA) : libère la VRAM, restart possible. */
@@ -489,7 +511,7 @@ class PipelineManager {
     this.wasStoppedForTraining = true;
     this.stopHealthCheck();
     console.log('[Pipeline] Stopping to free VRAM for training...');
-    this.killProcess();
+    await this.killProcess();
     this.state = 'stopped';
     this.message = 'Stopped (training)';
   }
@@ -498,7 +520,7 @@ class PipelineManager {
     this.isShuttingDown = true;
     this.stopHealthCheck();
     console.log('[Pipeline] Shutting down...');
-    this.killProcess();
+    await this.killProcess();
     this.state = 'stopped';
     this.message = 'Stopped';
   }
