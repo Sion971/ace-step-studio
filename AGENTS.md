@@ -27,7 +27,7 @@ ACE-Step-Studio/
 │   │   └── ui/gradio/api/           # Gradio API routes
 │   └── checkpoints/           # DiT + LM model weights
 └── app/                       # Web application
-    ├── index.html             # Entry point (uses CDN for Tailwind + esm.sh)
+    ├── index.html             # Entry point (everything bundled by Vite, no CDN)
     ├── App.tsx                # Root component, generation logic
     ├── components/            # React components
     │   ├── CreatePanel.tsx    # Generation UI (Simple + Custom modes)
@@ -136,9 +136,8 @@ When adding new song fields: update ALL places:
 
 - `npx vite build` → outputs to `app/dist/`
 - Express serves `dist/` as static files in production
-- CDN dependencies: Tailwind CSS (`cdn.tailwindcss.com`), React/Lucide via esm.sh importmap
-- **Lucide icons from CDN may not bundle properly.** Use inline SVG for icons not in the import list
-- Helmet CSP allows: `'self'`, `'unsafe-inline'`, `'unsafe-eval'`, `cdn.tailwindcss.com`, `esm.sh`
+- No CDN: Tailwind (`@tailwindcss/vite`), React and Lucide are bundled by Vite from `node_modules`
+- Helmet CSP (main page) allows `'self'`, `'unsafe-inline'`, `'unsafe-eval'` for scripts; no outside script host
 - After ANY frontend change, run `vite build` to update `dist/`
 
 ## Key Rules
@@ -150,7 +149,7 @@ When adding new song fields: update ALL places:
 5. **Test in browser** — check console for errors after changes
 6. **Default model:** `marcorez8/acestep-v15-xl-turbo-bf16` (7.5GB, BF16 precision)
 7. **Default LM:** `acestep-5Hz-lm-0.6B` (smallest, fastest)
-8. **Portable app** — no internet dependency at runtime (CDN is a known tech debt)
+8. **Portable app** — no internet dependency at runtime
 
 ## Environment Variables
 
@@ -207,11 +206,9 @@ into an MP4 by ffmpeg on the server (no effect, no frame drawn in the browser).
 
 ## Known Tech Debt
 
-- [ ] CDN dependencies (Tailwind CSS, esm.sh for React/GenAI) should be bundled locally
 - [ ] App.tsx has 3 manual song mappers — every new field must be added to all 3
 - [ ] LRC timestamps from ACE-Step can be inaccurate (cross-attention alignment is approximate)
 - [ ] TrainingPanel has hardcoded English strings
 - [ ] Progress bar for generation (predict() is blocking in Gradio)
-- [ ] Stop generation button not implemented
 - [ ] torchao INT8 quantization crashes after 7-8 GPU↔CPU offload cycles (AffineQuantizedTensor memory corruption)
-- [ ] macOS / Linux support (currently Windows only)
+- [ ] macOS support (Windows and Linux are supported)
