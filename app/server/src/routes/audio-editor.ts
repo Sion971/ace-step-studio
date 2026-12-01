@@ -26,11 +26,19 @@ try {
   // Dossier deja present
 }
 
+// The staged files are served on the Studio's own address (/audio-editor-staged): an extension a browser runs (.html, .svg…) would
+// let a file run as a page of the Studio. Only audio extensions are kept; anything else is stored as .wav, the editor's own format.
+const AUDIO_EXTENSIONS = new Set(['.wav', '.mp3', '.flac', '.ogg', '.oga', '.opus', '.m4a', '.aac', '.webm', '.aif', '.aiff']);
+
+export function stagedExtension(originalName: string): string {
+  const ext = path.extname(originalName || '').toLowerCase();
+  return AUDIO_EXTENSIONS.has(ext) ? ext : '.wav';
+}
+
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, config.audioEditorStaging.dir),
   filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname) || '.wav';
-    cb(null, `${uuidv4()}${ext}`);
+    cb(null, `${uuidv4()}${stagedExtension(file.originalname)}`);
   },
 });
 

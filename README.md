@@ -138,7 +138,7 @@ Both platforms here share the same setup: one [`uv`](https://github.com/astral-s
 | **Default View** | Everything not currently assigned to a workspace |
 | **Bottom Player** | Full-featured player with waveform and progress |
 | **Real-time Progress** | Live generation progress with queue position |
-| **LAN Access** | Use from any device on your local network |
+| **LAN Access** | Off by default (the Studio answers this machine only); start it with `STUDIO_LAN=1` to use it from another device of your local network |
 
 ### 🛠️ Built-in Tools
 | Feature | Description |
@@ -394,7 +394,7 @@ On the training page, **Small-card mode (weights by blocks)** lets a card of 2 G
 | **DCW disabled with a `pytorch_wavelets` warning** | Both installers patch this automatically (step 7 on Linux, step 5 on Windows) — if it's still happening, run `patch-pytorch-wavelets.py` manually against the relevant environment |
 | **`[Server] Pipeline start error: spawn UNKNOWN` at startup (Windows)** | Smart App Control (or another code-integrity policy) is blocking the unsigned Python, `ffmpeg` and DLLs of this folder. Keep it on and add an exclusion: PowerShell **as administrator**, `Add-MpPreference -ExclusionPath "C:\path\to\ace-step-studio"`, then start `run.bat` again (kept after a restart in the one case tested). The server now prints this help itself. Turning Smart App Control off also works but usually cannot be undone without resetting Windows. Check the state with `(Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy").VerifiedAndReputablePolicyState` (1 = enforced, 2 = evaluation, 0 = off); the blocks are logged in Event Viewer under Microsoft > Windows > CodeIntegrity > Operational |
 | **Songs show 0:00 duration** | Linux: `sudo apt install ffmpeg`. Windows: delete the `ffmpeg\` folder and re-run the installer |
-| **LAN access not working** | Check firewall allows the port you're running on (default 3001) |
+| **LAN access not working** | Since 2026-12-01 the Studio only answers this machine: start it with `STUDIO_LAN=1 ./run.sh` (Windows: `set STUDIO_LAN=1` then `run.bat`). Then check the firewall allows the port (default 3001) |
 
 More detail in `TROUBLESHOOTING.md`.
 

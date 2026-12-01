@@ -16,7 +16,6 @@ import { LISTED_DIT_MODELS, LISTED_LM_MODELS, downloadArgs, downloadPlan, isDown
 import {
   generateMusicViaAPI,
   getJobStatus,
-  getAudioStream,
   discoverEndpoints,
   checkSpaceHealth,
   cleanupJob,
@@ -1002,55 +1001,6 @@ router.post('/reset', authMiddleware, async (req: AuthenticatedRequest, res: Res
   } catch (error) {
     console.error('Reset error:', error);
     res.status(500).json({ error: 'Failed to reset' });
-  }
-});
-
-// Audio proxy endpoint
-router.get('/audio', async (req, res: Response) => {
-  try {
-    const audioPath = req.query.path as string;
-    if (!audioPath) {
-      res.status(400).json({ error: 'Path required' });
-      return;
-    }
-
-    const audioResponse = await getAudioStream(audioPath);
-
-    if (!audioResponse.ok) {
-      res.status(audioResponse.status).json({ error: 'Failed to fetch audio' });
-      return;
-    }
-
-    const contentType = audioResponse.headers.get('content-type');
-    if (contentType) {
-      res.setHeader('Content-Type', contentType);
-    }
-
-    const contentLength = audioResponse.headers.get('content-length');
-    if (contentLength) {
-      res.setHeader('Content-Length', contentLength);
-    }
-
-    const reader = audioResponse.body?.getReader();
-    if (!reader) {
-      res.status(500).json({ error: 'Failed to read audio stream' });
-      return;
-    }
-
-    const pump = async (): Promise<void> => {
-      const { done, value } = await reader.read();
-      if (done) {
-        res.end();
-        return;
-      }
-      res.write(value);
-      return pump();
-    };
-
-    await pump();
-  } catch (error) {
-    console.error('Audio proxy error:', error);
-    res.status(500).json({ error: 'Internal server error' });
   }
 });
 

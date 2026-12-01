@@ -2,6 +2,8 @@ import { writeFile, mkdir, copyFile, rm, readFile } from 'fs/promises';
 import { parseSeeds } from './seed-info.js';
 import { existsSync } from 'fs';
 import path from 'path';
+import os from 'os';
+import { localAudioFile, isInsideAny } from './local-audio.js';
 import { handle_file } from '@gradio/client';
 
 import { fileURLToPath } from 'url';
@@ -981,13 +983,22 @@ export function getJobRawResponse(jobId: string): unknown | null {
 // Audio helpers (unchanged)
 // ---------------------------------------------------------------------------
 
+/** Where the engine leaves its audio: the Studio folder (ACE-Step-1.5/gradio_outputs, temp/gradio…) and Gradio's temporary folder. */
+function engineOutputRoots(): string[] {
+  const roots = [path.resolve(ACESTEP_DIR, '..'), path.join(os.tmpdir(), 'gradio')];
+  if (process.env.GRADIO_TEMP_DIR) roots.push(process.env.GRADIO_TEMP_DIR);
+  return roots;
+}
+
 export async function getAudioStream(audioPath: string): Promise<Response> {
   if (audioPath.startsWith('http')) {
     return fetch(audioPath);
   }
 
   if (audioPath.startsWith('/audio/')) {
-    const localPath = path.join(AUDIO_DIR, audioPath.replace('/audio/', ''));
+    // Never leave the audio folder ("/audio/../…").
+    const localPath = localAudioFile(audioPath, AUDIO_DIR);
+    if (!localPath) return new Response(null, { status: 404 });
     try {
       const buffer = await readFile(localPath);
       const ext = localPath.endsWith('.flac') ? 'flac' : 'mpeg';
@@ -1001,8 +1012,12 @@ export async function getAudioStream(audioPath: string): Promise<Response> {
     }
   }
 
-  // Absolute path — try reading directly from disk (Gradio output files)
+  // Absolute path — try reading directly from disk (Gradio output files), but only from the folders the engine writes to.
   if (audioPath.startsWith('/')) {
+    if (!isInsideAny(audioPath, engineOutputRoots())) {
+      console.warn(`[audio] refused a path outside the engine folders: ${audioPath}`);
+      return new Response(null, { status: 403 });
+    }
     try {
       const buffer = await readFile(audioPath);
       const ext = audioPath.endsWith('.flac') ? 'flac' : audioPath.endsWith('.wav') ? 'wav' : 'mpeg';

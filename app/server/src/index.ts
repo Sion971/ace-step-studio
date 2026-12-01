@@ -44,6 +44,7 @@ import savedStylesRoutes from './routes/saved-styles.js';
 import { pipelineManager } from './services/pipeline-manager.js';
 import { maybeOpenBrowser } from './services/open-browser.js';
 import { windowsBlockHint } from './services/windows-block-hint.js';
+import { isLanMode, listenHost, localHostGuard } from './services/local-only.js';
 import { pool } from './db/pool.js';
 import './db/migrate.js';
 
@@ -58,6 +59,10 @@ process.on('uncaughtException', (err: Error) => {
 });
 
 const app = express();
+const lanMode = isLanMode();
+
+// This machine only, unless STUDIO_LAN=1 (see services/local-only.ts).
+app.use(localHostGuard(lanMode));
 
 // Security headers
 app.use(helmet({
@@ -465,7 +470,7 @@ async function startServer() {
   }
 
   function tryListen(port: number) {
-    const server = app.listen(port, '0.0.0.0', () => {
+    const server = app.listen(port, listenHost(lanMode), () => {
       config.port = port;
       console.log(`ACE-Step UI Server running on http://localhost:${port}`);
       console.log(`Environment: ${config.nodeEnv}`);
@@ -478,6 +483,7 @@ async function startServer() {
       // Open the browser right away: the first-launch screen shows the model downloads while the engine starts.
       maybeOpenBrowser({ managed: managePipeline, port });
 
+      if (!lanMode) return;
       import('os').then(os => {
         const nets = os.networkInterfaces();
         for (const name of Object.keys(nets)) {

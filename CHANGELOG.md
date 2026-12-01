@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-01
+
+### Security
+- **The Studio only answers this machine by default.** The server listened on every network interface, while it hands a token to whoever asks (`/api/auth/auto`, the single-user auto-login): any device of the local network could use it. It now listens on 127.0.0.1, and refuses a request whose `Host` is not `localhost`, `127.0.0.1` or `[::1]`, so a web page cannot reach it either by rebinding its own domain to 127.0.0.1 (DNS rebinding). `STUDIO_LAN=1` brings back the old behaviour (every interface, any name, the "LAN access" lines in the log), for someone who uses the Studio from another device; the Vite dev server follows the same switch (`services/local-only.ts`).
+- **No more reading any file through the audio proxy.** `GET /api/generate/audio?path=…`, called by nothing in the Studio and open without a token, read any absolute path of the machine, left the audio folder with `/audio/../`, and fetched any `http` address on the server's behalf. The route is gone. The function behind it, still used to fetch the engine's results, now stays in the audio folder and reads an absolute path only inside the Studio folder or Gradio's temporary folder.
+- **The audio editor's staging folder only keeps audio extensions.** A file sent to `POST /api/audio-editor/stage` kept the extension given by the client, and the folder is served on the Studio's address: an `.html` or `.svg` file would have run as a page of the Studio. Any extension other than an audio one (wav, mp3, flac, ogg, opus, m4a, aac, webm, aiff) is now stored as `.wav`.
+
 ## 2026-11-29
 
 ### Removed

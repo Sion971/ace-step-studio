@@ -8,7 +8,8 @@ export default defineConfig(({ mode }) => {
   return {
     server: {
       port: 3000,
-      host: '0.0.0.0',
+      // This machine only, like the Studio server (STUDIO_LAN=1 opens both to the local network).
+      host: process.env.STUDIO_LAN === '1' ? '0.0.0.0' : '127.0.0.1',
       proxy: {
         '/api': {
           target: 'http://127.0.0.1:3001',

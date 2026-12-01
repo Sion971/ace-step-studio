@@ -19,3 +19,12 @@ export function localAudioFile(audioUrl: unknown, audioDir: string): string | nu
   const file = path.resolve(root, rel);
   return file.startsWith(root + path.sep) ? file : null;
 }
+
+/** True when `file`, once resolved (".." removed), is inside one of `roots` (not the root itself). */
+export function isInsideAny(file: string, roots: string[]): boolean {
+  const resolved = path.resolve(file);
+  return roots.some((root) => {
+    const r = path.resolve(root);
+    return resolved.startsWith(r + path.sep);
+  });
+}
