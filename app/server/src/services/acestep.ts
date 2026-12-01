@@ -633,16 +633,9 @@ async function processQueue(): Promise<void> {
       }
     }
 
-    // Remove from queue after processing (whether success or failure)
-    jobQueue.shift();
-
-    // Update queue positions for remaining jobs
-    jobQueue.forEach((id, index) => {
-      const queuedJob = activeJobs.get(id);
-      if (queuedJob) {
-        queuedJob.queuePosition = index + 1;
-      }
-    });
+    // Remove from queue after processing (whether success or failure). By its id, not by its place: a cancel (cancelJob,
+    // cancelAllJobs) may already have taken it out, and then the first job of the queue is the next one, which must not be lost.
+    removeFromQueue(jobId);
   }
 
   isProcessingQueue = false;
@@ -1063,17 +1056,19 @@ export async function downloadAudioToBuffer(remoteUrl: string): Promise<{ buffer
   return { buffer, size: buffer.length };
 }
 
+/** Takes a job out of the queue (nothing if it is no longer there) and renumbers the jobs behind it. */
+function removeFromQueue(jobId: string): void {
+  const index = jobQueue.indexOf(jobId);
+  if (index === -1) return;
+  jobQueue.splice(index, 1);
+  jobQueue.forEach((id, i) => {
+    const queuedJob = activeJobs.get(id);
+    if (queuedJob) queuedJob.queuePosition = i + 1;
+  });
+}
+
 export function cancelJob(jobId: string): boolean {
-  // Remove from queue if still queued
-  const queueIdx = jobQueue.indexOf(jobId);
-  if (queueIdx !== -1) {
-    jobQueue.splice(queueIdx, 1);
-    // Update positions for remaining jobs
-    jobQueue.forEach((id, index) => {
-      const queuedJob = activeJobs.get(id);
-      if (queuedJob) queuedJob.queuePosition = index + 1;
-    });
-  }
+  removeFromQueue(jobId);
 
   const job = activeJobs.get(jobId);
   if (!job) return false;
