@@ -19,7 +19,7 @@ import { classifyGenerationFailure, friendlyTimeoutMessage, friendlyCudaRestartM
 import { aiCover, waitForCoverBeforeGeneration } from './ai-cover.js';
 import { pipelineManager } from './pipeline-manager.js';
 import { isModelSwitching, waitForModelSwitch } from './model-switch.js';
-import { getGradioClient, resetGradioClient, isGradioAvailable, callInitServiceWrapper, fetchCurrentInitServiceValues, MAIN_MODEL_PATH_COMPONENT_ID } from './gradio-client.js';
+import { getGradioClient, resetGradioClient, isGradioAvailable } from './gradio-client.js';
 import { gradioAudioExtension } from './gradio-audio-ext.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -488,89 +488,6 @@ const ENGINE_RESTART_WAIT_MAX_MS = 5 * 60_000;
 // Health check - verify Gradio app is reachable
 export async function checkSpaceHealth(): Promise<boolean> {
   return isGradioAvailable();
-}
-
-// ---------------------------------------------------------------------------
-// Model switching — call /v1/init to change the active DiT model
-// ---------------------------------------------------------------------------
-
-async function getActiveModel(): Promise<string | null> {
-  try {
-    // Lit depuis la MEME source que callInitServiceWrapper (/config),
-    // plutot que /v1/models — coherence avec le reste : eviter une
-    // troisieme source d'etat potentiellement, elle aussi, deconnectee
-    // de ce que init_service_wrapper considere reellement comme actif.
-    const values = await fetchCurrentInitServiceValues();
-    const model = values.get(MAIN_MODEL_PATH_COMPONENT_ID);
-    return typeof model === 'string' ? model : null;
-  } catch {
-    return null;
-  }
-}
-
-// HuggingFace repo mapping for auto-download
-// La cle n'a jamais le prefixe "marcorez8/" — elle doit correspondre
-// exactement au nom de dossier reel sur le disque et a l'alias interne
-// qu'ACE-Step-1.5 utilise lui-meme pour son propre telechargement
-// automatique (confirme via son journal : "DiT model
-// 'acestep-v15-xl-turbo-bf16' not found"). Le prefixe "marcorez8/"
-// n'apparait que dans la VALEUR, le vrai depot HuggingFace complet.
-const MODEL_HF_REPOS: Record<string, string> = {
-  'acestep-v15-xl-turbo': 'ACE-Step/acestep-v15-xl-turbo',
-  'acestep-v15-xl-base': 'ACE-Step/acestep-v15-xl-base',
-  'acestep-v15-xl-sft': 'ACE-Step/acestep-v15-xl-sft',
-  'acestep-v15-xl-turbo-bf16': 'marcorez8/acestep-v15-xl-turbo-bf16',
-  'acestep-v15-xl-base-bf16': 'marcorez8/acestep-v15-xl-base-bf16',
-};
-
-async function ensureModelDownloaded(ditModel: string): Promise<void> {
-  const checkpointsDir = path.join(ACESTEP_DIR, 'checkpoints');
-  const modelDir = path.join(checkpointsDir, ditModel);
-  if (existsSync(modelDir)) return; // already downloaded
-
-  const hfRepo = MODEL_HF_REPOS[ditModel];
-  if (!hfRepo) {
-    console.warn(`[Model] Unknown model '${ditModel}', skipping auto-download`);
-    return;
-  }
-
-  console.log(`[Model] Auto-downloading '${hfRepo}' to '${modelDir}'...`);
-  const pythonPath = resolvePythonPath(ACESTEP_DIR);
-  const { execSync } = await import('child_process');
-  try {
-    execSync(
-      `"${pythonPath}" -m huggingface_hub.commands.huggingface_cli download ${hfRepo} --local-dir "${modelDir}"`,
-      { stdio: 'inherit', timeout: 3600_000, env: { ...process.env, HF_HUB_ENABLE_HF_TRANSFER: '1', PYTHONIOENCODING: 'utf-8' } }
-    );
-    console.log(`[Model] Downloaded '${ditModel}' successfully`);
-  } catch (err) {
-    console.error(`[Model] Failed to download '${ditModel}':`, err);
-    throw new Error(`Failed to download model '${ditModel}'`);
-  }
-}
-
-async function switchModelIfNeeded(ditModel: string): Promise<void> {
-  const activeModel = await getActiveModel();
-  if (activeModel === ditModel) return; // already loaded, no-op
-
-  // Auto-download if not on disk
-  await ensureModelDownloaded(ditModel);
-
-  console.log(`[Model] Switching from '${activeModel ?? 'unknown'}' to '${ditModel}'`);
-
-  // Passe par le MEME mecanisme que la bascule de quantification
-  // (init_service_wrapper, lisant l'etat live via /config), plutot que
-  // par l'ancien /v1/init REST — confirme en pratique par Sion971 :
-  // ces deux points d'entree ne partageaient pas leur propre notion de
-  // "l'etat actuel", provoquant une regression silencieuse et surprenante
-  // (basculer la quantification APRES un changement de modele via
-  // /v1/init rechargeait le modele de DEMARRAGE, /v1/init ne mettant
-  // jamais a jour l'etat que lit init_service_wrapper). Un seul point
-  // d'entree partage elimine ce risque de desynchronisation par
-  // construction.
-  await callInitServiceWrapper(new Map([[MAIN_MODEL_PATH_COMPONENT_ID, ditModel]]));
-
-  console.log(`[Model] Switched to '${ditModel}'`);
 }
 
 // Discover endpoints (for compatibility)

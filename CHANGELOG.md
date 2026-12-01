@@ -3,8 +3,12 @@
 ## 2026-12-01
 
 ### Fixed
+- **The card's figures no longer freeze the server.** `/system-info`, asked every few seconds by the page, ran `nvidia-smi` synchronously: while it answered (up to its 3 s limit when the driver is busy), the whole server stood still, requests, queue and progress included. It now runs without blocking (`services/gpu-stats.ts`); the 2 s cache and the one-minute pause without an NVIDIA card are unchanged.
 - **Closing the Studio waits for the engine to be gone.** The engine got SIGTERM and a SIGKILL was planned 5 s later, but the server exited at once, so the SIGKILL was never sent: an engine stuck (in CUDA, for instance) stayed alive and kept the graphics card. Stopping the engine now waits for it to exit, sends SIGKILL after 5 s if it is still there, and gives up waiting 2 s later at most, so closing never hangs. Stopping the engine before a LoRA training waits the same way, so the training starts once the memory is really free (`services/pipeline-manager.shutdown.test.ts`). An unexpected error caught by the server is logged with its whole stack, not only its message.
 - **Cancelling the running generation no longer loses the next one.** With A running and B, C waiting, cancelling A took A out of the queue, then the end of A removed "the first job of the queue", which was by then B: B stayed "queued" forever and C ran. A finished job is now taken out by its id, so B runs next and C waits behind it (test `services/acestep-queue-cancel.test.ts`).
+
+### Removed
+- **An unused automatic model download.** `switchModelIfNeeded` and `ensureModelDownloaded` in `services/acestep.ts` were called by nothing; the second would have blocked the whole server for up to an hour during a download. Models are downloaded by the model menu (`GET /api/generate/download-model`, which streams its progress and does not block).
 
 ### Security
 - **The Studio only answers this machine by default.** The server listened on every network interface, while it hands a token to whoever asks (`/api/auth/auto`, the single-user auto-login): any device of the local network could use it. It now listens on 127.0.0.1, and refuses a request whose `Host` is not `localhost`, `127.0.0.1` or `[::1]`, so a web page cannot reach it either by rebinding its own domain to 127.0.0.1 (DNS rebinding). `STUDIO_LAN=1` brings back the old behaviour (every interface, any name, the "LAN access" lines in the log), for someone who uses the Studio from another device; the Vite dev server follows the same switch (`services/local-only.ts`).

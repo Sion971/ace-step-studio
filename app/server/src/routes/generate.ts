@@ -64,9 +64,12 @@ function makeCoverGate(jobId: string): CoverGate {
   };
 }
 
+import { readGpuStats } from '../services/gpu-stats.js';
+
 // Le serveur tourne en ESM : `__dirname` n'existe pas. On le reconstruit
 // depuis l'URL du module courant.
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+
 const router = Router();
 
 // Auto-generate a song title from lyrics or style when none is provided
@@ -1094,23 +1097,13 @@ router.get('/system-info', async (_req, res: Response) => {
     return;
   }
 
-  const { execSync } = await import('child_process');
   const os = await import('os');
 
   let gpu = 'N/A', vram_total = 0, vram_used = 0, gpu_util = 0, gpu_temp = 0;
 
   try {
     if (now < nvidiaSmiRetryAt) throw new Error('nvidia-smi indisponible');
-    const smi = execSync(
-      'nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu,temperature.gpu --format=csv,noheader,nounits',
-      { encoding: 'utf-8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }
-    ).trim();
-    const parts = smi.split(',').map(s => s.trim());
-    gpu = parts[0] || 'NVIDIA GPU';
-    vram_total = Math.round(parseInt(parts[1] || '0') / 1024 * 10) / 10; // MiB to GB
-    vram_used = Math.round(parseInt(parts[2] || '0') / 1024 * 10) / 10;
-    gpu_util = parseInt(parts[3] || '0');
-    gpu_temp = parseInt(parts[4] || '0');
+    ({ gpu, vram_total, vram_used, gpu_util, gpu_temp } = await readGpuStats());
   } catch {
     if (now >= nvidiaSmiRetryAt) nvidiaSmiRetryAt = now + 60_000;
   }
