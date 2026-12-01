@@ -93,7 +93,6 @@ def init_handler(AceStepHandler, args, ace_root: str):
     wanted = {
         "project_root": ace_root,
         "checkpoint_path": args.checkpoint,
-        "checkpoint_path": args.checkpoint,
         "checkpoint": args.checkpoint,
         "config_path": args.config,
         "config": args.config,

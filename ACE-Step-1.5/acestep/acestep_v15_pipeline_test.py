@@ -149,5 +149,18 @@ class PipelineStartupBackendTests(unittest.TestCase):
         self.assertEqual("pt", captured["init_params"]["backend"])
 
 
+class AllowedPathsTests(unittest.TestCase):
+    """--allowed-path values may hold several folders separated by commas."""
+
+    def test_splits_commas_and_drops_repeats(self) -> None:
+        got = acestep_v15_pipeline._expand_allowed_paths(
+            "/s/out", ["/home/u/Musique", "/home/u/Musique, /data/samples ,,/s/out"]
+        )
+        self.assertEqual(got, ["/s/out", "/home/u/Musique", "/data/samples"])
+
+    def test_no_value(self) -> None:
+        self.assertEqual(acestep_v15_pipeline._expand_allowed_paths("/s/out", []), ["/s/out"])
+
+
 if __name__ == "__main__":
     unittest.main()

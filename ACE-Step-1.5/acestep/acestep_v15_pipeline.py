@@ -145,6 +145,21 @@ def create_demo(init_params=None, language="en"):
     return demo
 
 
+def _expand_allowed_paths(output_dir: str, values: list[str]) -> list[str]:
+    """Folders Gradio may serve: the output folder, then each --allowed-path.
+
+    A value may hold several folders separated by commas (EXTRA_ALLOWED_PATHS in run.sh / run.bat is passed whole):
+    each one becomes its own entry. Empty entries and repeats are dropped.
+    """
+    allowed = [output_dir]
+    for value in values or []:
+        for p in str(value).split(","):
+            p = p.strip()
+            if p and p not in allowed:
+                allowed.append(p)
+    return allowed
+
+
 def _resolve_startup_lm_backend(requested_backend: str | None, gpu_config) -> str:
     """Resolve the startup LM backend against hardware compatibility restrictions."""
     resolved_backend = resolve_lm_backend(requested_backend, gpu_config)
@@ -665,10 +680,7 @@ def main():
             auth = (args.auth_username, args.auth_password)
             print("Authentication enabled")
 
-        allowed_paths = [output_dir]
-        for p in args.allowed_path:
-            if p and p not in allowed_paths:
-                allowed_paths.append(p)
+        allowed_paths = _expand_allowed_paths(output_dir, args.allowed_path)
 
         # Enable API endpoints if requested
         if args.enable_api:

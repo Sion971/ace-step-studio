@@ -11,6 +11,7 @@ import { exportLora, LoraExportError } from '../services/lora-export.js';
 import { recordTrainingStart } from '../services/training-info.js';
 import { config } from '../config/index.js';
 import { resolvePythonPath } from '../services/acestep.js';
+import { trainingAudioRoots, isServableTrainingAudio, TRAINING_AUDIO_MIME } from '../services/training-audio-path.js';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -300,23 +301,15 @@ router.get('/audio', (req, _res, next) => {
       return;
     }
 
-// Protection contre la traversée de chemin.
+// Protection contre la traversée de chemin, et seulement des fichiers audio.
     // Gradio copie les fichiers uploadés dans <studio>/temp/gradio/, soit un
-    // niveau au-dessus d'ACE-Step-1.5 : les deux racines sont autorisées.
+    // niveau au-dessus d'ACE-Step-1.5 : ces racines sont autorisées.
     const resolved = path.resolve(filePath);
-    const studioRoot = path.resolve(aceStepDir, '..');
-    const allowedRoots = [
-      aceStepDir,
-      path.join(studioRoot, 'temp'),
-      path.join(studioRoot, 'output'),
-    ];
+    const allowedRoots = trainingAudioRoots(aceStepDir);
 
-    if (!allowedRoots.some(root => resolved.startsWith(root + path.sep) || resolved === root)) {
+    if (!isServableTrainingAudio(resolved, allowedRoots)) {
       console.warn(`[Training] Accès refusé : ${resolved}`);
-      res.status(403).json({
-        error: 'Access denied: path outside allowed directories',
-        allowedRoots,
-      });
+      res.status(403).json({ error: 'Access denied: not an audio file of the Studio folders' });
       return;
     }
 
@@ -325,17 +318,7 @@ router.get('/audio', (req, _res, next) => {
       return;
     }
 
-    // Determine content type
-    const ext = path.extname(resolved).toLowerCase();
-    const mimeTypes: Record<string, string> = {
-      '.wav': 'audio/wav',
-      '.mp3': 'audio/mpeg',
-      '.flac': 'audio/flac',
-      '.ogg': 'audio/ogg',
-      '.opus': 'audio/opus',
-    };
-
-    res.setHeader('Content-Type', mimeTypes[ext] || 'application/octet-stream');
+    res.setHeader('Content-Type', TRAINING_AUDIO_MIME[path.extname(resolved).toLowerCase()]);
     res.sendFile(resolved);
   } catch (error) {
     console.error('[Training] Audio proxy error:', error);

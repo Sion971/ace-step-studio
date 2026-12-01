@@ -60,15 +60,30 @@ function extractLoudnormJson(stderr: string): LoudnormMeasurement {
   return JSON.parse(stderr.slice(start, end + 1));
 }
 
+/**
+ * The loudness targets asked, each within the range ffmpeg's loudnorm accepts (I -70..-5 LUFS, TP -9..0 dBTP, LRA 1..50 LU),
+ * else its default. A plain "|| default" turned a true peak of 0 dBTP into -1.
+ */
+export function parseLoudnormTargets(body: unknown): { targetI: number; targetTP: number; targetLRA: number } {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const pick = (v: unknown, min: number, max: number, fallback: number) => {
+    const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
+    return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
+  };
+  return {
+    targetI: pick(b.targetI, -70, -5, -14),
+    targetTP: pick(b.targetTP, -9, 0, -1),
+    targetLRA: pick(b.targetLRA, 1, 50, 11),
+  };
+}
+
 router.post('/normalize', upload.single('audio'), async (req: Request, res: Response) => {
   if (!req.file) {
     res.status(400).json({ error: 'No audio file received (field "audio" expected).' });
     return;
   }
 
-  const targetI = parseFloat(req.body?.targetI) || -14;
-  const targetTP = parseFloat(req.body?.targetTP) || -1.0;
-  const targetLRA = parseFloat(req.body?.targetLRA) || 11;
+  const { targetI, targetTP, targetLRA } = parseLoudnormTargets(req.body);
   // Mastering facultatif, applique avant la mesure ET avant la correction : la loudness est mesuree sur le son deja masterise.
   const mastering = parseMasteringSettings(req.body);
   const masteringChain = buildMasteringFilter(mastering);
