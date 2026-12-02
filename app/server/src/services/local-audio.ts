@@ -5,6 +5,7 @@
 // URL, so reading one here gives nothing more than the URL already does.
 
 import path from 'node:path';
+import { unlink } from 'node:fs/promises';
 
 export function localAudioFile(audioUrl: unknown, audioDir: string): string | null {
   if (typeof audioUrl !== 'string' || !audioUrl) return null;
@@ -48,4 +49,23 @@ export function studioAudioPath(audioUrl: string, audioDir: string, roots: strin
   if (audioUrl.startsWith('/audio/')) return localAudioFile(audioUrl, audioDir) ?? '';
   if (path.isAbsolute(audioUrl) && isInsideAny(audioUrl, roots)) return path.resolve(audioUrl);
   return '';
+}
+
+/** A file the engine's output is first copied to (services/acestep.ts): `job_<time>_<random>_<n>.<ext>`, at the root. */
+const ENGINE_COPY = /^job_\d+_[a-z0-9]+_\d+\.(flac|mp3|wav|ogg|opus|m4a|aac)$/i;
+
+/**
+ * Deletes the engine's temporary copy behind `audioUrl` once its song is stored under the user's folder (routes/generate.ts).
+ * Every generation left one at the root of the audio folder, never read again: a second copy of each song and of each
+ * rejected variation (41.8 GB on one install). Only such a file, directly in `audioDir`, is ever removed. True if it was.
+ */
+export async function removeEngineCopy(audioUrl: string, audioDir: string): Promise<boolean> {
+  const file = localAudioFile(audioUrl, audioDir);
+  if (!file || path.dirname(file) !== path.resolve(audioDir) || !ENGINE_COPY.test(path.basename(file))) return false;
+  try {
+    await unlink(file);
+    return true;
+  } catch {
+    return false;
+  }
 }

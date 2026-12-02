@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import { pool } from '../db/pool.js';
 import { generateUUID } from '../db/sqlite.js';
 import { config } from '../config/index.js';
+import { removeEngineCopy } from '../services/local-audio.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { blockWhileTraining } from '../middleware/training-busy.js';
 import { wantsFavoriteStyle } from '../services/empty-style.js';
@@ -740,6 +741,9 @@ router.get('/status/:jobId', authMiddleware, async (req: AuthenticatedRequest, r
 
                 localPaths.push(storedPath);
                 insertedSongIds.push(songId);
+                // The song is stored under the user's folder: the engine's temporary copy at the root of the audio folder
+                // is never read again (it piled up, one per song and per rejected variation).
+                await removeEngineCopy(audioUrl, config.storage.audioDir);
               } catch (downloadError) {
                 console.error(`Failed to download audio ${i + 1}:`, downloadError);
                 // Still create song record with remote URL.

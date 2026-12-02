@@ -17,6 +17,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Writable } from 'node:stream';
+import { finished } from 'node:stream/promises';
 
 export interface BackupPaths {
   dbPath: string;
@@ -198,6 +199,8 @@ export async function writeLibraryBackup(opts: BackupOptions, out: Writable): Pr
         else reject(new Error(`tar exited with ${code}: ${stderr.trim().slice(0, 500)}`));
       });
     });
+    // tar is done; wait until the last bytes are written out too (a file, or the HTTP response).
+    await finished(out);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import path from 'node:path';
-import { localAudioFile, isInsideAny, studioAudioPath } from './local-audio.js';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { localAudioFile, isInsideAny, studioAudioPath, removeEngineCopy } from './local-audio.js';
 
 const DIR = path.resolve('/srv/studio/public/audio');
 
@@ -46,5 +48,26 @@ describe('studioAudioPath', () => {
   });
   it('leaves an outside web address as it is (the caller fetches it, it is not a file)', () => {
     expect(studioAudioPath('https://example.com/a.mp3', AUDIO, ROOTS)).toBe('https://example.com/a.mp3');
+  });
+});
+
+describe('removeEngineCopy', () => {
+  it("deletes the engine's temporary copy at the root of the audio folder once the song is stored", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'engine-copy-'));
+    writeFileSync(path.join(dir, 'job_1793013945065_fh7tyjv_0.flac'), 'x');
+    expect(await removeEngineCopy('/audio/job_1793013945065_fh7tyjv_0.flac', dir)).toBe(true);
+    expect(existsSync(path.join(dir, 'job_1793013945065_fh7tyjv_0.flac'))).toBe(false);
+    rmSync(dir, { recursive: true, force: true });
+  });
+  it('touches nothing else: a stored song, a sub-folder, a way out, a remote address, a missing file', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'engine-copy-'));
+    mkdirSync(path.join(dir, 'u1'));
+    writeFileSync(path.join(dir, 'u1', 'job_1_0.flac'), 'x');
+    writeFileSync(path.join(dir, 'song.flac'), 'x');
+    for (const url of ['/audio/u1/job_1_0.flac', '/audio/song.flac', '/audio/../job_1_0.flac', 'http://host:8001/job_1_0.flac', '/audio/job_9_0.flac'])
+      expect(await removeEngineCopy(url, dir), url).toBe(false);
+    expect(existsSync(path.join(dir, 'u1', 'job_1_0.flac'))).toBe(true);
+    expect(existsSync(path.join(dir, 'song.flac'))).toBe(true);
+    rmSync(dir, { recursive: true, force: true });
   });
 });
