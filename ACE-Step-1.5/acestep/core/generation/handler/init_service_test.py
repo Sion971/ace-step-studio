@@ -881,10 +881,13 @@ class InitServiceMixinTests(unittest.TestCase):
         self.assertGreaterEqual(move_quant.call_count, 1)
 
     def test_empty_cache_routes_to_cuda(self):
-        """It routes cache clearing to CUDA when the host device is CUDA."""
+        """It synchronizes then clears the CUDA cache when the host device is CUDA."""
         host = _Host(project_root="K:/fake_root", device="cuda")
-        with patch("torch.cuda.is_available", return_value=True), patch("torch.cuda.empty_cache") as empty_cache:
+        with patch("torch.cuda.is_available", return_value=True), \
+                patch("torch.cuda.synchronize") as synchronize, \
+                patch("torch.cuda.empty_cache") as empty_cache:
             host._empty_cache()
+            synchronize.assert_called_once()
             empty_cache.assert_called_once()
 
     def test_empty_cache_routes_to_xpu(self):

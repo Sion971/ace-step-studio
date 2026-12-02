@@ -118,6 +118,15 @@ Never write a new hand-made `{ id: s.id, title: s.title, ... }` conversion: that
 
 `ACE-Step-1.5/` is a patched copy of the official engine. `ENGINE_PATCHES.md` lists every file that differs from the official commit it started from (e34ab47, 2026-04-30), with the Studio commits behind each change. After changing the engine, regenerate it: clone the official repository, check out e34ab47, then `python3 engine-patches.py <that checkout>`.
 
+Its unit tests (about 1 650, no model, no card) run in CI, job `engine` of `.github/workflows/ci.yml`. To run them on this machine, from `ACE-Step-1.5/` with the Studio's venv:
+
+```bash
+uv pip install --python ../.venv pytest   # once
+CUDA_VISIBLE_DEVICES= ../.venv/bin/python -m pytest -q -p no:cacheprovider -o python_files="*_test.py test_*.py" acestep
+```
+
+When a change to the engine breaks a test, decide which is right: the test describes the old behaviour (update it, and say why in its docstring) or the change broke something (fix the code). On 2026-12-02 the 40 tests that failed were all old (39 fail the same way in the official engine at e34ab47).
+
 ## i18n
 
 6 languages: `en`, `fr`, `ru`, `zh`, `ja`, `ko`. Files in `app/i18n/`.

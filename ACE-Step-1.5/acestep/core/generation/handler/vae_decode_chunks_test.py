@@ -25,7 +25,10 @@ class VaeDecodeChunksMixinTests(unittest.TestCase):
         self.assertEqual(tuple(out.shape), (1, 2, 12))
 
     def test_overlap_adjustment_reduces_invalid_overlap(self):
-        """Invalid overlap should be reduced until stride becomes positive."""
+        """Invalid overlap should be halved until stride becomes positive, never below the floor of 4.
+
+        (The floor came after this test was written: an overlap of 3 is now left as it is, so the case uses 10 -> 5.)
+        """
         host = _ChunksHost()
 
         def _capture_gpu(latents, stride, overlap, num_steps):
@@ -35,8 +38,8 @@ class VaeDecodeChunksMixinTests(unittest.TestCase):
             return torch.ones(1, 2, 4)
 
         host._tiled_decode_gpu = _capture_gpu
-        out = host._tiled_decode_inner(torch.zeros(1, 4, 10), chunk_size=4, overlap=3, offload_wav_to_cpu=False)
-        self.assertEqual(host.recorded["overlap"], 1)
+        out = host._tiled_decode_inner(torch.zeros(1, 4, 40), chunk_size=16, overlap=10, offload_wav_to_cpu=False)
+        self.assertEqual(host.recorded["overlap"], 5)
         self.assertEqual(tuple(out.shape), (1, 2, 4))
 
     def test_oom_fallback_gpu_to_offload_path(self):

@@ -1,5 +1,6 @@
 """Tests for enhanced sampler modes in dit_generate.py (issue #957)."""
 
+import importlib.util
 import unittest
 from unittest.mock import MagicMock
 
@@ -10,6 +11,18 @@ from acestep.models.mlx.dit_generate import (
     get_timestep_schedule,
     mlx_generate_diffusion,
 )
+
+
+def _has_mlx_core() -> bool:
+    """True when ``mlx.core`` can be imported (Apple Silicon only)."""
+    try:
+        return importlib.util.find_spec("mlx.core") is not None
+    except ModuleNotFoundError:
+        return False
+
+
+# The diffusion loop runs on MLX arrays: those tests only run where MLX is installed (macOS on Apple Silicon).
+needs_mlx = unittest.skipUnless(_has_mlx_core(), "MLX is only available on supported Apple Silicon environments.")
 
 
 def _make_fake_decoder():
@@ -41,6 +54,7 @@ class SamplerModeValidationTests(unittest.TestCase):
         self.assertIn("euler", VALID_SAMPLER_MODES)
         self.assertIn("heun", VALID_SAMPLER_MODES)
 
+    @needs_mlx
     def test_invalid_sampler_mode_raises(self):
         with self.assertRaises(ValueError):
             mlx_generate_diffusion(
@@ -53,6 +67,7 @@ class SamplerModeValidationTests(unittest.TestCase):
             )
 
 
+@needs_mlx
 class EulerSamplerTests(unittest.TestCase):
     """Verify default Euler sampler produces valid output."""
 
@@ -89,6 +104,7 @@ class EulerSamplerTests(unittest.TestCase):
         self.assertFalse(np.any(np.isnan(result["target_latents"])))
 
 
+@needs_mlx
 class HeunSamplerTests(unittest.TestCase):
     """Verify Heun (second-order) sampler produces valid output."""
 
@@ -171,6 +187,7 @@ class HeunSamplerTests(unittest.TestCase):
         self.assertTrue(any("not supported with SDE" in msg for msg in cm.output))
 
 
+@needs_mlx
 class VelocityNormClampTests(unittest.TestCase):
     """Verify velocity norm clamping produces valid output."""
 
@@ -205,6 +222,7 @@ class VelocityNormClampTests(unittest.TestCase):
         self.assertFalse(np.any(np.isnan(result["target_latents"])))
 
 
+@needs_mlx
 class VelocityEMATests(unittest.TestCase):
     """Verify velocity EMA smoothing produces valid output."""
 

@@ -1,6 +1,7 @@
 name: Tests
 
-# Type check and unit tests of the app and the server, then an end-to-end test of the Studio's editor in a real browser.
+# Type check and unit tests of the app and the server, the engine's unit tests (CPU, no models), then an end-to-end test of
+# the Studio's editor in a real browser.
 on:
   push:
     branches: [master]
@@ -44,6 +45,35 @@ jobs:
       - name: Unit tests (app and server)
         working-directory: app
         run: npm test
+
+  engine:
+    name: Engine unit tests (CPU, no models)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # The packages of install.sh (step 6), with PyTorch built for the CPU: the tests load no model and need no card.
+      - name: PyTorch (CPU) and the engine's packages
+        run: |
+          pip install torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install "transformers>=4.51.0,<4.58.0" "huggingface-hub<1.0" gradio==6.2.0 matplotlib \
+            scipy soundfile loguru einops accelerate fastapi diskcache "uvicorn[standard]" \
+            numba vector-quantize-pytorch "torchao>=0.17.0,<0.18.0" toml peft modelscope \
+            tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors \
+            xxhash "pytorch-wavelets>=1.3.0" "pywavelets>=1.9.0" "bitsandbytes>=0.50.0" pytest
+          pip install "diffusers==0.40.0" --no-deps
+          pip install -e ACE-Step-1.5/ --no-deps
+          python patch-pytorch-wavelets.py
+          python -c "import torch; print('torch', torch.__version__); assert torch.__version__.startswith('2.11.0'), 'torch was replaced'"
+      # pytest also runs the unittest classes; the MLX tests skip themselves off Apple Silicon.
+      - name: Engine tests
+        working-directory: ACE-Step-1.5
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+        run: python -m pytest -q -p no:cacheprovider -o python_files="*_test.py test_*.py" acestep
 
   studio-e2e:
     name: Studio editor, end to end

@@ -20,6 +20,7 @@ class ReferenceAudioValidationTests(unittest.TestCase):
         handler.vae = object()
         handler.text_tokenizer = object()
         handler.text_encoder = object()
+        handler.config = None  # set by __init__, which this test skips
         handler.batch_size = 1
         handler.sample_rate = 48000
         handler.current_offload_cost = 0.0

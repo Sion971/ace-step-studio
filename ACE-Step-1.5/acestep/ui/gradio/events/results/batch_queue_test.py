@@ -156,7 +156,7 @@ class StoreBatchInQueueTests(unittest.TestCase):
         self.assertEqual(offloaded.device.type, "cpu")
 
     def test_store_offloads_only_previous_batch_cuda_tensors(self):
-        """Only the immediately preceding batch's CUDA tensors should be offloaded."""
+        """The preceding batch keeps its tensors; older batches drop theirs to bound RAM."""
         import torch
         tensor_a = torch.ones(1)
         tensor_b = torch.ones(2)
@@ -171,9 +171,10 @@ class StoreBatchInQueueTests(unittest.TestCase):
             generation_info="info",
             seeds="7",
         )
-        # Both batch 0 and batch 1 should still have their tensors (CPU tensors are untouched)
-        self.assertIn("pred_latents", queue[0]["extra_outputs"])
-        self.assertIn("pred_latents", queue[1]["extra_outputs"])
+        # The previous batch keeps its tensor (a CPU tensor is left as it is); a batch two or more behind loses its
+        # tensors, which can weigh several GB each, and keeps the rest of its outputs.
+        self.assertNotIn("pred_latents", queue[0]["extra_outputs"])
+        self.assertIs(queue[1]["extra_outputs"]["pred_latents"], tensor_b)
 
     def test_store_first_batch_no_prev_cleanup(self):
         """Storing the first batch (index 0) should not fail when there is no previous batch."""

@@ -5,8 +5,16 @@ import importlib.util
 import unittest
 
 
+def _has_mlx_core() -> bool:
+    """True when ``mlx.core`` can be imported (find_spec raises when the ``mlx`` package itself is missing)."""
+    try:
+        return importlib.util.find_spec("mlx.core") is not None
+    except ModuleNotFoundError:
+        return False
+
+
 @unittest.skipUnless(
-    importlib.util.find_spec("mlx.core") is not None,
+    _has_mlx_core(),
     "MLX is only available on supported Apple Silicon environments.",
 )
 class MLXStaticBufferMaterializationTests(unittest.TestCase):

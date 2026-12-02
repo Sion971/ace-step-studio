@@ -54,9 +54,13 @@ class TestEnforceEagerWhenFlashAttnMissing(unittest.TestCase):
 
         captured = {}
 
-        def fake_init_vllm(model_path: str, enforce_eager: bool = False) -> str:
+        def fake_init_vllm(model_path: str, enforce_eager: bool = False, has_triton: bool = True) -> str:
             captured["enforce_eager"] = enforce_eager
             return "✅ ok"
+
+        # Without these, initialize() never reaches nano-vllm on a machine with no GPU: the preflight check, or the free-VRAM
+        # check (mem_get_info fails), sends it to the PyTorch backend, and every test read None. Triton is made importable
+        # so that only flash_attn and the device name decide.
 
         with patch("importlib.util.find_spec", return_value=find_spec_return), \
              patch("os.path.exists", return_value=True), \
@@ -67,6 +71,10 @@ class TestEnforceEagerWhenFlashAttnMissing(unittest.TestCase):
              patch("torch.cuda.empty_cache"), \
              patch("torch.cuda.synchronize"), \
              patch("torch.cuda.get_device_name", return_value=device_name), \
+             patch("torch.cuda.mem_get_info", return_value=(16 * 1024**3, 16 * 1024**3)), \
+             patch("acestep.llm_inference.get_gpu_memory_gb", return_value=16.0), \
+             patch("acestep.llm_inference.get_vllm_preflight_warning", return_value=None), \
+             patch.dict("sys.modules", {"triton": MagicMock()}), \
              patch.object(handler, "_initialize_5hz_lm_vllm", side_effect=fake_init_vllm):
 
             mock_tok.from_pretrained.return_value = MagicMock()
@@ -77,7 +85,8 @@ class TestEnforceEagerWhenFlashAttnMissing(unittest.TestCase):
                 device="cuda",
             )
 
-        return captured.get("enforce_eager")
+        self.assertIn("enforce_eager", captured, "initialize() did not reach the nano-vllm backend")
+        return captured["enforce_eager"]
 
     def test_enforce_eager_true_when_flash_attn_missing(self):
         """enforce_eager must be True when flash_attn cannot be found."""
