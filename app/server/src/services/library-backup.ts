@@ -2,10 +2,11 @@
 //
 // "Export my library" (Settings): one .tar with what months of work rest on.
 //   acestep.db          a consistent copy of the database (songs, playlists, workspaces, styles…), made by SQLite's backup
-//   audio/…             the files the library points to: songs, covers, videos, avatars, imports and the audio used by the
-//                       Studio projects. The audio folder also gathers files nothing points to any more (outputs of the engine
-//                       that were never kept, songs deleted long ago); they are left out, and counted in the manifest.
-//   studio-projects/    the projects of the Studio editor
+//   audio/…             the files the library points to: songs, covers, videos, avatars, imports. The audio folder also gathers
+//                       files nothing points to any more (outputs of the engine that were never kept, songs deleted long ago);
+//                       they are left out, and counted in the manifest.
+//   studio-projects/    the projects of the Studio editor, whole (<user>/<id>.amss + .json). An .amss carries the samples of
+//                       its clips itself: a project points to no file of the audio folder, so it needs nothing from there.
 //   lora_output/<name>  the LoRAs trained here; those installed from the hub are left out (they download again)
 //   MANIFEST.txt        what is inside and where each part goes back
 // The session key (data/jwt-secret) stays out: a restored install makes its own, and the page logs in again by itself.
@@ -94,10 +95,10 @@ function walk(dir: string, out: Array<{ rel: string; size: number }>, base = dir
 }
 
 /**
- * The files of the audio folder that the library points to (database columns above, and "/audio/…" in the Studio projects),
- * with their total size, and what the folder holds besides them.
+ * The files of the audio folder that the library points to (database columns above), with their total size, and what the
+ * folder holds besides them.
  */
-export function referencedAudioFiles(db: ReadableDb, audioDir: string, projectsDir: string): {
+export function referencedAudioFiles(db: ReadableDb, audioDir: string): {
   files: string[]; bytes: number; leftOut: { files: number; bytes: number };
 } {
   const found = new Set<string>();
@@ -111,16 +112,6 @@ export function referencedAudioFiles(db: ReadableDb, audioDir: string, projectsD
       }
     }
   }
-  if (isDir(projectsDir)) {
-    for (const name of readdirSync(projectsDir)) {
-      let text = '';
-      try { text = readFileSync(path.join(projectsDir, name), 'utf8'); } catch { continue; }
-      for (const m of text.matchAll(/\/audio\/[^"'\s)\\]+/g)) {
-        const rel = audioFileOf(m[0], audioDir);
-        if (rel) found.add(rel);
-      }
-    }
-  }
   const all: Array<{ rel: string; size: number }> = [];
   walk(audioDir, all);
   let bytes = 0;
@@ -130,6 +121,12 @@ export function referencedAudioFiles(db: ReadableDb, audioDir: string, projectsD
     else { leftOut.files += 1; leftOut.bytes += f.size; }
   }
   return { files: [...found].sort(), bytes, leftOut };
+}
+
+/** True when every message of tar says a file changed while it was read (GNU tar, exit code 1), nothing worse. */
+export function fileChangedOnly(stderr: string): boolean {
+  const lines = stderr.split('\n').map((l) => l.trim()).filter(Boolean);
+  return lines.length > 0 && lines.every((l) => /file changed as we read it$/.test(l));
 }
 
 const gb = (n: number) => `${(n / 1024 ** 3).toFixed(n >= 1024 ** 3 ? 1 : 2)} GB`;
@@ -171,7 +168,7 @@ export async function writeLibraryBackup(opts: BackupOptions, out: Writable): Pr
   try {
     await opts.db.backup(path.join(tmp, 'acestep.db'));
     const groups = backupGroups(opts);
-    const audio = referencedAudioFiles(opts.db, opts.audioDir, opts.projectsDir);
+    const audio = referencedAudioFiles(opts.db, opts.audioDir);
     console.log(`[backup] ${audio.files.length} audio files (${gb(audio.bytes)}) in the archive; ${audio.leftOut.files} (${gb(audio.leftOut.bytes)}) nothing points to, left out`);
     writeFileSync(path.join(tmp, 'MANIFEST.txt'), manifest(opts.version, opts.now ?? new Date(), groups, audio));
 
@@ -185,7 +182,8 @@ export async function writeLibraryBackup(opts: BackupOptions, out: Writable): Pr
     for (const g of groups) args.push('-C', g.cwd, ...g.entries);
 
     await new Promise<void>((resolve, reject) => {
-      const tar = spawn('tar', args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      // LC_ALL=C: tar's messages in English whatever the system's language, so the one below can be recognised.
+      const tar = spawn('tar', args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, LC_ALL: 'C' } });
       let stderr = '';
       tar.stderr.on('data', (d) => { stderr += String(d); });
       tar.on('error', reject);
@@ -195,6 +193,11 @@ export async function writeLibraryBackup(opts: BackupOptions, out: Writable): Pr
       tar.stdout.pipe(out);
       tar.on('close', (code) => {
         if (code === 0) resolve();
+        // GNU tar ends with 1 when a file changed while it read it (a song being written): the archive is complete all the same.
+        else if (code === 1 && !cancelled && fileChangedOnly(stderr)) {
+          console.warn(`[backup] a file changed while it was read; the archive is complete: ${stderr.trim().slice(0, 300)}`);
+          resolve();
+        }
         else if (cancelled) reject(Object.assign(new Error('the download was stopped before the end'), { code: 'BACKUP_CANCELLED' }));
         else reject(new Error(`tar exited with ${code}: ${stderr.trim().slice(0, 500)}`));
       });

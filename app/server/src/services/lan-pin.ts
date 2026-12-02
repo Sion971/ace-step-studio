@@ -4,12 +4,16 @@
 // The Studio's accounts have no password: /api/auth/auto gives the first account to whoever asks, /api/auth/setup logs in to
 // an account by its name, and the audio files are served to anyone. That is fine on this machine, not on a shared network.
 // So, in LAN mode, a request from another device gets nothing (page, API, audio) until that device has given the code once:
-// it then keeps a cookie for 30 days. This machine is never asked for it. Without LAN mode the gate does nothing (the Studio
-// only answers this machine then, see local-only.ts).
+// it then keeps a cookie for 30 days. This machine is not asked for it when it opens the Studio by a local name (localhost,
+// 127.0.0.1): a request from this machine under another name is a web page that rebound its own domain to 127.0.0.1 (DNS
+// rebinding, what local-only.ts refuses outside LAN mode), so it must give the code like any other device. Without LAN mode the
+// gate does nothing (the Studio only answers this machine then, see local-only.ts).
 //
-// The code is STUDIO_PIN (4 characters or more), else 6 random digits made at each start and shown in the terminal.
+// The code is STUDIO_PIN (6 characters or more: 4 digits fall to someone who keeps changing address on the network), else 6
+// random digits made at each start and shown in the terminal.
 // The cookie is an HMAC of the code with the session key: changing the code signs every device out.
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import { isLocalHost } from './local-only.js';
 import express, { type Request, type Response, type NextFunction, type RequestHandler } from 'express';
 
 const COOKIE = 'studio_lan';
@@ -21,10 +25,13 @@ export function isLoopback(address: string | undefined): boolean {
   return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
 }
 
-export function resolveLanPin(env: NodeJS.ProcessEnv = process.env): { pin: string; generated: boolean } {
+export const MIN_PIN_LENGTH = 6;
+
+/** `tooShort`: a STUDIO_PIN was set but has fewer than 6 characters, so it is not used (say so in the terminal). */
+export function resolveLanPin(env: NodeJS.ProcessEnv = process.env): { pin: string; generated: boolean; tooShort: boolean } {
   const own = (env.STUDIO_PIN || '').trim();
-  if (own.length >= 4) return { pin: own, generated: false };
-  return { pin: String(randomInt(0, 1_000_000)).padStart(6, '0'), generated: true };
+  if (own.length >= MIN_PIN_LENGTH) return { pin: own, generated: false, tooShort: false };
+  return { pin: String(randomInt(0, 1_000_000)).padStart(6, '0'), generated: true, tooShort: own.length > 0 };
 }
 
 function readCookie(header: string | undefined, name: string): string | undefined {
@@ -89,7 +96,7 @@ export function lanPinGate(opts: LanPinOptions): RequestHandler {
 
   return (req: Request, res: Response, next: NextFunction) => {
     const ip = remote(req) || '';
-    if (isLoopback(ip)) { next(); return; }
+    if (isLoopback(ip) && isLocalHost(req.headers.host)) { next(); return; }
 
     if (req.path === '/lan-pin' && req.method === 'POST') {
       const state = failures.get(ip);

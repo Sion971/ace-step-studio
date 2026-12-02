@@ -352,6 +352,7 @@ async function startServer() {
           }
         }
         console.log(`[LAN] Code for the other devices: ${lanPin?.pin}${lanPin?.generated ? ' (new at each start; set STUDIO_PIN to keep your own)' : ' (STUDIO_PIN)'}`);
+        if (lanPin?.tooShort) console.warn('[LAN] STUDIO_PIN is shorter than 6 characters: not used, a code was made for this run instead.');
       });
     });
 

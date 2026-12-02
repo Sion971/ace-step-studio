@@ -13,13 +13,14 @@ describe('isLoopback', () => {
 });
 
 describe('resolveLanPin', () => {
-  it("uses the user's STUDIO_PIN when it has 4 characters or more", () => {
-    expect(resolveLanPin({ STUDIO_PIN: ' 4821 ' })).toEqual({ pin: '4821', generated: false });
+  it("uses the user's STUDIO_PIN when it has 6 characters or more", () => {
+    expect(resolveLanPin({ STUDIO_PIN: ' 482193 ' })).toEqual({ pin: '482193', generated: false, tooShort: false });
   });
-  it('otherwise makes a 6-digit code for this run', () => {
-    for (const env of [{}, { STUDIO_PIN: '12' }]) {
+  it('otherwise makes a 6-digit code for this run, and says when a STUDIO_PIN was too short', () => {
+    for (const [env, tooShort] of [[{}, false], [{ STUDIO_PIN: '4821' }, true]] as const) {
       const r = resolveLanPin(env);
       expect(r.generated).toBe(true);
+      expect(r.tooShort).toBe(tooShort);
       expect(r.pin).toMatch(/^\d{6}$/);
     }
   });
@@ -52,9 +53,20 @@ describe('lanPinGate', () => {
     expect((await fetch(`${base}/api/auth/auto`, { headers: PHONE })).status).toBe(200);
   });
 
-  it('never asks this machine for the code', async () => {
+  it('never asks this machine for the code when it opens the Studio by a local name', async () => {
     const base = await start(true);
     expect((await fetch(`${base}/api/auth/auto`)).status).toBe(200);
+  });
+
+  it('asks this machine for the code under any other name: a web page that rebound its domain to 127.0.0.1', async () => {
+    const base = await start(true);
+    const port = new URL(base).port;
+    for (const host of [`evil.example:${port}`, `192.168.1.10:${port}`]) {
+      const res = await new Promise<number>((resolve, reject) => {
+        http.get(`${base}/api/auth/auto`, { headers: { Host: host } }, (r) => { r.resume(); resolve(r.statusCode ?? 0); }).on('error', reject);
+      });
+      expect(res, host).toBe(401);
+    }
   });
 
   it('asks another device for the code before anything: the API, the audio files, the page', async () => {
