@@ -5,7 +5,7 @@
 <h1 align="center">ACE-Step Studio</h1>
 
 <p align="center">
-  <strong>A fork of ACE-Step Studio, built around a local AI music generation workflow</strong><br>
+  <strong>A local AI music studio built on ACE-Step 1.5, born from ACE-Step Studio 1.x</strong><br>
   <em>Powered by <a href="https://github.com/ace-step/ACE-Step-1.5">ACE-Step 1.5</a> — The Open Source AI Music Generation Model</em>
 </p>
 
@@ -17,15 +17,15 @@
 
 ---
 
-## About this fork
+## About this project
 
-This is a fork of [timoncool/ACE-Step-Studio](https://github.com/timoncool/ACE-Step-Studio) 1.x, itself built on [AmbsdOP's ACE-Step UI](https://github.com/fspecii/ace-step-ui). It is developed primarily on Linux Mint with an NVIDIA RTX GPU, with genuine Windows support built out in parallel rather than tacked on afterward. macOS isn't currently tested or supported.
+This project started as a fork of [timoncool/ACE-Step-Studio](https://github.com/timoncool/ACE-Step-Studio) 1.x, itself built on [AmbsdOP's ACE-Step UI](https://github.com/fspecii/ace-step-ui). It is developed primarily on Linux Mint with an NVIDIA RTX GPU, with genuine Windows support built out in parallel rather than tacked on afterward. macOS isn't currently tested or supported.
 
-**Upstream has since taken another road.** timoncool's 2.0 is a rewrite: a Tauri window and a Rust service around acestep.cpp (a C++/GGML port of ACE-Step 1.5), with nothing in Python, built for Windows first. This fork keeps the 1.x stack and takes it further: React and Express in the browser, SQLite, and the original **Python ACE-Step 1.5 pipeline**, which is what makes block streaming, LoRA training on small cards, flow-edit and DCW possible. The two projects no longer share code; this one is maintained on its own.
+**Upstream has since taken another road.** timoncool's 2.0 is a rewrite: a Tauri window and a Rust service around acestep.cpp (a C++/GGML port of ACE-Step 1.5), with nothing in Python, built for Windows first. This project keeps the 1.x stack and takes it further: React and Express in the browser, SQLite, and the original **Python ACE-Step 1.5 pipeline**, which is what makes block streaming, LoRA training on small cards, flow-edit and DCW possible. The two projects no longer share code; this one is maintained on its own.
 
 Both platforms here share the same setup: one [`uv`](https://github.com/astral-sh/uv)-managed Python environment, a GPU-aware installer per platform (`install.sh`, `install.bat`), and the same isolated environments for MIDI conversion and stem separation.
 
-**What this fork is about:**
+**What this project is about:**
 
 - **Small graphics cards, down to 2 GB.** A *stream* mode keeps the model in RAM and sends it through the card one block at a time, in bfloat16, without quantization: the **XL model (4B) runs on an 8 GB card** (RTX 5060: about 13 s of DiT for 209 s of music, 8 steps), and the 2B models down to a GTX 1050 2 GB. See [Which graphics card?](#-which-graphics-card).
 - **LoRA and LoKr training on a small card.** The frozen model stays in RAM and goes to the card block by block: a LoRA trains in about 1.2 GB of VRAM for the 2B Turbo, about 2.1 GB for XL, down to a GTX 1050 2 GB (slow there). The whole scan → label → preprocess → train pipeline is in the UI. See `TROUBLESHOOTING.md` §63.
@@ -403,20 +403,20 @@ More detail in `TROUBLESHOOTING.md`.
 ## 🙏 Credits
 
 - **[ACE-Step](https://github.com/ace-step/ACE-Step-1.5)** — the underlying open source AI music generation model
-- **[timoncool/ACE-Step-Studio](https://github.com/timoncool/ACE-Step-Studio)** — the project this fork is built on (its 1.x line)
+- **[timoncool/ACE-Step-Studio](https://github.com/timoncool/ACE-Step-Studio)** — the project this one started from (its 1.x line)
 - **[AmbsdOP/ace-step-ui](https://github.com/fspecii/ace-step-ui)** — the original UI this was in turn based on
 - **[@bdsqlsz](https://space.bilibili.com/29863478)** — Chinese localization, carried over from upstream
 - **[AudioMass](https://github.com/pkalogiros/AudioMass)** — web audio editor
 - **[Demucs](https://github.com/facebookresearch/demucs)** — audio source separation
 - **[basic-pitch](https://github.com/spotify/basic-pitch)** — audio-to-MIDI conversion
 
-Built with [Claude](https://claude.ai) (Anthropic) as a development pair — most of this fork's Linux port, features, and this very README were worked through together, session by session.
+Built with [Claude](https://claude.ai) (Anthropic) as a development pair — most of this project's Linux port, features, and this very README were worked through together, session by session.
 
 ---
 
 ## 🧪 Small-card mode: testers wanted
 
-ACE-Step's own GPU table marks the XL models as unsupported below about 12 GB of VRAM. This fork runs and trains them on smaller cards by keeping the frozen model in RAM and copying **one transformer block at a time** to the card (the next block is copied while the current one computes). It has been tested on two cards only, so reports from other hardware are what it needs most.
+ACE-Step's own GPU table marks the XL models as unsupported below about 12 GB of VRAM. This project runs and trains them on smaller cards by keeping the frozen model in RAM and copying **one transformer block at a time** to the card (the next block is copied while the current one computes). It has been tested on two cards only, so reports from other hardware are what it needs most.
 
 | What | Card | Measured |
 |---|---|---|
@@ -444,7 +444,7 @@ This started as a personal project to get ACE-Step Studio running well on Linux,
 
 ## 📄 License
 
-MIT License — see [LICENSE](LICENSE). Original copyright retained; this fork's changes are released under the same terms.
+MIT License — see [LICENSE](LICENSE). Original copyright retained; this project's changes are released under the same terms.
 
 ---
 
