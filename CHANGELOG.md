@@ -2,6 +2,9 @@
 
 ## 2026-12-02
 
+### Project
+- **`ENGINE_PATCHES.md` lists what the Studio changed in the engine.** `ACE-Step-1.5/` is a copy of the official engine with months of Studio patches, and nothing said which files differ from the official version, so an update of the engine risked losing them. The copy started from official commit e34ab47 (2026-04-30, between v0.1.7 and v0.1.8; 550 of its 584 Python files were identical when it was imported). Against it: 87 official files changed, 23 files and 33 tests added, 31 official files removed (the Streamlit UI, `ui/studio.html`). Each file comes with the Studio commits that changed it, and the list says how to merge a new official release. `engine-patches.py` regenerates it from an official checkout.
+
 ### Fixed
 - **Each generation no longer leaves a second copy of its audio.** The engine's output was first copied to the root of the audio folder (`job_<time>_<random>_<n>.flac`), then stored as the song under the user's folder, and the first copy was never deleted: one extra copy of every song and of every rejected variation, 41.7 GB in 1 601 files on one install. The copy is now deleted as soon as its song is stored (kept only when storing failed and the song points to it). `cleanup-engine-copies.py`, at the root, deletes the copies left until now: it lists them, keeps any that a song uses and any younger than an hour, and deletes only after `oui` (`removeEngineCopy` in `services/local-audio.ts`). The mixes of a Lego / Complete generation (`job_…_mix_<n>`) are copies too, and are handled the same way.
 

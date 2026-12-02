@@ -114,6 +114,10 @@ Writing a field is separate: `acestep.ts` (`job.result`) and the INSERTs of `gen
 
 Never write a new hand-made `{ id: s.id, title: s.title, ... }` conversion: that is how fields used to get lost (each place had its own subset).
 
+## The engine (`ACE-Step-1.5/`)
+
+`ACE-Step-1.5/` is a patched copy of the official engine. `ENGINE_PATCHES.md` lists every file that differs from the official commit it started from (e34ab47, 2026-04-30), with the Studio commits behind each change. After changing the engine, regenerate it: clone the official repository, check out e34ab47, then `python3 engine-patches.py <that checkout>`.
+
 ## i18n
 
 6 languages: `en`, `fr`, `ru`, `zh`, `ja`, `ko`. Files in `app/i18n/`.
