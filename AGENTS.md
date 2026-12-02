@@ -97,7 +97,7 @@ client.predict('/generation_wrapper', { captions: '...', lyrics: '...', auto_lrc
 
 SQLite via `better-sqlite3`. DB file: `app/server/data/acestep.db` (or `app/data/acestep.db`).
 
-Key tables: `songs`, `users`, `playlists`, `playlist_songs`, `liked_songs`, `followers`, `generation_jobs`.
+Key tables: `songs`, `users`, `playlists`, `playlist_songs`, `liked_songs`, `generation_jobs`. The tables `comments`, `followers` and `contact_submissions` are left over from the online version: still created, no longer read or written by any route.
 
 Songs table notable columns:
 - `dit_model`, `lm_model`, `lm_backend` — which models generated the track

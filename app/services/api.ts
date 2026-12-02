@@ -249,8 +249,8 @@ export const songsApi = {
     }};
   },
 
-  getFullSong: async (id: string, token?: string | null): Promise<{ song: Song, comments: any[] }> => {
-    const result = await api(`/api/songs/${id}/full`, { token: token || undefined }) as { song: any, comments: any[] };
+  getFullSong: async (id: string, token?: string | null): Promise<{ song: Song }> => {
+    const result = await api(`/api/songs/${id}/full`, { token: token || undefined }) as { song: any };
     const s = result.song;
     const rawUrl = s.audio_url || s.audioUrl;
     const resolvedUrl = getAudioUrl(rawUrl, s.id);
@@ -418,25 +418,8 @@ export const songsApi = {
 
   trackPlay: (id: string, token?: string | null): Promise<{ viewCount: number }> =>
     api(`/api/songs/${id}/play`, { method: 'POST', token: token || undefined }),
-
-  getComments: (id: string, token?: string | null): Promise<{ comments: Comment[] }> =>
-    api(`/api/songs/${id}/comments`, { token: token || undefined }),
-
-  addComment: (id: string, content: string, token: string): Promise<{ comment: Comment }> =>
-    api(`/api/songs/${id}/comments`, { method: 'POST', body: { content }, token }),
-
-  deleteComment: (commentId: string, token: string): Promise<{ success: boolean }> =>
-    api(`/api/songs/comments/${commentId}`, { method: 'DELETE', token }),
 };
 
-interface Comment {
-  id: string;
-  song_id: string;
-  user_id: string;
-  username: string;
-  content: string;
-  created_at: string;
-}
 
 // Generation API
 export interface GenerationParams {
@@ -751,7 +734,7 @@ export const usersApi = {
   getPublicPlaylists: (username: string): Promise<{ playlists: any[] }> =>
     api(`/api/users/${username}/playlists`),
 
-  getFeaturedCreators: (): Promise<{ creators: Array<UserProfile & { follower_count?: number }> }> =>
+  getFeaturedCreators: (): Promise<{ creators: Array<UserProfile & { song_count?: number }> }> =>
     api('/api/users/public/featured'),
 
   updateProfile: (updates: Partial<User>, token: string): Promise<{ user: User }> =>
@@ -787,17 +770,6 @@ export const usersApi = {
     return response.json();
   },
 
-  toggleFollow: (username: string, token: string): Promise<{ following: boolean, followerCount: number }> =>
-    api(`/api/users/${username}/follow`, { method: 'POST', token }),
-
-  getFollowers: (username: string): Promise<{ followers: User[] }> =>
-    api(`/api/users/${username}/followers`),
-
-  getFollowing: (username: string): Promise<{ following: User[] }> =>
-    api(`/api/users/${username}/following`),
-
-  getStats: (username: string, token?: string | null): Promise<{ followerCount: number, followingCount: number, isFollowing: boolean }> =>
-    api(`/api/users/${username}/stats`, { token: token || undefined }),
 };
 
 // Playlists API
@@ -867,7 +839,7 @@ export const settingsApi = {
 // Search API
 export interface SearchResult {
   songs: Song[];
-  creators: Array<UserProfile & { follower_count?: number }>;
+  creators: Array<UserProfile & { song_count?: number }>;
   playlists: Array<Playlist & { creator?: string; creator_avatar?: string }>;
 }
 
@@ -881,20 +853,6 @@ export const searchApi = {
       songs: transformSongs(result.songs || []),
     };
   },
-};
-
-// Contact Form API
-export interface ContactFormData {
-  name: string;
-  email: string;
-  subject: string;
-  message: string;
-  category: 'general' | 'support' | 'business' | 'press' | 'legal';
-}
-
-export const contactApi = {
-  submit: (data: ContactFormData): Promise<{ success: boolean; message: string; id: string }> =>
-    api('/api/contact', { method: 'POST', body: data }),
 };
 
 // Training API (LoRA fine-tuning via Gradio)

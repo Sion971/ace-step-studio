@@ -375,7 +375,6 @@ export const zh = {
     poweredBy: '由 ACE-Step 1.5 驱动。开源免费使用。',
     createdBy: '开发者 Ambsd',
     localizedBy: '本地化翻译 & 训练 青龙圣者',
-    follow: '关注',
     done: '完成',
     light: '浅色',
     dark: '深色',

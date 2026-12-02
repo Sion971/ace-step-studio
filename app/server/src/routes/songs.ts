@@ -1,6 +1,5 @@
 import { Router, Response } from 'express';
 import { Readable } from 'node:stream';
-import { v4 as uuidv4 } from 'uuid';
 import multer from 'multer';
 import { pool } from '../db/pool.js';
 import { SONG_COLUMNS } from '../db/song-columns.js';
@@ -281,28 +280,17 @@ router.get('/:id', optionalAuthMiddleware, async (req: AuthenticatedRequest, res
   }
 });
 
-// Get full song details (including comments)
+// Get full song details (and count the view)
 router.get('/:id/full', optionalAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const [songResult, commentsResult] = await Promise.all([
-      pool.query(
-        `SELECT ${SONG_COLUMNS},
-                COALESCE(u.username, 'Anonymous') as creator, u.avatar_url as creator_avatar
-         FROM songs s
-         LEFT JOIN users u ON s.user_id = u.id
-         WHERE s.id = $1`,
-        [req.params.id]
-      ),
-      pool.query(
-        `SELECT c.id, c.content, c.created_at, c.updated_at,
-                u.id as user_id, u.username, u.avatar_url
-         FROM comments c
-         JOIN users u ON c.user_id = u.id
-         WHERE c.song_id = $1
-         ORDER BY c.created_at DESC`,
-        [req.params.id]
-      )
-    ]);
+    const songResult = await pool.query(
+      `SELECT ${SONG_COLUMNS},
+              COALESCE(u.username, 'Anonymous') as creator, u.avatar_url as creator_avatar
+       FROM songs s
+       LEFT JOIN users u ON s.user_id = u.id
+       WHERE s.id = $1`,
+      [req.params.id]
+    );
 
     if (songResult.rows.length === 0) {
       res.status(404).json({ error: 'Song not found' });
@@ -325,10 +313,7 @@ router.get('/:id/full', optionalAuthMiddleware, async (req: AuthenticatedRequest
       audio_url: await resolveAccessibleAudioUrl(song.audio_url, song.is_public),
     };
 
-    res.json({
-      song: resolvedSong,
-      comments: commentsResult.rows
-    });
+    res.json({ song: resolvedSong });
   } catch (error) {
     console.error('Get full song error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -850,87 +835,6 @@ router.post('/:id/play', optionalAuthMiddleware, async (req: AuthenticatedReques
     res.json({ viewCount: result.rows[0].view_count });
   } catch (error) {
     console.error('Track play error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-// Get comments for a song
-router.get('/:id/comments', optionalAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const result = await pool.query(
-      `SELECT c.id, c.content, c.created_at, u.username, u.id as user_id, u.avatar_url
-       FROM comments c
-       JOIN users u ON c.user_id = u.id
-       WHERE c.song_id = $1
-       ORDER BY c.created_at DESC`,
-      [req.params.id]
-    );
-
-    res.json({ comments: result.rows });
-  } catch (error) {
-    console.error('Get comments error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-// Add comment to a song
-router.post('/:id/comments', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const { content } = req.body;
-
-    if (!content || content.trim().length === 0) {
-      res.status(400).json({ error: 'Comment content is required' });
-      return;
-    }
-
-    // Check if song exists and is public
-    const songCheck = await pool.query('SELECT is_public FROM songs WHERE id = $1', [req.params.id]);
-    if (songCheck.rows.length === 0) {
-      res.status(404).json({ error: 'Song not found' });
-      return;
-    }
-    if (!songCheck.rows[0].is_public) {
-      res.status(403).json({ error: 'Cannot comment on private songs' });
-      return;
-    }
-
-    const result = await pool.query(
-      `INSERT INTO comments (song_id, user_id, content)
-       VALUES ($1, $2, $3)
-       RETURNING id, content, created_at`,
-      [req.params.id, req.user!.id, content.trim()]
-    );
-
-    const comment = {
-      ...result.rows[0],
-      username: req.user!.username,
-      user_id: req.user!.id,
-    };
-
-    res.status(201).json({ comment });
-  } catch (error) {
-    console.error('Add comment error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-// Delete comment
-router.delete('/comments/:commentId', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const check = await pool.query('SELECT user_id FROM comments WHERE id = $1', [req.params.commentId]);
-    if (check.rows.length === 0) {
-      res.status(404).json({ error: 'Comment not found' });
-      return;
-    }
-    if (check.rows[0].user_id !== req.user!.id) {
-      res.status(403).json({ error: 'Access denied' });
-      return;
-    }
-
-    await pool.query('DELETE FROM comments WHERE id = $1', [req.params.commentId]);
-    res.json({ success: true });
-  } catch (error) {
-    console.error('Delete comment error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

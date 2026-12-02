@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-02
+
+### Removed
+- **The social features of the online version.** Song comments, following other users (follow, followers, following, the follower counts) and the contact form had server routes (`/api/songs/:id/comments`, `/api/users/:name/follow|followers|following|stats`, `/api/contact`) and client functions, but no screen used them: in a local app they were only code to keep up and doors left open. They are gone, with the unused `follow` translation. The featured songs, creators and playlists of the Search page stay; creators are now ordered by their public songs only. The `comments`, `followers` and `contact_submissions` tables are left in the database, so nothing stored is deleted (test `routes/social-removed.test.ts`).
+
 ## 2026-12-01
 
 ### Project

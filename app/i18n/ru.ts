@@ -379,7 +379,6 @@ export const ru = {
     poweredBy: 'На основе ACE-Step 1.5 XL. Открытый код, бесплатно.',
     createdBy: 'Разработчик Ambsd',
     localizedBy: 'Локализация и обучение bdsqlsz',
-    follow: 'Подписаться',
     done: 'Готово',
     light: 'Светлая',
     dark: 'Тёмная',

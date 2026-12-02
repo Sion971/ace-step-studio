@@ -55,15 +55,6 @@ export interface Playlist {
   kind?: 'playlist' | 'workspace';
 }
 
-export interface Comment {
-  id: string;
-  songId: string;
-  userId: string;
-  username: string;
-  content: string;
-  createdAt: Date;
-}
-
 export interface GenerationParams {
   mixWithSource?: boolean;
   mixStemLevel?: number;
@@ -204,9 +195,6 @@ export interface User {
   id: string;
   username: string;
   createdAt: Date;
-  followerCount?: number;
-  followingCount?: number;
-  isFollowing?: boolean;
   isAdmin?: boolean;
   avatar_url?: string;
   banner_url?: string;

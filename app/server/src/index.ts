@@ -22,7 +22,6 @@ import songsRoutes from './routes/songs.js';
 import generateRoutes from './routes/generate.js';
 import usersRoutes from './routes/users.js';
 import playlistsRoutes from './routes/playlists.js';
-import contactRoutes from './routes/contact.js';
 import referenceTrackRoutes from './routes/referenceTrack.js';
 import loraRoutes from './routes/lora.js';
 import loraHubRoutes from './routes/lora-hub.js';
@@ -198,11 +197,10 @@ app.get('/api/search', async (req, res) => {
 
     if (!type || type === 'all' || type === 'creators') {
       const creatorsResult = await pool.query(
-        `SELECT u.id, u.username, u.bio, u.avatar_url, u.created_at,
-                (SELECT COUNT(*) FROM followers WHERE following_id = u.id) as follower_count
+        `SELECT u.id, u.username, u.bio, u.avatar_url, u.created_at
          FROM users u
          WHERE u.username LIKE ? COLLATE NOCASE
-         ORDER BY (SELECT COUNT(*) FROM followers WHERE following_id = u.id) DESC
+         ORDER BY u.username COLLATE NOCASE
          LIMIT 20`,
         [searchPattern]
       );
@@ -237,7 +235,6 @@ app.use('/api/songs', songsRoutes);
 app.use('/api/generate', generateRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/playlists', playlistsRoutes);
-app.use('/api/contact', contactRoutes);
 app.use('/api/reference-tracks', referenceTrackRoutes);
 app.use('/api/lora', loraRoutes);
 app.use('/api/lora-hub', loraHubRoutes);

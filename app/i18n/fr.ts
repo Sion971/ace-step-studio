@@ -393,7 +393,6 @@ export const fr = {
     poweredBy: 'Propulsé par ACE-Step 1.5. Open source et gratuit d’utilisation.',
     createdBy: 'Créé par Ambsd',
     localizedBy: 'Localisation et entraînement par bdsqlsz',
-    follow: 'Suivre',
     done: 'Terminé',
     light: 'Clair',
     dark: 'Sombre',

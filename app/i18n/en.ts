@@ -383,7 +383,6 @@ export const en = {
     poweredBy: 'Powered by ACE-Step 1.5. Open source and free to use.',
     createdBy: 'Created by Ambsd',
     localizedBy: 'Localization & Training by bdsqlsz',
-    follow: 'Follow',
     done: 'Done',
     light: 'Light',
     dark: 'Dark',

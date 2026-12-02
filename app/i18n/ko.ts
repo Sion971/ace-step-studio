@@ -375,7 +375,6 @@ export const ko = {
     poweredBy: 'ACE-Step 1.5 기반. 오픈 소스이며 무료로 사용 가능합니다.',
     createdBy: '개발자 Ambsd',
     localizedBy: '현지화 및 2차 개발 bdsqlsz',
-    follow: '팔로우',
     done: '완료',
     light: '라이트',
     dark: '다크',
