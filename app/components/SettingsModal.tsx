@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import type { Language } from '../i18n/translations';
 import { EditProfileModal } from './EditProfileModal';
+import { LibraryBackupSection } from './LibraryBackupSection';
 
 interface SettingsModalProps {
     isOpen: boolean;
@@ -211,6 +212,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, t
                             </div>
                         </div>
                     </div>
+
+                    {/* Backup Section */}
+                    <LibraryBackupSection />
 
                     {/* About Section */}
                     <div className="space-y-4">

@@ -1,0 +1,61 @@
+// @vitest-environment node
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+const dir = mkdtempSync(path.join(tmpdir(), 'backup-route-'));
+process.env.DATABASE_PATH = path.join(dir, 'test.db');
+process.env.AUDIO_DIR = path.join(dir, 'audio');
+
+let server: http.Server;
+let base = '';
+let token = '';
+
+beforeAll(async () => {
+  const { db } = await import('../db/pool.js');
+  await import('../db/migrate.js');
+  const { config } = await import('../config/index.js');
+  const jwt = (await import('jsonwebtoken')).default;
+  db.prepare("INSERT INTO users (id, username) VALUES ('u1', 'sion')").run();
+  token = jwt.sign({ id: 'u1', username: 'sion' }, config.jwt.secret);
+  const express = (await import('express')).default;
+  const app = express();
+  app.use('/api/backup', (await import('./backup.js')).default);
+  server = http.createServer(app);
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterAll(async () => {
+  await new Promise<void>((r) => server.close(() => r()));
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const ticket = async () => (await (await fetch(`${base}/api/backup/ticket`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })).json()).ticket as string;
+
+describe('library export', () => {
+  it('needs a signed-in page to get a ticket', async () => {
+    expect((await fetch(`${base}/api/backup/ticket`, { method: 'POST' })).status).toBe(401);
+  });
+
+  it('refuses a download without a valid ticket', async () => {
+    expect((await fetch(`${base}/api/backup/export`)).status).toBe(403);
+    expect((await fetch(`${base}/api/backup/export?ticket=nope`)).status).toBe(403);
+  });
+
+  it('downloads a .tar with a valid ticket, once', async () => {
+    const t = await ticket();
+    expect(t).toMatch(/^[0-9a-f]{48}$/);
+    const res = await fetch(`${base}/api/backup/export?ticket=${t}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/x-tar');
+    expect(res.headers.get('content-disposition')).toMatch(/^attachment; filename="ace-step-studio-backup-\d{4}-\d{2}-\d{2}\.tar"$/);
+    const body = Buffer.from(await res.arrayBuffer());
+    expect(body.length).toBeGreaterThan(1024);
+    expect(body.includes(Buffer.from('MANIFEST.txt'))).toBe(true);
+    expect((await fetch(`${base}/api/backup/export?ticket=${t}`)).status).toBe(403);
+  });
+});

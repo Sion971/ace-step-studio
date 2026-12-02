@@ -30,6 +30,7 @@ import { Presence } from './services/presence.js';
 import { studioIsBusy } from './services/studio-busy.js';
 import trainingRoutes from './routes/training.js';
 import settingsRoutes from './routes/settings.js';
+import backupRoutes from './routes/backup.js';
 import pipelineRoutes from './routes/pipeline.js';
 import renderVideoRoutes from './routes/render-video.js';
 import toolsRoutes from './routes/tools.js';
@@ -245,6 +246,7 @@ app.use('/api/lora', loraRoutes);
 app.use('/api/lora-hub', loraHubRoutes);
 app.use('/api/training', trainingRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/backup', backupRoutes);
 app.use('/api/pipeline', pipelineRoutes);
 
 // Stop-on-close (run.sh --quit-on-close): every open page holds one connection here; when the last one goes the Studio stops.

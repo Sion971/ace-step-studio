@@ -855,6 +855,12 @@ export const searchApi = {
   },
 };
 
+// Library export (Settings → Backup): a one-time ticket, then the browser downloads /api/backup/export?ticket=…
+export const backupApi = {
+  ticket: (token: string): Promise<{ ticket: string }> =>
+    api('/api/backup/ticket', { method: 'POST', token }),
+};
+
 // Training API (LoRA fine-tuning via Gradio)
 export interface TrainingSample {
   audio: unknown;
