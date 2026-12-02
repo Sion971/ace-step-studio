@@ -57,6 +57,8 @@ describe('removeEngineCopy', () => {
     writeFileSync(path.join(dir, 'job_1793013945065_fh7tyjv_0.flac'), 'x');
     expect(await removeEngineCopy('/audio/job_1793013945065_fh7tyjv_0.flac', dir)).toBe(true);
     expect(existsSync(path.join(dir, 'job_1793013945065_fh7tyjv_0.flac'))).toBe(false);
+    writeFileSync(path.join(dir, 'job_1793013945065_fh7tyjv_mix_1.flac'), 'x');
+    expect(await removeEngineCopy('/audio/job_1793013945065_fh7tyjv_mix_1.flac', dir)).toBe(true);
     rmSync(dir, { recursive: true, force: true });
   });
   it('touches nothing else: a stored song, a sub-folder, a way out, a remote address, a missing file', async () => {

@@ -51,8 +51,11 @@ export function studioAudioPath(audioUrl: string, audioDir: string, roots: strin
   return '';
 }
 
-/** A file the engine's output is first copied to (services/acestep.ts): `job_<time>_<random>_<n>.<ext>`, at the root. */
-const ENGINE_COPY = /^job_\d+_[a-z0-9]+_\d+\.(flac|mp3|wav|ogg|opus|m4a|aac)$/i;
+/**
+ * A file the engine's output is first copied to (services/acestep.ts), at the root: `job_<time>_<random>_<n>.<ext>`, or
+ * `job_<time>_<random>_mix_<n>.<ext>` for the mixes of a Lego / Complete generation.
+ */
+const ENGINE_COPY = /^job_\d+_[a-z0-9]+_(?:mix_)?\d+\.(flac|mp3|wav|ogg|opus|m4a|aac)$/i;
 
 /**
  * Deletes the engine's temporary copy behind `audioUrl` once its song is stored under the user's folder (routes/generate.ts).

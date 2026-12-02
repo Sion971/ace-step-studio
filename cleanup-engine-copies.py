@@ -6,7 +6,7 @@ Studio stores under the user's folder: a second copy of each song and of each re
 
 Only files that are ALL of these are deleted:
   - directly in app/server/public/audio (not in a sub-folder),
-  - named job_<digits>_<letters/digits>_<digits>.<audio extension>,
+  - named job_<digits>_<letters/digits>_<digits>.<audio extension> (or …_mix_<digits>… for the mixes of Lego / Complete),
   - pointed to by nothing in the database (a song whose storage failed keeps its copy as its audio),
   - older than one hour (a generation in progress is never touched).
 The list and the total are shown first; nothing is deleted without "oui" (or --yes).
@@ -22,7 +22,7 @@ import time
 ROOT = os.path.dirname(os.path.abspath(__file__))
 AUDIO = os.path.join(ROOT, 'app', 'server', 'public', 'audio')
 DB = os.path.join(ROOT, 'app', 'server', 'data', 'acestep.db')
-ENGINE_COPY = re.compile(r'^job_\d+_[a-z0-9]+_\d+\.(flac|mp3|wav|ogg|opus|m4a|aac)$', re.I)
+ENGINE_COPY = re.compile(r'^job_\d+_[a-z0-9]+_(?:mix_)?\d+\.(flac|mp3|wav|ogg|opus|m4a|aac)$', re.I)
 COLUMNS = [('users', ['avatar_url', 'banner_url']), ('songs', ['audio_url', 'cover_url', 'video_url']),
            ('playlists', ['cover_url']), ('reference_tracks', ['storage_key', 'cover_key'])]
 MIN_AGE_S = 3600
