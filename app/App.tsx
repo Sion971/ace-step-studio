@@ -2235,7 +2235,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
         const inView = (id: string) => activeWorkspaceFilter ? Boolean(activeWorkspaceSongIds?.has(id)) : !songsInAnyWorkspace.has(id);
         const displayedTracks = referenceTracks.filter(t => inView(`upload_${t.id}`));
         return (
-          <div className="flex h-full overflow-hidden relative w-full">
+          <div className="flex h-full overflow-hidden relative w-full md:p-px">
             {/* Create Panel */}
             <div
               className={`
