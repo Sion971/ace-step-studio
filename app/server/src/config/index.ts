@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { loadJwtSecret } from './jwt-secret.js';
 
 dotenv.config();
 
@@ -110,7 +111,11 @@ export const config = {
 
   // Simplified JWT (for local session, not critical security)
   jwt: {
-    secret: process.env.JWT_SECRET || 'ace-step-ui-local-secret',
+    // Random per install, kept next to the database (see jwt-secret.ts), unless JWT_SECRET holds the user's own value.
+    secret: loadJwtSecret(
+      process.env.JWT_SECRET,
+      path.join(path.dirname(process.env.DATABASE_PATH || path.join(__dirname, '../../data/acestep.db')), 'jwt-secret'),
+    ),
     expiresIn: '365d', // Long-lived for local app
   },
 };

@@ -11,6 +11,7 @@ app/data/*.db
 app/data/*.db-journal
 app/server/data/*.db
 app/server/data/*.db-journal
+app/server/data/jwt-secret
 app/server/public/audio/
 app/server/tmp/
 app/dist/

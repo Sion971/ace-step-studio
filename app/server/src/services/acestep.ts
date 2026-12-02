@@ -3,7 +3,7 @@ import { parseSeeds } from './seed-info.js';
 import { existsSync } from 'fs';
 import path from 'path';
 import os from 'os';
-import { localAudioFile, isInsideAny } from './local-audio.js';
+import { localAudioFile, isInsideAny, studioAudioPath } from './local-audio.js';
 import { handle_file } from '@gradio/client';
 
 import { fileURLToPath } from 'url';
@@ -88,21 +88,11 @@ const PYTHON_SCRIPT = path.join(SCRIPTS_DIR, 'simple_generate.py');
 // ---------------------------------------------------------------------------
 
 /**
- * Resolve an audio URL (e.g. /audio/file.mp3) to an absolute local file path.
+ * Resolve an audio URL (e.g. /audio/file.mp3) to an absolute local file path: never out of the audio folder, an absolute path
+ * only inside the engine's folders, '' when there is no such file (see studioAudioPath in local-audio.ts).
  */
 export function resolveAudioPath(audioUrl: string): string {
-  if (audioUrl.startsWith('/audio/')) {
-    return path.join(AUDIO_DIR, audioUrl.replace('/audio/', ''));
-  }
-  if (audioUrl.startsWith('http')) {
-    try {
-      const parsed = new URL(audioUrl);
-      if (parsed.pathname.startsWith('/audio/')) {
-        return path.join(AUDIO_DIR, parsed.pathname.replace('/audio/', ''));
-      }
-    } catch { /* fall through */ }
-  }
-  return audioUrl;
+  return studioAudioPath(audioUrl, AUDIO_DIR, engineOutputRoots());
 }
 
 /**
