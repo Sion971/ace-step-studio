@@ -44,6 +44,7 @@ import { pipelineManager } from './services/pipeline-manager.js';
 import { maybeOpenBrowser } from './services/open-browser.js';
 import { windowsBlockHint } from './services/windows-block-hint.js';
 import { isLanMode, listenHost, localHostGuard } from './services/local-only.js';
+import { resolveLanPin, lanPinGate } from './services/lan-pin.js';
 import { MAIN_PAGE_CSP } from './services/main-csp.js';
 import { pool } from './db/pool.js';
 import { SONG_COLUMNS } from './db/song-columns.js';
@@ -74,6 +75,10 @@ app.use(helmet({
     directives: MAIN_PAGE_CSP,
   },
 }));
+
+// In LAN mode, another device must give the code once (see services/lan-pin.ts); this machine never does.
+const lanPin = lanMode ? resolveLanPin() : null;
+app.use(lanPinGate({ enabled: lanMode, pin: lanPin?.pin ?? '', secret: config.jwt.secret }));
 
 // Middleware
 app.use(cors({
@@ -343,6 +348,7 @@ async function startServer() {
             }
           }
         }
+        console.log(`[LAN] Code for the other devices: ${lanPin?.pin}${lanPin?.generated ? ' (new at each start; set STUDIO_PIN to keep your own)' : ' (STUDIO_PIN)'}`);
       });
     });
 

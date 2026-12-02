@@ -36,5 +36,7 @@ export const MAIN_PAGE_CSP = {
   workerSrc: ["'self'", 'blob:'],
   styleSrc: ["'self'", 'https:', "'unsafe-inline'"],
   connectSrc: ["'self'", 'https://openrouter.ai', 'http://localhost:*', 'ws://localhost:*'],
-  upgradeInsecureRequests: [],
+  // Not upgraded to https: the Studio is plain http (localhost, or an address of the network in LAN mode), and a browser on
+  // another device would otherwise turn the page's scripts and forms into https requests that nothing answers.
+  upgradeInsecureRequests: null,
 };

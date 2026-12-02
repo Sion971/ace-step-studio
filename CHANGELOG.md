@@ -2,6 +2,10 @@
 
 ## 2026-12-02
 
+### Security
+- **LAN mode asks other devices for a code.** With `STUDIO_LAN=1`, any device of the network got the first account (`/api/auth/auto`), could log in to any account by its name (`/api/auth/setup`, no password) and read the audio files. Now a request from another device gets nothing (page, API, audio) until that device has entered the code once; it then keeps a cookie for 30 days (HttpOnly, an HMAC of the code with the session key, so changing the code signs every device out). The code is `STUDIO_PIN` (4 characters or more), else 6 random digits made at each start and shown in the terminal (`[LAN] Code for the other devices`). After 5 wrong codes a device waits 10 minutes. This machine is never asked. The code page is plain HTML with no script (`services/lan-pin.ts`).
+- **The page no longer asks browsers to switch to https.** The security policy carried helmet's `upgrade-insecure-requests`, which makes a browser on another device turn the page's scripts and forms into https requests that the Studio, served in plain http, never answers, so LAN mode could fail to load. It is off (`services/main-csp.ts`).
+
 ### Removed
 - **The social features of the online version.** Song comments, following other users (follow, followers, following, the follower counts) and the contact form had server routes (`/api/songs/:id/comments`, `/api/users/:name/follow|followers|following|stats`, `/api/contact`) and client functions, but no screen used them: in a local app they were only code to keep up and doors left open. They are gone, with the unused `follow` translation. The featured songs, creators and playlists of the Search page stay; creators are now ordered by their public songs only. The `comments`, `followers` and `contact_submissions` tables are left in the database, so nothing stored is deleted (test `routes/social-removed.test.ts`).
 
