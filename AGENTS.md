@@ -2,22 +2,18 @@
 
 ## Project Overview
 
-ACE-Step Studio is a portable, self-contained AI music generation application. It bundles Python (with CUDA/PyTorch), Node.js, and the ACE-Step 1.5 ML pipeline into a single-terminal launcher. No installation required — extract and run.
+ACE-Step Studio is a local AI music studio built on the ACE-Step 1.5 pipeline, for Linux and Windows. `install.sh` / `install.bat` set up a Python virtual environment (`.venv/`) and the web app; `run.sh` / `run.bat` start the engine and the web server together.
 
-**GitHub:** https://github.com/timoncool/ACE-Step-Studio
-**Upstream:** Forked from fspecii/ace-step-ui, heavily modified.
+**GitHub:** https://github.com/Sion971/ace-step-studio (a standalone repository, not a GitHub fork)
+**Origin:** started as a fork of [timoncool/ACE-Step-Studio](https://github.com/timoncool/ACE-Step-Studio) 1.x, itself built on [fspecii/ace-step-ui](https://github.com/fspecii/ace-step-ui). The two projects no longer share code: timoncool's 2.0 is a separate rewrite. Credits and the MIT licence are kept (see README and LICENSE).
 
 ## Architecture
 
 ```
-ACE-Step-Studio/
-├── run.bat                    # Single-terminal launcher (prod)
-├── run-dev.bat                # 3-terminal dev mode with Vite HMR
-├── install.bat                # First-time setup
-├── run-no-lm.bat              # Launch without LM (more VRAM)
-├── python/                    # Portable Python 3.12 + CUDA 12.8
-├── node/                      # Portable Node.js
-├── ffmpeg/                    # Portable FFmpeg
+ace-step-studio/
+├── run.sh / run.bat           # Launcher: engine + web server (port 3001)
+├── install.sh / install.bat   # First-time setup
+├── .venv/                     # Python virtual environment (created by install)
 ├── models/                    # HuggingFace model cache
 ├── ACE-Step-1.5/              # ML pipeline (Gradio + FastAPI on port 8001)
 │   ├── acestep/               # Python package
@@ -37,7 +33,7 @@ ACE-Step-Studio/
     │   └── ...
     ├── services/api.ts        # API client + Song data transformation
     ├── context/I18nContext.tsx # i18n provider
-    ├── i18n/                  # Translations (en, ru, zh, ja, ko)
+    ├── i18n/                  # Translations (en, fr, ru, zh, ja, ko)
     ├── types.ts               # TypeScript interfaces
     ├── dist/                  # Vite production build (served by Express)
     └── server/                # Express backend (port 3001)
@@ -120,7 +116,7 @@ Never write a new hand-made `{ id: s.id, title: s.title, ... }` conversion: that
 
 ## i18n
 
-5 languages: `en`, `ru`, `zh`, `ja`, `ko`. Files in `app/i18n/`.
+6 languages: `en`, `fr`, `ru`, `zh`, `ja`, `ko`. Files in `app/i18n/`.
 
 - All user-visible strings MUST use `t('key')` from `useI18n()`
 - Every component using `t()` MUST have `const { t } = useI18n()` and `import { useI18n } from '../context/I18nContext'`
