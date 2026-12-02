@@ -77,7 +77,8 @@ app.use(helmet({
   },
 }));
 
-// In LAN mode, another device must give the code once (see services/lan-pin.ts); this machine never does.
+// In LAN mode, a device must give the code once (see services/lan-pin.ts). This machine skips it only when it opens the Studio
+// by a local name (localhost, 127.0.0.1): under any other name it may be a web page that rebound its domain, and gives the code too.
 const lanPin = lanMode ? resolveLanPin() : null;
 app.use(lanPinGate({ enabled: lanMode, pin: lanPin?.pin ?? '', secret: config.jwt.secret }));
 
