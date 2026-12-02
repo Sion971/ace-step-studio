@@ -381,7 +381,7 @@ export const fr = {
     koreanLanguage: 'Coréen',
     russianLanguage: 'Russe',
     backupSection: "Sauvegarde",
-    backupDescription: "Une archive .tar de ta bibliothèque : la base (chansons, playlists, espaces de travail), les audios et pochettes, les projets du Studio et les LoRA que tu as entraînés. Les LoRA du hub n'y sont pas : ils se retéléchargent.",
+    backupDescription: "Une archive .tar de ta bibliothèque : la base (chansons, playlists, espaces de travail), les audios et pochettes, les projets du Studio et les LoRA que tu as entraînés. Les LoRA du hub n'y sont pas : ils se retéléchargent. Les fichiers du dossier audio que plus rien n'utilise sont laissés de côté.",
     exportLibrary: "Exporter ma bibliothèque",
     exportLibraryHint: "Le téléchargement démarre tout de suite ; il peut être long si tu as beaucoup de chansons.",
     exportLibraryFailed: "L'export n'a pas pu démarrer. Vérifie que le Studio tourne, puis réessaie.",

@@ -363,7 +363,7 @@ export const zh = {
     koreanLanguage: '한국어',
     russianLanguage: '俄语',
     backupSection: "备份",
-    backupDescription: "您的音乐库的 .tar 归档：数据库（歌曲、播放列表、工作区）、音频文件和封面、工作室项目以及您训练的 LoRA。不包含来自 Hub 的 LoRA：它们可以重新下载。",
+    backupDescription: "您的音乐库的 .tar 归档：数据库（歌曲、播放列表、工作区）、音频文件和封面、工作室项目以及您训练的 LoRA。不包含来自 Hub 的 LoRA：它们可以重新下载。 音频文件夹中不再被使用的文件不包含在内。",
     exportLibrary: "导出我的音乐库",
     exportLibraryHint: "下载会立即开始；如果歌曲很多，可能需要一些时间。",
     exportLibraryFailed: "无法开始导出。请确认工作室正在运行，然后重试。",

@@ -1,18 +1,32 @@
 // The "Backup" section of the Settings: one button that downloads the whole library as a .tar (see
 // server/src/routes/backup.ts). The session token cannot ride on a plain link, and fetching gigabytes in JavaScript would hold
-// them in memory: the page asks for a one-time ticket, then opens the download as a normal link.
+// them in memory: the page asks for a one-time ticket, then starts the download through a link marked `download`.
+// Not window.location: that starts leaving the page, and the browser closes the page's presence connection
+// (services/presence.ts) — with the desktop launcher's quit-on-close, the Studio then stopped itself 20 s into the download.
 import React, { useState } from 'react';
 import { Archive, Download, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { backupApi } from '../services/api';
 
-interface Props {
-  /** How the download is opened; replaceable for tests. */
-  navigate?: (url: string) => void;
+/** Starts a download without leaving the page. */
+export function downloadThroughLink(url: string): void {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '';
+  a.rel = 'noopener';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
-export const LibraryBackupSection: React.FC<Props> = ({ navigate = (url) => window.location.assign(url) }) => {
+interface Props {
+  /** How the download is started; replaceable for tests. */
+  startDownload?: (url: string) => void;
+}
+
+export const LibraryBackupSection: React.FC<Props> = ({ startDownload = downloadThroughLink }) => {
   const { token } = useAuth();
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
@@ -24,7 +38,7 @@ export const LibraryBackupSection: React.FC<Props> = ({ navigate = (url) => wind
     setFailed(false);
     try {
       const { ticket } = await backupApi.ticket(token);
-      navigate(`/api/backup/export?ticket=${encodeURIComponent(ticket)}`);
+      startDownload(`/api/backup/export?ticket=${encodeURIComponent(ticket)}`);
     } catch {
       setFailed(true);
     } finally {

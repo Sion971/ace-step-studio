@@ -138,7 +138,7 @@ Both platforms here share the same setup: one [`uv`](https://github.com/astral-s
 | **Default View** | Everything not currently assigned to a workspace |
 | **Bottom Player** | Full-featured player with waveform and progress |
 | **Real-time Progress** | Live generation progress with queue position |
-| **Backup** | Settings → Backup → **Export my library** downloads one `.tar`: the database, the audio files and covers, the Studio projects and the LoRAs you trained (not the hub's, they download again). To restore, stop the Studio and copy each part back as `MANIFEST.txt` in the archive explains |
+| **Backup** | Settings → Backup → **Export my library** downloads one `.tar`: the database, the audio files, covers and videos the library uses (files nothing points to any more are left out, and counted in the archive's `MANIFEST.txt`), the Studio projects and the LoRAs you trained (not the hub's, they download again). To restore, stop the Studio and copy each part back as `MANIFEST.txt` in the archive explains |
 | **LAN Access** | Off by default (the Studio answers this machine only). Start it with `STUDIO_LAN=1` to use it from another device of your local network: that device asks once for a code, shown in the terminal (6 digits, new at each start, or your own with `STUDIO_PIN=…`), then keeps access for 30 days. This machine never asks for it |
 
 ### 🛠️ Built-in Tools

@@ -30,7 +30,7 @@ import { Presence } from './services/presence.js';
 import { studioIsBusy } from './services/studio-busy.js';
 import trainingRoutes from './routes/training.js';
 import settingsRoutes from './routes/settings.js';
-import backupRoutes from './routes/backup.js';
+import { createBackupRouter } from './routes/backup.js';
 import pipelineRoutes from './routes/pipeline.js';
 import renderVideoRoutes from './routes/render-video.js';
 import toolsRoutes from './routes/tools.js';
@@ -246,7 +246,6 @@ app.use('/api/lora', loraRoutes);
 app.use('/api/lora-hub', loraHubRoutes);
 app.use('/api/training', trainingRoutes);
 app.use('/api/settings', settingsRoutes);
-app.use('/api/backup', backupRoutes);
 app.use('/api/pipeline', pipelineRoutes);
 
 // Stop-on-close (run.sh --quit-on-close): every open page holds one connection here; when the last one goes the Studio stops.
@@ -259,6 +258,8 @@ const presence = new Presence({
   onQuit: () => void shutdownStudio(),
 });
 app.use('/api/presence', createPresenceRouter(presence));
+// A library export in progress keeps the Studio running, like an open page.
+app.use('/api/backup', createBackupRouter({ hold: () => presence.connect() }));
 // One still picture (a JPEG data URL of a few MB) and the lyrics.
 app.use('/api/render-video', express.json({ limit: '50mb' }), renderVideoRoutes);
 app.use('/api/tools', toolsRoutes);

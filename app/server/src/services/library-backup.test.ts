@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import Database from 'better-sqlite3';
-import { backupGroups, writeLibraryBackup } from './library-backup.js';
+import { backupGroups, writeLibraryBackup, referencedAudioFiles } from './library-backup.js';
 
 let root = '';
 let paths: { dbPath: string; audioDir: string; projectsDir: string; loraDir: string };
@@ -18,10 +18,11 @@ beforeAll(() => {
   const lora = path.join(root, 'ACE-Step-1.5', 'lora_output');
   for (const d of [data, path.join(audio, 'u1'), projects, path.join(lora, 'mon-lora', 'final'), path.join(lora, 'hub-lora'), path.join(lora, '.hub-tmp-123')]) mkdirSync(d, { recursive: true });
   const db = new Database(path.join(data, 'acestep.db'));
-  db.exec("CREATE TABLE songs (id TEXT, title TEXT); INSERT INTO songs VALUES ('s1', 'Dans ses pas');");
+  db.exec("CREATE TABLE songs (id TEXT, title TEXT, audio_url TEXT); INSERT INTO songs VALUES ('s1', 'Dans ses pas', '/audio/u1/s1.mp3');");
   db.close();
   writeFileSync(path.join(data, 'jwt-secret'), 'x'.repeat(64));
   writeFileSync(path.join(audio, 'u1', 's1.mp3'), 'mp3');
+  writeFileSync(path.join(audio, 'u1', 'orphan.flac'), 'old');
   writeFileSync(path.join(projects, 'p1.json'), '{}');
   writeFileSync(path.join(lora, 'mon-lora', 'final', 'adapter.safetensors'), 'w');
   writeFileSync(path.join(lora, 'hub-lora', 'lora_hub.json'), '{"repo":"user/x"}');
@@ -31,10 +32,9 @@ beforeAll(() => {
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 describe('backupGroups', () => {
-  it('takes the audio, the Studio projects and the LoRAs trained here, not those of the hub', () => {
-    const groups = backupGroups(paths);
-    const names = groups.flatMap((g) => g.entries);
-    expect(names).toEqual(['audio', 'studio-projects', 'lora_output/mon-lora']);
+  it('takes the Studio projects and the LoRAs trained here, not those of the hub (the audio goes by list)', () => {
+    const names = backupGroups(paths).flatMap((g) => g.entries);
+    expect(names).toEqual(['studio-projects', 'lora_output/mon-lora']);
   });
   it('skips a folder that does not exist yet', () => {
     expect(backupGroups({ ...paths, projectsDir: path.join(root, 'none') }).flatMap((g) => g.entries)).not.toContain('none');
@@ -51,7 +51,7 @@ describe('writeLibraryBackup', () => {
     expect(list).toEqual(expect.arrayContaining([
       'MANIFEST.txt', 'acestep.db', 'audio/u1/s1.mp3', 'studio-projects/p1.json', 'lora_output/mon-lora/final/adapter.safetensors',
     ]));
-    expect(list.some((n) => n.includes('hub-lora') || n.includes('.hub-tmp') || n.includes('jwt-secret'))).toBe(false);
+    expect(list.some((n) => n.includes('hub-lora') || n.includes('.hub-tmp') || n.includes('jwt-secret') || n.includes('orphan'))).toBe(false);
 
     const x = path.join(root, 'x');
     mkdirSync(x);
@@ -63,5 +63,46 @@ describe('writeLibraryBackup', () => {
     expect(manifest).toContain('ACE-Step Studio 2.0.0');
     expect(manifest).toContain('2026-12-02');
     expect(manifest).toContain('app/server/data/acestep.db');
+    expect(manifest).toMatch(/Left out: 1 file/);
+  });
+});
+
+describe('referencedAudioFiles', () => {
+  it('keeps only the files the library points to: songs, covers, videos, avatars, imports and Studio projects', () => {
+    const r = mkdtempSync(path.join(tmpdir(), 'refs-'));
+    const audio = path.join(r, 'audio');
+    const projects = path.join(r, 'projects');
+    for (const d of ['u1', 'reference-tracks/u1', 'orphans']) mkdirSync(path.join(audio, d), { recursive: true });
+    mkdirSync(projects);
+    for (const f of ['u1/song.mp3', 'u1/cover.jpg', 'u1/clip.mp4', 'u1/avatar.png', 'reference-tracks/u1/imp.flac', 'reference-tracks/u1/imp.jpg', 'u1/stem.wav', 'job_123_0.flac', 'orphans/old.flac'])
+      writeFileSync(path.join(audio, f), 'x'.repeat(10));
+    writeFileSync(path.join(projects, 'p1.json'), JSON.stringify({ tracks: [{ url: '/audio/u1/stem.wav?t=1' }] }));
+    const db = new Database(':memory:');
+    db.exec(`CREATE TABLE users (avatar_url TEXT, banner_url TEXT);
+      CREATE TABLE songs (audio_url TEXT, cover_url TEXT, video_url TEXT);
+      CREATE TABLE playlists (cover_url TEXT);
+      CREATE TABLE reference_tracks (storage_key TEXT, cover_key TEXT);
+      INSERT INTO users VALUES ('/audio/u1/avatar.png', NULL);
+      INSERT INTO songs VALUES ('http://localhost:3001/audio/u1/song.mp3', '/audio/u1/cover.jpg', '/audio/u1/clip.mp4');
+      INSERT INTO songs VALUES ('/audio/../../etc/passwd', 'https://example.com/x.jpg', '/audio/u1/missing.mp3');
+      INSERT INTO playlists VALUES (NULL);
+      INSERT INTO reference_tracks VALUES ('reference-tracks/u1/imp.flac', 'reference-tracks/u1/imp.jpg');`);
+    const { files, bytes, leftOut } = referencedAudioFiles(db, audio, projects);
+    db.close();
+    expect(files).toEqual(['reference-tracks/u1/imp.flac', 'reference-tracks/u1/imp.jpg', 'u1/avatar.png', 'u1/clip.mp4', 'u1/cover.jpg', 'u1/song.mp3', 'u1/stem.wav']);
+    expect(bytes).toBe(70);
+    expect(leftOut).toEqual({ files: 2, bytes: 20 });
+    rmSync(r, { recursive: true, force: true });
+  });
+
+  it('works with a database that lacks a table or a column (an older install)', () => {
+    const db = new Database(':memory:');
+    db.exec("CREATE TABLE songs (audio_url TEXT); INSERT INTO songs VALUES ('/audio/a.mp3');");
+    const r = mkdtempSync(path.join(tmpdir(), 'refs-'));
+    mkdirSync(path.join(r, 'audio'));
+    writeFileSync(path.join(r, 'audio', 'a.mp3'), 'x');
+    expect(referencedAudioFiles(db, path.join(r, 'audio'), path.join(r, 'none')).files).toEqual(['a.mp3']);
+    db.close();
+    rmSync(r, { recursive: true, force: true });
   });
 });

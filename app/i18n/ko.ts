@@ -363,7 +363,7 @@ export const ko = {
     koreanLanguage: '한국어',
     russianLanguage: '러시아어',
     backupSection: "백업",
-    backupDescription: "라이브러리의 .tar 아카이브: 데이터베이스(곡, 재생목록, 작업 공간), 오디오 파일과 커버, 스튜디오 프로젝트, 직접 학습한 LoRA. 허브의 LoRA는 포함되지 않습니다(다시 다운로드할 수 있습니다).",
+    backupDescription: "라이브러리의 .tar 아카이브: 데이터베이스(곡, 재생목록, 작업 공간), 오디오 파일과 커버, 스튜디오 프로젝트, 직접 학습한 LoRA. 허브의 LoRA는 포함되지 않습니다(다시 다운로드할 수 있습니다). 더 이상 아무 곳에서도 쓰이지 않는 오디오 폴더의 파일은 포함되지 않습니다.",
     exportLibrary: "라이브러리 내보내기",
     exportLibraryHint: "다운로드가 바로 시작됩니다. 곡이 많으면 시간이 걸릴 수 있습니다.",
     exportLibraryFailed: "내보내기를 시작할 수 없습니다. 스튜디오가 실행 중인지 확인한 후 다시 시도하세요.",

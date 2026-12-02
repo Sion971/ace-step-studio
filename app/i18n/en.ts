@@ -371,7 +371,7 @@ export const en = {
     koreanLanguage: 'Korean',
     russianLanguage: 'Russian',
     backupSection: "Backup",
-    backupDescription: "A .tar archive of your library: the database (songs, playlists, workspaces), the audio files and covers, the Studio projects and the LoRAs you trained. The hub's LoRAs are left out: they download again.",
+    backupDescription: "A .tar archive of your library: the database (songs, playlists, workspaces), the audio files and covers, the Studio projects and the LoRAs you trained. The hub's LoRAs are left out: they download again. Files of the audio folder that nothing uses any more are left out.",
     exportLibrary: "Export my library",
     exportLibraryHint: "The download starts at once; it can take a while if you have many songs.",
     exportLibraryFailed: "The export could not start. Check that the Studio is running, then try again.",

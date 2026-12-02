@@ -13,6 +13,8 @@ process.env.AUDIO_DIR = path.join(dir, 'audio');
 let server: http.Server;
 let base = '';
 let token = '';
+let holds = 0;
+let releases = 0;
 
 beforeAll(async () => {
   const { db } = await import('../db/pool.js');
@@ -23,7 +25,8 @@ beforeAll(async () => {
   token = jwt.sign({ id: 'u1', username: 'sion' }, config.jwt.secret);
   const express = (await import('express')).default;
   const app = express();
-  app.use('/api/backup', (await import('./backup.js')).default);
+  const { createBackupRouter } = await import('./backup.js');
+  app.use('/api/backup', createBackupRouter({ hold: () => { holds += 1; return () => { releases += 1; }; } }));
   server = http.createServer(app);
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -57,5 +60,14 @@ describe('library export', () => {
     expect(body.length).toBeGreaterThan(1024);
     expect(body.includes(Buffer.from('MANIFEST.txt'))).toBe(true);
     expect((await fetch(`${base}/api/backup/export?ticket=${t}`)).status).toBe(403);
+  });
+
+  it('keeps the Studio alive while the archive streams (quit-on-close), and lets go once it is sent', async () => {
+    const before = { holds, releases };
+    const res = await fetch(`${base}/api/backup/export?ticket=${await ticket()}`);
+    expect(holds).toBe(before.holds + 1);
+    await res.arrayBuffer();
+    for (let i = 0; i < 50 && releases === before.releases; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(releases).toBe(before.releases + 1);
   });
 });
