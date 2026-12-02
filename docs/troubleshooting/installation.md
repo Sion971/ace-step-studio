@@ -1,0 +1,370 @@
+# Dépannage — Installation, Linux et Windows
+
+Fait partie du dépannage d'ACE-Step Studio : l'index de toutes les sections est
+dans [`TROUBLESHOOTING.md`](../../TROUBLESHOOTING.md). Les numéros (§N) restent ceux
+de l'ancien fichier unique, cités tels quels dans le code et le CHANGELOG.
+
+---
+
+<a id="s1"></a>
+
+## 1. `Could not load libtorchcodec` — la génération produit le son mais aucun fichier
+
+**Symptôme.** La génération va jusqu'au bout (VAE décodé, audio normalisé),
+puis échoue à l'écriture :
+
+```
+[AudioSaver] MP3 export failed without fallback: Could not load libtorchcodec
+...
+libtorchcodec_core6.so: undefined symbol:
+  nppiNV12ToRGB_8u_ColorTwist32f_P2C3R_Ctx, version libnppicc.so.12
+```
+
+**Fausses pistes.** Le message d'erreur oriente vers FFmpeg ou vers une
+incompatibilité torch/torchcodec. Les deux sont hors de cause : `install.sh`
+installe un couple apparié (torch 2.10.0+cu128 / torchcodec 0.10.0+cu128), et
+FFmpeg 6 du système est bien détecté. Sur les cinq tentatives de chargement
+(core4 à core8), quatre échouent sur un `libavutil` absent — c'est normal, ce
+sont les versions de FFmpeg non installées. **Seule compte l'erreur de la
+version réellement présente**, ici core6.
+
+**Cause réelle.** torchcodec lie `libnppicc` (NVIDIA Performance Primitives)
+mais ne le déclare pas comme dépendance ; PyTorch ne l'installe pas non plus
+car il ne s'en sert pas. Le chargement retombe alors sur le NPP du système —
+`libnppicc.so.12.0.1.104`, soit CUDA 12.0 — trop ancien pour un build cu128.
+
+Ironie : ce symbole sert à la conversion couleur vidéo NV12→RGB, sans aucun
+usage pour de l'audio.
+
+**Correctif.**
+
+```bash
+source .venv/bin/activate
+uv pip install nvidia-npp-cu12
+python -c "import torchcodec; print('OK')"
+```
+
+⚠️ Dans `install.sh`, ce paquet doit être installé dans un appel **séparé**,
+sans `--index-url` : cette option *remplace* PyPI au lieu de s'y ajouter, et
+`nvidia-npp-cu12` n'existe pas sur l'index PyTorch.
+
+**Piège associé — `LD_LIBRARY_PATH`.** Le `run.sh` d'origine contenait :
+
+```bash
+export LD_LIBRARY_PATH="$SCRIPT_DIR/.venv/lib:$LD_LIBRARY_PATH"
+```
+
+Ce dossier ne contient aucun `.so` (juste `python3.12/`), mais le placer en
+tête de la liste de recherche modifie l'ordre de résolution et fait passer le
+NPP système devant celui de `site-packages/nvidia/`. **Supprimer cette ligne
+suffisait à réparer le chargement.** Ne pas la remettre.
+
+**Contournement si le NPP reste indisponible.** Seule l'écriture du fichier
+échoue : `soundfile` (WAV/FLAC) et le binaire `ffmpeg` (MP3) remplacent
+`torchaudio.save()` sans dépendance CUDA. Voir `audio_fallback.py`.
+Noter que dans les torchaudio récents, `torchaudio.save()` délègue **tout** à
+torchcodec — changer de format de sortie ne contourne donc rien.
+
+---
+
+<a id="s2"></a>
+
+## 2. Le modèle de langue se charge malgré `ACESTEP_INIT_LLM=false`
+
+**Cause.** Deux variables coexistent :
+
+| variable | lue par | effet |
+|---|---|---|
+| `INIT_LLM` | serveur Express | construit `--init_llm` dans la ligne de commande du pipeline |
+| `ACESTEP_INIT_LLM` | moteur Python | ne sert qu'en lancement direct (`--gradio-only`) |
+
+En passant par Express, seule `INIT_LLM` compte. Le `.env` du moteur définit
+`ACESTEP_INIT_LLM=auto`, sans effet ici.
+
+**Piège d'ordre.** `run.sh` charge `ACE-Step-1.5/.env` avec `set -a`. Toute
+variable exportée **avant** ce bloc est écrasée. Les options de ligne de
+commande doivent être appliquées **après**.
+
+**Vérification.** Le log de démarrage montre la ligne de commande réelle :
+
+```
+[Pipeline] Starting: ... --init_llm false --enable-api ...
+```
+
+Utiliser `./run.sh --no-lm`, qui exporte les deux variables au bon moment.
+
+---
+
+<a id="s9"></a>
+
+## 9. Scripts amont à ne pas exécuter tels quels
+
+`ACE-Step-1.5/start_gradio_ui.sh` et `start_api_server.sh` contiennent une
+fonction `_ensure_legacy_nvidia_torch_compat()` qui, si elle détecte un GPU
+Pascal, **réinstalle de force torch 2.5.1+cu121** par-dessus l'installation
+existante. Ils font aussi `uv sync` et proposent un `git pull` automatique.
+
+Sur une installation portée manuellement, cela peut tout casser. Neutraliser
+avec `ACESTEP_SKIP_LEGACY_TORCH_FIX=true` ou ne pas les utiliser.
+
+---
+
+<a id="s33"></a>
+
+## 33. Piles CUDA — 13.0 par défaut, 12.8 et 12.6
+
+**Le menu.** `install.sh` lit le GPU (`nvidia-smi`) et **suggère** une famille ; `Entrée` l'accepte.
+
+| Famille | Pile | PyTorch | Pilote NVIDIA | flash-attn |
+|---|---|---|---|---|
+| RTX 20xx et plus récentes | **CUDA 13.0** (défaut si le pilote la permet) | 2.14.1 | **580 ou plus** | roue précompilée v0.10.0 (`cu130torch2.14`), testée sur le GPU |
+| id., pilote plus ancien | CUDA 12.8 | 2.11.0 | 525 ou plus ; **570 ou plus** pour une RTX 50xx | roue v0.9.4 (Blackwell), sinon compilation |
+| GTX 10xx (Pascal), Volta | CUDA 12.6 | 2.11.0 | 525 ou plus | SDPA (flash-attn exige une capacité de calcul ≥ 8.0) |
+
+**Pourquoi 13.0 pour tout Turing et plus.** CUDA 13.x couvre toutes les cartes à partir de
+Turing (NVIDIA a retiré Maxwell, Pascal et Volta en 13.0 : le seuil est la capacité de calcul
+7.5, donc Volta, à 7.0, est exclue aussi). CUDA 13.0 est le défaut de PyTorch (PyPI : `cuda-toolkit`
+13.0.x). PyTorch 2.14 est la dernière série à publier des roues CUDA 12.x (la 2.15 est
+annoncée en CUDA 13.x seulement) : Pascal et Volta restent sur la pile 12.6 tant que la 2.14
+est disponible.
+
+**Planchers de pilote** (NVIDIA, « CUDA minor version compatibility ») : CUDA 13.x → pilote
+**≥ 580** ; CUDA 12.x → **≥ 525** ; toute RTX 50xx → **≥ 570** (CUDA 12.8 : ≥ 570.26). Le
+595.58.03 souvent cité est le pilote *livré avec* le toolkit CUDA 13.2 Update 1, pas le minimum
+requis par une roue PyTorch, qui embarque son propre runtime. L'installateur contrôle le
+plancher de la pile choisie avant de télécharger quoi que ce soit.
+
+**L'en-tête de `nvidia-smi` a changé de libellé.** Les pilotes récents (série 615) n'affichent plus
+`Driver Version` / `CUDA Version` mais `KMD Version` / `CUDA UMD Version` :
+`| NVIDIA-SMI 615.71.09   KMD Version: 615.71.09   CUDA UMD Version: 13.4 |`. La première
+détection cherchait `CUDA Version:` et ne trouvait rien : « pilote non détecté », pile 12.8
+suggérée à tort, planchers et garde Blackwell ignorés. L'installateur accepte désormais les deux
+libellés ; à défaut, il **déduit** la version CUDA du numéro de pilote (`nvidia-smi
+--query-gpu=driver_version`, requête stable) avec la table des pilotes minimaux de NVIDIA, et le
+dit dans son résumé. Un pilote plus récent que la table est classé « au moins 13.2 ».
+
+**Symptôme — `torch.cuda.is_available()` vaut `False`.** Le pilote est plus ancien que la pile :
+PyTorch ne voit pas le GPU. Mettre à jour le pilote, ou relancer `install.sh` et choisir la
+pile CUDA 12.8.
+
+**`cu118` a disparu.** Pour `cu118`, l'index PyTorch s'arrête à **torch 2.7.1** (vérifié :
+`curl -s https://download.pytorch.org/whl/cu118/torch/`). L'ancienne option « Pascal » demandait
+`torch==2.11.0` en `cu118` : elle ne pouvait pas s'installer. Elle utilise désormais `cu126`.
+Plus généralement, l'installateur vérifie **avant de télécharger** que l'index propose
+`torch <version>` pour la pile choisie, et s'arrête avec la dernière version disponible plutôt
+que par un échec cryptique du résolveur pip.
+
+**Pourquoi pas CUDA 13.2.** PyTorch l'a introduit comme build *expérimental* (2.12) et garde
+13.0 comme défaut en 2.14 (les nightlies de la 2.15 passent 13.2 en stable). La roue
+`flash-attn` `cu132torch2.14` existe, mais `torchaudio` (dernière version : 2.11.0) et
+`torchcodec` en cu132 n'ont pas été vérifiés. À reconsidérer avec la 2.15.
+
+**flash-attn : test fonctionnel.** Une roue précompilée qui ne contient pas l'architecture de la
+carte s'importe sans erreur, puis échoue au premier vrai appel (`no kernel image is available`).
+Après installation d'une roue précompilée, l'installateur lance un vrai `flash_attn_func` sur le
+GPU ; en cas d'échec, `flash-attn` est retiré et SDPA prend le relais (sans compilation de
+plusieurs heures). Ce test, plus que `cuobjdump` (absent de beaucoup de machines), décide si
+la roue cu130 convient à une carte Ampere ou Ada.
+
+**Avertissement inédit en 2.14 — `register_constant()`.** Au lancement, torchao 0.17
+affiche que `register_constant()` sur les enums est « déprécié et sera une erreur dans
+une future version ». Sans effet aujourd'hui. Le plafond `torchao<0.18.0` n'est **pas** à
+lever pour le faire disparaître : torchao 0.18 supprime `AffineQuantizedTensor` et les
+layouts v1, que le code d'ACE-Step nomme (message `model.to() raised NotImplementedError
+(AffineQuantizedTensor…)`). Garder aussi `torch==2.14.1` exact.
+
+**NPP (étape 5b).** Sautée sur la pile 13.0 : `nvidia-npp-cu12` n'y est pas installé. Vérifié
+paquet désinstallé : `torchaudio.load()` d'un MP3 stéréo 48 kHz, puis `torchaudio.save()` en
+WAV, FLAC et MP3 fonctionnent. Le [§1](#s1) reste valable pour la pile cu128, où l'échec a été
+diagnostiqué ; les piles cu126 et cu128 gardent l'étape par prudence.
+
+**Validé sur RTX 5060 8 Go** (pile 13.0) : installation neuve, génération de 4 minutes,
+chargement d'un LoRA, Cover, DCW. **Non validé** : l'entraînement complet sur cette pile ; les
+piles 12.8 et 12.6 (non exercées depuis le changement de menu) ; une carte Ampere ou Ada sur la
+pile 13.0 (la roue `flash-attn` y est testée à l'installation, mais pas encore sur ces cartes).
+
+---
+
+<a id="s37"></a>
+
+## 37. Écran de démarrage (premier lancement)
+
+**Quand il apparaît.** Quand le moteur, lancé par le Studio, doit télécharger des modèles (premier lancement, ou modèle
+supprimé), ou qu'il échoue alors qu'il en manque. Il reste jusqu'à ce que le moteur soit prêt, affiche « Prêt » environ deux
+secondes, puis laisse place au Studio. Un démarrage ordinaire (modèles déjà sur le disque) ne l'affiche jamais : le voyant
+de la barre latérale suffit. Il n'apparaît pas non plus si le moteur n'est pas lancé par le Studio (`MANAGE_PIPELINE`
+différent de `true`).
+
+**Ce qu'il montre.** Le matériel détecté (carte, mémoire, mode GPU ou processeur) ; chaque modèle avec sa taille et son
+état (en attente, en cours, terminé, échec) ; le temps écoulé ; une alerte si l'espace disque libre ne suffit pas pour les
+modèles manquants (marge de 10 %) ; et la raison de l'échec quand il y en a un.
+
+**Pourquoi pas de barre en pourcentage.** Mesuré sur un vrai téléchargement (`huggingface_hub 0.36.2` + `hf_xet`, dossier de
+337 Mo) : le fichier partiel reste à 0 octet jusqu'à la fin, et les octets rapportés par Hugging Face arrivent par rafales
+(rien pendant 17 s, puis 64 Mio, puis le reste d'un coup). Une barre aurait paru figée, puis aurait sauté. L'écran donne donc
+l'état de chaque modèle et les compteurs tels qu'ils arrivent, et le dit. **Le temps restant est une estimation** (« ≈ »),
+calculée sur la vitesse des téléchargements déjà terminés : il n'apparaît qu'après le premier.
+
+**Le navigateur s'ouvre dès que le serveur écoute**, au lieu d'attendre que le moteur soit prêt (sur le portable de test :
+26 minutes plus tard). `NO_AUTO_BROWSER=true` le désactive, comme avant.
+
+**« Continuer sans attendre »** écarte l'écran pour la session du navigateur. La génération de musique ne fonctionne pas tant
+que le moteur n'est pas prêt.
+
+**Sous le capot.** `GET /api/pipeline/status` renvoie `download` (phase, composants, temps, disque, matériel). Le moteur
+imprime des lignes `[studio-download] {…}` sur sa sortie standard (`acestep/download_events.py`) ; le serveur les lit et les
+retire de la console, où elles deviennent `[Download] <composant> : …`.
+
+**Limites.** Les textes japonais, coréen, russe et chinois sont traduits sans relecture par un locuteur natif. Non testé sur
+Windows. Les tailles de certains modèles sont annoncées ou estimées (« ≈ »). L'écran est couvert par des tests automatiques
+(logique, composant dans un navigateur simulé) ; son rendu dans un vrai navigateur n'a pas été vérifié par l'auteur du code.
+
+---
+
+<a id="s45"></a>
+
+## 45. Windows : un seul installateur (`install.bat`)
+
+**Constat.** Windows avait deux installateurs : `install.bat` (pile « éprouvée » : PyTorch 2.7.1, Python 3.11) et `install-blackwell-native.bat` (variante expérimentale RTX 50xx : PyTorch 2.10.0, diffusers 0.39.0). Linux, lui, a un seul `install.sh` avec un menu et deux piles CUDA (13.0 / 12.8), des contrôles de pilote et une roue flash-attn précompilée testée sur le GPU.
+
+**Ce qui est fait.** `install.bat` reprend la structure de `install.sh` ; `install-blackwell-native.bat` est supprimé.
+- Menu : 1 = RTX 20xx et plus récentes (puis choix de la pile : CUDA 13.0 / PyTorch 2.14.1, ou CUDA 12.8 / PyTorch 2.11.0), 2 = Pascal/Volta (CUDA 12.6), 3 = CPU, 4 = AMD/Intel (redirection vers les scripts d'ACE-Step, comme avant). `nvidia-smi` suggère l'option et vérifie le plancher de pilote avant d'installer (580 pour CUDA 13.0, 525 pour CUDA 12.x, 570 pour une RTX 50xx).
+- Python 3.12 (au lieu de 3.11) : la roue flash-attn est `cp312`. L'ancien `.venv` est supprimé à chaque lancement (comme sous Linux) : un environnement en 3.11 serait inutilisable. L'environnement `basic-pitch` reste en 3.11 (tensorflow n'a pas de roue pour 3.12).
+- flash-attn : roue `flash_attn-2.8.3+cu130torch2.14-cp312-cp312-win_amd64.whl` (release v0.10.2 de mjun0812/flash-attention-prebuild-wheels), installée seulement sur la pile CUDA 13.0 et une carte de capacité 8.0 ou plus, puis testée par un vrai appel sur le GPU ; retirée si elle ne s'exécute pas (SDPA prend le relais). Son binaire contient les noyaux sm_80, sm_90, sm_100 et sm_120 (vérifié) : RTX 30xx, 40xx et 50xx. Aucune roue Windows vérifiée n'existe pour la pile CUDA 12.8 : SDPA.
+- diffusers 0.40.0 installé avec `--no-deps` et `huggingface-hub<1.0`, comme `install.sh` (voir la section sur diffusers 0.41.0 : il échoue à l'import avec huggingface-hub 0.36.x). torchao 0.17.x, triton-windows 3.8 (PyTorch 2.14) ou 3.6 (PyTorch 2.11), selon la version de Triton qu'exige chaque PyTorch.
+- Gardes avant téléchargement : l'index PyTorch propose-t-il cette version pour Windows et Python 3.12 ? Après installation : la version de torch est-elle bien `+cuXXX` (et non la roue CPU de PyPI) ?
+
+**NON VALIDÉ sous Windows** : ce script a été écrit sans pouvoir l'exécuter (aucun Windows disponible). Contrôlé seulement par lecture et par un analyseur des pièges de cmd (parenthèses, `!`, étiquettes). Vérifié à la première exécution de l'utilisateur (2026-10-09, RTX 5060, pilote CUDA 13.2) : l'index PyTorch Windows publie torch 2.14.1+cu130, torchvision 0.29.1+cu130, torchaudio 2.11.0+cu130 et torchcodec 0.17.0+cu130 ; le menu, la détection du matériel et le contrôle de pilote ont fonctionné. Premier blocage : la section suivante. Reste à vérifier : (1) la roue flash-attn passe le test fonctionnel ; (2) `torchcodec` 0.17 se charge sous Windows (l'ancienne pile torch 2.10/cu130 cassait l'export MP3 : voir le message de l'installateur, FLAC/WAV en repli) ; (3) `triton-windows` 3.8 compile (`torch.compile`). Pas portés sous Windows : l'environnement Demucs (pas de script `.bat`) et `hardware_profile.env` (que `run.bat` ne lit pas).
+
+---
+
+<a id="s46"></a>
+
+## 46. Windows : « Une stratégie de contrôle d'application a bloqué ce fichier »
+
+**Constat** (première exécution du nouvel `install.bat`, Windows, Python 3.12.14 téléchargé par `uv`). L'installation de PyTorch réussit, puis `import torch` échoue :
+`ImportError: DLL load failed while importing _overlapped: Une stratégie de contrôle d'application a bloqué ce fichier.`
+L'installateur affichait alors, à tort, « PyTorch installé est la version CPU » : le contrôle confondait un échec d'import avec une roue CPU. Corrigé : il teste d'abord l'import, puis la version.
+
+**Cause (probable, non prouvée).** Ce n'est pas PyTorch : `_overlapped.pyd` est un module de Python lui-même (importé par `asyncio`). Windows refuse de le charger, et ce refus touche tout script qui utilise `asyncio` (Gradio, uvicorn : le moteur ne démarrerait pas non plus). Les Python téléchargés par `uv` (python-build-standalone) ne sont pas signés ; le Python de python.org, lui, est signé par la Python Software Foundation. Mécanismes qui produisent ce message : Smart App Control (Windows 11), WDAC, AppLocker.
+
+**Diagnostic.** (1) Windows Sécurité > Contrôle des applications et du navigateur > Smart App Control : s'il est « Activé », c'est la piste n°1. (2) Observateur d'événements > Journaux des applications et des services > Microsoft > Windows > CodeIntegrity > Opérationnel : l'événement 3077 (ou 3076) nomme le fichier bloqué et la stratégie. (3) Test isolé : `.venv\Scripts\python.exe -c "import asyncio"`.
+
+**Ce que fait l'installateur maintenant.** Juste après la création de l'environnement, avant de télécharger quoi que ce soit, il importe `asyncio`, `ssl`, `sqlite3` et `ctypes`. En cas d'échec, il retente avec un Python 3.12 déjà installé sur la machine (`uv venv --python-preference only-system`) ; sinon il s'arrête avec la marche à suivre.
+
+**Marche à suivre.** Installer Python 3.12 depuis python.org (binaires signés), puis relancer `install.bat` : `uv` le préférera s'il le trouve dans le PATH ou via le lanceur `py`. Désactiver Smart App Control règle aussi le problème, mais Windows ne permet pas de le réactiver ensuite sans réinitialiser la machine : à ne faire qu'en connaissance de cause.
+
+**Résultat du premier test complet (Windows 11, RTX 5060).** Le blocage a disparu après l'installation de Python 3.12.10 depuis python.org, alors que `uv` utilisait toujours son propre CPython 3.12.14 : la cause exacte reste donc inconnue (l'hypothèse « Python non signé » seule ne l'explique pas). L'installation complète a ensuite réussi : test fonctionnel de flash-attn réussi sur la carte, triton-windows 3.8.0 installé ; `torchcodec` s'importait, mais l'encodage MP3 échouait ensuite ([§47](#s47)). Deux défauts mineurs relevés puis corrigés : le contrôle de `Python.h` cherchait au mauvais endroit (téléchargement 404 inutile) et `patch-pytorch-wavelets.py` ne pouvait pas corriger l'erreur `pkg_resources`.
+
+**Retour du blocage (2026-10-12).** Sur le même PC, l'installation a de nouveau échoué : `ImportError: DLL load failed while importing _C: Une stratégie de contrôle d'application a bloqué ce fichier`, cette fois sur `torch._C`, juste après la création d'un environnement neuf (les trois installations précédentes avaient réussi, avec le même Python de `uv`). Le blocage est donc **intermittent** : il a déjà touché `torchaudio` au premier lancement du moteur, puis passé à l'essai suivant, une minute plus tard. Hypothèse (non prouvée) : Windows évalue les fichiers récemment écrits et en refuse d'abord le chargement. Mesure prise : `install.bat` réessaie l'import de `torch` et `torchaudio` jusqu'à 6 fois, à 20 secondes d'intervalle, avant de s'arrêter. En attendant, relancer simplement la commande ou `install.bat` suffit souvent.
+
+**Pour identifier la cause**, dans PowerShell :
+```
+Get-WinEvent -LogName "Microsoft-Windows-CodeIntegrity/Operational" -MaxEvents 30 | Where-Object { $_.Id -in 3076,3077,3033,3034 } | Format-List TimeCreated,Id,Message
+(Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy).VerifiedAndReputablePolicyState
+```
+Le premier affiche les fichiers refusés et la stratégie en cause. Le second donne l'état de Smart App Control : 0 = désactivé, 1 = activé, 2 = en évaluation.
+
+**Cause établie (2026-10-12).** `(Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy).VerifiedAndReputablePolicyState` renvoie **1** : Smart App Control est **activé**. Le journal CodeIntegrity (événements 3033 et 3077) montre les refus : `DLLs\_decimal.pyd` du Python de `uv` (quatre refus entre 15:23 et 15:25), puis `torchcodec\libavif.dll` (15:25:11), avec « did not meet the Enterprise signing level requirements or violated code integrity policy » (stratégie {0283ac0f-fff1-49ae-ada1-8a933130cad6}). Ces fichiers ne sont pas corrompus : Windows refuse de charger des binaires non signés qu'il ne connaît pas. Smart App Control s'appuie sur un service de réputation en ligne ; l'intermittence observée (refus, puis accepté quelques instants plus tard) est compatible avec cette évaluation, mais ce mécanisme précis n'est pas prouvé.
+
+**Ce que fait l'installateur** : il réessaie l'import de `torch` et `torchaudio` (6 fois) et l'encodage MP3 de `torchcodec` (4 fois), à 20 secondes d'intervalle. Un blocage durable resterait possible. **Solutions de fond** : attendre (voir le paragraphe « Corrections » ci-dessous) ; ou désactiver Smart App Control (Sécurité Windows > Contrôle des applications et du navigateur). Attention : Windows ne permet pas de le réactiver ensuite sans réinitialiser le système, et il n'offre pas d'exclusion par dossier. À ne faire qu'en connaissance de cause.
+
+**basic-pitch et numpy 2.** Sur une installation neuve, `uv` a résolu basic-pitch vers tensorflow 2.14 avec numpy 2.4 (`A module that was compiled using NumPy 1.x cannot be run in NumPy 2`) ; Linux, qui utilise pip, n'est pas concerné. `install.bat` impose maintenant `numpy<2` (le résolveur retient alors tensorflow 2.15, vérifié) et recrée un environnement `.venv-basicpitch` existant s'il n'importe pas `basic_pitch`.
+
+**Limites.** Le contournement automatique (Python du système) n'a pas été exécuté sous Windows. Le même blocage pourrait toucher d'autres fichiers non signés (Node.js, FFmpeg, les wheels de flash-attn ou de triton-windows) : on ne le saura qu'en allant plus loin.
+
+**Corrections et résultats (2026-10-12, soir).** (1) Un Python signé (python.org) ne règle pas le problème : il ne signe que son propre interpréteur et ses DLL, pas les fichiers `.pyd` et `.dll` des paquets (`regex`, `numba`, `torchcodec`…), qui restent non signés. La phrase précédente à ce sujet était erronée. (2) Compiler soi-même n'aide pas non plus : un binaire compilé localement est non signé et sans réputation. (3) L'hypothèse « seules les versions très récentes sont refusées » n'a **pas pu être vérifiée** : le test était faussé par le temps. `regex 2026.9.29`, refusé en boucle à 19:34, s'importait à 20:05, mais `regex 2024.11.6` aussi, et rien ne dit qu'il aurait passé à 19:34. Seul fait établi : le refus était temporaire. (4) Constat : sur ce PC, **tous les refus se sont levés d'eux-mêmes** (entre quelques minutes et une demi-heure), y compris `ffmpeg\avdevice-62.dll` (refusé à 20:14 et 20:16, accepté avant 20:40). Le moteur, le MP3, le rendu vidéo, la normalisation, la séparation de stems et la conversion MIDI ont ensuite fonctionné de bout en bout. Le mécanisme exact reste une hypothèse (évaluation de réputation en ligne).
+
+**Ce que fait maintenant l'installation.** À la fin d'`install.bat`, un contrôle charge les modules sensibles de chaque environnement (`check-imports.py`) et lance `ffmpeg.exe -version`, et réessaie toutes les 30 secondes (12 essais par défaut ; `set SAC_MAX=20` avant `install.bat` pour attendre plus longtemps). Si des fichiers restent refusés, l'installation se termine « avec des avertissements » en nommant les fichiers et crée `sac_pending.txt` ; `run.bat` attend alors (20 minutes au plus, un essai toutes les 20 secondes) que Windows les accepte avant de démarrer le moteur. **Ne pas relancer `install.bat` pour cela** : il recrée `.venv` à chaque exécution (« reset propre ») et fait repartir l'attente de zéro. En dernier recours, `run.bat` laisse aussi le gestionnaire relancer le moteur jusqu'à 40 fois (`PIPELINE_MAX_RESTARTS`, 10 par défaut ailleurs).
+
+**Installation neuve (2026-10-12, 22:10).** Sur un `.venv` tout juste recréé, `numba._devicearray` est resté refusé pendant les 12 essais du contrôle final (22:10 à 22:18, soit 8 minutes), alors que `torch`, `regex`, `transformers` et le reste se chargeaient aussitôt, de même que les environnements `.venv-basicpitch` et `.venv-demucs` déjà en place. Au lancement de `run.bat` à 22:40, tout se chargeait : le refus a donc duré entre 8 et 30 minutes. `numba 0.68.0` a déjà été refusé à deux reprises sur ce PC (`_typeconv` dans `.venv-basicpitch`, `_devicearray` dans `.venv`). La durée d'attente n'est pas prévisible ; c'est pourquoi `run.bat` attend de lui-même plutôt que l'installateur.
+
+**`ffprobe.exe` bloqué seul (2026-10-20).** Sur une installation neuve, `ffmpeg.exe` pouvait démarrer alors que `ffprobe.exe` était encore refusé : le serveur affichait `Failed to get audio duration: Command failed: ffprobe ...` (code de sortie 3236495362, soit `0xC0E90002`) à chaque morceau, et la durée restait à 0. Le contrôle final de `install.bat` ne testait que `ffmpeg.exe`. Il teste maintenant aussi `ffprobe.exe` (et `run.bat` l'attend avec les autres fichiers). Si ffprobe reste refusé, le serveur lit la durée avec le Python du moteur (soundfile), sans ffprobe. Le code de sortie `0xC0E90002` n'a pas été identifié avec certitude ; le lien avec Smart App Control reste une hypothèse, appuyée par le fait que le fichier finit par être accepté.
+
+**Constat sur une 2ᵉ machine (2026-10-20, Windows 11, RTX 5060).** Le journal `Microsoft-Windows-CodeIntegrity/Operational` (`Get-WinEvent -LogName "Microsoft-Windows-CodeIntegrity/Operational" -MaxEvents 5`) dit : `Code Integrity determined that a process (…\ffmpeg\ffmpeg.exe) attempted to load …\ffmpeg\avcodec-62.dll that did not meet the Enterprise signing level requirements or violated code integrity policy (Policy ID:{0283ac0f-fff1-49ae-ada1-8a933130cad6})`. `ffmpeg.exe` et `ffprobe.exe` sortent alors tous deux avec le code `-1058471934` (3236495362 non signé) et n'affichent rien, alors que le contrôle de `install.bat` avait vu `ffmpeg.exe` démarrer environ une heure plus tôt : Windows a réévalué la DLL (118 Mo, non signée) et l'a refusée depuis. L'identifiant de stratégie est, à ma connaissance, celui de Smart App Control (non vérifié). **Décision de l'utilisateur : on laisse ainsi** (Smart App Control reste actif, FFmpeg reste inutilisable sur cette machine). Effets observés : la génération, les LoRA, les pochettes et l'enregistrement des MP3 par le moteur (soundfile) fonctionnent ; la durée des morceaux est lue par Python. Non inventorié : ce qui, dans le Studio, appelle FFmpeg (rendu vidéo, normalisation, certains exports) et ce que l'interface affiche dans ce cas.
+
+**Studio, export FLAC / MP3 et tempo (2026-10-25).** Premier cas rencontré avec l'onglet Studio : l'export vers la bibliothèque convertit le mix avec `ffmpeg.exe`, et Windows refusait `avcodec-62.dll` (fenêtre « Sécurité Windows : une partie de cette application a été bloquée »). Désormais, si ffmpeg ne peut pas convertir, le serveur encode le FLAC ou le MP3 avec le Python du moteur (soundfile, libsndfile), sans ffmpeg, et écrit `[audio] ffmpeg could not convert (...)` dans le terminal. Le WAV n'a pas besoin de conversion. **Autres fonctions (2026-10-25, même jour).** Le même repli existe maintenant pour tout ce qui passait par ffmpeg, sauf le rendu vidéo : le mixage d'une piste générée avec la source (`track-mix`), « Caler sur le tempo du projet » (étirement), la normalisation de loudness et le mastering. Ils essaient ffmpeg d'abord ; si ffmpeg échoue, `app/server/audio-tools/audio_fallback.py` fait le travail avec le Python du moteur (numpy, scipy, soundfile) et le terminal écrit `ffmpeg failed (...); using the engine's Python instead`. Mesuré sous Linux contre ffmpeg : la loudness intégrée (BS.1770) diffère de 0,03 LU, la crête vraie de 0,01 dB, la loudness obtenue après normalisation de 0,03 LU ; l'étirement garde la hauteur et la durée. **Différences** : l'étirement est un vocodeur de phase (un peu plus « flou » sur les attaques que `atempo`) ; dans le mastering, la chaleur, la tonalité, la compression et la largeur suivent les mêmes réglages mais pas les mêmes filtres que ffmpeg, et l'exciter d'harmoniques est une approximation ; le mixage retarde moins le son (l'alimiter de ffmpeg décale de 5 ms). **Reste dépendant de ffmpeg** : le rendu vidéo (encodage H.264 / NVENC des images). Rien de ceci n'a été essayé sous Windows.
+
+---
+
+<a id="s47"></a>
+
+## 47. Windows : l'export MP3 échoue (« Could not load libtorchcodec »)
+
+**Constat** (Windows 11, RTX 5060, 2026-10-09). Une génération en MP3 échoue : `Failed to create AudioEncoder: Could not load libtorchcodec`, avec `Could not find module '...torchcodec\libtorchcodec_core{4..9}.dll' (or one of its dependencies)`. Le FLAC fonctionne.
+
+**Cause (établie par le journal et la lecture du code).** `torchaudio` 2.9 et suivants n'a plus de moteurs d'écriture propres : `torchaudio.save` passe par `torchcodec`, quel que soit le format demandé (le paramètre `backend='soundfile'` du moteur est ignoré). `torchcodec` a besoin des **DLL d'FFmpeg** (`avcodec-*.dll`…). L'installateur téléchargeait la version *statique* de BtbN (un `ffmpeg.exe` seul, sans DLL), qui suffit pour le rendu vidéo mais pas pour `torchcodec`. Le FLAC et le WAV n'échouent pas visiblement parce que le moteur retombe sur `soundfile` après l'erreur ; le MP3, lui, est « sans repli ».
+
+**Pourquoi l'installateur ne l'a pas vu.** Son contrôle faisait seulement `import torchcodec`, qui réussit sans les DLL d'FFmpeg (elles ne sont chargées qu'à la première utilisation). La ligne « torchcodec se charge correctement » de la section 45 était donc trop optimiste.
+
+**Correctif.** `install.bat` installe la version *partagée* de BtbN (branche 8.1, repli sur la version de développement), copie `ffmpeg.exe`, `ffprobe.exe` **et les DLL** dans `ffmpeg\`, dossier que `run.bat` place dans le `PATH` ; `torchcodec` y cherche les DLL (`shutil.which("ffmpeg")`). Le contrôle de fin d'installation encode maintenant une seconde en MP3.
+
+**Premier essai raté (2026-10-09).** Le téléchargement de la version partagée a réussi, mais `ffmpeg\` ne contenait toujours que les deux anciens `.exe` : la copie (`Get-ChildItem … -Include *.exe,*.dll | Copy-Item`) n'avait rien copié, sans message, et l'installateur affichait quand même « OK ». La même copie faite à la main (`Copy-Item downloads\ffmpeg-extract\*\bin\* ffmpeg -Force`) a fonctionné. Corrigé : `install.bat` utilise cette forme et vérifie que `avcodec-*.dll` est présent. La cause exacte de l'échec de l'ancienne forme n'est pas établie.
+
+**Copie manuelle** (si l'installateur signale que les DLL manquent), dans PowerShell, depuis le dossier du projet :
+```
+Expand-Archive -Path downloads\ffmpeg-shared.zip -DestinationPath downloads\ffmpeg-extract -Force
+Copy-Item downloads\ffmpeg-extract\*\bin\* ffmpeg -Force
+```
+
+**Mise à jour d'une installation existante.** Relancer `install.bat` : une installation statique (sans `avcodec-*.dll`) est détectée et remplacée. Ou, à la main : télécharger `ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip` sur https://github.com/BtbN/FFmpeg-Builds/releases/tag/latest et copier le contenu de `bin\` dans `ffmpeg\`.
+
+**Non vérifié sous Windows au moment de l'écriture** : le correctif a été contrôlé par lecture et par l'analyseur de pièges de cmd, pas exécuté. Le résultat attendu : le contrôle affiche « OK - torchcodec encode le MP3 » et une génération en MP3 aboutit.
+
+**Export MP3 par soundfile (2026-10-12).** Sur le PC avec Smart App Control, la génération MP3 échouait avec `returned non-zero exit status 3236495362` : c'est `0xC0E90002`, le code de sortie de `ffmpeg.exe` lorsque Windows lui refuse une DLL (événement CodeIntegrity : `ffmpeg\avdevice-62.dll`, 20:14 et 20:16). Le moteur encode donc maintenant le MP3 **directement avec libsndfile** via `soundfile` (déjà utilisé pour le FLAC, donc déjà chargé), sans `ffmpeg.exe` ni torchcodec. `ffmpeg` reste le secours si `soundfile` ne sait pas écrire de MP3. Les débits 128k, 192k, 256k et 320k sont conservés (mode débit constant, niveau de compression correspondant mesuré avec libsndfile 1.2.2).
+
+---
+
+<a id="s48"></a>
+
+## 48. Windows : « Demucs environment not found » (séparation de stems) et conversion MIDI
+
+**Symptôme (2026-10-12).** Sur Windows, la séparation de stems affiche une erreur « environnement introuvable ».
+
+**Cause.** Deux défauts, tous deux propres à Windows. (1) `install.bat` ne créait pas d'environnement Demucs (l'étape existait seulement dans `install.sh`). (2) Le serveur cherche les Python isolés dans `app/server/basic-pitch-venv/bin/python3` et `app/server/demucs-venv/bin/python3`, des chemins Linux ; l'environnement basic-pitch de Windows (`.venv-basicpitch\Scripts\python.exe`, à la racine) n'était donc jamais utilisé non plus : la conversion MIDI était concernée de la même façon.
+
+**Correctif.** `install.bat` crée maintenant `.venv-demucs` (étape 14/14 : Python 3.11, `torch==2.14.1`, `demucs==4.1.0`, `numpy==2.4.6`, mêmes versions que Linux, puis pré-téléchargement du modèle `htdemucs_6s`) et réessaie l'import de Demucs en cas de refus de Smart App Control (section 46). `run.bat` définit `BASIC_PITCH_PYTHON_PATH` et `DEMUCS_PYTHON_PATH`, que le serveur lit déjà. `torchaudio` n'est pas installé dans cet environnement : `demucs.api` ne l'utilise pas (seuls ses modules d'entraînement l'importent) et il écrit lui-même les fichiers WAV. Sous Windows, le `torch` de PyPI est la version CPU, ce qui correspond au choix Linux (séparation sur CPU).
+
+**Mise à jour.** Relancer `install.bat` (les environnements déjà en place ne sont pas refaits), puis `run.bat`.
+
+**Non vérifié sous Windows au moment de l'écriture** : résolution des paquets contrôlée à distance pour Windows et Python 3.11 (30 paquets, tous en roues binaires), mais ni la séparation ni la conversion MIDI n'ont encore été essayées de bout en bout sur ce système.
+
+---
+
+<a id="s55"></a>
+
+## 55. L'interface n'est pas mise à jour après un `git pull` (Windows)
+
+**Symptôme (2026-10-14).** Après un `git pull` sous Windows, l'onglet Entraînement n'affichait ni le sélecteur de préréglages ni les nouvelles options : c'était l'ancienne interface.
+
+**Cause.** `run.bat` ne compilait l'interface (`vite build`) que si le dossier `app\dist` n'existait pas. `run.sh` compare déjà les sources à la dernière compilation ; `run.bat` n'avait pas cette règle.
+
+**Correctif.** `run.bat` note la version du dépôt (`git rev-parse HEAD`) dans `app\dist\.build-commit` et recompile quand elle diffère de celle du dépôt, ou quand `app\dist` manque. La compilation se fait dans `app\dist.tmp` : si elle échoue, l'ancienne interface reste servie. `install.bat` écrit le même fichier après sa compilation. Sans `git` dans le `PATH`, seule l'absence de `app\dist` déclenche la compilation.
+
+**Limites.** Seule la version commitée compte : des fichiers modifiés à la main sans commit ne déclenchent rien (supprimer `app\dist` force la recompilation). La première exécution après cette mise à jour recompile une fois, faute de fichier `.build-commit`. Si l'ancienne interface s'affiche encore, faites Ctrl+F5 dans le navigateur.
+
+**Non testé sous Windows.** Ce fichier batch n'a été relu que par un contrôle de syntaxe automatique sous Linux.
+
+---
+
+<a id="s64"></a>
+
+## 64. Windows : `[Server] Pipeline start error: spawn UNKNOWN` (Smart App Control, 2026-11-07)
+
+**Symptôme.** Au lancement de `run.bat`, le serveur démarre mais le moteur non : `[Server] Pipeline start error: spawn UNKNOWN`, et l'interface n'a jamais de moteur à qui parler.
+
+**Cause.** Smart App Control (la politique d'intégrité du code de Windows 11, identifiant `{0283ac0f-fff1-49ae-ada1-8a933130cad6}`) refuse de charger des binaires non signés ou sans réputation. Le journal de l'Observateur d'événements (`Applications et services > Microsoft > Windows > CodeIntegrity > Operational`) liste chaque blocage : le `python.exe` du `.venv`, `torch\lib\shm.dll`, les `.pyd` de numba, les DLL de `ffmpeg\`, `llvmlite.dll` et `lameenc` des environnements Demucs et Basic Pitch. Node ne reçoit alors qu'une erreur système générique, d'où `UNKNOWN`.
+
+**État.** `(Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy").VerifiedAndReputablePolicyState` : 1 = appliqué, 2 = évaluation (rien n'est encore bloqué), 0 = désactivé. Sur la machine du test il valait 1.
+
+**Correctif qui garde Smart App Control actif.** PowerShell ouvert en administrateur :
+
+```powershell
+Add-MpPreference -ExclusionPath "C:\Users\<nom>\ace-step-studio"
+```
+
+puis relancer `run.bat`. Essayé le 2026-11-07 sur Windows 11 (RTX 5060) : le studio démarre, et il démarre encore après un redémarrage de Windows. C'est surprenant sur le papier (une exclusion de l'antivirus n'est pas censée toucher une politique d'intégrité du code) : le résultat est observé sur une seule machine et n'est pas expliqué. Pas vérifié : les outils qui lancent un Python hors du dossier exclu (`%APPDATA%\uv\python`, `Python311` sous `AppData\Local`) ; si l'un d'eux échoue, ajouter ces dossiers de la même façon.
+
+**Autre solution.** Désactiver Smart App Control (Sécurité Windows > Contrôle des applications et du navigateur). À éviter : Windows ne permet généralement pas de le réactiver sans réinitialisation.
+
+**Dans le code.** `app/server/src/services/windows-block-hint.ts` : sur Windows, quand le démarrage du moteur échoue avec `UNKNOWN`, le serveur écrit ce diagnostic et la commande d'exclusion avec le chemin du dossier (test : `windows-block-hint.test.ts`).

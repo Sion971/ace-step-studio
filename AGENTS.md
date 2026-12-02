@@ -145,6 +145,7 @@ Never write a new hand-made `{ id: s.id, title: s.title, ... }` conversion: that
 6. **Default model:** `marcorez8/acestep-v15-xl-turbo-bf16` (7.5GB, BF16 precision)
 7. **Default LM:** `acestep-5Hz-lm-0.6B` (smallest, fastest)
 8. **Portable app** — no internet dependency at runtime
+9. **Troubleshooting docs** — a new problem goes in the matching file of `docs/troubleshooting/` under the next free number (`## 65. …` with `<a id="s65"></a>` before it), and gets a row in the `TROUBLESHOOTING.md` index. Numbers never change: code and CHANGELOG cite them as « §N ». `CHANGELOG.md` keeps the recent months; older entries go to `docs/changelog/`.
 
 ## Environment Variables
 
