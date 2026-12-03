@@ -1,0 +1,103 @@
+// @vitest-environment happy-dom
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const createSample = vi.fn();
+vi.mock('../services/api', () => ({ generateApi: { createSample: (...args: unknown[]) => createSample(...args) } }));
+
+import { useGenerateClick, type GenerateClickOptions } from './useGenerateClick';
+
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+function setup(over: Partial<GenerateClickOptions> = {}) {
+  let n = 0;
+  const calls: string[] = [];
+  const options: GenerateClickOptions = {
+    blocked: false, preflightWillRun: false, localPreflightWillRun: false, payloadValidWithoutDraft: true,
+    token: 'tok', bulkCount: 1, setBulkCount: vi.fn(), randomSeed: false, seed: 42, title: 'Song', style: 'piano',
+    lyrics: '', songDescription: '', selectedModel: 'turbo', vocalLanguage: 'fr', instrumental: false, duration: -1,
+    thinking: false, lmTemperature: 0.8, lmTopK: 0, lmTopP: 0.9,
+    setPreflightFailed: vi.fn(), setLocalPreflightFailed: vi.fn(), setLastOpenRouterModelId: vi.fn(),
+    prepareRequest: vi.fn((draft) => (job) => ({ title: `${draft?.caption ?? 'typed'}#${job.index}`, seed: job.seed, _tempId: job.tempId }) as never),
+    onGenerate: vi.fn(async (p: { title?: string }) => { calls.push(`sent ${p.title}`); }),
+    incrementPendingClicks: vi.fn((k) => calls.push(`+${k}`)),
+    decrementPendingClicks: vi.fn((k) => calls.push(`-${k}`)),
+    createTempSongForClick: vi.fn((preview: string) => { calls.push(`card ${preview}`); return `tmp${++n}`; }),
+    removeTempSongForClick: vi.fn((id: string) => calls.push(`remove ${id}`)),
+    updateTempSongForClick: vi.fn(),
+    registerPreflightAbort: vi.fn(), unregisterPreflightAbort: vi.fn(),
+    waitForJobsToDrain: vi.fn(async () => {}),
+    ...over,
+  };
+  let click: () => Promise<void> = async () => {};
+  function Probe() { click = useGenerateClick(options); return null; }
+  const root = createRoot(document.createElement('div'));
+  act(() => root.render(<Probe />));
+  return { options, calls, click: () => click(), unmount: () => act(() => root.unmount()) };
+}
+
+describe('useGenerateClick', () => {
+  afterEach(() => { createSample.mockReset(); });
+
+  it('does nothing while a reason not to start is shown', async () => {
+    const h = setup({ blocked: true });
+    await h.click();
+    expect(h.calls).toEqual([]);
+    h.unmount();
+  });
+
+  it('shows the counter and one card per job at once, then sends the jobs in order with their own seeds', async () => {
+    const h = setup({ bulkCount: 3 });
+    await h.click();
+    expect(h.calls).toEqual(['+3', 'card Song (1)', 'card Song (2)', 'card Song (3)', 'sent typed#0', 'sent typed#1', 'sent typed#2']);
+    const sent = (h.options.onGenerate as ReturnType<typeof vi.fn>).mock.calls.map(([p]) => p);
+    expect(sent.map((p) => p._tempId)).toEqual(['tmp1', 'tmp2', 'tmp3']);
+    expect(sent[0].seed).toBe(42);
+    expect(sent[1].seed).not.toBe(42);
+    expect(h.options.setBulkCount).toHaveBeenCalledWith(1);
+    h.unmount();
+  });
+
+  it('a job the server refuses gives back its own slot and card only', async () => {
+    const onGenerate = vi.fn(async (p: { title?: string }) => { if (p.title === 'typed#1') throw new Error('500'); });
+    const h = setup({ bulkCount: 3, onGenerate });
+    await h.click();
+    expect(h.calls.filter((c) => c.startsWith('-') || c.startsWith('remove'))).toEqual(['-1', 'remove tmp2']);
+    expect(onGenerate).toHaveBeenCalledTimes(3);
+    h.unmount();
+  });
+
+  it('local pre-flight: waits for the running jobs, then builds the request from the draft', async () => {
+    createSample.mockResolvedValue({ caption: 'lm caption', lyrics: '[Verse]\nla la', bpm: 90 });
+    const order: string[] = [];
+    const h = setup({
+      localPreflightWillRun: true, style: '', songDescription: 'a calm gospel song',
+      waitForJobsToDrain: vi.fn(async () => { order.push('drained'); }),
+    });
+    createSample.mockImplementation(async () => { order.push('lm'); return { caption: 'lm caption', lyrics: '[Verse]\nla la', bpm: 90 }; });
+    await h.click();
+    expect(order).toEqual(['drained', 'lm']);
+    expect(h.calls).toContain('sent lm caption#0');
+    h.unmount();
+  });
+
+  it('local pre-flight that fails with nothing typed: no request, every slot and card given back', async () => {
+    createSample.mockRejectedValue(new Error('LM down'));
+    const h = setup({ localPreflightWillRun: true, payloadValidWithoutDraft: false, bulkCount: 2, style: '' });
+    await h.click();
+    expect(h.options.onGenerate).not.toHaveBeenCalled();
+    expect(h.calls).toEqual(expect.arrayContaining(['-2', 'remove tmp1', 'remove tmp2']));
+    expect(h.options.setLocalPreflightFailed).toHaveBeenCalledWith(true);
+    h.unmount();
+  });
+
+  it('local pre-flight that fails with a style typed: generates without the draft and says so', async () => {
+    createSample.mockRejectedValue(new Error('LM down'));
+    const h = setup({ localPreflightWillRun: true, payloadValidWithoutDraft: true });
+    await h.click();
+    expect(h.calls).toContain('sent typed#0');
+    expect(h.options.setLocalPreflightFailed).toHaveBeenCalledWith(true);
+    h.unmount();
+  });
+});
