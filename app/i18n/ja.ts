@@ -1461,6 +1461,10 @@ export const ja = {
     // Menu des modèles : un téléchargement ou un changement de modèle qui échoue le dit
     modelSwitchFailed: "{{name}} を読み込めませんでした: {{reason}}",
     modelDownloadFailed: "{{name}} をダウンロードできませんでした。接続を確認して、もう一度お試しください。",
+    // Reuse of a song made with another model than the loaded one (CreatePanel)
+    reuseOtherModel: "この曲は {{song}} で作成されました。現在は {{current}} が読み込まれています。ステップ数、ガイダンス、シフト、DCW、サンプラーは曲のモデルに合わせた設定です。",
+    reuseLoadModel: "{{name}} を読み込む",
+    reuseKeepModel: "{{name}} のままにする",
 
     // Modèle de langage (LM) : téléchargement à la demande depuis le sélecteur
     lmDownloadFailed: "{{name}} をダウンロードできませんでした。接続を確認して、もう一度お試しください。",

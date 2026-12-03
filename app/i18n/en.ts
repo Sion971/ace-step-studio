@@ -1477,6 +1477,10 @@ export const en = {
     // Menu des modèles : un téléchargement ou un changement de modèle qui échoue le dit
     modelSwitchFailed: "Could not load {{name}}: {{reason}}",
     modelDownloadFailed: "Could not download {{name}}. Check your connection and try again.",
+    // Reuse of a song made with another model than the loaded one (CreatePanel)
+    reuseOtherModel: "This song was made with {{song}}; {{current}} is loaded. Its steps, guidance, shift, DCW and sampler go with its model.",
+    reuseLoadModel: "Load {{name}}",
+    reuseKeepModel: "Keep {{name}}",
 
     // Modèle de langage (LM) : téléchargement à la demande depuis le sélecteur
     lmDownloadFailed: "Could not download {{name}}. Check your connection and try again.",

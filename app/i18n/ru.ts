@@ -1471,6 +1471,10 @@ export const ru = {
     // Menu des modèles : un téléchargement ou un changement de modèle qui échoue le dit
     modelSwitchFailed: "Не удалось загрузить {{name}}: {{reason}}",
     modelDownloadFailed: "Не удалось скачать {{name}}. Проверьте подключение и повторите попытку.",
+    // Reuse of a song made with another model than the loaded one (CreatePanel)
+    reuseOtherModel: "Эта песня создана с {{song}}; сейчас загружена {{current}}. Шаги, guidance, shift, DCW и сэмплер подобраны под её модель.",
+    reuseLoadModel: "Загрузить {{name}}",
+    reuseKeepModel: "Оставить {{name}}",
 
     // Modèle de langage (LM) : téléchargement à la demande depuis le sélecteur
     lmDownloadFailed: "Не удалось скачать {{name}}. Проверьте подключение и повторите попытку.",

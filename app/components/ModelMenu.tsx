@@ -37,6 +37,10 @@ interface ModelMenuProps {
   lmBackend: string;
   /** Remis à false après une bascule réussie, pour resynchroniser depuis le serveur. */
   lmEditingRef: React.MutableRefObject<boolean>;
+  /** A model to load as if picked in the menu (Reuse of a song made with another model). */
+  requestedModel?: string | null;
+  /** Called as soon as the request is taken, so it runs once. */
+  onRequestHandled?: () => void;
 }
 
 /** Ordre d'affichage préféré ; sert aussi de repli si le backend est injoignable. */
@@ -78,6 +82,8 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
   lmModel,
   lmBackend,
   lmEditingRef,
+  requestedModel,
+  onRequestHandled,
 }) => {
   const { t } = useI18n();
   const [showModelMenu, setShowModelMenu] = useState(false);
@@ -218,6 +224,14 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
       setModelSwitchStatus(null);
     }
   };
+
+  // The same road as a pick in the menu: download if needed, then load, with the same status and errors.
+  useEffect(() => {
+    if (!requestedModel) return;
+    onRequestHandled?.();
+    void handleSelect(requestedModel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedModel]);
 
   return (
     <div className="flex items-center justify-between">

@@ -21,9 +21,9 @@ import { hasSungLyrics } from '../utils/sungLyrics';
 import { VoiceRecorder } from './VoiceRecorder';
 import { LmSettings } from './LmSettings';
 import { ModelMenu } from './ModelMenu';
-import { isTurboModel, isPureBaseModel } from '../utils/modelNames';
+import { getModelDisplayName, isTurboModel, isPureBaseModel } from '../utils/modelNames';
 import { withoutModelSettings } from '../utils/modelSettings';
-import { settingsForServer, settingsFromFile, settingsFromServer, settingsFromSong, type GenerationSettings, type SettingValues } from '../utils/generationSettings';
+import { settingsForServer, settingsFromFile, settingsFromServer, settingsFromSong, splitModelSettings, type GenerationSettings, type SettingValues } from '../utils/generationSettings';
 import { useGenerationSettings } from './useGenerationSettings';
 import { getModelPrefs, rememberModelPref } from '../utils/modelPrefs';
 import { defaultGuidance, isTrackAudioMode, BASE_GUIDANCE, TRACK_TASK_GUIDANCE } from '../utils/guidanceDefaults';
@@ -606,6 +606,23 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     e.target.value = ''; // reset so same file can be reloaded
   };
 
+  // Reuse of a song made with another model than the loaded one: the song's model settings wait for the user's choice.
+  // "Load" goes the menu's way (download if needed, then load); the model effect is skipped once so it does not put
+  // that model's defaults over the song's. "Keep" leaves the loaded model and its settings.
+  // (Before, Reuse only showed the song's model: two seconds later the poll put the loaded one back, and its defaults
+  // replaced the song's steps, shift and DCW.)
+  const [reuseModelChoice, setReuseModelChoice] = useState<{ model: string; settings: Partial<SettingValues> } | null>(null);
+  const [requestedModel, setRequestedModel] = useState<string | null>(null);
+  const loadReuseModel = () => {
+    if (!reuseModelChoice) return;
+    if (reuseModelChoice.model !== selectedModel) {
+      skipNextModelAdjustRef.current = true;
+      setRequestedModel(reuseModelChoice.model);
+    }
+    applySettings(reuseModelChoice.settings);
+    setReuseModelChoice(null);
+  };
+
   // Reuse Effect - must be after all state declarations
   useEffect(() => {
     if (initialData) {
@@ -615,24 +632,21 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       setStyle(s.style || p.style || '');
       setTitle(s.title || '');
       setInstrumental(p.instrumental ?? (s.lyrics?.length === 0));
-      // The settings the song was made with (see GENERATION_SETTINGS); model, seed and LM below need side effects.
-      applySettings(settingsFromSong(p));
+      // The settings the song was made with (see GENERATION_SETTINGS). Those of the model (steps, guidance, shift,
+      // DCW, sampler…) only apply with the song's model: when another one is loaded, the panel asks first.
+      const { general, model } = splitModelSettings(settingsFromSong(p));
+      applySettings(general);
+      if (!p.ditModel || p.ditModel === selectedModel) {
+        applySettings(model);
+        setReuseModelChoice(null);
+      } else {
+        setReuseModelChoice({ model: p.ditModel, settings: model });
+      }
       if (p.seed !== undefined && p.seed >= 0) { setSeed(p.seed); setRandomSeed(false); }
       if (p.lmModel || p.lmBackend) {
         if (p.lmModel) setLmModel(p.lmModel);
         if (p.lmBackend) setLmBackend(p.lmBackend);
         lmEditingRef.current = true;
-      }
-      if (p.ditModel) {
-        // Only arm the skip when the model actually changes — otherwise the
-        // auto-adjust effect never re-runs for THIS restore (same model =
-        // unchanged dependency), and the flag would sit armed until the
-        // user's next manual model switch, wrongly skipping that one instead.
-        if (p.ditModel !== selectedModel) {
-          skipNextModelAdjustRef.current = true;
-        }
-        setSelectedModel(p.ditModel);
-        localStorage.setItem('ace-model', p.ditModel);
       }
     }
   }, [initialData]);
@@ -1667,7 +1681,24 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
           lmModel={lmModel}
           lmBackend={lmBackend}
           lmEditingRef={lmEditingRef}
+          requestedModel={requestedModel}
+          onRequestHandled={() => setRequestedModel(null)}
         />
+        {reuseModelChoice && (
+          <div data-testid="reuse-model-choice" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 space-y-2">
+            <p>{fillTemplate(t('reuseOtherModel'), { song: getModelDisplayName(reuseModelChoice.model), current: getModelDisplayName(selectedModel) })}</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={loadReuseModel}
+                className="rounded-lg bg-amber-500 px-3 py-1.5 font-semibold text-white hover:bg-amber-600">
+                {fillTemplate(t('reuseLoadModel'), { name: getModelDisplayName(reuseModelChoice.model) })}
+              </button>
+              <button type="button" onClick={() => setReuseModelChoice(null)}
+                className="rounded-lg border border-amber-400 px-3 py-1.5 font-medium hover:bg-amber-100 dark:hover:bg-amber-500/20">
+                {fillTemplate(t('reuseKeepModel'), { name: getModelDisplayName(selectedModel) })}
+              </button>
+            </div>
+          </div>
+        )}
             <CreateModeSwitch
               view={createView}
               onChange={changeCreateView}

@@ -10,6 +10,10 @@
  * The lists had drifted apart: Reuse no longer restored the sampler, the DCW, the cover strength, the retake or the
  * flow-edit, all stored with the song. A setting is now added here, and the road it takes follows.
  *
+ * The settings marked `model` are those the model effect sets (steps, guidance, ADG, shift, DCW switch, sampler,
+ * scheduler): a song's values only make sense with its own model, so Reuse holds them back when another model is
+ * loaded and asks whether to load the song's model.
+ *
  * Output preferences (MP3 quality, fades) are saved on the server but not restored by Reuse: they belong to the
  * session, not to the song. Lyrics, style, title, seed, model and task stay hand-written in CreatePanel: each needs
  * a side effect (random seed off, model defaults skipped, audio mode realigned).
@@ -22,6 +26,8 @@ export interface SettingSpec {
   server?: true | 'save';
   song?: 'always' | 'ifSet';
   file?: string;
+  /** Set by the model effect of CreatePanel whenever the model changes: a song's value only applies with its model. */
+  model?: true;
 }
 
 export const GENERATION_SETTINGS = {
@@ -34,23 +40,23 @@ export const GENERATION_SETTINGS = {
   duration: { kind: 'number', server: true, song: 'ifSet', file: 'duration' },
   batchSize: { kind: 'number', server: true },
   bulkCount: { kind: 'number', server: true },
-  guidanceScale: { kind: 'number', server: 'save', song: 'always', file: 'guidance_scale' },
+  guidanceScale: { kind: 'number', server: 'save', song: 'always', file: 'guidance_scale', model: true },
   thinking: { kind: 'boolean', server: true, song: 'always' },
   enhance: { kind: 'boolean', server: true, song: 'always' },
   getLrc: { kind: 'boolean', server: true },
   audioFormat: { kind: 'string', server: true, song: 'ifSet', file: 'audio_format' },
-  inferenceSteps: { kind: 'number', server: 'save', song: 'ifSet', file: 'inference_steps' },
+  inferenceSteps: { kind: 'number', server: 'save', song: 'ifSet', file: 'inference_steps', model: true },
   inferMethod: { kind: 'string', server: true, song: 'ifSet', file: 'infer_method' },
-  shift: { kind: 'number', server: true, song: 'always', file: 'shift' },
+  shift: { kind: 'number', server: true, song: 'always', file: 'shift', model: true },
   lmTemperature: { kind: 'number', server: true, song: 'always', file: 'lm_temperature' },
   lmCfgScale: { kind: 'number', server: true, song: 'always', file: 'lm_cfg_scale' },
   lmTopK: { kind: 'number', server: true, song: 'always', file: 'lm_top_k' },
   lmTopP: { kind: 'number', server: true, song: 'always', file: 'lm_top_p' },
   lmNegativePrompt: { kind: 'string', server: true, song: 'always', file: 'lm_negative_prompt' },
-  useAdg: { kind: 'boolean', server: 'save', song: 'always', file: 'use_adg' },
-  samplerMode: { kind: 'string', server: true, song: 'always', file: 'sampler_mode' },
-  schedulerType: { kind: 'string', server: true, song: 'always', file: 'scheduler_type' },
-  dcwEnabled: { kind: 'boolean', server: true, song: 'always', file: 'dcw_enabled' },
+  useAdg: { kind: 'boolean', server: 'save', song: 'always', file: 'use_adg', model: true },
+  samplerMode: { kind: 'string', server: true, song: 'always', file: 'sampler_mode', model: true },
+  schedulerType: { kind: 'string', server: true, song: 'always', file: 'scheduler_type', model: true },
+  dcwEnabled: { kind: 'boolean', server: true, song: 'always', file: 'dcw_enabled', model: true },
   dcwMode: { kind: 'string', server: true, song: 'always', file: 'dcw_mode' },
   dcwScaler: { kind: 'number', server: true, song: 'always', file: 'dcw_scaler' },
   dcwHighScaler: { kind: 'number', server: true, song: 'always', file: 'dcw_high_scaler' },
@@ -190,6 +196,17 @@ function read(kind: SettingKind, raw: unknown): unknown {
     return raw !== '' && Number.isFinite(n) ? n : undefined;
   }
   return String(raw);
+}
+
+/** Splits restored settings into those that belong to the model (see SettingSpec.model) and the others. */
+export function splitModelSettings(values: Partial<SettingValues>): { general: Partial<SettingValues>; model: Partial<SettingValues> } {
+  const general: Partial<SettingValues> = {};
+  const model: Partial<SettingValues> = {};
+  for (const key of Object.keys(values) as SettingKey[]) {
+    if (spec(key).model) model[key] = values[key];
+    else general[key] = values[key];
+  }
+  return { general, model };
 }
 
 /** The settings saved on the server as the user changes them. */

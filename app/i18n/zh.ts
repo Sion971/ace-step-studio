@@ -1460,6 +1460,10 @@ export const zh = {
     // Menu des modèles : un téléchargement ou un changement de modèle qui échoue le dit
     modelSwitchFailed: "无法加载 {{name}}:{{reason}}",
     modelDownloadFailed: "无法下载 {{name}}。请检查网络连接后重试。",
+    // Reuse of a song made with another model than the loaded one (CreatePanel)
+    reuseOtherModel: "这首歌用 {{song}} 生成;当前加载的是 {{current}}。它的步数、引导、shift、DCW 和采样器与其模型配套。",
+    reuseLoadModel: "加载 {{name}}",
+    reuseKeepModel: "保留 {{name}}",
 
     // Modèle de langage (LM) : téléchargement à la demande depuis le sélecteur
     lmDownloadFailed: "无法下载 {{name}}。请检查网络连接后重试。",

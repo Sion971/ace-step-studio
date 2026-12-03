@@ -1494,6 +1494,10 @@ export const fr = {
     // Menu des modèles : un téléchargement ou un changement de modèle qui échoue le dit
     modelSwitchFailed: "Impossible de charger {{name}} : {{reason}}",
     modelDownloadFailed: "Impossible de télécharger {{name}}. Vérifiez votre connexion et réessayez.",
+    // Reuse of a song made with another model than the loaded one (CreatePanel)
+    reuseOtherModel: "Cette chanson a été faite avec {{song}} ; {{current}} est chargé. Ses pas, son guidage, son shift, son DCW et son sampler vont avec son modèle.",
+    reuseLoadModel: "Charger {{name}}",
+    reuseKeepModel: "Garder {{name}}",
 
     // Modèle de langage (LM) : téléchargement à la demande depuis le sélecteur
     lmDownloadFailed: "Impossible de télécharger {{name}}. Vérifiez votre connexion et réessayez.",
