@@ -1,11 +1,7 @@
 import { CreateModeSwitch, hasNothingToSend, readCreateView, saveCreateView, type CreateView } from './CreateModeSwitch';
 import { LoraPanel } from './LoraPanel';
 import { VocalSettings, type VocalGender } from './VocalSettings';
-import { FlowEditSettings } from './FlowEditSettings';
-import { TrackPicker, type TrackMode } from './TrackPicker';
 import type { CotDebugTogglesValues } from './CotDebugToggles';
-import { AudioModeHeader } from './AudioModeHeader';
-import { AudioPlayerPanel } from './AudioPlayerPanel';
 import { AudioLibraryModal } from './AudioLibraryModal';
 import { useFavoriteStyle } from './SavedStylesButtons';
 import { emptyStyleUse } from '../utils/emptyStyle';
@@ -18,7 +14,7 @@ import { useGenerationSettings } from './useGenerationSettings';
 import { getModelPrefs, rememberModelPref } from '../utils/modelPrefs';
 import { defaultGuidance, isTrackAudioMode, BASE_GUIDANCE, TRACK_TASK_GUIDANCE } from '../utils/guidanceDefaults';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Sparkles, Sliders, Dices, Loader2 } from 'lucide-react';
+import { Sparkles, Sliders, Dices } from 'lucide-react';
 import { GenerationParams, Song } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
@@ -41,10 +37,11 @@ import { buildGenerationPayload, songFields, type JobSlot, type PayloadState } f
 import { useGenerateClick } from './useGenerateClick';
 import { useAiAssist } from './useAiAssist';
 import { LyricsField } from './LyricsField';
+import { AudioSlot } from './AudioSlot';
 import { AdvancedSettings } from './AdvancedSettings';
 import { StyleField } from './StyleField';
 import { KEY_SIGNATURES, TIME_SIGNATURES } from './musicalOptions';
-import { useAudioSource, SPEED_FACTORS, EXTEND_CHOICES, EXTEND_OVERLAP } from './useAudioSource';
+import { useAudioSource, EXTEND_OVERLAP } from './useAudioSource';
 
 
 interface CreatePanelProps {
@@ -424,6 +421,15 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   };
 
   // The audio field (reference / source, mode menu, library, uploads, what a cover takes from its source): useAudioSource.ts.
+  const audioSource = useAudioSource({
+    token, createdSongs, importedSongs, onReferenceTracksChanged, onImportCreated, pendingAudioSelection, onAudioSelectionApplied,
+    setTaskType, setAudioCoverStrength, setCoverNoiseStrength, offerAnalysis, analysisAuto,
+    reversedSuffix: t('reversedSuffix'),
+    speedLabel: (factor: number) => `×${factor.toLocaleString(language)}`,
+    extendedSuffix: t('extendedSuffix'),
+    title, setTitle, style, setStyle, lyrics, setLyrics, bpm, setBpm, keyScale, setKeyScale, timeSignature, setTimeSignature,
+    vocalLanguage, setVocalLanguage, instrumental, setInstrumental,
+  });
   const {
     activeAudioDuration, activeAudioElRef, activeAudioInputRef, activeAudioMode, activeAudioPlaying, activeAudioTime,
     activeAudioTitle, activeAudioUrl, audioAddMenuRef, audioMenuRef, audioModalTab, audioModalTarget, audioMode,
@@ -436,15 +442,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     showAudioModal, sourceAudioRef, sourceAudioTitle, sourceAudioUrl, sourceDuration, sourceInputRef, toggleAudio,
     uploadError, uploadReferenceTrack, useReferenceTrack, processingKind, processError,
     speedFactor, speedKeepPitch, chooseSpeed, cropDone, cropSource, extendSeconds, setExtendSeconds,
-  } = useAudioSource({
-    token, createdSongs, importedSongs, onReferenceTracksChanged, onImportCreated, pendingAudioSelection, onAudioSelectionApplied,
-    setTaskType, setAudioCoverStrength, setCoverNoiseStrength, offerAnalysis, analysisAuto,
-    reversedSuffix: t('reversedSuffix'),
-    speedLabel: (factor: number) => `×${factor.toLocaleString(language)}`,
-    extendedSuffix: t('extendedSuffix'),
-    title, setTitle, style, setStyle, lyrics, setLyrics, bpm, setBpm, keyScale, setKeyScale, timeSignature, setTimeSignature,
-    vocalLanguage, setVocalLanguage, instrumental, setInstrumental,
-  });
+  } = audioSource;
 
 
   // True while the guidance was set to the per-track start value by the Studio (and not touched by the user since):
@@ -1079,189 +1077,38 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
             )}
 
             {!simpleView && (<>
-            {/* ─────────────────────────────────────────────────────────────
-                AUDIO — emplacement unique + menu de mode (facon Suno).
-                Remplace les deux anciennes fenetres RÉFÉRENCE et REPRISE :
-                le pipeline n'arbitre que sur `taskType`, qui est unique, donc
-                deux emplacements simultanes en rendaient toujours un inerte.
-               ───────────────────────────────────────────────────────────── */}
-            <div
-              onDrop={(e) => { e.stopPropagation(); handleDrop(e, audioTarget); e.currentTarget.classList.remove('ring-2', 'ring-zinc-400/50'); }}
-              onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.add('ring-2', 'ring-zinc-400/50'); }}
-              onDragLeave={(e) => { e.currentTarget.classList.remove('ring-2', 'ring-zinc-400/50'); }}
-              className="bg-white dark:bg-[#1a1a1f] rounded-[14px] border border-zinc-200 dark:border-white/5 transition-shadow relative"
-            >
-              {/* En-tete : libelle + selecteur de mode — voir AudioModeHeader.tsx */}
-              <AudioModeHeader
-                activeAudioUrl={activeAudioUrl}
-                activeAudioMode={activeAudioMode}
-                audioMode={audioMode}
-                showAudioAddMenu={showAudioAddMenu}
-                onToggleAudioAddMenu={() => { setShowAudioAddMenu((v) => !v); setShowAudioMenu(false); }}
-                audioAddMenuRef={audioAddMenuRef}
-                onSelectFromLibrary={() => { setShowAudioAddMenu(false); openAudioModal(audioTarget, 'uploads'); }}
-                onSelectUpload={() => { setShowAudioAddMenu(false); activeAudioInputRef.current?.click(); }}
-                showAudioMenu={showAudioMenu}
-                onToggleAudioMenu={() => { setShowAudioMenu((v) => !v); setShowAudioAddMenu(false); }}
-                audioMenuRef={audioMenuRef}
-                onChangeAudioMode={changeAudioMode}
-                t={t}
-                tf={tf}
-              />
-
-              {/* Corps : lecteur + reglages contextuels — voir AudioPlayerPanel.tsx */}
-              <AudioPlayerPanel
-                activeAudioUrl={activeAudioUrl}
-                activeAudioMode={activeAudioMode}
-                activeAudioTitle={activeAudioTitle}
-                activeAudioTime={activeAudioTime}
-                activeAudioDuration={activeAudioDuration}
-                activeAudioPlaying={activeAudioPlaying}
-                activeAudioElRef={activeAudioElRef}
-                isReferenceTarget={isReferenceTarget}
-                isRepaintMode={isRepaintMode || isLegoMode || isRegionSelecting}
-                hideRepaintStrength={isLegoMode || isRegionSelecting}
-                hideSettings={outpaint !== null}
-                isTrackMode={isTrackMode}
-                isDraggingFile={isDraggingFile}
-                coverModeMissingSource={coverModeMissingSource}
-                audioCoverStrength={audioCoverStrength}
-                onAudioCoverStrengthChange={setAudioCoverStrength}
-                coverNoiseStrength={coverNoiseStrength}
-                onCoverNoiseStrengthChange={setCoverNoiseStrength}
-                audioTarget={audioTarget}
-                repaintStrength={repaintStrength}
-                onRepaintStrengthChange={setRepaintStrength}
-                repaintingStart={repaintingStart}
-                onRepaintingStartChange={setRepaintingStart}
-                repaintingEnd={repaintingEnd}
-                onRepaintingEndChange={setRepaintingEnd}
-                onToggleAudio={() => toggleAudio(audioTarget)}
-                onClearAudio={clearActiveAudio}
-                onAnalyze={token ? () => setAnalysisTarget({ url: activeAudioUrl, title: activeAudioTitle || getAudioLabel(activeAudioUrl) }) : undefined}
-                formatTime={formatTime}
-                getAudioLabel={getAudioLabel}
-                t={t}
-                tf={tf}
-              />
-
-              {audioMode === 'speed' && (
-                <div className="px-2 flex flex-wrap items-center gap-1.5 text-[11px]" data-speed-options>
-                  <span className="text-zinc-500 mr-1">{t('speedFactor')}</span>
-                  {SPEED_FACTORS.map(factor => (
-                    <button
-                      key={factor}
-                      type="button"
-                      aria-pressed={speedFactor === factor}
-                      disabled={processingKind !== null}
-                      onClick={() => chooseSpeed(factor, speedKeepPitch)}
-                      className={`px-2 py-0.5 rounded-md border transition-colors disabled:opacity-50 ${speedFactor === factor
-                        ? 'border-pink-500 bg-pink-500/15 text-pink-600 dark:text-pink-300'
-                        : 'border-zinc-300 dark:border-white/10 text-zinc-600 dark:text-zinc-400 hover:border-pink-400'}`}
-                    >
-                      ×{factor.toLocaleString(language)}
-                    </button>
-                  ))}
-                  <label className="ml-2 flex items-center gap-1 text-zinc-600 dark:text-zinc-400 cursor-pointer" title={t('speedKeepPitchHint')}>
-                    <input
-                      type="checkbox"
-                      checked={speedKeepPitch}
-                      disabled={processingKind !== null}
-                      onChange={(e) => chooseSpeed(speedFactor, e.target.checked)}
-                    />
-                    {t('speedKeepPitch')}
-                  </label>
-                </div>
-              )}
-              {isExtendMode && sourceAudioUrl && (
-                <div className="px-2 space-y-1 text-[11px]" data-extend-options>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-zinc-500 mr-1">{t('extendAdd')}</span>
-                    {EXTEND_CHOICES.map(seconds => (
-                      <button
-                        key={seconds}
-                        type="button"
-                        aria-pressed={extendSeconds === seconds}
-                        onClick={() => setExtendSeconds(seconds)}
-                        className={`px-2 py-0.5 rounded-md border transition-colors ${extendSeconds === seconds
-                          ? 'border-pink-500 bg-pink-500/15 text-pink-600 dark:text-pink-300'
-                          : 'border-zinc-300 dark:border-white/10 text-zinc-600 dark:text-zinc-400 hover:border-pink-400'}`}
-                      >
-                        +{seconds} s
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-zinc-500 leading-snug">{t('extendHint')}</p>
-                </div>
-              )}
-              {isCropSelecting && (
-                <div className="px-2 flex items-center gap-2 text-[11px]" data-crop-options>
-                  <button
-                    type="button"
-                    disabled={!cropRegionUsable || processingKind !== null}
-                    onClick={() => void applyCrop()}
-                    className="px-2 py-0.5 rounded-md border border-pink-500 text-pink-600 dark:text-pink-300 hover:bg-pink-500/10 disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    {t('cropApply')}
-                  </button>
-                  <span className="text-zinc-500">{t('cropHint')}</span>
-                </div>
-              )}
-              {processingKind && (
-                <div className="px-2 flex items-center gap-2 text-[11px] text-zinc-500" data-reversing>
-                  <Loader2 size={12} className="animate-spin" />
-                  {t(processingKind === 'speed' ? 'changingSpeed' : processingKind === 'crop' ? 'croppingAudio' : 'reversingAudio')}
-                </div>
-              )}
-              {processError && !processingKind && (
-                <div className="px-2 text-[11px] text-rose-500">
-                  {t(processError.kind === 'speed' ? 'speedFailed' : processError.kind === 'crop' ? 'cropFailed' : 'reverseFailed')} {processError.message}
-                </div>
-              )}
-
-              {isTrackMode && (
-                <TrackPicker
-                  mode={audioMode as TrackMode}
-                  trackName={trackName}
-                  onTrackNameChange={setTrackName}
-                  completeTrackClasses={completeTrackClasses}
-                  onCompleteTrackClassesChange={setCompleteTrackClasses}
-                  hasAudio={!!sourceAudioUrl.trim()}
-                  modelIsBase={modelIsBase}
-                  mixWithSource={mixWithSource}
-                  onMixWithSourceChange={setMixWithSource}
-                  mixLevel={mixStemLevel}
-                  onMixLevelChange={setMixStemLevel}
-                  regionTooShort={legoRegionTooShort}
-                  regionPartial={legoRegionPartial}
-                  styleEmpty={!style.trim()}
-                  tf={tf}
-                />
-              )}
-
-              {/* Flow-edit — voir FlowEditSettings.tsx. Il a besoin d'un audio SOURCE : il n'a donc sa place que dans le mode Cover, ici,
-                  et pas dans les reglages avances. Les six etats restent dans CreatePanel. */}
-              {audioMode === 'cover' && sourceAudioUrl.trim() && (
-                <div className="px-3 pb-3">
-                  <FlowEditSettings
-                    taskType={taskType}
-                    morph={flowEditMorph}
-                    sourceCaption={flowEditSourceCaption}
-                    sourceLyrics={flowEditSourceLyrics}
-                    nMin={flowEditNMin}
-                    nMax={flowEditNMax}
-                    nAvg={flowEditNAvg}
-                    onMorphChange={setFlowEditMorph}
-                    onSourceCaptionChange={setFlowEditSourceCaption}
-                    onSourceLyricsChange={setFlowEditSourceLyrics}
-                    onNMinChange={setFlowEditNMin}
-                    onNMaxChange={setFlowEditNMax}
-                    onNAvgChange={setFlowEditNAvg}
-                    tf={tf}
-                  />
-                </div>
-              )}
-            </div>
+            {/* AUDIO — emplacement unique + menu de mode : voir AudioSlot.tsx. */}
+            <AudioSlot
+              audio={audioSource}
+              settings={settings}
+              setters={setters}
+              taskType={taskType}
+              repaintingStart={repaintingStart}
+              repaintingEnd={repaintingEnd}
+              onRepaintingStartChange={setRepaintingStart}
+              onRepaintingEndChange={setRepaintingEnd}
+              isRepaintMode={isRepaintMode}
+              isLegoMode={isLegoMode}
+              isRegionSelecting={isRegionSelecting}
+              isTrackMode={isTrackMode}
+              isExtendMode={isExtendMode}
+              isCropSelecting={isCropSelecting}
+              outpaintActive={outpaint !== null}
+              coverModeMissingSource={coverModeMissingSource}
+              cropRegionUsable={cropRegionUsable}
+              onApplyCrop={() => void applyCrop()}
+              track={{
+                trackName, onTrackNameChange: setTrackName, completeTrackClasses, onCompleteTrackClassesChange: setCompleteTrackClasses,
+                modelIsBase, mixWithSource, onMixWithSourceChange: setMixWithSource, mixLevel: mixStemLevel,
+                onMixLevelChange: setMixStemLevel, regionTooShort: legoRegionTooShort, regionPartial: legoRegionPartial,
+                styleEmpty: !style.trim(),
+              }}
+              onAnalyze={token ? () => setAnalysisTarget({ url: activeAudioUrl, title: activeAudioTitle || getAudioLabel(activeAudioUrl) }) : undefined}
+              formatTime={formatTime}
+              language={language}
+              t={t}
+              tf={tf}
+            />
 
             <LyricsField
               lyrics={lyrics}

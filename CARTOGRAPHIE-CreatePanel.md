@@ -1,13 +1,14 @@
 # CreatePanel.tsx — cartographie
 
 *Actualisé le 3 décembre 2026, après les cinq étapes de la revue externe
-(1er–3 décembre). Le relevé précédent datait du 17 août.*
+(1er–3 décembre) et la sortie du bloc audio. Le relevé précédent datait du
+17 août.*
 
 ## Mesures
 
 | indicateur | aujourd'hui | 17 août 2026 | repère sain |
 |---|---|---|---|
-| lignes | **1 598** | 4 074 | < 300 |
+| lignes | **1 445** | 4 074 | < 300 |
 | déclarations `useState` | **55** (+ 1 objet de 43 réglages) | 126 | 5–15 |
 | `useEffect` | 19 | 22 | 2–5 |
 | `useRef` | 15 | 30 | 1–3 |
@@ -18,7 +19,8 @@
 `= useRef`, `useEffect(`), pas les occurrences du mot.
 
 Le fichier se partage en deux moitiés : **la logique** (états, effets, appels
-au serveur, environ l. 1–910) et **le rendu** (environ l. 910 → fin). Le gros
+au serveur, environ l. 1–910) et **le rendu** (l. 912 → fin, environ 530
+lignes). Le gros
 du chemin restant vers une taille saine est dans la logique.
 
 ---
@@ -43,7 +45,9 @@ du chemin restant vers une taille saine est dans la logique.
 |---|---|
 | `ModelMenu.tsx` | choix et chargement du modèle (`selectModel`, `requestedModel`) |
 | `CreateModeSwitch.tsx` | bascule Simple / Personnalisé (une **vue** : même état, Simple laisse de côté style, paroles, titre et métadonnées) |
-| `AudioModeHeader.tsx`, `AudioPlayerPanel.tsx`, `AudioLibraryModal.tsx`, `TrackPicker.tsx`, `FlowEditSettings.tsx` | le bloc audio |
+| `AudioSlot.tsx` | le bloc audio : emplacement unique et glisser-déposer, puis ce que chaque mode ajoute (vitesse, durée ajoutée par Extend, Appliquer de Crop, piste de Lego / Extract / Complete, flow-edit d'une Cover). Reçoit l'objet de `useAudioSource` tel quel (`audio`) ; les drapeaux de mode restent calculés dans le panneau, qui les lit aussi |
+| `AudioModeHeader.tsx`, `AudioPlayerPanel.tsx`, `TrackPicker.tsx`, `FlowEditSettings.tsx` | les morceaux d'`AudioSlot` |
+| `AudioLibraryModal.tsx` | la bibliothèque d'audios (fenêtre) |
 | `LyricsField.tsx` | champ Paroles : instrumental, annuler, vider, poignée de redimensionnement (hauteur gardée dans `acestep_lyrics_height`) |
 | `StyleField.tsx` | champ Style : Enhance, annuler, styles enregistrés, dé et 6 tags rapides |
 | `AiFieldButtons.tsx` | la paire Générer / Mettre en forme commune aux deux champs (Stop avec OpenRouter) |
@@ -89,16 +93,16 @@ Les 55 `useState`, par famille :
 | réglages (`useGenerationSettings`) | 176 |
 | états LM, CoT, audio, modèle | 195 – 420 |
 | sondage du serveur et du modèle | ~340 – 400 |
-| `applyModelDefaults` / `selectModel` | 457 – 530 |
-| restauration : fichier de paramètres, chanson (Reuse) | ~536 – 640 |
-| préparation de la requête, `useGenerateClick` | 840 – 910 |
-| rendu (`return`) | 914 |
-| `<ModelMenu />`, `<CreateModeSwitch />` | 957 – 990 |
+| `applyModelDefaults` / `selectModel` | 455 – 530 |
+| restauration : fichier de paramètres, chanson (Reuse) | ~534 – 640 |
+| préparation de la requête, `useGenerateClick` | 838 – 910 |
+| rendu (`return`) | 912 |
+| `<ModelMenu />`, `<CreateModeSwitch />` | 955 – 990 |
 | description du morceau | ~1020 |
-| bloc audio (`<AudioModeHeader />` → flow-edit) | ~1095 – 1265 |
-| `<LyricsField />`, `<VocalSettings />`, LRC, `<StyleField />` | 1266 – 1337 |
-| titre | ~1345 |
-| `<LoraPanel />`, `<AdvancedSettings />` | 1450 – 1500 |
+| `<AudioSlot />` | 1081 |
+| `<LyricsField />`, `<VocalSettings />`, LRC, `<StyleField />` | 1113 – 1190 |
+| titre | ~1192 |
+| `<LoraPanel />`, `<AdvancedSettings />` | 1297 – 1345 |
 
 Ces numéros bougent à chaque modification : des repères, pas des adresses.
 
@@ -110,14 +114,13 @@ Ces numéros bougent à chaque modification : des repères, pas des adresses.
    même méthode que l'étape 1, la table dit déjà comment chaque réglage va au
    serveur, à une chanson et à un fichier. Faible risque, une quinzaine
    d'états en moins.
-2. **Bloc audio en composant** (`~170` lignes de rendu) : l'état vit déjà dans
-   `useAudioSource`, il reste l'affichage à déplacer comme à l'étape 5.
+2. ~~**Bloc audio en composant**~~ — fait le 3 décembre (`AudioSlot.tsx`).
 3. **`useLmState`** et **`useModelState`** : les deux sondages et
    l'application des réglages LM. Plus couplé (le sondage restaure aussi des
    réglages, le pré-vol lit le LM actif) : à faire avec des tests de panneau
    comme `modelDefaults.panel.test.tsx` avant de déplacer.
 
-Rien de tout cela ne presse : le panneau est passé de 4 074 à 1 598 lignes et
+Rien de tout cela ne presse : le panneau est passé de 4 074 à 1 445 lignes et
 chaque morceau sorti a ses tests.
 
 ---
