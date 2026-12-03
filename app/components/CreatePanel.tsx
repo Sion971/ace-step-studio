@@ -40,7 +40,6 @@ import { EditableSlider } from './EditableSlider';
 import { UseOpenRouterToggle } from './UseOpenRouterToggle';
 import { GenerationStatusPanel } from './GenerationStatusPanel';
 import { UseAiCoverToggle } from './UseAiCoverToggle';
-import { useOpenRouterGeneration } from '../services/llm/useOpenRouterGeneration';
 import { llmStorage } from '../services/llm/storage';
 import type { SongDraft } from '../services/llm/types';
 import { aiCoverStorage } from '../services/cover/settings';
@@ -51,6 +50,7 @@ import { isDurationLockedBySource, type CoverMeta } from './coverPrefill';
 import { type AudioModeId } from './audioModes';
 import { buildGenerationPayload, songFields, type JobSlot, type PayloadState } from './generationPayload';
 import { useGenerateClick } from './useGenerateClick';
+import { useAiAssist } from './useAiAssist';
 import { KEY_SIGNATURES, TIME_SIGNATURES } from './musicalOptions';
 import { useAudioSource, SPEED_FACTORS, EXTEND_CHOICES, EXTEND_OVERLAP } from './useAudioSource';
 
@@ -424,8 +424,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // console du navigateur.
   const [preflightFailed, setPreflightFailed] = useState(false);
   const [localPreflightFailed, setLocalPreflightFailed] = useState(false);
-  const [isFormattingStyle, setIsFormattingStyle] = useState(false);
-  const [isFormattingLyrics, setIsFormattingLyrics] = useState(false);
   // Fenetre « Analyser l'audio » : s'ouvre toute seule pour un fichier importe ou un enregistrement (si l'option est active),
   // jamais pour un audio pris dans la bibliotheque ; le bouton du lecteur l'ouvre a la demande.
   const [analysisTarget, setAnalysisTarget] = useState<{ url: string; title: string } | null>(null);
@@ -753,216 +751,21 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   };
 
 
-  // Generate from scratch via createSample
-  const [isGeneratingLyrics, setIsGeneratingLyrics] = useState(false);
-  const [isGeneratingStyle, setIsGeneratingStyle] = useState(false);
-
-  // OpenRouter generation hook. Uses refs to thread the live activeOp/activePrimary
-  // into the onPartial callback (which captures values at first render otherwise).
-  const orActiveOpRef = useRef<'generate' | 'format' | null>(null);
-  const orActivePrimaryRef = useRef<'lyrics' | 'caption' | null>(null);
-  const bpmRef = useRef(bpm); bpmRef.current = bpm;
-  const durationRef = useRef(duration); durationRef.current = duration;
-  const keyScaleRef = useRef(keyScale); keyScaleRef.current = keyScale;
-  const timeSignatureRef = useRef(timeSignature); timeSignatureRef.current = timeSignature;
-  // Refs the simple-mode→OR pre-flight reads after `await` to avoid stale
-  // closure on the captured React state (which reflects the click moment,
-  // not the post-streaming filled values).
+  // The click reads the fields after its pre-flight has awaited: refs give the values streamed in meanwhile.
   const styleRef = useRef(style); styleRef.current = style;
   const lyricsTextRef = useRef(lyrics); lyricsTextRef.current = lyrics;
   const titleRef = useRef(title); titleRef.current = title;
+  const settingsRef = useRef(settings); settingsRef.current = settings;
 
-  const orHook = useOpenRouterGeneration({
-    onPartial: (partial, openField) => {
-      const activeOp = orActiveOpRef.current;
-      const activePrimary = orActivePrimaryRef.current;
-
-      // Primary semantic fills
-      if (partial.caption && (activeOp === 'format' || activePrimary === 'caption')) {
-        setStyle(partial.caption);
-      }
-      if (partial.lyrics && (
-        activePrimary === 'lyrics' ||
-        (activeOp === 'format' && activePrimary === 'caption')
-      )) {
-        setLyrics(partial.lyrics);
-      }
-
-      // Live-stream the open string field char-by-char into its textarea
-      if (openField?.name === 'lyrics' && activePrimary === 'lyrics') {
-        setLyrics(openField.valueSoFar);
-      }
-      if (openField?.name === 'caption' && activePrimary === 'caption') {
-        setStyle(openField.valueSoFar);
-      }
-
-      // Aux fields: only-if-empty
-      if (partial.bpm && bpmRef.current === 0) setBpm(partial.bpm);
-      if (partial.durationSec && durationRef.current <= 0) setDuration(partial.durationSec);
-      if (partial.keyScale && !keyScaleRef.current) setKeyScale(partial.keyScale);
-      if (partial.timeSignature && !timeSignatureRef.current) {
-        const ts = String(partial.timeSignature);
-        setTimeSignature(ts.includes('/') ? ts : `${ts}/4`);
-      }
-    },
-    onFinal: (_draft: SongDraft) => {
-      setLastOpenRouterModelId(llmStorage.getOpenRouter().model);
-    },
+  // The AI buttons of the style and lyrics fields (useAiAssist.ts).
+  const {
+    handleAiGenerate, handleFormat, orHook, isGenLyricsActive, isFmtLyricsActive, isGenStyleActive, isFmtStyleActive,
+    orRunning,
+  } = useAiAssist({
+    useOpenRouter, token, style, lyrics, settings, lmModel, lmBackend,
+    setStyle, setLyrics, setBpm, setDuration, setKeyScale, setTimeSignature, setIsFormatCaption,
+    setLastOpenRouterModelId,
   });
-
-  // Keep refs in sync with the hook's published state. onPartial fires *during*
-  // a run, so we also set refs eagerly inside the run-dispatch branches below.
-  useEffect(() => {
-    orActiveOpRef.current = orHook.activeOp;
-    orActivePrimaryRef.current = orHook.activePrimary;
-  }, [orHook.activeOp, orHook.activePrimary]);
-
-  const handleAiGenerate = async (target: 'style' | 'lyrics') => {
-    if (useOpenRouter) {
-      if (!style.trim()) return;
-      const primary = target === 'style' ? 'caption' : 'lyrics';
-      orActiveOpRef.current = 'generate';
-      orActivePrimaryRef.current = primary;
-      orHook.runGenerate({
-        topic: style,
-        primary,
-        language: vocalLanguage || 'en',
-        instrumental: target === 'style' ? instrumental : false,
-        durationSec: duration > 0 ? duration : undefined,
-        thinking,
-      });
-      return;
-    }
-    if (!token || !style.trim()) return;
-    if (target === 'lyrics') setIsGeneratingLyrics(true);
-    else setIsGeneratingStyle(true);
-    try {
-      const sample = await generateApi.createSample({
-        query: style,
-        instrumental: target === 'style' ? instrumental : false,
-        vocalLanguage: vocalLanguage || 'en',
-        lmTemperature,
-        lmTopK: lmTopK > 0 ? lmTopK : undefined,
-        lmTopP,
-      }, token);
-      if (target === 'lyrics') {
-        if (sample.lyrics) setLyrics(sample.lyrics);
-      } else {
-        if (sample.caption) setStyle(sample.caption);
-      }
-      // Only fill from AI if user left it on Auto
-      if (sample.bpm && sample.bpm > 0 && bpm === 0) setBpm(sample.bpm);
-      if (sample.duration && sample.duration > 0 && duration <= 0) setDuration(sample.duration);
-      if (sample.keyScale && !keyScale) setKeyScale(sample.keyScale);
-      if (sample.timeSignature && !timeSignature) {
-        const ts = String(sample.timeSignature);
-        setTimeSignature(ts.includes('/') ? ts : `${ts}/4`);
-      }
-    } catch (e) { console.error('Generate failed:', e); }
-    finally {
-      if (target === 'lyrics') setIsGeneratingLyrics(false);
-      else setIsGeneratingStyle(false);
-    }
-  };
-
-  // Format/enhance existing content via LLM
-  const handleFormat = async (target: 'style' | 'lyrics') => {
-    if (useOpenRouter) {
-      if (target === 'style' && !style.trim()) return;
-      if (target === 'lyrics' && !cleanText(lyrics)) return;
-      const primary = target === 'style' ? 'caption' : 'lyrics';
-      orActiveOpRef.current = 'format';
-      orActivePrimaryRef.current = primary;
-      orHook.runFormat({
-        caption: style,
-        lyrics,
-        bpm: bpm > 0 ? bpm : undefined,
-        durationSec: duration > 0 ? duration : undefined,
-        keyScale: keyScale || undefined,
-        timeSignature: timeSignature || undefined,
-        language: vocalLanguage || 'en',
-        instrumental: target === 'style' ? instrumental : false,
-        primary,
-        thinking,
-      });
-      return;
-    }
-    if (!token) return;
-    if (target === 'style' && !style.trim()) return;
-    if (target === 'lyrics' && !cleanText(lyrics)) return;
-    if (target === 'style') {
-      setIsFormattingStyle(true);
-    } else {
-      setIsFormattingLyrics(true);
-    }
-    try {
-      if (target === 'lyrics') {
-        // Enhance existing lyrics via format endpoint
-        const result = await generateApi.formatInput({
-          caption: style,
-          lyrics: lyrics,
-          bpm: bpm > 0 ? bpm : undefined,
-          duration: duration > 0 ? duration : undefined,
-          keyScale: keyScale || undefined,
-          timeSignature: timeSignature || undefined,
-          temperature: lmTemperature,
-          topK: lmTopK > 0 ? lmTopK : undefined,
-          topP: lmTopP,
-          lmModel: lmModel || 'acestep-5Hz-lm-0.6B',
-          lmBackend: lmBackend || 'pt',
-        }, token);
-        if (result.lyrics) setLyrics(result.lyrics);
-        if (result.bpm && result.bpm > 0 && bpm === 0) setBpm(result.bpm);
-        if (result.duration && result.duration > 0 && duration <= 0) setDuration(result.duration);
-        if (result.key_scale && !keyScale) setKeyScale(result.key_scale);
-        if (result.time_signature && !timeSignature) {
-          const ts = String(result.time_signature);
-          setTimeSignature(ts.includes('/') ? ts : `${ts}/4`);
-        }
-      } else {
-        // Format existing content via /format endpoint
-        const result = await generateApi.formatInput({
-          caption: style,
-          lyrics: lyrics,
-          bpm: bpm > 0 ? bpm : undefined,
-          duration: duration > 0 ? duration : undefined,
-          keyScale: keyScale || undefined,
-          timeSignature: timeSignature || undefined,
-          temperature: lmTemperature,
-          topK: lmTopK > 0 ? lmTopK : undefined,
-          topP: lmTopP,
-          lmModel: lmModel || 'acestep-5Hz-lm-0.6B',
-          lmBackend: lmBackend || 'pt',
-          vocalLanguage: vocalLanguage || 'en',
-        }, token);
-
-        if (result.caption || result.lyrics || result.bpm || result.duration) {
-          if (result.caption) setStyle(result.caption);
-          if (result.lyrics) setLyrics(result.lyrics);
-          if (result.bpm && result.bpm > 0 && bpm === 0) setBpm(result.bpm);
-          if (result.duration && result.duration > 0 && duration <= 0) setDuration(result.duration);
-          if (result.key_scale && !keyScale) setKeyScale(result.key_scale);
-          if (result.time_signature && !timeSignature) {
-            const ts = String(result.time_signature);
-            setTimeSignature(ts.includes('/') ? ts : `${ts}/4`);
-          }
-          if (target === 'style') setIsFormatCaption(true);
-        } else {
-          console.error('Format failed:', result.error || result.status_message);
-          alert(result.error || result.status_message || 'Format failed. Make sure the LLM is initialized.');
-        }
-      }
-    } catch (err) {
-      console.error('Format error:', err);
-      alert('Format failed. The LLM may not be available.');
-    } finally {
-      if (target === 'style') {
-        setIsFormattingStyle(false);
-      } else {
-        setIsFormattingLyrics(false);
-      }
-    }
-  };
 
 
   const formatTime = (time: number) => {
@@ -1121,8 +924,9 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       simpleView
         ? { style: '', lyrics: '', title: '', ...sentMetadata }
         : {
-          style: styleRef.current, lyrics: lyricsTextRef.current, title: titleRef.current, bpm: bpmRef.current,
-          keyScale: keyScaleRef.current, timeSignature: timeSignatureRef.current, duration: durationRef.current,
+          style: styleRef.current, lyrics: lyricsTextRef.current, title: titleRef.current, bpm: settingsRef.current.bpm,
+          keyScale: settingsRef.current.keyScale, timeSignature: settingsRef.current.timeSignature,
+          duration: settingsRef.current.duration,
         });
     // Everything the request reads besides the song's fields (see components/generationPayload.ts).
     const payloadState: PayloadState = {
@@ -1150,14 +954,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     updateTempSongForClick, registerPreflightAbort, unregisterPreflightAbort, waitForJobsToDrain,
   });
 
-  // Derived per-button active flags — combine local-LM in-flight booleans with
-  // the OpenRouter hook's active op/primary so each button shows its own loader
-  // and others stay disabled while a run is in flight.
-  const isGenLyricsActive = isGeneratingLyrics || (orHook.activeOp === 'generate' && orHook.activePrimary === 'lyrics');
-  const isFmtLyricsActive = isFormattingLyrics || (orHook.activeOp === 'format' && orHook.activePrimary === 'lyrics');
-  const isGenStyleActive  = isGeneratingStyle  || (orHook.activeOp === 'generate' && orHook.activePrimary === 'caption');
-  const isFmtStyleActive  = isFormattingStyle  || (orHook.activeOp === 'format' && orHook.activePrimary === 'caption');
-  const orRunning = orHook.activeOp !== null;
   // Reflects whichever target (reference/source) the audio modal is
   // currently uploading for — see uploadReferenceTrack.
   const isUploadingModalTarget = audioModalTarget === 'source' ? isUploadingSource : isUploadingReference;
