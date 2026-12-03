@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_GENERATION_SETTINGS,
   GENERATION_SETTINGS,
   settingsForServer,
   settingsFromFile,
@@ -11,12 +12,17 @@ import {
 
 const KEYS = Object.keys(GENERATION_SETTINGS) as SettingKey[];
 
-/** A value of the right kind for each setting, different from any default, so a dropped one shows. */
+const valuesOf = (key: SettingKey) => (GENERATION_SETTINGS[key] as { values?: readonly (string | number)[] }).values;
+
+/** A value of the right kind for each setting, different from its default so a dropped one shows (for a closed
+ *  setting, one of its values). */
 function sampleValues(): SettingValues {
   const out = {} as SettingValues;
   KEYS.forEach((key, i) => {
     const kind = GENERATION_SETTINGS[key].kind;
-    out[key] = kind === 'boolean' ? i % 2 === 0 : kind === 'number' ? 100 + i : `value-${key}`;
+    const closed = valuesOf(key);
+    out[key] = closed ? closed.find((v) => v !== DEFAULT_GENERATION_SETTINGS[key])
+      : kind === 'boolean' ? i % 2 === 0 : kind === 'number' ? 100 + i : `value-${key}`;
   });
   return out;
 }
@@ -87,6 +93,23 @@ describe('generation settings: one table, every road', () => {
     }
   });
 
+  it('a number is not a boolean, and a string not an object', () => {
+    expect(settingsFromFile({ bpm: true, duration: false, shift: '', lm_temperature: '  ', key_scale: { a: 1 }, vocal_language: ['fr'] }))
+      .toEqual({});
+    // A number written as text is still a number.
+    expect(settingsFromFile({ bpm: '120', shift: ' 2.5 ' })).toEqual({ bpm: 120, shift: 2.5 });
+  });
+
+  it('a closed setting only takes one of its values, by every road', () => {
+    const wrong = { dcw_mode: 'foo', audio_format: 'wav', infer_method: 'ODE', sampler_mode: 'ddim', scheduler_type: '',
+      dcw_wavelet: 'db3' };
+    expect(settingsFromFile(wrong)).toEqual({});
+    expect(settingsFromFile({ ...wrong, dcw_mode: 'pix', sampler_mode: 'heun' })).toEqual({ dcwMode: 'pix', samplerMode: 'heun' });
+    expect(settingsFromSong({ dcwMode: 'foo', vocalGender: 'other', audioFormat: 'flac' })).toEqual({ audioFormat: 'flac' });
+    expect(settingsFromServer({ mp3Bitrate: '100k', mp3SampleRate: 22050, vocalGender: 'female' })).toEqual({ vocalGender: 'female' });
+    expect(settingsFromServer({ mp3SampleRate: '44100' })).toEqual({ mp3SampleRate: 44100 });
+  });
+
   it('gives every setting at least one road', () => {
     for (const key of KEYS) {
       const road = GENERATION_SETTINGS[key] as { server?: unknown; song?: unknown; file?: unknown };
@@ -96,9 +119,15 @@ describe('generation settings: one table, every road', () => {
 });
 
 describe('the defaults', () => {
-  it('give one value for each setting of the table, of the kind the table says', async () => {
-    const { DEFAULT_GENERATION_SETTINGS } = await import('./generationSettings');
+  it('give one value for each setting of the table, of the kind the table says', () => {
     expect(Object.keys(DEFAULT_GENERATION_SETTINGS).sort()).toEqual([...KEYS].sort());
     for (const key of KEYS) expect(typeof DEFAULT_GENERATION_SETTINGS[key], key).toBe(GENERATION_SETTINGS[key].kind);
+  });
+
+  it('of a closed setting is one of its values', () => {
+    for (const key of KEYS) {
+      const closed = valuesOf(key);
+      if (closed) expect(closed, key).toContain(DEFAULT_GENERATION_SETTINGS[key]);
+    }
   });
 });

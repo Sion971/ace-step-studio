@@ -28,12 +28,14 @@ export interface SettingSpec {
   file?: string;
   /** Set by the model effect of CreatePanel whenever the model changes: a song's value only applies with its model. */
   model?: true;
+  /** A closed setting: the only values it takes, those its menu offers. Anything else restored is left out. */
+  values?: readonly (string | number)[];
 }
 
 export const GENERATION_SETTINGS = {
   instrumental: { kind: 'boolean', server: true, file: 'instrumental' },
   vocalLanguage: { kind: 'string', server: true, song: 'ifSet', file: 'vocal_language' },
-  vocalGender: { kind: 'string', server: true, song: 'ifSet' },
+  vocalGender: { kind: 'string', server: true, song: 'ifSet', values: ['male', 'female', ''] },
   bpm: { kind: 'number', server: true, song: 'ifSet', file: 'bpm' },
   keyScale: { kind: 'string', server: true, song: 'ifSet', file: 'key_scale' },
   timeSignature: { kind: 'string', server: true, song: 'ifSet', file: 'time_signature' },
@@ -44,9 +46,9 @@ export const GENERATION_SETTINGS = {
   thinking: { kind: 'boolean', server: true, song: 'always' },
   enhance: { kind: 'boolean', server: true, song: 'always' },
   getLrc: { kind: 'boolean', server: true },
-  audioFormat: { kind: 'string', server: true, song: 'ifSet', file: 'audio_format' },
+  audioFormat: { kind: 'string', server: true, song: 'ifSet', file: 'audio_format', values: ['mp3', 'flac'] },
   inferenceSteps: { kind: 'number', server: 'save', song: 'ifSet', file: 'inference_steps', model: true },
-  inferMethod: { kind: 'string', server: true, song: 'ifSet', file: 'infer_method' },
+  inferMethod: { kind: 'string', server: true, song: 'ifSet', file: 'infer_method', values: ['ode', 'sde'] },
   shift: { kind: 'number', server: true, song: 'always', file: 'shift', model: true },
   lmTemperature: { kind: 'number', server: true, song: 'always', file: 'lm_temperature' },
   lmCfgScale: { kind: 'number', server: true, song: 'always', file: 'lm_cfg_scale' },
@@ -54,13 +56,21 @@ export const GENERATION_SETTINGS = {
   lmTopP: { kind: 'number', server: true, song: 'always', file: 'lm_top_p' },
   lmNegativePrompt: { kind: 'string', server: true, song: 'always', file: 'lm_negative_prompt' },
   useAdg: { kind: 'boolean', server: 'save', song: 'always', file: 'use_adg', model: true },
-  samplerMode: { kind: 'string', server: true, song: 'always', file: 'sampler_mode', model: true },
-  schedulerType: { kind: 'string', server: true, song: 'always', file: 'scheduler_type', model: true },
+  samplerMode: {
+    kind: 'string', server: true, song: 'always', file: 'sampler_mode', model: true,
+    values: ['euler', 'heun', 'midpoint', 'a2s', 'pingpong', 'bogacki', 'rk4', 'dopri5', 'deis', 'ipndm'],
+  },
+  schedulerType: {
+    kind: 'string', server: true, song: 'always', file: 'scheduler_type', model: true,
+    values: ['linear', 'karras', 'cosine', 'beta', 'sway', 'logit_normal', 'laplace'],
+  },
   dcwEnabled: { kind: 'boolean', server: true, song: 'always', file: 'dcw_enabled', model: true },
-  dcwMode: { kind: 'string', server: true, song: 'always', file: 'dcw_mode' },
+  dcwMode: { kind: 'string', server: true, song: 'always', file: 'dcw_mode', values: ['low', 'high', 'double', 'pix'] },
   dcwScaler: { kind: 'number', server: true, song: 'always', file: 'dcw_scaler' },
   dcwHighScaler: { kind: 'number', server: true, song: 'always', file: 'dcw_high_scaler' },
-  dcwWavelet: { kind: 'string', server: true, song: 'always', file: 'dcw_wavelet' },
+  dcwWavelet: {
+    kind: 'string', server: true, song: 'always', file: 'dcw_wavelet', values: ['haar', 'db2', 'db4', 'sym4', 'sym8', 'coif2'],
+  },
   // The retake switch follows the variance (on above 0): CreatePanel sets it with these two.
   retakeSeed: { kind: 'string', server: true, song: 'always', file: 'retake_seed' },
   retakeVariance: { kind: 'number', server: true, song: 'always', file: 'retake_variance' },
@@ -73,8 +83,8 @@ export const GENERATION_SETTINGS = {
   audioCoverStrength: { kind: 'number', song: 'always', file: 'audio_cover_strength' },
   coverNoiseStrength: { kind: 'number', song: 'always', file: 'cover_noise_strength' },
   repaintStrength: { kind: 'number', song: 'always', file: 'repaint_strength' },
-  mp3Bitrate: { kind: 'string', server: true },
-  mp3SampleRate: { kind: 'number', server: true },
+  mp3Bitrate: { kind: 'string', server: true, values: ['64k', '128k', '192k', '256k', '320k'] },
+  mp3SampleRate: { kind: 'number', server: true, values: [44100, 48000] },
 } as const satisfies Record<string, SettingSpec>;
 
 export type SettingKey = keyof typeof GENERATION_SETTINGS;
@@ -132,6 +142,14 @@ type _EveryKeyHasAType = Record<SettingKey, unknown> extends Record<keyof Genera
 type _EveryTypeHasAKey = Record<keyof GenerationSettings, unknown> extends Record<SettingKey, unknown> ? true : never;
 export const SETTINGS_TABLE_MATCHES_TYPES: [_EveryKeyHasAType, _EveryTypeHasAKey] = [true, true];
 
+// A closed setting's list and its type must agree both ways (a plain string or number type takes any list).
+type _ValuesFit<K extends SettingKey> = (typeof GENERATION_SETTINGS)[K] extends { values: readonly (infer V)[] }
+  ? ([V] extends [GenerationSettings[K]] ? (string extends GenerationSettings[K] ? true : number extends GenerationSettings[K] ? true
+    : [GenerationSettings[K]] extends [V] ? true : false) : false)
+  : true;
+type _AllValuesFit = { [K in SettingKey]: _ValuesFit<K> }[SettingKey];
+export const SETTING_VALUES_MATCH_TYPES: _AllValuesFit extends true ? true : never = true;
+
 /** The values before anything is restored: the server's, a song's or the model's (the model effect sets the steps,
  *  guidance, shift, DCW and sampler as soon as a model is chosen). */
 export const DEFAULT_GENERATION_SETTINGS: GenerationSettings = {
@@ -187,15 +205,20 @@ export const DEFAULT_GENERATION_SETTINGS: GenerationSettings = {
 const KEYS = Object.keys(GENERATION_SETTINGS) as SettingKey[];
 const spec = (key: SettingKey): SettingSpec => GENERATION_SETTINGS[key];
 
-/** The value as its kind, or undefined when it is missing or of the wrong kind (the setting is then left as it is). */
-function read(kind: SettingKind, raw: unknown): unknown {
-  if (raw === undefined || raw === null) return undefined;
-  if (kind === 'boolean') return typeof raw === 'boolean' ? raw : undefined;
-  if (kind === 'number') {
-    const n = Number(raw);
-    return raw !== '' && Number.isFinite(n) ? n : undefined;
+/** The value as its kind, or undefined when it is missing, of the wrong kind or, for a closed setting, not one of its
+ *  values (the setting is then left as it is). A number may come as a numeric string and a string as a number (a
+ *  file may hold `"retake_seed": -1`), but a boolean is never a number (`true` is not 1) and an object never a string. */
+function read({ kind, values }: SettingSpec, raw: unknown): unknown {
+  let value: unknown;
+  if (kind === 'boolean') value = typeof raw === 'boolean' ? raw : undefined;
+  else if (kind === 'number') {
+    const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
+    value = Number.isFinite(n) ? n : undefined;
+  } else {
+    value = typeof raw === 'string' ? raw : typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : undefined;
   }
-  return String(raw);
+  if (value !== undefined && values && !values.includes(value as string | number)) return undefined;
+  return value;
 }
 
 /** Splits restored settings into those that belong to the model (see SettingSpec.model) and the others. */
@@ -221,7 +244,7 @@ export function settingsFromServer(saved: Record<string, unknown>): Partial<Sett
   const out: Partial<SettingValues> = {};
   for (const key of KEYS) {
     if (spec(key).server !== true) continue;
-    const value = read(spec(key).kind, saved[key]);
+    const value = read(spec(key), saved[key]);
     if (value !== undefined) out[key] = value;
   }
   return out;
@@ -233,7 +256,7 @@ export function settingsFromSong(params: Record<string, unknown>): Partial<Setti
   for (const key of KEYS) {
     const mode = spec(key).song;
     if (!mode) continue;
-    const value = read(spec(key).kind, params[key]);
+    const value = read(spec(key), params[key]);
     if (value === undefined) continue;
     if (mode === 'ifSet' && (value === '' || (typeof value === 'number' && value <= 0))) continue;
     out[key] = value;
@@ -247,7 +270,7 @@ export function settingsFromFile(data: Record<string, unknown>): Partial<Setting
   for (const key of KEYS) {
     const name = spec(key).file;
     if (!name) continue;
-    const value = read(spec(key).kind, data[name]);
+    const value = read(spec(key), data[name]);
     if (value !== undefined) out[key] = value;
   }
   return out;
