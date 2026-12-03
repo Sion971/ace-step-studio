@@ -1,5 +1,5 @@
 import { createHandoffBarrier } from '../services/handoffBarrier';
-import { effectiveLanguage, lmLanguage, sampleToDraft } from '../services/localDraft';
+import { lmLanguage, sampleToDraft } from '../services/localDraft';
 import { CreateModeSwitch, hasNothingToSend, readCreateView, saveCreateView, type CreateView } from './CreateModeSwitch';
 import { LoraPanel } from './LoraPanel';
 import { VocalSettings, type VocalGender } from './VocalSettings';
@@ -17,7 +17,6 @@ import { AudioPlayerPanel } from './AudioPlayerPanel';
 import { AudioLibraryModal } from './AudioLibraryModal';
 import { SavedStylesButtons, useFavoriteStyle } from './SavedStylesButtons';
 import { emptyStyleUse } from '../utils/emptyStyle';
-import { hasSungLyrics } from '../utils/sungLyrics';
 import { VoiceRecorder } from './VoiceRecorder';
 import { LmSettings } from './LmSettings';
 import { ModelMenu } from './ModelMenu';
@@ -39,7 +38,6 @@ import { watchEngineLimits, pickMaxDuration } from '../services/engineLimits';
 import { fillTemplate } from '../utils/fillTemplate';
 import { ALL_STYLES } from '../data/genres';
 import { pickRandom } from '../utils/pickRandom';
-import { styleWithVocalGender } from '../utils/vocalGender';
 import { EditableSlider } from './EditableSlider';
 import { UseOpenRouterToggle } from './UseOpenRouterToggle';
 import { GenerationStatusPanel } from './GenerationStatusPanel';
@@ -49,12 +47,12 @@ import { OpenRouterProvider } from '../services/llm/openrouter';
 import { llmStorage } from '../services/llm/storage';
 import type { SongDraft } from '../services/llm/types';
 import { aiCoverStorage } from '../services/cover/settings';
-import { buildCoverPrompt } from '../services/cover/prompts';
 import { formatTimeSignature } from '../services/timeSignature';
 import { cleanText } from '../utils/cleanText';
 import { AudioAnalysisDialog } from './AudioAnalysisDialog';
 import { isDurationLockedBySource, type CoverMeta } from './coverPrefill';
-import { isTrackTask, type AudioModeId } from './audioModes';
+import { type AudioModeId } from './audioModes';
+import { buildGenerationPayload, jobSeed, songFields, type PayloadState } from './generationPayload';
 import { KEY_SIGNATURES, TIME_SIGNATURES } from './musicalOptions';
 import { useAudioSource, SPEED_FACTORS, EXTEND_CHOICES, EXTEND_OVERLAP } from './useAudioSource';
 
@@ -1349,39 +1347,21 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     // Priorite : ce que l'utilisateur a ecrit dans le champ, puis le brouillon
     // du pre-vol de ce clic, puis la ref (derniere generation streamee).
     // L'ordre inverse ecrasait un style saisi a la main par la caption du LLM.
-    const effStyle = style.trim() || d?.caption || styleRef.current || style;
-    const effLyrics = cleanText(lyrics) || d?.lyrics || lyricsTextRef.current || lyrics;
-    const effTitle = title.trim() || d?.title || titleRef.current || title;
-    // Meme correctif que effStyle/effLyrics/effTitle (l.1784-1786) : la
-    // valeur saisie par l'utilisateur doit gagner, pas le brouillon du
-    // pre-vol ni une ref potentiellement obsolete. Ces quatre lignes avaient
-    // garde l'ancien ordre (brouillon/ref avant la valeur utilisateur) alors
-    // que les trois champs voisins avaient deja ete corriges — un BPM fixe
-    // manuellement pouvait donc etre ecrase silencieusement. Trouve par
-    // balayage systematique du meme motif "controle cache/etat partage" que
-    // les correctifs Force/Fidelite/Instruction de cette session.
-    // `effectiveCustomMode` referencait autrefois cette condition — retiree
-    // avec la suppression du mode Simple, elle valait toujours `true`.
-    const effBpm = bpm > 0 ? bpm : (d?.bpm || bpmRef.current || bpm);
-    const effKeyScale = keyScale || (d?.keyScale || keyScaleRef.current || keyScale);
-    const effTimeSig = timeSignature || (d?.timeSignature || timeSignatureRef.current || timeSignature);
-    const effDuration = duration > 0 ? duration : (d?.durationSec || durationRef.current || duration);
-    // LLM-tailored cover prompt for this exact song. Empty string falls
-    // through to the keyword-based default in buildCoverPrompt.
-    const effCoverPrompt = d?.coverPrompt || '';
-    // Langue : le choix de l'utilisateur, sinon (Auto) celle dans laquelle le LM local a ecrit les paroles.
-    const effLanguage = effectiveLanguage(vocalLanguage, d?.language);
-
-    // Genre de la voix : une voix principale de l'autre genre nommee dans le style est basculee, et la ligne
-    // « Male/Female vocals » n'est ajoutee que si le style ne nomme pas deja ce genre (voir utils/vocalGender.ts).
-    const styleWithGender = styleWithVocalGender(effStyle, vocalGender);
-
-// Le moteur ignore le drapeau `instrumental` de la charge utile : seul le
-    // contenu du champ paroles est interprété. On force donc le marqueur qu'il
-    // reconnaît, et on neutralise l'indice de genre vocal, qui pousserait le
-    // modèle vers du chant.
-    const finalLyrics = instrumental ? '[Instrumental]' : effLyrics;
-    const finalStyle = instrumental ? effStyle : styleWithGender;
+    const fields = songFields({ style, lyrics, title }, settings, d, {
+      style: styleRef.current, lyrics: lyricsTextRef.current, title: titleRef.current, bpm: bpmRef.current,
+      keyScale: keyScaleRef.current, timeSignature: timeSignatureRef.current, duration: durationRef.current,
+    });
+    // Everything the request reads besides the song's fields (see components/generationPayload.ts).
+    const payloadState: PayloadState = {
+      ...settings, selectedModel, turboActive, activeLmModel, lmBackend, lmModel, useAiCover, songDescription,
+      // Read from llmStorage, not from `lastOpenRouterModelId`: a state set during the pre-flight may not be visible yet.
+      openrouterModel: (useOpenRouter ? llmStorage.getOpenRouter().model : '') || lastOpenRouterModelId,
+      randomSeed, referenceAudioUrl, sourceAudioUrl, referenceAudioTitle, sourceAudioTitle, sourceDuration, audioCodes,
+      audioMode, taskType, outpaint, repaintingStart, repaintingEnd, cfgIntervalStart, cfgIntervalEnd, customTimesteps,
+      useCotMetas, useCotCaption, useCotLanguage, autogen, constrainedDecodingDebug, allowLmBatch, getScores, scoreScale,
+      lmBatchChunkSize, mixWithSource, mixStemLevel, trackName, completeTrackClasses, isFormatCaption, retakeEnabled,
+      fadeInDuration, fadeOutDuration, loraLoaded,
+    };
 
     // Reset bulk count as soon as the batch is decided (the loop below reads the `bulkCount` of this
     // render, and it now waits for each submission, so a second click must not see the old value).
@@ -1391,15 +1371,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
 
     // Bulk generation: loop bulkCount times
     for (let i = 0; i < bulkCount; i++) {
-      // Seed handling: first job uses user's seed, rest get random seeds
-      let jobSeed = -1;
-      if (!randomSeed && i === 0) {
-        jobSeed = seed;
-      } else if (!randomSeed && i > 0) {
-        // Subsequent jobs get random seeds for variety
-        jobSeed = Math.floor(Math.random() * 4294967295);
-      }
-
       // Charge utile unique : tous les paramètres configurés par l'utilisateur.
       // Pass the pre-created placeholder tempId so App.tsx promotes it instead
       // of creating a duplicate card.
@@ -1409,143 +1380,11 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       // doublaient (limite de connexions du navigateur, requêtes en parallèle côté serveur) et le moteur
       // recevait « (1), (2), (10), (9), (3)… » : les morceaux sortaient dans le désordre.
       try {
-        await onGenerate({
-        _tempId: tempIdForThisJob,
-        customMode: true,
-        prompt: finalLyrics,
-        lyrics: finalLyrics,
-        style: finalStyle,
-        title: bulkCount > 1 ? `${effTitle} (${i + 1})` : effTitle,
-        ditModel: selectedModel,
-        instrumental,
-        vocalLanguage: effLanguage,
-        bpm: effBpm,
-        keyScale: effKeyScale,
-        timeSignature: effTimeSig,
-        duration: effDuration,
-        inferenceSteps,
-        guidanceScale,
-        batchSize,
-        randomSeed: randomSeed || i > 0,
-        seed: jobSeed,
-        thinking: !activeLmModel ? false : thinking,
-        // Read directly from llmStorage rather than relying on the
-        // `lastOpenRouterModelId` state — React state setters are async and
-        // the value set in the pre-flight chain may not be observable on the
-        // first click of a session by the time this synchronous closure
-        // captures it. The localStorage read is sync and always fresh.
-        openrouterModel: (useOpenRouter ? llmStorage.getOpenRouter().model : '') || lastOpenRouterModelId,
-        // Local AI cover — the backend makes it once the audio is done (see app/server/src/routes/generate.ts).
-        // Prefer the LLM-tailored cover prompt (visual sentences derived from the lyrics) when available; fall back
-        // to a keyword-based prompt assembled from caption/topic.
-        cover: useAiCover ? {
-          ai: true,
-          seedMode: 'song' as const,
-          prompt: effCoverPrompt || buildCoverPrompt({
-            title: effTitle,
-            caption: styleWithGender,
-            topic: songDescription,
-            language: effLanguage,
-            instrumental,
-            lyrics: instrumental ? '' : effLyrics,
-          }),
-        } : { ai: false },
-        // Like thinking: without a language model loaded, Enhance does nothing (and the server would count on it).
-        enhance: !activeLmModel ? false : enhance,
-        audioFormat,
-        inferMethod,
-        lmBackend,
-        lmModel,
-        shift,
-        lmTemperature,
-        lmCfgScale,
-        lmTopK,
-        lmTopP,
-        lmNegativePrompt,
-        referenceAudioUrl: referenceAudioUrl.trim() || undefined,
-        sourceAudioUrl: sourceAudioUrl.trim() || undefined,
-        referenceAudioTitle: referenceAudioTitle.trim() || undefined,
-        sourceAudioTitle: sourceAudioTitle.trim() || undefined,
-        audioCodes: audioCodes.trim() || undefined,
-        // Documentees uniquement pour repaint/lego (INFERENCE.md). Lego n'est
-        // pas atteignable depuis cette UI (absent de AUDIO_MODE_MAP), donc
-        // repaint est la seule tache concernee. Neutralisees ailleurs pour
-        // eviter qu'une valeur laissee par un test Repaint precedent
-        // n'atteigne une autre tache — meme motif que audioCoverStrength /
-        // coverNoiseStrength ci-dessous. Champs visibles en permanence dans
-        // RepaintSettings (contrairement a Force/Fidelite masques), donc
-        // risque moindre, mais meme incoherence de fond.
-        repaintingStart: outpaint && taskType === 'repaint' ? Math.max(0, sourceDuration - outpaint.overlap)
-          : taskType === 'repaint' || taskType === 'lego' ? repaintingStart : undefined,
-        repaintingEnd: outpaint && taskType === 'repaint' ? sourceDuration + outpaint.added
-          : taskType === 'repaint' || taskType === 'lego' ? repaintingEnd : undefined,
-        // L'instruction n'est plus un champ de l'interface : le serveur choisit celle qui convient a la tache (acestep.ts).
-        instruction: undefined,
-        // Non documentees pour Repaint (absentes de l'exemple de payload
-        // repaint dans INFERENCE.md) et masquees dans l'UI pour ce mode —
-        // voir TROUBLESHOOTING #23 : un controle masque doit aussi cesser
-        // d'etre envoye, sinon sa valeur heritee d'un mode precedent
-        // (Cover, Inspiration) reste active de facon invisible.
-        audioCoverStrength: taskType === 'repaint' || isTrackTask(taskType) ? undefined : audioCoverStrength,
-        coverNoiseStrength: taskType === 'repaint' || isTrackTask(taskType) ? undefined : coverNoiseStrength,
-        taskType,
-        useAdg,
-        cfgIntervalStart,
-        cfgIntervalEnd,
-        customTimesteps: customTimesteps.trim() || undefined,
-        useCotMetas,
-        useCotCaption,
-        useCotLanguage,
-        autogen,
-        constrainedDecodingDebug,
-        allowLmBatch,
-        getScores,
-        // Lyric timing needs words to sing: never for an instrumental (the engine used to fail on it).
-        getLrc: getLrc && !instrumental && hasSungLyrics(effLyrics),
-        scoreScale,
-        lmBatchChunkSize,
-        mixWithSource: (taskType === 'lego' || taskType === 'complete') ? mixWithSource : undefined,
-        mixStemLevel: (taskType === 'lego' || taskType === 'complete') ? mixStemLevel : undefined,
-        trackName: (taskType === 'lego' || taskType === 'extract') ? (trackName.trim() || undefined) : undefined,
-        completeTrackClasses: taskType !== 'complete' ? undefined : (() => {
-          const parsed = completeTrackClasses
-            .split(',')
-            .map((item) => item.trim())
-            .filter(Boolean);
-          return parsed.length ? parsed : undefined;
-        })(),
-        isFormatCaption,
-        samplerMode,
-        schedulerType,
-        // DCW deforme le son hors turbo : jamais envoye actif sur base/SFT, meme si un
-        // ancien reglage sauvegarde l'avait laisse a true (le bloc est masque hors turbo).
-        dcwEnabled: dcwEnabled && turboActive,
-        dcwMode,
-        dcwScaler,
-        dcwHighScaler,
-        dcwWavelet,
-        retakeSeed: retakeEnabled ? (Number(retakeSeed) || -1) : -1,
-        retakeVariance: retakeEnabled ? retakeVariance : 0,
-        // Le flow-edit a besoin d'un audio source : jamais envoye actif hors du mode Cover (le panneau y est masque).
-        flowEditMorph: flowEditMorph && audioMode === 'cover' && !!sourceAudioUrl.trim(),
-        flowEditSourceCaption,
-        flowEditSourceLyrics,
-        flowEditNMin,
-        flowEditNMax,
-        flowEditNAvg,
-        mp3Bitrate,
-        mp3SampleRate,
-        fadeInDuration: fadeInDuration > 0 ? fadeInDuration : undefined,
-        fadeOutDuration: fadeOutDuration > 0 ? fadeOutDuration : undefined,
-        // Le moteur n'a que trois modes qui ne sont que des paliers de la force :
-        // 0 = conservateur, 1 = agressif, entre les deux = equilibre (comme l'UI Gradio).
-        repaintMode: taskType === 'repaint'
-          ? (repaintStrength <= 0 ? 'conservative' : repaintStrength >= 1 ? 'aggressive' : 'balanced')
-          : undefined,
-        repaintStrength: taskType === 'repaint' ? repaintStrength : undefined,
-        loraLoaded,
-
-      });
+        await onGenerate(buildGenerationPayload(payloadState, fields, {
+          index: i, count: bulkCount, tempId: tempIdForThisJob,
+          // The first job takes the user's seed, the others a new random one (-1: random).
+          seed: jobSeed(randomSeed, seed, i),
+        }));
       } catch (e: unknown) {
         // onGenerate (App.tsx:handleGenerate) est async. Avant, elle etait appelee ici
         // sans await ni .catch — toute exception, meme dans son tout premier
