@@ -110,11 +110,42 @@ describe('generation settings: one table, every road', () => {
     expect(settingsFromServer({ mp3SampleRate: '44100' })).toEqual({ mp3SampleRate: 44100 });
   });
 
-  it('gives every setting at least one road', () => {
+  it('gives every setting at least one road, but the session\'s fades and the retake switch', () => {
+    // The fades belong to the session; the retake switch follows the variance (applySettings in CreatePanel).
+    const noRoad = ['fadeInDuration', 'fadeOutDuration', 'retakeEnabled'];
     for (const key of KEYS) {
       const road = GENERATION_SETTINGS[key] as { server?: unknown; song?: unknown; file?: unknown };
-      expect(Boolean(road.server || road.song || road.file), key).toBe(true);
+      expect(Boolean(road.server || road.song || road.file), key).toBe(!noRoad.includes(key));
     }
+  });
+
+  it('Reuse remakes the song with its guidance schedule, CoT options and track, not with the session\'s fades', () => {
+    const restored = settingsFromSong({
+      cfgIntervalStart: 0.1, cfgIntervalEnd: 0.9, customTimesteps: '0.9,0.5,0', useCotMetas: false, useCotCaption: false,
+      useCotLanguage: false, autogen: true, constrainedDecodingDebug: true, allowLmBatch: false, getScores: true,
+      scoreScale: 0.7, lmBatchChunkSize: 4, isFormatCaption: true, trackName: 'drums', completeTrackClasses: ['bass', 'keys'],
+      mixWithSource: true, mixStemLevel: 60, fadeInDuration: 2, fadeOutDuration: 3, retakeEnabled: true,
+    });
+    expect(restored).toEqual({
+      cfgIntervalStart: 0.1, cfgIntervalEnd: 0.9, customTimesteps: '0.9,0.5,0', useCotMetas: false, useCotCaption: false,
+      useCotLanguage: false, autogen: true, constrainedDecodingDebug: true, allowLmBatch: false, getScores: true,
+      scoreScale: 0.7, lmBatchChunkSize: 4, isFormatCaption: true, trackName: 'drums', completeTrackClasses: 'bass, keys',
+      mixWithSource: true, mixStemLevel: 60,
+    });
+    // The classes are sent as a list (generationPayload.ts); only a list of strings is joined back.
+    expect(settingsFromSong({ completeTrackClasses: ['bass', 3] })).toEqual({});
+    expect(settingsFromSong({ trackName: ['drums'] })).toEqual({});
+    // A song made before these were sent keeps the current values.
+    expect(settingsFromSong({})).toEqual({});
+  });
+
+  it('a parameters file gives the guidance schedule and the LM options under the engine\'s names', () => {
+    expect(settingsFromFile({ cfg_interval_start: 0.2, cfg_interval_end: 0.8, use_cot_metas: false, use_cot_caption: false,
+      use_cot_language: false, allow_lm_batch: false, lm_batch_chunk_size: 2, constrained_decoding_debug: true,
+      fade_in_duration: 4 })).toEqual({
+      cfgIntervalStart: 0.2, cfgIntervalEnd: 0.8, useCotMetas: false, useCotCaption: false, useCotLanguage: false,
+      allowLmBatch: false, lmBatchChunkSize: 2, constrainedDecodingDebug: true,
+    });
   });
 });
 

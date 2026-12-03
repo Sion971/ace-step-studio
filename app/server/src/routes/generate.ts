@@ -186,6 +186,8 @@ interface GenerateBody {
   // Common
   instrumental: boolean;
   vocalLanguage?: string;
+  /** Not sent to the engine (it is in the style): kept with the song so Reuse sets the selector back. */
+  vocalGender?: 'male' | 'female';
 
   // Music Parameters
   duration?: number;
@@ -363,6 +365,7 @@ router.post('/', authMiddleware, blockWhileTraining, async (req: AuthenticatedRe
       title,
       instrumental,
       vocalLanguage,
+      vocalGender,
       duration,
       bpm,
       keyScale,
@@ -471,6 +474,7 @@ router.post('/', authMiddleware, blockWhileTraining, async (req: AuthenticatedRe
       title,
       instrumental,
       vocalLanguage,
+      vocalGender,
       duration,
       bpm,
       keyScale,

@@ -1,15 +1,15 @@
 # CreatePanel.tsx — cartographie
 
 *Actualisé le 3 décembre 2026, après les cinq étapes de la revue externe
-(1er–3 décembre) et la sortie du bloc audio. Le relevé précédent datait du
-17 août.*
+(1er–3 décembre), la sortie du bloc audio et l'entrée des derniers réglages
+dans l'objet de réglages. Le relevé précédent datait du 17 août.*
 
 ## Mesures
 
 | indicateur | aujourd'hui | 17 août 2026 | repère sain |
 |---|---|---|---|
-| lignes | **1 445** | 4 074 | < 300 |
-| déclarations `useState` | **55** (+ 1 objet de 43 réglages) | 126 | 5–15 |
+| lignes | **1 424** | 4 074 | < 300 |
+| déclarations `useState` | **35** (+ 1 objet de 63 réglages) | 126 | 5–15 |
 | `useEffect` | 19 | 22 | 2–5 |
 | `useRef` | 15 | 30 | 1–3 |
 | `useCallback` | 6 | 10 | — |
@@ -19,7 +19,7 @@
 `= useRef`, `useEffect(`), pas les occurrences du mot.
 
 Le fichier se partage en deux moitiés : **la logique** (états, effets, appels
-au serveur, environ l. 1–910) et **le rendu** (l. 912 → fin, environ 530
+au serveur, environ l. 1–890) et **le rendu** (l. 891 → fin, environ 530
 lignes). Le gros
 du chemin restant vers une taille saine est dans la logique.
 
@@ -31,8 +31,8 @@ du chemin restant vers une taille saine est dans la logique.
 
 | module | rôle |
 |---|---|
-| `utils/generationSettings.ts` | la table des 43 réglages de génération : défauts, chemin vers le serveur, vers une chanson (Reuse), vers un fichier de paramètres, réglages propres au modèle |
-| `useGenerationSettings.ts` | ces 43 réglages en **un seul objet d'état**, chacun avec son setter (`setBpm`…) et `apply` pour tout restaurer d'un coup |
+| `utils/generationSettings.ts` | la table des 63 réglages de génération : défauts, chemin vers le serveur, vers une chanson (Reuse), vers un fichier de paramètres, réglages propres au modèle, valeurs permises des réglages à liste fermée. Seuls les fondus et l'interrupteur de nouvelle prise n'ont aucun chemin (préférence de séance ; l'interrupteur suit la variance) |
+| `useGenerationSettings.ts` | ces 63 réglages en **un seul objet d'état**, chacun avec son setter (`setBpm`…) et `apply` pour tout restaurer d'un coup |
 | `generationPayload.ts` | la requête envoyée au serveur (`buildGenerationPayload`), le choix style/paroles/titre (`songFields`), la graine par tâche (`jobSeed`) |
 | `useGenerateClick.ts` | le clic sur Créer : garde, compteur N/10 et cartes provisoires, pré-vol OpenRouter ou local un clic à la fois, une soumission par tâche |
 | `useAiAssist.ts` | les boutons IA Générer et Mettre en forme des champs Style et Paroles (OpenRouter en flux, sinon le modèle de langue local) |
@@ -67,19 +67,17 @@ passait à ses panneaux.
 
 ## Ce qui reste dans le panneau
 
-Les 55 `useState`, par famille :
+Les 35 `useState`, par famille :
 
 | famille | états | piste |
 |---|---|---|
 | contenu | `songDescription`, `lyrics`, `style`, `title` (+ historiques d'annulation) | reste au parent : tout le monde les lit |
 | vue | `createView`, `showAdvanced`, `showLmParams` | reste |
-| graine | `randomSeed`, `seed`, `retakeEnabled` | `retakeEnabled` pourrait rejoindre l'objet de réglages ; `seed` et `randomSeed` ont leur propre logique (graine par tâche, `jobSeed`) |
+| graine | `randomSeed`, `seed` | restent : leur propre logique (graine par tâche, `jobSeed`, tirage à la bascule) |
 | modèle de langue | `lmBackend`, `lmModel`, `activeLmModel`, `useOpenRouter`, `lastOpenRouterModelId`, `lmOnDisk`, `lmApplyError`, `serverPollSeen` | **hook `useLmState`** : chargement, application, sondage du serveur |
 | modèle DiT | `selectedModel`, `modelSwitchStatus`, `modelLoadingState`, `fetchedModels`, `reuseModelChoice`, `requestedModel`, `maxDurationWithLm`, `maxDurationWithoutLm`, `loraLoaded` | **hook `useModelState`** avec le sondage (l'effet de ~70 lignes) |
-| CoT / options LM | `useCotMetas`, `useCotCaption`, `useCotLanguage`, `autogen`, `constrainedDecodingDebug`, `allowLmBatch`, `getScores`, `isFormatCaption`, `trackName`, `completeTrackClasses`, `scoreScale`, `lmBatchChunkSize` | candidats à `generationSettings` (déjà regroupés pour `CotDebugToggles`) |
-| guidage | `cfgIntervalStart`, `cfgIntervalEnd`, `customTimesteps` | candidats à `generationSettings` |
-| audio / tâche | `audioCodes`, `repaintingStart`, `repaintingEnd`, `taskType`, `mixWithSource`, `mixStemLevel` | rejoindre `useAudioSource` |
-| sortie | `fadeInDuration`, `fadeOutDuration`, `useAiCover` | candidats à `generationSettings` |
+| audio / tâche | `audioCodes`, `repaintingStart`, `repaintingEnd`, `taskType` | rejoindre `useAudioSource` |
+| pochette IA | `useAiCover` | reste : préférence gardée dans le navigateur (`aiCoverStorage`), ni chanson ni serveur |
 | pré-vol | `preflightFailed`, `localPreflightFailed` | rejoindre `useGenerateClick` |
 | analyse | `analysisTarget`, `analysisAuto` | reste (dialogue) |
 
@@ -89,20 +87,20 @@ Les 55 `useState`, par famille :
 
 | bloc | ligne approximative |
 |---|---|
-| contenu et historiques d'annulation | 130 – 175 |
+| contenu et historiques d'annulation | 129 – 175 |
 | réglages (`useGenerationSettings`) | 176 |
-| états LM, CoT, audio, modèle | 195 – 420 |
-| sondage du serveur et du modèle | ~340 – 400 |
-| `applyModelDefaults` / `selectModel` | 455 – 530 |
-| restauration : fichier de paramètres, chanson (Reuse) | ~534 – 640 |
-| préparation de la requête, `useGenerateClick` | 838 – 910 |
-| rendu (`return`) | 912 |
-| `<ModelMenu />`, `<CreateModeSwitch />` | 955 – 990 |
+| états LM, audio, modèle | 195 – 400 |
+| sondage du serveur et du modèle | ~325 – 385 |
+| `applyModelDefaults` / `selectModel` | 437 – 510 |
+| restauration : fichier de paramètres, chanson (Reuse) | ~516 – 620 |
+| préparation de la requête, `useGenerateClick` | 820 – 890 |
+| rendu (`return`) | 891 |
+| `<ModelMenu />`, `<CreateModeSwitch />` | 934 – 970 |
 | description du morceau | ~1020 |
-| `<AudioSlot />` | 1081 |
-| `<LyricsField />`, `<VocalSettings />`, LRC, `<StyleField />` | 1113 – 1190 |
-| titre | ~1192 |
-| `<LoraPanel />`, `<AdvancedSettings />` | 1297 – 1345 |
+| `<AudioSlot />` | 1060 |
+| `<LyricsField />`, `<VocalSettings />`, LRC, `<StyleField />` | 1092 – 1170 |
+| titre | ~1171 |
+| `<LoraPanel />`, `<AdvancedSettings />` | 1276 – 1325 |
 
 Ces numéros bougent à chaque modification : des repères, pas des adresses.
 
@@ -110,17 +108,18 @@ Ces numéros bougent à chaque modification : des repères, pas des adresses.
 
 ## Suite possible, par risque croissant
 
-1. **Réglages restants dans l'objet** (CoT, guidage, fondus, pochette IA) :
-   même méthode que l'étape 1, la table dit déjà comment chaque réglage va au
-   serveur, à une chanson et à un fichier. Faible risque, une quinzaine
-   d'états en moins.
+1. ~~**Réglages restants dans l'objet**~~ — fait le 3 décembre : 20 réglages
+   (guidage, CoT et options LM, piste et mix, fondus, nouvelle prise). Réutiliser
+   les restaure désormais (sauf les fondus, préférence de séance), un fichier de
+   paramètres lit ceux que le moteur nomme, et le genre de la voix, qui avait
+   un chemin vers la chanson sans être ni envoyé ni gardé, l'est maintenant.
 2. ~~**Bloc audio en composant**~~ — fait le 3 décembre (`AudioSlot.tsx`).
 3. **`useLmState`** et **`useModelState`** : les deux sondages et
    l'application des réglages LM. Plus couplé (le sondage restaure aussi des
    réglages, le pré-vol lit le LM actif) : à faire avec des tests de panneau
    comme `modelDefaults.panel.test.tsx` avant de déplacer.
 
-Rien de tout cela ne presse : le panneau est passé de 4 074 à 1 445 lignes et
+Rien ne presse : le panneau est passé de 4 074 à 1 424 lignes et
 chaque morceau sorti a ses tests.
 
 ---
@@ -148,7 +147,7 @@ le rendre inoffensif (TROUBLESHOOTING §23, puis le mode Simple du 2 décembre).
 
 **Oublier la restauration.** Un état restauré depuis une chanson (Reuse), le
 serveur ou un fichier de paramètres doit garder sa restauration quand il
-déménage. Pour les 43 réglages, la table de `utils/generationSettings.ts` en
+déménage. Pour les 63 réglages, la table de `utils/generationSettings.ts` en
 fait une seule déclaration ; pour les autres, vérifier `settingsFromSong` et
 les effets de restauration du panneau (TROUBLESHOOTING §15).
 

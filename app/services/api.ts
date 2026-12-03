@@ -441,6 +441,8 @@ export interface GenerationParams {
   // Common
   instrumental: boolean;
   vocalLanguage?: string;
+  /** Not for the engine (the gender is in the style): kept with the song so Reuse sets the selector back. */
+  vocalGender?: 'male' | 'female';
 
   // Music Parameters
   duration?: number;

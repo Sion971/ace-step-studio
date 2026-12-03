@@ -96,7 +96,7 @@ export function jobSeed(randomSeed: boolean, seed: number, index: number, random
   return index === 0 ? seed : Math.floor(random() * 4294967295);
 }
 
-/** The rest of the panel's state the request reads. */
+/** The rest of the panel's state the request reads, besides the generation settings. */
 export interface PayloadState extends GenerationSettings {
   selectedModel: string;
   turboActive: boolean;
@@ -119,26 +119,6 @@ export interface PayloadState extends GenerationSettings {
   outpaint: { overlap: number; added: number } | null;
   repaintingStart: number;
   repaintingEnd: number;
-  cfgIntervalStart: number;
-  cfgIntervalEnd: number;
-  customTimesteps: string;
-  useCotMetas: boolean;
-  useCotCaption: boolean;
-  useCotLanguage: boolean;
-  autogen: boolean;
-  constrainedDecodingDebug: boolean;
-  allowLmBatch: boolean;
-  getScores: boolean;
-  scoreScale: number;
-  lmBatchChunkSize: number;
-  mixWithSource: boolean;
-  mixStemLevel: number;
-  trackName: string;
-  completeTrackClasses: string;
-  isFormatCaption: boolean;
-  retakeEnabled: boolean;
-  fadeInDuration: number;
-  fadeOutDuration: number;
   loraLoaded: boolean;
 }
 
@@ -153,7 +133,7 @@ export interface JobSlot {
 
 export function buildGenerationPayload(state: PayloadState, fields: SongFields, job: JobSlot): GenerationParams {
   const {
-    selectedModel, instrumental, inferenceSteps, guidanceScale, batchSize, randomSeed, activeLmModel, thinking,
+    selectedModel, instrumental, vocalGender, inferenceSteps, guidanceScale, batchSize, randomSeed, activeLmModel, thinking,
     openrouterModel, useAiCover, songDescription, enhance, audioFormat, inferMethod, lmBackend, lmModel, shift,
     lmTemperature, lmCfgScale, lmTopK, lmTopP, lmNegativePrompt, referenceAudioUrl, sourceAudioUrl,
     referenceAudioTitle, sourceAudioTitle, audioCodes, outpaint, taskType, sourceDuration, repaintingStart,
@@ -179,6 +159,8 @@ export function buildGenerationPayload(state: PayloadState, fields: SongFields, 
     ditModel: selectedModel,
     instrumental,
     vocalLanguage: effLanguage,
+    // The engine gets the gender inside the style (songFields); kept with the song so Reuse sets the selector back.
+    vocalGender: vocalGender || undefined,
     bpm: effBpm,
     keyScale: effKeyScale,
     timeSignature: effTimeSig,

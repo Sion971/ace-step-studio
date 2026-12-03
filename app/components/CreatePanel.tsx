@@ -169,7 +169,10 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     lmCfgScale, lmTopK, lmTopP, lmNegativePrompt, useAdg, samplerMode, schedulerType, dcwEnabled, dcwMode,
     dcwScaler, dcwHighScaler, dcwWavelet, retakeSeed, retakeVariance, flowEditMorph, flowEditSourceCaption,
     flowEditSourceLyrics, flowEditNMin, flowEditNMax, flowEditNAvg, audioCoverStrength, coverNoiseStrength,
-    repaintStrength, mp3Bitrate, mp3SampleRate,
+    repaintStrength, mp3Bitrate, mp3SampleRate, cfgIntervalStart, cfgIntervalEnd, customTimesteps, useCotMetas,
+    useCotCaption, useCotLanguage, autogen, constrainedDecodingDebug, allowLmBatch, getScores, scoreScale,
+    lmBatchChunkSize, isFormatCaption, trackName, completeTrackClasses, mixWithSource, mixStemLevel, fadeInDuration,
+    fadeOutDuration, retakeEnabled,
   } = settings;
   const {
     setInstrumental, setVocalLanguage, setVocalGender, setBpm, setKeyScale, setTimeSignature, setDuration,
@@ -179,6 +182,10 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     setDcwHighScaler, setDcwWavelet, setRetakeSeed, setRetakeVariance, setFlowEditMorph,
     setFlowEditSourceCaption, setFlowEditSourceLyrics, setFlowEditNMin, setFlowEditNMax, setFlowEditNAvg,
     setAudioCoverStrength, setCoverNoiseStrength, setRepaintStrength, setMp3Bitrate, setMp3SampleRate,
+    setCfgIntervalStart, setCfgIntervalEnd, setCustomTimesteps, setUseCotMetas, setUseCotCaption, setUseCotLanguage,
+    setAutogen, setConstrainedDecodingDebug, setAllowLmBatch, setGetScores, setScoreScale, setLmBatchChunkSize,
+    setIsFormatCaption, setTrackName, setCompleteTrackClasses, setMixWithSource, setMixStemLevel, setFadeInDuration,
+    setFadeOutDuration, setRetakeEnabled,
   } = setters;
 
   // Advanced Settings
@@ -236,31 +243,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const [repaintingStart, setRepaintingStart] = useState(0);
   const [repaintingEnd, setRepaintingEnd] = useState(-1);
   const [taskType, setTaskType] = useState('text2music');
-  const [cfgIntervalStart, setCfgIntervalStart] = useState(0.0);
-  const [cfgIntervalEnd, setCfgIntervalEnd] = useState(1.0);
-  const [customTimesteps, setCustomTimesteps] = useState('');
-  const [useCotMetas, setUseCotMetas] = useState(true);
-  const [useCotCaption, setUseCotCaption] = useState(true);
-  const [useCotLanguage, setUseCotLanguage] = useState(true);
-  const [autogen, setAutogen] = useState(false);
-  const [constrainedDecodingDebug, setConstrainedDecodingDebug] = useState(false);
-  const [allowLmBatch, setAllowLmBatch] = useState(true);
-  const [getScores, setGetScores] = useState(false);
-  const [scoreScale, setScoreScale] = useState(0.5);
-  const [lmBatchChunkSize, setLmBatchChunkSize] = useState(8);
-  const [trackName, setTrackName] = useState('');
-  const [completeTrackClasses, setCompleteTrackClasses] = useState('');
-  // Lego / Complete : le moteur ne rend que la nouvelle piste ; un mix avec l'audio source est fabrique en plus par le serveur.
-  const [mixWithSource, setMixWithSource] = useState(false);
-  const [mixStemLevel, setMixStemLevel] = useState(80);
-  const [isFormatCaption, setIsFormatCaption] = useState(false);
-
-  // Retake — variance-preserving blend with an independent noise draw.
-  // Interrupteur explicite : avant, `retakeVariance === 0` grisait le champ de
-  // graine sans rien expliquer. Un booleen dedie replie tout le panneau.
-  const [retakeEnabled, setRetakeEnabled] = useState(false);
-  const [fadeInDuration, setFadeInDuration] = useState(0.0);
-  const [fadeOutDuration, setFadeOutDuration] = useState(0.0);
 
   const [maxDurationWithLm, setMaxDurationWithLm] = useState(240);
   const [maxDurationWithoutLm, setMaxDurationWithoutLm] = useState(240);
@@ -853,10 +835,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       // Read from llmStorage, not from `lastOpenRouterModelId`: a state set during the pre-flight may not be visible yet.
       openrouterModel: (useOpenRouter ? llmStorage.getOpenRouter().model : '') || lastOpenRouterModelId,
       randomSeed, referenceAudioUrl, sourceAudioUrl, referenceAudioTitle, sourceAudioTitle, sourceDuration, audioCodes,
-      audioMode, taskType, outpaint, repaintingStart, repaintingEnd, cfgIntervalStart, cfgIntervalEnd, customTimesteps,
-      useCotMetas, useCotCaption, useCotLanguage, autogen, constrainedDecodingDebug, allowLmBatch, getScores, scoreScale,
-      lmBatchChunkSize, mixWithSource, mixStemLevel, trackName, completeTrackClasses, isFormatCaption, retakeEnabled,
-      fadeInDuration, fadeOutDuration, loraLoaded,
+      audioMode, taskType, outpaint, repaintingStart, repaintingEnd, loraLoaded,
     };
 
     return (job: JobSlot) => buildGenerationPayload(payloadState, fields, job);

@@ -16,11 +16,7 @@ function state(over: Partial<PayloadState> = {}): PayloadState {
     lmBackend: 'pt', lmModel: 'acestep-5Hz-lm-1.7B', openrouterModel: null, useAiCover: false, songDescription: '',
     randomSeed: true, referenceAudioUrl: '', sourceAudioUrl: '', referenceAudioTitle: '', sourceAudioTitle: '',
     sourceDuration: 0, audioCodes: '', audioMode: 'inspiration', taskType: 'text2music', outpaint: null,
-    repaintingStart: 0, repaintingEnd: -1, cfgIntervalStart: 0, cfgIntervalEnd: 1, customTimesteps: '',
-    useCotMetas: true, useCotCaption: true, useCotLanguage: true, autogen: false, constrainedDecodingDebug: false,
-    allowLmBatch: true, getScores: false, scoreScale: 0.5, lmBatchChunkSize: 8, mixWithSource: false, mixStemLevel: 80,
-    trackName: '', completeTrackClasses: '', isFormatCaption: false, retakeEnabled: false, fadeInDuration: 0,
-    fadeOutDuration: 0, loraLoaded: false,
+    repaintingStart: 0, repaintingEnd: -1, loraLoaded: false,
     ...over,
   };
 }
@@ -120,5 +116,40 @@ describe('jobSeed', () => {
     expect(jobSeed(true, 42, 0)).toBe(-1);
     expect(jobSeed(false, 42, 0)).toBe(42);
     expect(jobSeed(false, 42, 1, () => 0.5)).toBe(Math.floor(0.5 * 4294967295));
+  });
+});
+
+describe('Reuse reads back what the request sent', () => {
+  it('every setting a song restores comes back from the payload under the same name', async () => {
+    const { GENERATION_SETTINGS, settingsFromSong } = await import('../utils/generationSettings');
+    // Values different from the defaults, in a track task so the track fields are sent.
+    const changed = {
+      cfgIntervalStart: 0.1, cfgIntervalEnd: 0.9, customTimesteps: '0.9,0.5,0', useCotMetas: false, useCotCaption: false,
+      useCotLanguage: false, autogen: true, constrainedDecodingDebug: true, allowLmBatch: false, getScores: true,
+      scoreScale: 0.7, lmBatchChunkSize: 4, isFormatCaption: true, trackName: 'drums', completeTrackClasses: 'bass, keys',
+      mixWithSource: true, mixStemLevel: 60,
+    };
+    const lego = build({ ...changed, taskType: 'lego', audioMode: 'lego' });
+    const complete = build({ ...changed, taskType: 'complete', audioMode: 'complete' });
+    const restored = { ...settingsFromSong(JSON.parse(JSON.stringify(lego))), ...settingsFromSong(JSON.parse(JSON.stringify(complete))) };
+    for (const [key, value] of Object.entries(changed)) expect(restored[key as keyof typeof restored], key).toEqual(value);
+    // And no setting with a song road is missing from the payload altogether (its name would have drifted).
+    const sent = { ...lego, ...complete } as Record<string, unknown>;
+    for (const key of Object.keys(GENERATION_SETTINGS) as (keyof typeof GENERATION_SETTINGS)[]) {
+      if ((GENERATION_SETTINGS[key] as { song?: string }).song) expect(sent, key).toHaveProperty(key);
+    }
+  });
+
+  it('the server keeps every one of them in the parameters it stores with the song', async () => {
+    const { readFileSync } = await import('node:fs');
+    const path = await import('node:path');
+    const { GENERATION_SETTINGS } = await import('../utils/generationSettings');
+    const route = readFileSync(path.resolve(process.cwd(), 'server/src/routes/generate.ts'), 'utf-8');
+    const start = route.indexOf('const params = {');
+    const block = route.slice(start, route.indexOf('};', start));
+    expect(start).toBeGreaterThan(0);
+    for (const key of Object.keys(GENERATION_SETTINGS) as (keyof typeof GENERATION_SETTINGS)[]) {
+      if ((GENERATION_SETTINGS[key] as { song?: string }).song) expect(block, key).toMatch(new RegExp(`\\b${key}\\b`));
+    }
   });
 });

@@ -14,8 +14,8 @@
  * scheduler): a song's values only make sense with its own model, so Reuse holds them back when another model is
  * loaded and asks whether to load the song's model.
  *
- * Output preferences (MP3 quality, fades) are saved on the server but not restored by Reuse: they belong to the
- * session, not to the song. Lyrics, style, title, seed, model and task stay hand-written in CreatePanel: each needs
+ * Output preferences are not restored by Reuse: they belong to the session, not to the song (the MP3 quality is saved
+ * on the server, the fades are not saved at all). Lyrics, style, title, seed, model and task stay hand-written in CreatePanel: each needs
  * a side effect (random seed off, model defaults skipped, audio mode realigned).
  */
 
@@ -30,6 +30,8 @@ export interface SettingSpec {
   model?: true;
   /** A closed setting: the only values it takes, those its menu offers. Anything else restored is left out. */
   values?: readonly (string | number)[];
+  /** Held as comma-separated text but sent as a list (a song stores the list): a list of strings is joined back. */
+  list?: true;
 }
 
 export const GENERATION_SETTINGS = {
@@ -85,6 +87,30 @@ export const GENERATION_SETTINGS = {
   repaintStrength: { kind: 'number', song: 'always', file: 'repaint_strength' },
   mp3Bitrate: { kind: 'string', server: true, values: ['64k', '128k', '192k', '256k', '320k'] },
   mp3SampleRate: { kind: 'number', server: true, values: [44100, 48000] },
+  // Guidance schedule, the language model's CoT and batch options, the track of a track task: sent with each
+  // generation, so Reuse remakes the song with them. A file holds those the engine names (inference.py).
+  cfgIntervalStart: { kind: 'number', song: 'always', file: 'cfg_interval_start' },
+  cfgIntervalEnd: { kind: 'number', song: 'always', file: 'cfg_interval_end' },
+  customTimesteps: { kind: 'string', song: 'always' },
+  useCotMetas: { kind: 'boolean', song: 'always', file: 'use_cot_metas' },
+  useCotCaption: { kind: 'boolean', song: 'always', file: 'use_cot_caption' },
+  useCotLanguage: { kind: 'boolean', song: 'always', file: 'use_cot_language' },
+  autogen: { kind: 'boolean', song: 'always' },
+  constrainedDecodingDebug: { kind: 'boolean', song: 'always', file: 'constrained_decoding_debug' },
+  allowLmBatch: { kind: 'boolean', song: 'always', file: 'allow_lm_batch' },
+  getScores: { kind: 'boolean', song: 'always' },
+  scoreScale: { kind: 'number', song: 'always' },
+  lmBatchChunkSize: { kind: 'number', song: 'always', file: 'lm_batch_chunk_size' },
+  isFormatCaption: { kind: 'boolean', song: 'always' },
+  trackName: { kind: 'string', song: 'always' },
+  completeTrackClasses: { kind: 'string', song: 'always', list: true },
+  mixWithSource: { kind: 'boolean', song: 'always' },
+  mixStemLevel: { kind: 'number', song: 'always' },
+  // No road: the fades are a preference of the session, not of the song; the retake switch follows the retake
+  // variance a song or a file gives (see applySettings in CreatePanel).
+  fadeInDuration: { kind: 'number' },
+  fadeOutDuration: { kind: 'number' },
+  retakeEnabled: { kind: 'boolean' },
 } as const satisfies Record<string, SettingSpec>;
 
 export type SettingKey = keyof typeof GENERATION_SETTINGS;
@@ -135,6 +161,26 @@ export interface GenerationSettings {
   repaintStrength: number;
   mp3Bitrate: string;
   mp3SampleRate: number;
+  cfgIntervalStart: number;
+  cfgIntervalEnd: number;
+  customTimesteps: string;
+  useCotMetas: boolean;
+  useCotCaption: boolean;
+  useCotLanguage: boolean;
+  autogen: boolean;
+  constrainedDecodingDebug: boolean;
+  allowLmBatch: boolean;
+  getScores: boolean;
+  scoreScale: number;
+  lmBatchChunkSize: number;
+  isFormatCaption: boolean;
+  trackName: string;
+  completeTrackClasses: string;
+  mixWithSource: boolean;
+  mixStemLevel: number;
+  fadeInDuration: number;
+  fadeOutDuration: number;
+  retakeEnabled: boolean;
 }
 
 // The interface and the table must name the same settings: each line fails to compile when one has a key the other lacks.
@@ -200,6 +246,28 @@ export const DEFAULT_GENERATION_SETTINGS: GenerationSettings = {
   repaintStrength: 0.5,
   mp3Bitrate: '128k',
   mp3SampleRate: 48000,
+  cfgIntervalStart: 0.0,
+  cfgIntervalEnd: 1.0,
+  customTimesteps: '',
+  useCotMetas: true,
+  useCotCaption: true,
+  useCotLanguage: true,
+  autogen: false,
+  constrainedDecodingDebug: false,
+  allowLmBatch: true,
+  getScores: false,
+  scoreScale: 0.5,
+  lmBatchChunkSize: 8,
+  isFormatCaption: false,
+  trackName: '',
+  completeTrackClasses: '',
+  // Lego / Complete: the engine renders only the new track; the server also makes a mix with the source.
+  mixWithSource: false,
+  mixStemLevel: 80,
+  fadeInDuration: 0.0,
+  fadeOutDuration: 0.0,
+  // Retake: an explicit switch folds the whole panel (a variance of 0 used to grey the seed field without a word).
+  retakeEnabled: false,
 };
 
 const KEYS = Object.keys(GENERATION_SETTINGS) as SettingKey[];
@@ -207,15 +275,17 @@ const spec = (key: SettingKey): SettingSpec => GENERATION_SETTINGS[key];
 
 /** The value as its kind, or undefined when it is missing, of the wrong kind or, for a closed setting, not one of its
  *  values (the setting is then left as it is). A number may come as a numeric string and a string as a number (a
- *  file may hold `"retake_seed": -1`), but a boolean is never a number (`true` is not 1) and an object never a string. */
-function read({ kind, values }: SettingSpec, raw: unknown): unknown {
+ *  file may hold `"retake_seed": -1`), but a boolean is never a number (`true` is not 1) and an object never a string
+ *  (a list only for a `list` setting). */
+function read({ kind, values, list }: SettingSpec, raw: unknown): unknown {
   let value: unknown;
   if (kind === 'boolean') value = typeof raw === 'boolean' ? raw : undefined;
   else if (kind === 'number') {
     const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
     value = Number.isFinite(n) ? n : undefined;
   } else {
-    value = typeof raw === 'string' ? raw : typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : undefined;
+    value = typeof raw === 'string' ? raw : typeof raw === 'number' && Number.isFinite(raw) ? String(raw)
+      : list && Array.isArray(raw) && raw.every((item) => typeof item === 'string') ? raw.join(', ') : undefined;
   }
   if (value !== undefined && values && !values.includes(value as string | number)) return undefined;
   return value;
