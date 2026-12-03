@@ -342,16 +342,14 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const [selectedModel, setSelectedModel] = useState<string>(() => {
     return localStorage.getItem('ace-model') || 'acestep-v15-xl-turbo-bf16';
   });
+  const selectedModelRef = useRef(selectedModel);
+  selectedModelRef.current = selectedModel;
+  // Set below, next to the model settings (applyModelDefaults); the poll calls it through this ref.
+  const selectModelRef = useRef<(model: string, options?: { keepSettings?: boolean }) => void>(() => {});
   const [modelSwitchStatus, setModelSwitchStatus] = useState<string | null>(null);
   const [modelLoadingState, setModelLoadingState] = useState<{ state: string; model: string; connected?: boolean; activeModel?: string; backendDown?: boolean }>({ state: 'ready', model: '', connected: false, backendDown: true });
   // When true, user is editing LM settings — don't overwrite with server values
   const lmEditingRef = useRef(false);
-  // When true, the next run of the model-dependent auto-adjust effect is
-  // skipped — set by the "reuse song" effect right before it restores a
-  // song's own ditModel + inferenceSteps/guidanceScale/useAdg together, so
-  // those restored values aren't immediately clobbered by the model's
-  // generic defaults.
-  const skipNextModelAdjustRef = useRef(false);
   // Mirrors modelSwitchStatus so the poll interval below (set up once with
   // an empty dependency array) always reads the live value instead of the
   // `null` it would otherwise capture forever in its closure.
@@ -372,13 +370,11 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
           // this effect only runs once ([] deps), so the state would otherwise stay
           // stuck at its initial `null` value forever and this guard would never work.
           if (data.state === 'ready' && data.activeModel && data.connected && !modelSwitchStatusRef.current) {
-            setSelectedModel(prev => {
-              if (prev !== data.activeModel) {
-                localStorage.setItem('ace-model', data.activeModel);
-                return data.activeModel;
-              }
-              return prev;
-            });
+            // The engine runs another model than the one shown (at start, or switched elsewhere): show it, with its settings.
+            if (selectedModelRef.current !== data.activeModel) {
+              localStorage.setItem('ace-model', data.activeModel);
+              selectModelRef.current(data.activeModel);
+            }
             // Sync LM from server — unless user is actively editing settings
             if (!lmEditingRef.current) {
               if (data.activeLmModel) setLmModel(data.activeLmModel);
@@ -392,8 +388,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
             setServerPollSeen(true);
           }
           // During loading, show the target model
-          if (data.state === 'loading' && data.model) {
-            setSelectedModel(data.model);
+          if (data.state === 'loading' && data.model && data.model !== selectedModelRef.current) {
+            selectModelRef.current(data.model);
           }
           // Refresh models list
           const modelsRes = await fetch('/api/generate/models');
@@ -483,20 +479,11 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // only then does leaving the per-track modes put the usual base value back.
   const guidanceAutoRef = useRef(false);
 
-  // Auto-adjust LM backend and params when model changes (including initial load)
-  // Auto-adjust ALL model-dependent settings (including initial load)
-  //
-  // Skipped once when `skipNextModelAdjustRef` is set — used by the "reuse
-  // song" effect below, which restores a song's own inferenceSteps/
-  // guidanceScale/useAdg alongside its ditModel. Without this guard, this
-  // effect fires right after on the new `selectedModel` and immediately
-  // overwrites those restored values with the new model's defaults.
-  useEffect(() => {
-    if (skipNextModelAdjustRef.current) {
-      skipNextModelAdjustRef.current = false;
-      return;
-    }
-    const turbo = isTurboModel(selectedModel);
+  // The settings that belong to a model, set when a model is chosen: at start, from the menu, or when the engine is
+  // found running another one. It is an action, not an effect on `selectedModel`: Reuse selects a song's model and
+  // keeps the song's own settings (selectModel with keepSettings), without a flag telling an effect to skip one run.
+  const applyModelDefaults = (model: string) => {
+    const turbo = isTurboModel(model);
     // DCW (Differential Correction in Wavelet domain) — l'etat initial
     // (useState(true)) restait fige quel que soit le modele, envoyant
     // systematiquement dcwEnabled=true au serveur, y compris pour les
@@ -518,14 +505,14 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     } else {
       setInferenceSteps(50);
       // A per-track task (Lego...) on a base model starts lower, whichever came first: the mode or the model.
-      const trackStart = isTrackAudioMode(audioMode) && isPureBaseModel(selectedModel);
+      const trackStart = isTrackAudioMode(audioMode) && isPureBaseModel(model);
       guidanceAutoRef.current = trackStart;
       setGuidanceScale(defaultGuidance(false, trackStart));
       setUseAdg(true);
       setShift(1.0); // base and SFT: even schedule (about 50 steps)
     }
     // Steps and guidance the user set by hand for this model come back (see modelPrefs).
-    const prefs = getModelPrefs(selectedModel);
+    const prefs = getModelPrefs(model);
     if (prefs.inferenceSteps !== undefined) {
       setInferenceSteps(Math.min(Math.max(1, Math.round(prefs.inferenceSteps)), turbo ? 20 : 200));
     }
@@ -534,12 +521,21 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       setGuidanceScale(prefs.guidanceScale);
     }
     // LM backend: XL models (~19GB) don't fit with vLLM (~9GB) on 24GB
-    if (selectedModel.includes('xl')) {
+    if (model.includes('xl')) {
       setLmBackend('pt');
     } else {
       setLmBackend('vllm');
     }
-  }, [selectedModel]);
+  };
+  /** Shows `model` as the selected one; its settings come with it unless `keepSettings` (Reuse of a song). */
+  const selectModel = (model: string, options?: { keepSettings?: boolean }) => {
+    setSelectedModel(model);
+    if (!options?.keepSettings) applyModelDefaults(model);
+  };
+  // The poll and refreshModels run from closures made once: they read the current model and action through refs.
+  selectModelRef.current = selectModel;
+  // The model shown at start gets its settings once (later choices go through selectModel).
+  useEffect(() => { applyModelDefaults(selectedModel); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Entering Lego / Extract / Complete on a base model: guidance 5 (instead of 7), unless the user already changed it.
   // Leaving them: back to 7, only if 5 is still the value the Studio put there. Updaters keep this safe next to the model effect.
@@ -597,18 +593,15 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   };
 
   // Reuse of a song made with another model than the loaded one: the song's model settings wait for the user's choice.
-  // "Load" goes the menu's way (download if needed, then load); the model effect is skipped once so it does not put
-  // that model's defaults over the song's. "Keep" leaves the loaded model and its settings.
+  // "Load" goes the menu's way (download if needed, then load) and keeps the song's settings instead of that model's
+  // defaults. "Keep" leaves the loaded model and its settings.
   // (Before, Reuse only showed the song's model: two seconds later the poll put the loaded one back, and its defaults
   // replaced the song's steps, shift and DCW.)
   const [reuseModelChoice, setReuseModelChoice] = useState<{ model: string; settings: Partial<SettingValues> } | null>(null);
-  const [requestedModel, setRequestedModel] = useState<string | null>(null);
+  const [requestedModel, setRequestedModel] = useState<{ model: string; keepSettings?: boolean } | null>(null);
   const loadReuseModel = () => {
     if (!reuseModelChoice) return;
-    if (reuseModelChoice.model !== selectedModel) {
-      skipNextModelAdjustRef.current = true;
-      setRequestedModel(reuseModelChoice.model);
-    }
+    if (reuseModelChoice.model !== selectedModel) setRequestedModel({ model: reuseModelChoice.model, keepSettings: true });
     applySettings(reuseModelChoice.settings);
     setReuseModelChoice(null);
   };
@@ -703,9 +696,9 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
           setFetchedModels(models);
           // Always sync to the backend's active model
           const active = models.find((m: any) => m.is_active);
-          if (active) {
-            setSelectedModel(active.name);
+          if (active && active.name !== selectedModelRef.current) {
             localStorage.setItem('ace-model', active.name);
+            selectModelRef.current(active.name);
           }
         }
       }
@@ -1246,7 +1239,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
         <div data-testid="create-sticky-header" className="sticky top-0 z-20 -mx-4 px-4 -mt-14 pt-14 md:-mt-4 md:pt-4 pb-3 bg-zinc-50 dark:bg-suno-panel space-y-4">
         <ModelMenu
           selectedModel={selectedModel}
-          setSelectedModel={setSelectedModel}
+          selectModel={selectModel}
           modelLoadingState={modelLoadingState}
           fetchedModels={fetchedModels}
           setFetchedModels={setFetchedModels}

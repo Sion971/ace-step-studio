@@ -22,8 +22,9 @@ export interface ModelLoadingState {
 interface ModelMenuProps {
   /** Modèle actuellement sélectionné dans l'UI. */
   selectedModel: string;
-  /** Le parent en a besoin : turboActive, auto-ajustement des paramètres, génération. */
-  setSelectedModel: (id: string) => void;
+  /** A model was chosen: the parent selects it and, unless `keepSettings`, applies that model's settings (steps,
+   *  guidance, shift, DCW, sampler). Reuse keeps the song's own settings. */
+  selectModel: (id: string, options?: { keepSettings?: boolean }) => void;
   /** Alimenté par le polling du parent (état du pipeline Gradio). */
   modelLoadingState: ModelLoadingState;
   /** Liste renvoyée par /api/generate/models. */
@@ -37,8 +38,8 @@ interface ModelMenuProps {
   lmBackend: string;
   /** Remis à false après une bascule réussie, pour resynchroniser depuis le serveur. */
   lmEditingRef: React.MutableRefObject<boolean>;
-  /** A model to load as if picked in the menu (Reuse of a song made with another model). */
-  requestedModel?: string | null;
+  /** A model to load as if picked in the menu (Reuse of a song made with another model, which keeps its settings). */
+  requestedModel?: { model: string; keepSettings?: boolean } | null;
   /** Called as soon as the request is taken, so it runs once. */
   onRequestHandled?: () => void;
 }
@@ -73,7 +74,7 @@ const FIXED_ORDER = [
  */
 export const ModelMenu: React.FC<ModelMenuProps> = ({
   selectedModel,
-  setSelectedModel,
+  selectModel,
   modelLoadingState,
   fetchedModels,
   setFetchedModels,
@@ -148,18 +149,16 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
     }
   }, [showModelMenu]);
 
-  const handleSelect = async (modelId: string) => {
+  const handleSelect = async (modelId: string, keepSettings = false) => {
     if (modelId === selectedModel) {
       setShowModelMenu(false);
       return;
     }
     const prevModel = selectedModel;
     setSwitchError(null);
-    setSelectedModel(modelId);
+    selectModel(modelId, { keepSettings });
     localStorage.setItem('ace-model', modelId);
     setShowModelMenu(false);
-
-    // Les réglages dépendant du modèle sont ajustés par un useEffect du parent
 
     if (modelId === prevModel || !token) return;
 
@@ -229,7 +228,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
   useEffect(() => {
     if (!requestedModel) return;
     onRequestHandled?.();
-    void handleSelect(requestedModel);
+    void handleSelect(requestedModel.model, requestedModel.keepSettings);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestedModel]);
 

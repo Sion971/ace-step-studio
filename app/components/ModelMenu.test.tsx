@@ -21,7 +21,7 @@ describe('the model menu and the memory of the card', () => {
   let root: Root;
   let calls: { url: string; init?: RequestInit }[];
   let systemInfo: () => Promise<Response>;
-  const setSelectedModel = vi.fn();
+  const selectModel = vi.fn();
   const setFetchedModels = vi.fn();
   const setModelSwitchStatus = vi.fn();
 
@@ -31,7 +31,7 @@ describe('the model menu and the memory of the card', () => {
     localStorage.clear();
     localStorage.setItem('language', 'en');
     calls = [];
-    setSelectedModel.mockReset();
+    selectModel.mockReset();
     setFetchedModels.mockReset();
     setModelSwitchStatus.mockReset();
     systemInfo = respond({ vram_total: 8 });
@@ -66,7 +66,7 @@ describe('the model menu and the memory of the card', () => {
         <I18nProvider>
           <ModelMenu
             selectedModel={selectedModel}
-            setSelectedModel={setSelectedModel}
+            selectModel={selectModel}
             modelLoadingState={{ state: 'ready', model: selectedModel, connected: true }}
             fetchedModels={fetchedModels}
             setFetchedModels={setFetchedModels}
@@ -178,7 +178,7 @@ describe('the model menu and the memory of the card', () => {
     await click(trigger());
     await click(q('model-option-acestep-v15-turbo'));
     await settle(60);
-    expect(setSelectedModel).toHaveBeenCalledWith('acestep-v15-turbo');
+    expect(selectModel).toHaveBeenCalledWith('acestep-v15-turbo', { keepSettings: false });
     const download = calls.find((c) => c.url.startsWith('/api/generate/download-model'));
     expect(download?.url).toBe('/api/generate/download-model?model=acestep-v15-turbo');
     expect((download?.init?.headers as Record<string, string>).Authorization).toBe('Bearer tok');

@@ -16,12 +16,12 @@ describe('the model menu says when a download or a switch fails', () => {
   let root: Root;
   let download: () => Response;
   let switchModel: () => Promise<Response>;
-  const setSelectedModel = vi.fn();
+  const selectModel = vi.fn();
 
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem('language', 'en');
-    setSelectedModel.mockReset();
+    selectModel.mockReset();
     download = () => new Response('data: {"status":"done"}\n\n', { status: 200 });
     switchModel = async () => new Response(JSON.stringify({ success: true }), { status: 200 });
     vi.stubGlobal('fetch', vi.fn(async (input: string) => {
@@ -52,7 +52,7 @@ describe('the model menu says when a download or a switch fails', () => {
         <I18nProvider>
           <ModelMenu
             selectedModel="acestep-v15-xl-turbo-bf16"
-            setSelectedModel={setSelectedModel}
+            selectModel={selectModel}
             modelLoadingState={{ state: 'ready', model: 'acestep-v15-xl-turbo-bf16', connected: true }}
             fetchedModels={[model('acestep-v15-xl-turbo-bf16', true), model('acestep-v15-turbo', turboOnDisk)]}
             setFetchedModels={vi.fn()}
