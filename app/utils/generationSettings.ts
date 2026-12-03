@@ -74,6 +74,110 @@ export const GENERATION_SETTINGS = {
 export type SettingKey = keyof typeof GENERATION_SETTINGS;
 export type SettingValues = Record<SettingKey, unknown>;
 
+/** The value of each setting, as the Create tab holds it. */
+export interface GenerationSettings {
+  instrumental: boolean;
+  vocalLanguage: string;
+  vocalGender: 'male' | 'female' | '';
+  bpm: number;
+  keyScale: string;
+  timeSignature: string;
+  duration: number;
+  batchSize: number;
+  bulkCount: number;
+  guidanceScale: number;
+  thinking: boolean;
+  enhance: boolean;
+  getLrc: boolean;
+  audioFormat: 'mp3' | 'flac';
+  inferenceSteps: number;
+  inferMethod: 'ode' | 'sde';
+  shift: number;
+  lmTemperature: number;
+  lmCfgScale: number;
+  lmTopK: number;
+  lmTopP: number;
+  lmNegativePrompt: string;
+  useAdg: boolean;
+  samplerMode: string;
+  schedulerType: string;
+  dcwEnabled: boolean;
+  dcwMode: 'low' | 'high' | 'double' | 'pix';
+  dcwScaler: number;
+  dcwHighScaler: number;
+  dcwWavelet: string;
+  retakeSeed: string;
+  retakeVariance: number;
+  flowEditMorph: boolean;
+  flowEditSourceCaption: string;
+  flowEditSourceLyrics: string;
+  flowEditNMin: number;
+  flowEditNMax: number;
+  flowEditNAvg: number;
+  audioCoverStrength: number;
+  coverNoiseStrength: number;
+  repaintStrength: number;
+  mp3Bitrate: string;
+  mp3SampleRate: number;
+}
+
+// The interface and the table must name the same settings: each line fails to compile when one has a key the other lacks.
+type _EveryKeyHasAType = Record<SettingKey, unknown> extends Record<keyof GenerationSettings, unknown> ? true : never;
+type _EveryTypeHasAKey = Record<keyof GenerationSettings, unknown> extends Record<SettingKey, unknown> ? true : never;
+export const SETTINGS_TABLE_MATCHES_TYPES: [_EveryKeyHasAType, _EveryTypeHasAKey] = [true, true];
+
+/** The values before anything is restored: the server's, a song's or the model's (the model effect sets the steps,
+ *  guidance, shift, DCW and sampler as soon as a model is chosen). */
+export const DEFAULT_GENERATION_SETTINGS: GenerationSettings = {
+  instrumental: false,
+  vocalLanguage: 'en',
+  vocalGender: '',
+  bpm: 0,
+  keyScale: '',
+  timeSignature: '',
+  duration: -1,
+  batchSize: 1,
+  bulkCount: 1,
+  guidanceScale: 9.0,
+  thinking: false, // off by default: not every card has room for the language model
+  enhance: false,
+  getLrc: false,
+  audioFormat: 'mp3',
+  inferenceSteps: 12,
+  inferMethod: 'ode',
+  shift: 3.0,
+  lmTemperature: 0.8,
+  lmCfgScale: 2.2,
+  lmTopK: 0,
+  lmTopP: 0.92,
+  lmNegativePrompt: 'NO USER INPUT',
+  useAdg: false,
+  samplerMode: 'euler',
+  schedulerType: 'linear',
+  // DCW (Differential Correction in Wavelet domain): replaced at once by the model effect (on for a Turbo only).
+  dcwEnabled: true,
+  dcwMode: 'double',
+  dcwScaler: 0.05,
+  dcwHighScaler: 0.02,
+  dcwWavelet: 'haar',
+  retakeSeed: '-1',
+  retakeVariance: 0.0,
+  // Flow-edit (#1156): morphs the source toward the target prompt and lyrics (text2music and cover tasks only).
+  flowEditMorph: false,
+  flowEditSourceCaption: '',
+  flowEditSourceLyrics: '',
+  flowEditNMin: 0.0,
+  flowEditNMax: 1.0,
+  flowEditNAvg: 1,
+  // The values of the Inspiration audio mode (AUDIO_MODE_DEFAULTS in useAudioSource.ts): it is the panel's first mode, and
+  // changeAudioMode only runs on a change of mode, so a first Inspiration must start from them.
+  audioCoverStrength: 0.40,
+  coverNoiseStrength: 0,
+  repaintStrength: 0.5,
+  mp3Bitrate: '128k',
+  mp3SampleRate: 48000,
+};
+
 const KEYS = Object.keys(GENERATION_SETTINGS) as SettingKey[];
 const spec = (key: SettingKey): SettingSpec => GENERATION_SETTINGS[key];
 

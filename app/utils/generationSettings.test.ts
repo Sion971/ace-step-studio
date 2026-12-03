@@ -94,3 +94,11 @@ describe('generation settings: one table, every road', () => {
     }
   });
 });
+
+describe('the defaults', () => {
+  it('give one value for each setting of the table, of the kind the table says', async () => {
+    const { DEFAULT_GENERATION_SETTINGS } = await import('./generationSettings');
+    expect(Object.keys(DEFAULT_GENERATION_SETTINGS).sort()).toEqual([...KEYS].sort());
+    for (const key of KEYS) expect(typeof DEFAULT_GENERATION_SETTINGS[key], key).toBe(GENERATION_SETTINGS[key].kind);
+  });
+});

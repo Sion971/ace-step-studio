@@ -23,7 +23,8 @@ import { LmSettings } from './LmSettings';
 import { ModelMenu } from './ModelMenu';
 import { isTurboModel, isPureBaseModel } from '../utils/modelNames';
 import { withoutModelSettings } from '../utils/modelSettings';
-import { settingsForServer, settingsFromFile, settingsFromServer, settingsFromSong, type SettingKey, type SettingValues } from '../utils/generationSettings';
+import { settingsForServer, settingsFromFile, settingsFromServer, settingsFromSong, type GenerationSettings, type SettingValues } from '../utils/generationSettings';
+import { useGenerationSettings } from './useGenerationSettings';
 import { getModelPrefs, rememberModelPref } from '../utils/modelPrefs';
 import { defaultGuidance, isTrackAudioMode, BASE_GUIDANCE, TRACK_TASK_GUIDANCE } from '../utils/guidanceDefaults';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
@@ -182,15 +183,25 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     if (prev !== undefined) setStyleRaw(prev);
   }, []);
 
-  // Common
-  const [instrumental, setInstrumental] = useState(false);
-  const [vocalLanguage, setVocalLanguage] = useState('en');
-  const [vocalGender, setVocalGender] = useState<VocalGender>('');
-
-  // Music Parameters
-  const [bpm, setBpm] = useState(0);
-  const [keyScale, setKeyScale] = useState('');
-  const [timeSignature, setTimeSignature] = useState('');
+  // The generation settings: one state object (useGenerationSettings), read and set under their usual names.
+  const { settings, setters, apply: applySettingValues } = useGenerationSettings();
+  const {
+    instrumental, vocalLanguage, vocalGender, bpm, keyScale, timeSignature, duration, batchSize, bulkCount,
+    guidanceScale, thinking, enhance, getLrc, audioFormat, inferenceSteps, inferMethod, shift, lmTemperature,
+    lmCfgScale, lmTopK, lmTopP, lmNegativePrompt, useAdg, samplerMode, schedulerType, dcwEnabled, dcwMode,
+    dcwScaler, dcwHighScaler, dcwWavelet, retakeSeed, retakeVariance, flowEditMorph, flowEditSourceCaption,
+    flowEditSourceLyrics, flowEditNMin, flowEditNMax, flowEditNAvg, audioCoverStrength, coverNoiseStrength,
+    repaintStrength, mp3Bitrate, mp3SampleRate,
+  } = settings;
+  const {
+    setInstrumental, setVocalLanguage, setVocalGender, setBpm, setKeyScale, setTimeSignature, setDuration,
+    setBatchSize, setBulkCount, setGuidanceScale, setThinking, setEnhance, setGetLrc, setAudioFormat,
+    setInferenceSteps, setInferMethod, setShift, setLmTemperature, setLmCfgScale, setLmTopK, setLmTopP,
+    setLmNegativePrompt, setUseAdg, setSamplerMode, setSchedulerType, setDcwEnabled, setDcwMode, setDcwScaler,
+    setDcwHighScaler, setDcwWavelet, setRetakeSeed, setRetakeVariance, setFlowEditMorph,
+    setFlowEditSourceCaption, setFlowEditSourceLyrics, setFlowEditNMin, setFlowEditNMax, setFlowEditNAvg,
+    setAudioCoverStrength, setCoverNoiseStrength, setRepaintStrength, setMp3Bitrate, setMp3SampleRate,
+  } = setters;
 
   // Advanced Settings
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -198,10 +209,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const [createView, setCreateView] = useState<CreateView>(readCreateView);
   const simpleView = createView === 'simple';
   const changeCreateView = (v: CreateView) => { setCreateView(v); saveCreateView(v); };
-  const [duration, setDuration] = useState(-1);
-  const [batchSize, setBatchSize] = useState(1);
-  const [bulkCount, setBulkCount] = useState(1);
-  const [guidanceScale, setGuidanceScale] = useState(9.0);
   const [randomSeed, setRandomSeed] = useState(true);
   const [seed, setSeed] = useState(-1);
 
@@ -217,11 +224,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       return next;
     });
   };
-  const [thinking, setThinking] = useState(false); // Default false for GPU compatibility
-  const [enhance, setEnhance] = useState(false); // AI Enhance: uses LLM to enrich caption & generate metadata
-  const [audioFormat, setAudioFormat] = useState<'mp3' | 'flac'>('mp3');
-  const [inferenceSteps, setInferenceSteps] = useState(12);
-  const [inferMethod, setInferMethod] = useState<'ode' | 'sde'>('ode');
   const [lmBackend, setLmBackend] = useState<'pt' | 'vllm'>('pt');
   const [lmModel, setLmModel] = useState('');
   // Tracks the *actual* LM model loaded on the backend (server-reported, distinct
@@ -231,7 +233,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // True after the first successful server poll — used to defer the default-ON
   // toggle effect so we don't race against the initial render state.
   const [serverPollSeen, setServerPollSeen] = useState<boolean>(false);
-  const [shift, setShift] = useState(3.0);
 
   // OpenRouter (LLM provider) integration
   const [useOpenRouter, setUseOpenRouter] = useState<boolean>(() => {
@@ -257,28 +258,12 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
 
   // LM Parameters (under Expert)
   const [showLmParams, setShowLmParams] = useState(false);
-  const [lmTemperature, setLmTemperature] = useState(0.8);
-  const [lmCfgScale, setLmCfgScale] = useState(2.2);
-  const [lmTopK, setLmTopK] = useState(0);
-  const [lmTopP, setLmTopP] = useState(0.92);
-  const [lmNegativePrompt, setLmNegativePrompt] = useState('NO USER INPUT');
 
   // Expert Parameters (now in Advanced section)
   const [audioCodes, setAudioCodes] = useState('');
   const [repaintingStart, setRepaintingStart] = useState(0);
   const [repaintingEnd, setRepaintingEnd] = useState(-1);
-  // Defaut initial = valeurs du mode 'inspiration' (voir AUDIO_MODE_DEFAULTS
-  // ci-dessous) : le mode par defaut du panneau est 'inspiration', donc
-  // changeAudioMode n'est jamais appele avant un premier changement manuel
-  // de mode. Sans cet alignement, une premiere inspiration sans changer de
-  // mode repartirait sur d'autres valeurs.
-  const [audioCoverStrength, setAudioCoverStrength] = useState(0.40);
-  // `cover_noise_strength` etait accepte par acestep.ts (`?? 0.0`) mais aucun
-  // etat ne l'alimentait : il valait donc toujours 0, sans marge de manoeuvre
-  // pour s'ecarter proprement de la source. Expose ici.
-  const [coverNoiseStrength, setCoverNoiseStrength] = useState(0);
   const [taskType, setTaskType] = useState('text2music');
-  const [useAdg, setUseAdg] = useState(false);
   const [cfgIntervalStart, setCfgIntervalStart] = useState(0.0);
   const [cfgIntervalEnd, setCfgIntervalEnd] = useState(1.0);
   const [customTimesteps, setCustomTimesteps] = useState('');
@@ -289,7 +274,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const [constrainedDecodingDebug, setConstrainedDecodingDebug] = useState(false);
   const [allowLmBatch, setAllowLmBatch] = useState(true);
   const [getScores, setGetScores] = useState(false);
-  const [getLrc, setGetLrc] = useState(false);
   const [scoreScale, setScoreScale] = useState(0.5);
   const [lmBatchChunkSize, setLmBatchChunkSize] = useState(8);
   const [trackName, setTrackName] = useState('');
@@ -299,37 +283,12 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const [mixStemLevel, setMixStemLevel] = useState(80);
   const [isFormatCaption, setIsFormatCaption] = useState(false);
 
-  // v1.5 XL parameters
-  const [samplerMode, setSamplerMode] = useState('euler');
-  const [schedulerType, setSchedulerType] = useState('linear');
-  // DCW (Differential Correction in Wavelet domain) — CVPR 2026 quality boost.
-  // Valeur initiale sans importance : ecrasee immediatement par l'effet
-  // d'ajustement automatique ci-dessous (isTurboModel), qui s'execute aussi
-  // au premier chargement. No-op quand pytorch_wavelets est absent.
-  const [dcwEnabled, setDcwEnabled] = useState(true);
-  const [dcwMode, setDcwMode] = useState<'low' | 'high' | 'double' | 'pix'>('double');
-  const [dcwScaler, setDcwScaler] = useState(0.05);
-  const [dcwHighScaler, setDcwHighScaler] = useState(0.02);
-  const [dcwWavelet, setDcwWavelet] = useState('haar');
-  // Retake — variance-preserving blend with an independent noise draw
-  const [retakeSeed, setRetakeSeed] = useState('-1');
-  const [retakeVariance, setRetakeVariance] = useState(0.0);
+  // Retake — variance-preserving blend with an independent noise draw.
   // Interrupteur explicite : avant, `retakeVariance === 0` grisait le champ de
   // graine sans rien expliquer. Un booleen dedie replie tout le panneau.
   const [retakeEnabled, setRetakeEnabled] = useState(false);
-  // Flow-edit (#1156) — text-edit overlay morphing src toward target prompt/lyrics.
-  // Works on text2music + cover + cover-nofsq tasks only.
-  const [flowEditMorph, setFlowEditMorph] = useState(false);
-  const [flowEditSourceCaption, setFlowEditSourceCaption] = useState('');
-  const [flowEditSourceLyrics, setFlowEditSourceLyrics] = useState('');
-  const [flowEditNMin, setFlowEditNMin] = useState(0.0);
-  const [flowEditNMax, setFlowEditNMax] = useState(1.0);
-  const [flowEditNAvg, setFlowEditNAvg] = useState(1);
-  const [mp3Bitrate, setMp3Bitrate] = useState('128k');
-  const [mp3SampleRate, setMp3SampleRate] = useState(48000);
   const [fadeInDuration, setFadeInDuration] = useState(0.0);
   const [fadeOutDuration, setFadeOutDuration] = useState(0.0);
-  const [repaintStrength, setRepaintStrength] = useState(0.5);
 
   const [maxDurationWithLm, setMaxDurationWithLm] = useState(240);
   const [maxDurationWithoutLm, setMaxDurationWithoutLm] = useState(240);
@@ -340,43 +299,16 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const settingsLoadedRef = useRef(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  // Every generation setting, by its name in GENERATION_SETTINGS (utils/generationSettings.ts). The two maps are typed
-  // on that table: a setting added there and not wired here is a type error, not a silent gap in Reuse or the save.
-  const settingValues: SettingValues = {
-    instrumental, vocalLanguage, vocalGender, bpm, keyScale, timeSignature, duration, batchSize, bulkCount,
-    guidanceScale, thinking, enhance, getLrc, audioFormat, inferenceSteps, inferMethod,
-    shift, lmTemperature, lmCfgScale, lmTopK, lmTopP, lmNegativePrompt, useAdg, samplerMode, schedulerType,
-    dcwEnabled, dcwMode, dcwScaler, dcwHighScaler, dcwWavelet, retakeSeed, retakeVariance,
-    flowEditMorph, flowEditSourceCaption, flowEditSourceLyrics, flowEditNMin, flowEditNMax, flowEditNAvg,
-    audioCoverStrength, coverNoiseStrength, repaintStrength, mp3Bitrate, mp3SampleRate,
-  };
-  const settingSetters: { [K in SettingKey]: (value: never) => void } = {
-    instrumental: setInstrumental, vocalLanguage: setVocalLanguage, vocalGender: setVocalGender, bpm: setBpm,
-    keyScale: setKeyScale, timeSignature: setTimeSignature, duration: setDuration, batchSize: setBatchSize,
-    bulkCount: setBulkCount, guidanceScale: setGuidanceScale, thinking: setThinking, enhance: setEnhance,
-    getLrc: setGetLrc, audioFormat: setAudioFormat, inferenceSteps: setInferenceSteps, inferMethod: setInferMethod,
-    shift: setShift, lmTemperature: setLmTemperature, lmCfgScale: setLmCfgScale, lmTopK: setLmTopK, lmTopP: setLmTopP,
-    lmNegativePrompt: setLmNegativePrompt, useAdg: setUseAdg, samplerMode: setSamplerMode,
-    schedulerType: setSchedulerType, dcwEnabled: setDcwEnabled, dcwMode: setDcwMode, dcwScaler: setDcwScaler,
-    dcwHighScaler: setDcwHighScaler, dcwWavelet: setDcwWavelet, retakeSeed: setRetakeSeed,
-    retakeVariance: setRetakeVariance, flowEditMorph: setFlowEditMorph,
-    flowEditSourceCaption: setFlowEditSourceCaption, flowEditSourceLyrics: setFlowEditSourceLyrics,
-    flowEditNMin: setFlowEditNMin, flowEditNMax: setFlowEditNMax, flowEditNAvg: setFlowEditNAvg,
-    audioCoverStrength: setAudioCoverStrength, coverNoiseStrength: setCoverNoiseStrength,
-    repaintStrength: setRepaintStrength, mp3Bitrate: setMp3Bitrate, mp3SampleRate: setMp3SampleRate,
-  };
-  /** Sets each setting given, and what follows from it: the retake switch from its variance; a guidance given by
-   *  hand (a song, a file) is no longer the Studio's automatic one. */
+  /** Sets each setting given in one update, and what follows from it: the retake switch from its variance; a guidance
+   *  given by hand (a song, a file) is no longer the Studio's automatic one. */
   const applySettings = (values: Partial<SettingValues>) => {
-    for (const key of Object.keys(values) as SettingKey[]) {
-      (settingSetters[key] as (value: unknown) => void)(values[key]);
-    }
+    applySettingValues(values as Partial<GenerationSettings>);
     if (values.retakeVariance !== undefined) setRetakeEnabled(Number(values.retakeVariance) > 0);
     if (values.guidanceScale !== undefined) guidanceAutoRef.current = false;
   };
 
   // Auto-save, a second after the last change. The JSON text is the dependency: the object is new at each render.
-  const serverSettingsJson = JSON.stringify(settingsForServer(settingValues));
+  const serverSettingsJson = JSON.stringify(settingsForServer(settings));
   React.useEffect(() => {
     if (!token || !settingsLoadedRef.current) return;
     clearTimeout(saveTimerRef.current);

@@ -1,0 +1,37 @@
+// The generation settings of the Create tab in one state object (see utils/generationSettings.ts for the table).
+//
+// Each setting keeps a setter of its own, named as before (setBpm, setDcwMode…), with the same contract as a
+// useState setter: a value or an updater. So the components and effects that set one setting did not change;
+// what changed is that the settings are one object, restored by one update (apply) instead of forty calls.
+import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { DEFAULT_GENERATION_SETTINGS, type GenerationSettings } from '../utils/generationSettings';
+
+export type GenerationSettingSetters = {
+  [K in keyof GenerationSettings as `set${Capitalize<K & string>}`]: Dispatch<SetStateAction<GenerationSettings[K]>>;
+};
+
+const KEYS = Object.keys(DEFAULT_GENERATION_SETTINGS) as (keyof GenerationSettings)[];
+const setterName = (key: string) => `set${key[0].toUpperCase()}${key.slice(1)}`;
+
+export function useGenerationSettings() {
+  const [settings, setSettings] = useState<GenerationSettings>(DEFAULT_GENERATION_SETTINGS);
+
+  // Made once: stable like useState's own setters, so effects and children that receive one do not re-run.
+  const setters = useMemo(() => {
+    const out: Record<string, unknown> = {};
+    for (const key of KEYS) {
+      out[setterName(key)] = (action: SetStateAction<unknown>) => setSettings((prev) => {
+        const next = typeof action === 'function' ? (action as (value: unknown) => unknown)(prev[key]) : action;
+        return Object.is(next, prev[key]) ? prev : { ...prev, [key]: next };
+      });
+    }
+    return out as GenerationSettingSetters;
+  }, []);
+
+  /** Sets several settings in one update (a reload, a song's settings, a parameters file). */
+  const apply = useCallback((values: Partial<GenerationSettings>) => {
+    setSettings((prev) => ({ ...prev, ...values }));
+  }, []);
+
+  return { settings, setters, apply };
+}
