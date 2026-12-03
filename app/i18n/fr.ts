@@ -1526,8 +1526,6 @@ export const fr = {
     analysisResetText: "Annuler mes corrections",
     analysisEditHint: "Tu peux corriger les mots mal entendus par Whisper, ajouter des balises [Verse] / [Chorus] ou retirer un passage avant d'appliquer.",
     analysisNoWhisper: "Whisper est introuvable (ou a échoué) : ces paroles sont inventées par le modèle. Pour une vraie transcription, installe-le dans l'environnement du Studio (pip install openai-whisper) puis relance.",
-    createHiddenStyle: "style",
-    createHiddenLyrics: "paroles",
     createHiddenAudio: "audio",
     createHiddenInUse: "Masqué mais utilisé à la génération :",
     createHiddenSeeIn: "Passe en Personnalisé pour le voir ou le vider.",

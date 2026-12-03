@@ -13,7 +13,7 @@ function render(props: Partial<React.ComponentProps<typeof CreateModeSwitch>> = 
   document.body.appendChild(host);
   const root = createRoot(host);
   const onChange = vi.fn(); const onInstrumentalChange = vi.fn();
-  act(() => root.render(<CreateModeSwitch view="custom" onChange={onChange} hidden={{ style: false, lyrics: false, audio: false }} instrumental={false} onInstrumentalChange={onInstrumentalChange} t={t} tf={tf} {...props} />));
+  act(() => root.render(<CreateModeSwitch view="custom" onChange={onChange} hidden={{ audio: false }} instrumental={false} onInstrumentalChange={onInstrumentalChange} t={t} tf={tf} {...props} />));
   return { host, onChange, onInstrumentalChange, done: () => { act(() => root.unmount()); host.remove(); } };
 }
 
@@ -26,17 +26,15 @@ describe('CreateModeSwitch', () => {
   });
 
   it('shows nothing extra in the custom view', () => {
-    const r = render({ hidden: { style: true, lyrics: true, audio: true } });
+    const r = render({ hidden: { audio: true } });
     expect(r.host.querySelector('[data-testid="create-simple-hidden"]')).toBeNull();
     r.done();
   });
 
-  it('in the simple view, says which hidden fields are still used', () => {
-    const r = render({ view: 'simple', hidden: { style: true, lyrics: false, audio: true } });
+  it('in the simple view, says the hidden audio is still used', () => {
+    const r = render({ view: 'simple', hidden: { audio: true } });
     const note = r.host.querySelector('[data-testid="create-simple-hidden"]')!.textContent!;
-    expect(note).toContain('style');
     expect(note).toContain('audio');
-    expect(note).not.toContain('paroles');
     r.done();
   });
 

@@ -29,10 +29,9 @@ export function hasNothingToSend(f: { description: string; style: string; lyrics
   return !f.description.trim() && !f.style.trim() && !f.lyrics.trim() && !f.referenceAudioUrl.trim() && !f.sourceAudioUrl.trim();
 }
 
-/** What the Simple view hides but still sends: it is shown, never silent. */
+/** What the Simple view hides but still sends: it is shown, never silent. The style, lyrics and title are not in it:
+ *  the Simple view leaves them out and works from the description (see `sentStyle` in CreatePanel). */
 export interface HiddenInUse {
-  style: boolean;
-  lyrics: boolean;
   audio: boolean;
 }
 
@@ -47,14 +46,13 @@ interface Props {
 }
 
 /**
- * Simple / Custom switch of the Create panel. It is a VIEW only: both views
- * edit the same state and build the same payload (the two old modes built
- * diverging payloads, which caused several bugs). Simple just hides fields.
+ * Simple / Custom switch of the Create panel. Both views edit the same state and build the request the same way
+ * (the two old modes built diverging payloads, which caused several bugs). Simple hides fields, and leaves out the
+ * style, lyrics and title it hides: it works from the description, which the pre-flight develops. The hidden audio
+ * stays in use, and says so.
  */
 export const CreateModeSwitch: React.FC<Props> = ({ view, onChange, hidden, instrumental, onInstrumentalChange, t, tf }) => {
   const used = [
-    hidden.style && tf('createHiddenStyle', 'style'),
-    hidden.lyrics && tf('createHiddenLyrics', 'paroles'),
     hidden.audio && tf('createHiddenAudio', 'audio'),
   ].filter(Boolean) as string[];
   const btn = (v: CreateView, label: string) => (

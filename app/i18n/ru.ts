@@ -1503,8 +1503,6 @@ export const ru = {
     analysisResetText: "Отменить мои правки",
     analysisEditHint: "Перед применением можно исправить слова, которые Whisper расслышал неверно, добавить теги [Verse] / [Chorus] или убрать отрывок.",
     analysisNoWhisper: "Whisper не найден (или завершился с ошибкой): этот текст придуман моделью. Для настоящей расшифровки установите его в окружение Studio (pip install openai-whisper) и перезапустите.",
-    createHiddenStyle: "стиль",
-    createHiddenLyrics: "текст",
     createHiddenAudio: "аудио",
     createHiddenInUse: "Скрыто, но используется при генерации:",
     createHiddenSeeIn: "Перейдите в «Свой», чтобы увидеть или очистить.",

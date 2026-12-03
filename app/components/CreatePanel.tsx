@@ -1023,26 +1023,31 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // pas de style, et rien ne les genere sur la route text2music standard).
   // Exiger aussi un style vide, comme dans une premiere version, laissait le
   // cas « style ecrit + paroles vides » sans aucun redacteur.
+  // What a generation uses of the style, lyrics and title fields: the Simple view hides them, so it leaves them out and
+  // works from the description alone (the pre-flight writes them); they stay as they are for the Custom view.
+  const sentStyle = simpleView ? '' : style;
+  const sentLyrics = simpleView ? '' : lyrics;
+  const sentTitle = simpleView ? '' : title;
   const preflightWillRun =
-    useOpenRouter && Boolean(songDescription.trim()) && !cleanText(lyrics);
+    useOpenRouter && Boolean(songDescription.trim()) && !cleanText(sentLyrics);
   // Sans OpenRouter, le LM local du moteur (create_sample) developpe la
   // description a la place, a condition qu'il soit charge.
   const localLmReady = Boolean(activeLmModel);
   const localPreflightWillRun =
-    !useOpenRouter && localLmReady && Boolean(songDescription.trim()) && !cleanText(lyrics);
+    !useOpenRouter && localLmReady && Boolean(songDescription.trim()) && !cleanText(sentLyrics);
   const anyPreflightWillRun = preflightWillRun || localPreflightWillRun;
   // Ce que le pre-vol comblera reellement : un champ deja rempli par
   // l'utilisateur n'est jamais ecrase (voir la resolution des eff* plus bas).
-  const preflightWillFillStyle = anyPreflightWillRun && !style.trim();
+  const preflightWillFillStyle = anyPreflightWillRun && !sentStyle.trim();
   // Le serveur (generate.ts l.423) exige style OU paroles OU audio de
   // reference. Quand l'un des trois est deja la, un echec du pre-vol ne doit
   // pas faire tomber la generation : on part sans le brouillon.
   const payloadValidWithoutDraft =
-    Boolean(style.trim() || cleanText(lyrics) || referenceAudioUrl.trim() || sourceAudioUrl.trim());
+    Boolean(sentStyle.trim() || cleanText(sentLyrics) || referenceAudioUrl.trim() || sourceAudioUrl.trim());
   // Description saisie, rien pour la developper, et rien d'autre a envoyer :
   // la requete partirait en 400 « Style, lyrics, or reference audio required ».
   const descriptionCannotBeUsed =
-    Boolean(songDescription.trim()) && !cleanText(lyrics) && !style.trim()
+    Boolean(songDescription.trim()) && !cleanText(sentLyrics) && !sentStyle.trim()
     && !useOpenRouter && !localLmReady && !referenceAudioUrl.trim() && !sourceAudioUrl.trim();
 
   // Cover sans fichier source charge : AUDIO_MODE_MAP['cover'].field ===
@@ -1114,8 +1119,9 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     // Priorite : ce que l'utilisateur a ecrit dans le champ, puis le brouillon
     // du pre-vol de ce clic, puis la ref (derniere generation streamee).
     // L'ordre inverse ecrasait un style saisi a la main par la caption du LLM.
-    const fields = songFields({ style, lyrics, title }, settings, d, {
-      style: styleRef.current, lyrics: lyricsTextRef.current, title: titleRef.current, bpm: bpmRef.current,
+    const fields = songFields({ style: sentStyle, lyrics: sentLyrics, title: sentTitle }, settings, d, {
+      style: simpleView ? '' : styleRef.current, lyrics: simpleView ? '' : lyricsTextRef.current,
+      title: simpleView ? '' : titleRef.current, bpm: bpmRef.current,
       keyScale: keyScaleRef.current, timeSignature: timeSignatureRef.current, duration: durationRef.current,
     });
     // Everything the request reads besides the song's fields (see components/generationPayload.ts).
@@ -1137,7 +1143,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const handleGenerate = useGenerateClick({
     blocked: Boolean(descriptionCannotBeUsed || coverModeMissingSource || trackModeBlock),
     preflightWillRun, localPreflightWillRun, payloadValidWithoutDraft, token,
-    bulkCount, setBulkCount, randomSeed, seed, title, style, lyrics, songDescription, selectedModel,
+    bulkCount, setBulkCount, randomSeed, seed, title: sentTitle, style: sentStyle, lyrics: sentLyrics, songDescription, selectedModel,
     vocalLanguage, instrumental, duration, thinking, lmTemperature, lmTopK, lmTopP,
     setPreflightFailed, setLocalPreflightFailed, setLastOpenRouterModelId, prepareRequest, onGenerate,
     incrementPendingClicks, decrementPendingClicks, createTempSongForClick, removeTempSongForClick,
@@ -1263,7 +1269,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
             <CreateModeSwitch
               view={createView}
               onChange={changeCreateView}
-              hidden={{ style: Boolean(style.trim()), lyrics: Boolean(cleanText(lyrics)) && !instrumental, audio: Boolean(referenceAudioUrl.trim() || sourceAudioUrl.trim()) }}
+              hidden={{ audio: Boolean(referenceAudioUrl.trim() || sourceAudioUrl.trim()) }}
               instrumental={instrumental}
               onInstrumentalChange={setInstrumental}
               t={t}

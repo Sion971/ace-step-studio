@@ -1492,8 +1492,6 @@ export const zh = {
     analysisResetText: "撤销我的修改",
     analysisEditHint: "应用之前，可以修改 Whisper 听错的词，添加 [Verse] / [Chorus] 标签，或删除某段。",
     analysisNoWhisper: "未找到 Whisper（或运行失败）：这些歌词是模型编造的。要获得真实转写，请在 Studio 环境中安装（pip install openai-whisper）并重启。",
-    createHiddenStyle: "风格",
-    createHiddenLyrics: "歌词",
     createHiddenAudio: "音频",
     createHiddenInUse: "已隐藏但生成时会使用：",
     createHiddenSeeIn: "切换到自定义以查看或清除。",
