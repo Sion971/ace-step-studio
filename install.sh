@@ -616,9 +616,12 @@ fi
 # PyTorch : ils sont volontairement absents de cette liste. diffusers est
 # EGALEMENT absent d'ici — installe separement juste en dessous avec
 # --no-deps (voir ce commentaire pour le pourquoi).
+# peft < 1.0 : PEFT 1.0 retire la prise en charge de Transformers avant 5.6,
+# et transformers reste borne sous 4.58 ici. Sans cette borne, une installation
+# neuve prendrait PEFT 1.0 et les LoRA ne marcheraient plus.
 uv pip install "transformers>=4.51.0,<4.58.0" "huggingface-hub<1.0" gradio==6.2.0 matplotlib \
     scipy soundfile loguru einops accelerate fastapi diskcache "uvicorn[standard]" \
-    numba vector-quantize-pytorch "torchao>=0.17.0,<0.18.0" toml peft modelscope \
+    numba vector-quantize-pytorch "torchao>=0.17.0,<0.18.0" toml "peft>=0.18.0,<1.0" modelscope \
     tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors \
     xxhash "pytorch-wavelets>=1.3.0" "pywavelets>=1.9.0" "bitsandbytes>=0.50.0"
 

@@ -178,6 +178,9 @@ REM defaut depuis huggingface_hub>=0.32.0 - fixe aux cotes du reglage
 REM ci-dessus pour couvrir toute version installee (0.36.x comme 1.x),
 REM sans avoir a determiner laquelle est active.
 set "HF_XET_HIGH_PERFORMANCE=1"
+REM Windows sans mode developpeur ne cree pas de liens symboliques : le cache Hugging Face s'en passe ^(un peu plus
+REM de place disque^), l'avertissement repete a chaque telechargement n'apprend rien.
+set "HF_HUB_DISABLE_SYMLINKS_WARNING=1"
 if not exist "%HF_HOME%" mkdir "%HF_HOME%"
 
 set "TORCH_HOME=%SCRIPT_DIR%models\torch"
@@ -200,6 +203,14 @@ set "PATH=%SCRIPT_DIR%node;%PATH%"
 
 REM === Pipeline config ===========================================================
 set "PYTHON_PATH=%SCRIPT_DIR%.venv\Scripts\python.exe"
+REM Filtres de messages connus ^(studio_log_filters.py, voir sa docstring^) : recopies a chaque lancement, comme run.sh,
+REM pour qu'une mise a jour du fichier arrive sans reinstaller. Memes commandes qu'install.bat ; un echec ici ne bloque rien.
+if exist "studio_log_filters.py" if exist "%PYTHON_PATH%" (
+    for /f "delims=" %%p in ('.venv\Scripts\python.exe -c "import site; print(site.getsitepackages()[-1])"') do (
+        copy /Y "studio_log_filters.py" "%%p\studio_log_filters.py" >nul 2>nul
+        > "%%p\studio_log_filters.pth" echo import studio_log_filters
+    )
+)
 set "ACESTEP_PATH=%SCRIPT_DIR%ACE-Step-1.5"
 REM Smart App Control peut refuser un fichier natif pendant plusieurs minutes ^(TROUBLESHOOTING.md, section 46^) :
 REM on laisse le gestionnaire relancer le moteur plus longtemps avant d'abandonner ^(10 par defaut, environ 2 min 30^).

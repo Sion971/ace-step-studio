@@ -10,7 +10,7 @@
 
 import { Router, Response } from 'express';
 import multer from 'multer';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { mkdirSync, existsSync } from 'fs';
 import { readdir, readFile, writeFile, rename, unlink, stat } from 'fs/promises';
 import path from 'path';
@@ -53,7 +53,7 @@ const upload = multer({
         cb(e as Error, '');
       }
     },
-    filename: (_req, _file, cb) => cb(null, `.upload-${uuidv4()}.tmp`),
+    filename: (_req, _file, cb) => cb(null, `.upload-${randomUUID()}.tmp`),
   }),
   limits: { fileSize: MAX_BYTES },
 });
@@ -97,7 +97,7 @@ router.post('/', authMiddleware, upload.single('project'), async (req: Authentic
     }
     const dir = userDir(req.user!.id);
     const asked = typeof req.body?.id === 'string' ? req.body.id : '';
-    let id = uuidv4();
+    let id = randomUUID();
     if (asked) {
       if (!ID_RE.test(asked) || !existsSync(path.join(dir, `${asked}.amss`))) {
         await unlink(tmp).catch(() => {});

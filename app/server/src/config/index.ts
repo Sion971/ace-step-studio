@@ -10,6 +10,11 @@ const __dirname = path.dirname(__filename);
 
 export const config = {
   port: parseInt(process.env.PORT || '3001', 10),
+  // 'development' is the mode the installed Studio runs in, on purpose: run.sh and run.bat leave NODE_ENV unset. The CORS
+  // of index.ts accepts localhost, 127.0.0.1 and LAN addresses only in this mode; in 'production' the only origin
+  // accepted is FRONTEND_URL (Vite's port 5173 by default), so every request of the interface served on port 3001, and
+  // of a LAN device, would be refused ("Not allowed by CORS"). The server already listens on this machine only (or the
+  // LAN behind its code), which is what keeps it closed, not this mode.
   nodeEnv: process.env.NODE_ENV || 'development',
 
   // Pipeline process management

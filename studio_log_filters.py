@@ -41,7 +41,13 @@ Messages filtres (tous verifies sans effet sur ACE-Step) :
 4. transformers — "`torch_dtype` is deprecated! Use `dtype` instead!" :
    renommage d'argument, l'ancien nom fonctionne toujours.
 
-5. Niveau loguru par defaut : INFO au lieu de DEBUG (masque les lignes
+5. peft — "Support for Transformers < 5.6 is deprecated in PEFT and will be
+   removed in the next release, v1.0..." (FutureWarning, via le module
+   warnings) : vrai, mais deja traite. install.sh, install.bat et la CI bornent
+   peft sous 1.0 tant que transformers reste sous 4.58. Le filtre vise ce seuil
+   exact : si PEFT en annonce un autre, le message reapparait.
+
+6. Niveau loguru par defaut : INFO au lieu de DEBUG (masque les lignes
    DEBUG de demarrage). Pour revenir au mode verbeux : LOGURU_LEVEL=DEBUG
    dans l'environnement, qui reste prioritaire.
 """
@@ -49,7 +55,7 @@ import logging
 import os
 import warnings
 
-# 5. loguru lit LOGURU_LEVEL a son import : doit etre pose avant.
+# 6. loguru lit LOGURU_LEVEL a son import : doit etre pose avant.
 os.environ.setdefault("LOGURU_LEVEL", "INFO")
 
 
@@ -89,4 +95,11 @@ for _name, _fragments in _RULES.items():
 warnings.filterwarnings("ignore", message=r".*" + _PYTREE_ENUM)
 warnings.filterwarnings(
     "ignore", message=r"There are modules in .* that should be kept in float32: \[\]"
+)
+
+# 5. peft : emis par warnings.warn(FutureWarning) a l'import de peft.
+warnings.filterwarnings(
+    "ignore",
+    message=r"Support for Transformers < 5\.6 is deprecated in PEFT",
+    category=FutureWarning,
 )

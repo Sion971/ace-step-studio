@@ -13,7 +13,7 @@
 
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { mkdirSync, unlink, existsSync } from 'fs';
 import path from 'path';
 import { config } from '../config/index.js';
@@ -38,7 +38,7 @@ export function stagedExtension(originalName: string): string {
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, config.audioEditorStaging.dir),
   filename: (_req, file, cb) => {
-    cb(null, `${uuidv4()}${stagedExtension(file.originalname)}`);
+    cb(null, `${randomUUID()}${stagedExtension(file.originalname)}`);
   },
 });
 

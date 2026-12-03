@@ -31,6 +31,9 @@ REM Xet est le mecanisme de transfert actif par defaut depuis
 REM huggingface_hub 0.32.0 ou plus - accelere tout telechargement eventuel pendant
 REM l'installation, quelle que soit la version de huggingface_hub installee.
 set "HF_XET_HIGH_PERFORMANCE=1"
+REM Windows sans mode developpeur ne cree pas de liens symboliques : le cache Hugging Face s'en passe ^(un peu plus
+REM de place disque^), l'avertissement repete a chaque telechargement n'apprend rien.
+set "HF_HUB_DISABLE_SYMLINKS_WARNING=1"
 
 REM === 1. Arborescence ==========================================================
 echo [1/14] Creation des repertoires de travail...
@@ -501,7 +504,9 @@ REM torch, torchaudio et torchcodec sont deja installes plus haut : volontaireme
 REM liste. diffusers est EGALEMENT absent d'ici - installe separement en dessous avec --no-deps.
 REM huggingface-hub inferieur a 1.0 EXPLICITE : ACE-Step-1.5 refuse de demarrer avec huggingface-hub 1.0 ou plus
 REM ^(ImportError : huggingface-hub 0.34.0 a 1.0 exclu is required^), comme sous Linux.
-uv pip install "transformers>=4.51.0,<4.58.0" "huggingface-hub<1.0" gradio==6.2.0 matplotlib scipy soundfile loguru einops accelerate fastapi diskcache "uvicorn[standard]" numba vector-quantize-pytorch "torchao>=0.17.0,<0.18.0" toml peft modelscope tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors xxhash "pytorch-wavelets>=1.3.0" "pywavelets>=1.9.0" "bitsandbytes>=0.50.0"
+REM peft inferieur a 1.0 : PEFT 1.0 retire la prise en charge de Transformers avant 5.6, et transformers reste
+REM borne sous 4.58 ci-dessous. Sans cette borne, une installation neuve prendrait PEFT 1.0 et les LoRA ne marcheraient plus.
+uv pip install "transformers>=4.51.0,<4.58.0" "huggingface-hub<1.0" gradio==6.2.0 matplotlib scipy soundfile loguru einops accelerate fastapi diskcache "uvicorn[standard]" numba vector-quantize-pytorch "torchao>=0.17.0,<0.18.0" toml "peft>=0.18.0,<1.0" modelscope tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors xxhash "pytorch-wavelets>=1.3.0" "pywavelets>=1.9.0" "bitsandbytes>=0.50.0"
 
 REM diffusers==0.40.0 en --no-deps, DELIBEREMENT ^(voir install.sh^) : ses metadonnees exigent
 REM huggingface-hub 1.23.0 ou plus, incompatible avec huggingface-hub inferieur a 1.0 ci-dessus selon le resolveur.
