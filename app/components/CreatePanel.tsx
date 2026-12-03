@@ -1028,6 +1028,11 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const sentStyle = simpleView ? '' : style;
   const sentLyrics = simpleView ? '' : lyrics;
   const sentTitle = simpleView ? '' : title;
+  // The same for the BPM, key, time signature and duration, also hidden in Simple: there, the pre-flight's draft gives
+  // them, else the model picks ("auto"). A French house written at 120 BPM no longer leaves at the 90 BPM of Custom.
+  const sentMetadata = simpleView
+    ? { bpm: 0, keyScale: '', timeSignature: '', duration: -1 }
+    : { bpm, keyScale, timeSignature, duration };
   const preflightWillRun =
     useOpenRouter && Boolean(songDescription.trim()) && !cleanText(sentLyrics);
   // Sans OpenRouter, le LM local du moteur (create_sample) developpe la
@@ -1119,11 +1124,13 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     // Priorite : ce que l'utilisateur a ecrit dans le champ, puis le brouillon
     // du pre-vol de ce clic, puis la ref (derniere generation streamee).
     // L'ordre inverse ecrasait un style saisi a la main par la caption du LLM.
-    const fields = songFields({ style: sentStyle, lyrics: sentLyrics, title: sentTitle }, settings, d, {
-      style: simpleView ? '' : styleRef.current, lyrics: simpleView ? '' : lyricsTextRef.current,
-      title: simpleView ? '' : titleRef.current, bpm: bpmRef.current,
-      keyScale: keyScaleRef.current, timeSignature: timeSignatureRef.current, duration: durationRef.current,
-    });
+    const fields = songFields({ style: sentStyle, lyrics: sentLyrics, title: sentTitle }, { ...settings, ...sentMetadata }, d,
+      simpleView
+        ? { style: '', lyrics: '', title: '', ...sentMetadata }
+        : {
+          style: styleRef.current, lyrics: lyricsTextRef.current, title: titleRef.current, bpm: bpmRef.current,
+          keyScale: keyScaleRef.current, timeSignature: timeSignatureRef.current, duration: durationRef.current,
+        });
     // Everything the request reads besides the song's fields (see components/generationPayload.ts).
     const payloadState: PayloadState = {
       ...settings, selectedModel, turboActive, activeLmModel, lmBackend, lmModel, useAiCover, songDescription,
@@ -1144,7 +1151,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     blocked: Boolean(descriptionCannotBeUsed || coverModeMissingSource || trackModeBlock),
     preflightWillRun, localPreflightWillRun, payloadValidWithoutDraft, token,
     bulkCount, setBulkCount, randomSeed, seed, title: sentTitle, style: sentStyle, lyrics: sentLyrics, songDescription, selectedModel,
-    vocalLanguage, instrumental, duration, thinking, lmTemperature, lmTopK, lmTopP,
+    vocalLanguage, instrumental, duration: sentMetadata.duration, thinking, lmTemperature, lmTopK, lmTopP,
     setPreflightFailed, setLocalPreflightFailed, setLastOpenRouterModelId, prepareRequest, onGenerate,
     incrementPendingClicks, decrementPendingClicks, createTempSongForClick, removeTempSongForClick,
     updateTempSongForClick, registerPreflightAbort, unregisterPreflightAbort, waitForJobsToDrain,
