@@ -23,6 +23,7 @@ import { LmSettings } from './LmSettings';
 import { ModelMenu } from './ModelMenu';
 import { isTurboModel, isPureBaseModel } from '../utils/modelNames';
 import { withoutModelSettings } from '../utils/modelSettings';
+import { settingsForServer, settingsFromFile, settingsFromServer, settingsFromSong, type SettingKey, type SettingValues } from '../utils/generationSettings';
 import { getModelPrefs, rememberModelPref } from '../utils/modelPrefs';
 import { defaultGuidance, isTrackAudioMode, BASE_GUIDANCE, TRACK_TASK_GUIDANCE } from '../utils/guidanceDefaults';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
@@ -338,31 +339,51 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const [loraLoaded, setLoraLoaded] = useState(false);
   const settingsLoadedRef = useRef(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const saveSettingsToServer = useCallback((overrides?: Record<string, unknown>) => {
+
+  // Every generation setting, by its name in GENERATION_SETTINGS (utils/generationSettings.ts). The two maps are typed
+  // on that table: a setting added there and not wired here is a type error, not a silent gap in Reuse or the save.
+  const settingValues: SettingValues = {
+    instrumental, vocalLanguage, vocalGender, bpm, keyScale, timeSignature, duration, batchSize, bulkCount,
+    guidanceScale, thinking, enhance, getLrc, audioFormat, inferenceSteps, inferMethod,
+    shift, lmTemperature, lmCfgScale, lmTopK, lmTopP, lmNegativePrompt, useAdg, samplerMode, schedulerType,
+    dcwEnabled, dcwMode, dcwScaler, dcwHighScaler, dcwWavelet, retakeSeed, retakeVariance,
+    flowEditMorph, flowEditSourceCaption, flowEditSourceLyrics, flowEditNMin, flowEditNMax, flowEditNAvg,
+    audioCoverStrength, coverNoiseStrength, repaintStrength, mp3Bitrate, mp3SampleRate,
+  };
+  const settingSetters: { [K in SettingKey]: (value: never) => void } = {
+    instrumental: setInstrumental, vocalLanguage: setVocalLanguage, vocalGender: setVocalGender, bpm: setBpm,
+    keyScale: setKeyScale, timeSignature: setTimeSignature, duration: setDuration, batchSize: setBatchSize,
+    bulkCount: setBulkCount, guidanceScale: setGuidanceScale, thinking: setThinking, enhance: setEnhance,
+    getLrc: setGetLrc, audioFormat: setAudioFormat, inferenceSteps: setInferenceSteps, inferMethod: setInferMethod,
+    shift: setShift, lmTemperature: setLmTemperature, lmCfgScale: setLmCfgScale, lmTopK: setLmTopK, lmTopP: setLmTopP,
+    lmNegativePrompt: setLmNegativePrompt, useAdg: setUseAdg, samplerMode: setSamplerMode,
+    schedulerType: setSchedulerType, dcwEnabled: setDcwEnabled, dcwMode: setDcwMode, dcwScaler: setDcwScaler,
+    dcwHighScaler: setDcwHighScaler, dcwWavelet: setDcwWavelet, retakeSeed: setRetakeSeed,
+    retakeVariance: setRetakeVariance, flowEditMorph: setFlowEditMorph,
+    flowEditSourceCaption: setFlowEditSourceCaption, flowEditSourceLyrics: setFlowEditSourceLyrics,
+    flowEditNMin: setFlowEditNMin, flowEditNMax: setFlowEditNMax, flowEditNAvg: setFlowEditNAvg,
+    audioCoverStrength: setAudioCoverStrength, coverNoiseStrength: setCoverNoiseStrength,
+    repaintStrength: setRepaintStrength, mp3Bitrate: setMp3Bitrate, mp3SampleRate: setMp3SampleRate,
+  };
+  /** Sets each setting given, and what follows from it: the retake switch from its variance; a guidance given by
+   *  hand (a song, a file) is no longer the Studio's automatic one. */
+  const applySettings = (values: Partial<SettingValues>) => {
+    for (const key of Object.keys(values) as SettingKey[]) {
+      (settingSetters[key] as (value: unknown) => void)(values[key]);
+    }
+    if (values.retakeVariance !== undefined) setRetakeEnabled(Number(values.retakeVariance) > 0);
+    if (values.guidanceScale !== undefined) guidanceAutoRef.current = false;
+  };
+
+  // Auto-save, a second after the last change. The JSON text is the dependency: the object is new at each render.
+  const serverSettingsJson = JSON.stringify(settingsForServer(settingValues));
+  React.useEffect(() => {
     if (!token || !settingsLoadedRef.current) return;
     clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(() => {
-      const settings: Record<string, unknown> = {
-        instrumental, vocalLanguage, vocalGender, bpm, keyScale, timeSignature, duration, batchSize, bulkCount,
-        guidanceScale, thinking, enhance, getLrc, audioFormat, inferenceSteps, inferMethod,
-        shift, lmTemperature, lmCfgScale, lmTopK, lmTopP, lmNegativePrompt, useAdg, samplerMode, schedulerType,
-        dcwEnabled, dcwMode, dcwScaler, dcwHighScaler, dcwWavelet, retakeSeed, retakeVariance,
-        flowEditMorph, flowEditSourceCaption, flowEditSourceLyrics, flowEditNMin, flowEditNMax, flowEditNAvg,
-        mp3Bitrate, mp3SampleRate, ...overrides,
-      };
-      settingsApi.save(settings, token).catch(() => {});
+      settingsApi.save(JSON.parse(serverSettingsJson), token).catch(() => {});
     }, 1000);
-  }, [token, instrumental, vocalLanguage, vocalGender, bpm, keyScale, timeSignature, duration, batchSize, bulkCount,
-      guidanceScale, thinking, enhance, getLrc, audioFormat, inferenceSteps, inferMethod,
-      shift, lmTemperature, lmCfgScale, lmTopK, lmTopP, lmNegativePrompt, useAdg, samplerMode, schedulerType,
-      dcwEnabled, dcwMode, dcwScaler, dcwHighScaler, dcwWavelet, retakeSeed, retakeVariance,
-      flowEditMorph, flowEditSourceCaption, flowEditSourceLyrics, flowEditNMin, flowEditNMax, flowEditNAvg,
-      mp3Bitrate, mp3SampleRate]);
-
-  // Auto-save when any setting changes
-  React.useEffect(() => {
-    saveSettingsToServer();
-  }, [saveSettingsToServer]);
+  }, [token, serverSettingsJson]);
 
   // Save input fields to localStorage
   React.useEffect(() => { localStorage.setItem('ace-songDescription', songDescription); }, [songDescription]);
@@ -390,52 +411,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     settingsLoadedOnceRef.current = true;
     settingsApi.get(token).then(raw => {
       // Shift, DCW (and on a Turbo the sampler) come from the model, not from the last session: see withoutModelSettings.
-      const s = withoutModelSettings(raw, selectedModel);
-      if (s.instrumental !== undefined) setInstrumental(s.instrumental as boolean);
-      if (s.vocalLanguage !== undefined) setVocalLanguage(s.vocalLanguage as string);
-      if (s.vocalGender !== undefined) setVocalGender(s.vocalGender as VocalGender);
-      // BPM/Key/Duration — persist user's manual values
-      if (s.bpm != null) setBpm(Number(s.bpm) || 0);
-      if (s.keyScale != null) setKeyScale(String(s.keyScale || ''));
-      if (s.timeSignature != null) setTimeSignature(String(s.timeSignature || ''));
-      if (s.duration != null) setDuration(Number(s.duration) || -1);
-      if (s.batchSize !== undefined) setBatchSize(s.batchSize as number);
-      if (s.bulkCount !== undefined) setBulkCount(s.bulkCount as number);
-      // guidanceScale, inferenceSteps, useAdg — auto-determined by model via useEffect
-      if (s.thinking !== undefined) setThinking(s.thinking as boolean);
-      if (s.enhance !== undefined) setEnhance(s.enhance as boolean);
-      if (s.getLrc !== undefined) setGetLrc(s.getLrc as boolean);
-      if (s.audioFormat !== undefined) setAudioFormat(s.audioFormat as 'mp3' | 'flac');
-      // inferenceSteps — auto-determined by model via useEffect
-      if (s.inferMethod !== undefined) setInferMethod(s.inferMethod as 'ode' | 'sde');
-      // lmModel and lmBackend are synced from server — don't restore from localStorage
-      if (s.shift !== undefined) setShift(s.shift as number);
-      if (s.lmTemperature !== undefined) setLmTemperature(s.lmTemperature as number);
-      if (s.lmCfgScale !== undefined) setLmCfgScale(s.lmCfgScale as number);
-      if (s.lmTopK !== undefined) setLmTopK(s.lmTopK as number);
-      if (s.lmTopP !== undefined) setLmTopP(s.lmTopP as number);
-      if (s.lmNegativePrompt !== undefined) setLmNegativePrompt(s.lmNegativePrompt as string);
-      // useAdg — auto-determined by model via useEffect
-      if (s.samplerMode !== undefined) setSamplerMode(s.samplerMode as string);
-      if (s.schedulerType !== undefined) setSchedulerType(s.schedulerType as string);
-      if (s.dcwEnabled !== undefined) setDcwEnabled(s.dcwEnabled as boolean);
-      if (s.dcwMode !== undefined) setDcwMode(s.dcwMode as 'low' | 'high' | 'double' | 'pix');
-      if (s.dcwScaler !== undefined) setDcwScaler(Number(s.dcwScaler));
-      if (s.dcwHighScaler !== undefined) setDcwHighScaler(Number(s.dcwHighScaler));
-      if (s.dcwWavelet !== undefined) setDcwWavelet(s.dcwWavelet as string);
-      if (s.retakeSeed !== undefined) setRetakeSeed(String(s.retakeSeed));
-      if (s.retakeVariance !== undefined) {
-        setRetakeVariance(Number(s.retakeVariance));
-        setRetakeEnabled(Number(s.retakeVariance) > 0);
-      }
-      if (s.flowEditMorph !== undefined) setFlowEditMorph(s.flowEditMorph as boolean);
-      if (s.flowEditSourceCaption !== undefined) setFlowEditSourceCaption(s.flowEditSourceCaption as string);
-      if (s.flowEditSourceLyrics !== undefined) setFlowEditSourceLyrics(s.flowEditSourceLyrics as string);
-      if (s.flowEditNMin !== undefined) setFlowEditNMin(Number(s.flowEditNMin));
-      if (s.flowEditNMax !== undefined) setFlowEditNMax(Number(s.flowEditNMax));
-      if (s.flowEditNAvg !== undefined) setFlowEditNAvg(Number(s.flowEditNAvg));
-      if (s.mp3Bitrate !== undefined) setMp3Bitrate(s.mp3Bitrate as string);
-      if (s.mp3SampleRate !== undefined) setMp3SampleRate(s.mp3SampleRate as number);
+      applySettings(settingsFromServer(withoutModelSettings(raw, selectedModel)));
       settingsLoadedRef.current = true;
     }).catch(() => { settingsLoadedRef.current = true; });
   }, [token]);
@@ -678,23 +654,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
         if (data.style !== undefined) setStyle(data.style);
         if (data.title !== undefined) setTitle(data.title);
         if (data.caption !== undefined) setStyle(data.caption);
-        if (data.instrumental !== undefined) setInstrumental(data.instrumental);
-        if (data.vocal_language !== undefined) setVocalLanguage(data.vocal_language);
-        if (data.bpm !== undefined) setBpm(data.bpm);
-        if (data.key_scale !== undefined) setKeyScale(data.key_scale);
-        if (data.time_signature !== undefined) setTimeSignature(data.time_signature);
-        if (data.duration !== undefined) setDuration(data.duration);
-        if (data.inference_steps !== undefined) setInferenceSteps(data.inference_steps);
-        if (data.guidance_scale !== undefined) { guidanceAutoRef.current = false; setGuidanceScale(data.guidance_scale); }
-        if (data.audio_format !== undefined) setAudioFormat(data.audio_format);
-        if (data.infer_method !== undefined) setInferMethod(data.infer_method);
+        applySettings(settingsFromFile(data));
         if (data.seed !== undefined) { setSeed(data.seed); setRandomSeed(false); }
-        if (data.shift !== undefined) setShift(data.shift);
-        if (data.lm_temperature !== undefined) setLmTemperature(data.lm_temperature);
-        if (data.lm_cfg_scale !== undefined) setLmCfgScale(data.lm_cfg_scale);
-        if (data.lm_top_k !== undefined) setLmTopK(data.lm_top_k);
-        if (data.lm_top_p !== undefined) setLmTopP(data.lm_top_p);
-        if (data.lm_negative_prompt !== undefined) setLmNegativePrompt(data.lm_negative_prompt);
         if (data.task_type !== undefined) {
           setTaskType(data.task_type);
           // Le bloc AUDIO pilote desormais le taskType : on realigne le mode
@@ -705,8 +666,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
         if (data.audio_codes !== undefined) setAudioCodes(data.audio_codes);
         if (data.repainting_start !== undefined) setRepaintingStart(data.repainting_start);
         if (data.repainting_end !== undefined) setRepaintingEnd(data.repainting_end);
-        if (data.audio_cover_strength !== undefined) setAudioCoverStrength(data.audio_cover_strength);
-        if (data.cover_noise_strength !== undefined) setCoverNoiseStrength(data.cover_noise_strength);
       } catch {
         console.error('Failed to parse parameters JSON');
       }
@@ -724,21 +683,9 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       setStyle(s.style || p.style || '');
       setTitle(s.title || '');
       setInstrumental(p.instrumental ?? (s.lyrics?.length === 0));
-      // Restore ALL generation params
-      if (p.vocalLanguage) setVocalLanguage(p.vocalLanguage);
-      if (p.vocalGender) setVocalGender(p.vocalGender);
-      if (p.bpm && p.bpm > 0) setBpm(p.bpm);
-      if (p.keyScale) setKeyScale(p.keyScale);
-      if (p.timeSignature) setTimeSignature(p.timeSignature);
-      if (p.duration && p.duration > 0) setDuration(p.duration);
-      if (p.inferenceSteps) setInferenceSteps(p.inferenceSteps);
-      if (p.guidanceScale !== undefined) { guidanceAutoRef.current = false; setGuidanceScale(p.guidanceScale); }
+      // The settings the song was made with (see GENERATION_SETTINGS); model, seed and LM below need side effects.
+      applySettings(settingsFromSong(p));
       if (p.seed !== undefined && p.seed >= 0) { setSeed(p.seed); setRandomSeed(false); }
-      if (p.shift !== undefined) setShift(p.shift);
-      if (p.thinking !== undefined) setThinking(p.thinking);
-      if (p.enhance !== undefined) setEnhance(p.enhance);
-      if (p.audioFormat) setAudioFormat(p.audioFormat);
-      if (p.inferMethod) setInferMethod(p.inferMethod);
       if (p.lmModel || p.lmBackend) {
         if (p.lmModel) setLmModel(p.lmModel);
         if (p.lmBackend) setLmBackend(p.lmBackend);
@@ -755,11 +702,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
         setSelectedModel(p.ditModel);
         localStorage.setItem('ace-model', p.ditModel);
       }
-      if (p.useAdg !== undefined) setUseAdg(p.useAdg);
-      if (p.lmTemperature !== undefined) setLmTemperature(p.lmTemperature);
-      if (p.lmCfgScale !== undefined) setLmCfgScale(p.lmCfgScale);
-      if (p.lmTopK !== undefined) setLmTopK(p.lmTopK);
-      if (p.lmTopP !== undefined) setLmTopP(p.lmTopP);
     }
   }, [initialData]);
 
