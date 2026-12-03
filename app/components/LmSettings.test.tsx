@@ -58,8 +58,9 @@ describe('the language model selector', () => {
 describe('CreatePanel wiring', () => {
   const source = readFileSync(path.resolve(process.cwd(), 'components/CreatePanel.tsx'), 'utf-8');
   it('hands the disk state and the failure to the selector, and applies through the service', () => {
-    expect(source).toContain('lmOnDisk={lmOnDisk}');
-    expect(source).toContain('applyError={lmApplyError}');
+    // Through AdvancedSettings, which spreads the `lm` group onto LmSettings.
+    expect(source).toMatch(/lm=\{\{[^}]*\blmOnDisk\b/);
+    expect(source).toMatch(/lm=\{\{[^}]*applyError: lmApplyError/);
     expect(source).toContain('await applyLmSettings({');
     expect(source).not.toContain("setModelSwitchStatus(data.error || 'Failed')"); // the old silent-ish handler
   });

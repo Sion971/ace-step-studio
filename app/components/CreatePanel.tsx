@@ -1,22 +1,15 @@
 import { CreateModeSwitch, hasNothingToSend, readCreateView, saveCreateView, type CreateView } from './CreateModeSwitch';
 import { LoraPanel } from './LoraPanel';
 import { VocalSettings, type VocalGender } from './VocalSettings';
-import { SeedSettings } from './SeedSettings';
 import { FlowEditSettings } from './FlowEditSettings';
-import { OutputSettings } from './OutputSettings';
-import { SamplingSettings } from './SamplingSettings';
 import { TrackPicker, type TrackMode } from './TrackPicker';
-import { GuidanceSettings } from './GuidanceSettings';
-import { CotDebugToggles, type CotDebugTogglesValues } from './CotDebugToggles';
-import { LmParametersPanel } from './LmParametersPanel';
-import { AudioTransformPanel } from './AudioTransformPanel';
+import type { CotDebugTogglesValues } from './CotDebugToggles';
 import { AudioModeHeader } from './AudioModeHeader';
 import { AudioPlayerPanel } from './AudioPlayerPanel';
 import { AudioLibraryModal } from './AudioLibraryModal';
-import { SavedStylesButtons, useFavoriteStyle } from './SavedStylesButtons';
+import { useFavoriteStyle } from './SavedStylesButtons';
 import { emptyStyleUse } from '../utils/emptyStyle';
 import { VoiceRecorder } from './VoiceRecorder';
-import { LmSettings } from './LmSettings';
 import { ModelMenu } from './ModelMenu';
 import { getModelDisplayName, isTurboModel, isPureBaseModel } from '../utils/modelNames';
 import { withoutModelSettings } from '../utils/modelSettings';
@@ -25,7 +18,7 @@ import { useGenerationSettings } from './useGenerationSettings';
 import { getModelPrefs, rememberModelPref } from '../utils/modelPrefs';
 import { defaultGuidance, isTrackAudioMode, BASE_GUIDANCE, TRACK_TASK_GUIDANCE } from '../utils/guidanceDefaults';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Sparkles, ChevronDown, Settings2, Trash2, Sliders, Dices, Upload, Loader2, Undo2, Wand2, Square } from 'lucide-react';
+import { Sparkles, Sliders, Dices, Loader2 } from 'lucide-react';
 import { GenerationParams, Song } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
@@ -34,12 +27,8 @@ import { generateApi, settingsApi } from '../services/api';
 import { applyLmSettings, lmOnDiskFrom } from '../services/lmSwitch';
 import { watchEngineLimits, pickMaxDuration } from '../services/engineLimits';
 import { fillTemplate } from '../utils/fillTemplate';
-import { ALL_STYLES } from '../data/genres';
-import { pickRandom } from '../utils/pickRandom';
 import { EditableSlider } from './EditableSlider';
-import { UseOpenRouterToggle } from './UseOpenRouterToggle';
 import { GenerationStatusPanel } from './GenerationStatusPanel';
-import { UseAiCoverToggle } from './UseAiCoverToggle';
 import { llmStorage } from '../services/llm/storage';
 import type { SongDraft } from '../services/llm/types';
 import { aiCoverStorage } from '../services/cover/settings';
@@ -51,6 +40,9 @@ import { type AudioModeId } from './audioModes';
 import { buildGenerationPayload, songFields, type JobSlot, type PayloadState } from './generationPayload';
 import { useGenerateClick } from './useGenerateClick';
 import { useAiAssist } from './useAiAssist';
+import { LyricsField } from './LyricsField';
+import { AdvancedSettings } from './AdvancedSettings';
+import { StyleField } from './StyleField';
 import { KEY_SIGNATURES, TIME_SIGNATURES } from './musicalOptions';
 import { useAudioSource, SPEED_FACTORS, EXTEND_CHOICES, EXTEND_OVERLAP } from './useAudioSource';
 
@@ -133,13 +125,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     return !value || value === key ? fallback : value;
   }, [t]);
 
-  // 6 style suggestions drawn fairly from all the styles (all_style.txt, 900-odd), not only the 105 main genres.
-  const [musicTags, setMusicTags] = useState<string[]>(() => pickRandom(ALL_STYLES, 6));
-
-  // Function to refresh music tags
-  const refreshMusicTags = useCallback(() => {
-    setMusicTags(pickRandom(ALL_STYLES, 6));
-  }, []);
 
   // Mode
 
@@ -461,17 +446,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     vocalLanguage, setVocalLanguage, instrumental, setInstrumental,
   });
 
-  // Resize Logic
-  const [lyricsHeight, setLyricsHeight] = useState(() => {
-    const saved = localStorage.getItem('acestep_lyrics_height');
-    return saved ? parseInt(saved, 10) : 144; // Default h-36 is 144px (9rem * 16)
-  });
-  const [isResizing, setIsResizing] = useState(false);
-  const lyricsRef = useRef<HTMLDivElement>(null);
-  // Mirrors lyricsHeight so the mouseup handler below (whose effect only
-  // depends on [isResizing]) reads the live value instead of a stale one
-  // captured when the drag started.
-  const lyricsHeightRef = useRef(lyricsHeight);
 
   // True while the guidance was set to the per-track start value by the Studio (and not touched by the user since):
   // only then does leaving the per-track modes put the usual base value back.
@@ -633,55 +607,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   }, [initialData]);
 
 
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!isResizing) return;
-
-      // Calculate new height based on mouse position relative to the lyrics container top
-      // We can't easily get the container top here without a ref to it, 
-      // but we can use dy (delta y) from the previous position if we tracked it,
-      // OR simpler: just update based on movement if we track the start.
-      //
-      // Better approach for absolute sizing: 
-      // 1. Get the bounding rect of the textarea wrapper on mount/resize start? 
-      //    We can just rely on the fact that we are dragging the bottom.
-      //    So new height = currentMouseY - topOfElement.
-
-      if (lyricsRef.current) {
-        const rect = lyricsRef.current.getBoundingClientRect();
-        const newHeight = e.clientY - rect.top;
-        // detailed limits: min 96px (h-24), max 600px
-        if (newHeight > 96 && newHeight < 600) {
-          lyricsHeightRef.current = newHeight;
-          setLyricsHeight(newHeight);
-        }
-      }
-    };
-
-    const handleMouseUp = () => {
-      setIsResizing(false);
-      document.body.style.cursor = 'default';
-      document.body.style.userSelect = 'auto';
-      // Save height to localStorage — read from the ref (always current)
-      // rather than the `lyricsHeight` closed over when the drag started,
-      // which would otherwise persist a stale value.
-      localStorage.setItem('acestep_lyrics_height', String(lyricsHeightRef.current));
-    };
-
-    if (isResizing) {
-      window.addEventListener('mousemove', handleMouseMove);
-      window.addEventListener('mouseup', handleMouseUp);
-      document.body.style.cursor = 'ns-resize';
-      document.body.style.userSelect = 'none'; // Prevent text selection while dragging
-    }
-
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
-      document.body.style.cursor = 'default';
-      document.body.style.userSelect = 'auto';
-    };
-  }, [isResizing]);
 
   const refreshModels = useCallback(async () => {
     try {
@@ -745,10 +670,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   }, [duration, activeMaxDuration]);
 
 
-  const startResizing = (e: React.MouseEvent) => {
-    e.preventDefault();
-    setIsResizing(true);
-  };
 
 
   // The click reads the fields after its pre-flight has awaited: refs give the values streamed in meanwhile.
@@ -1342,80 +1263,21 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
               )}
             </div>
 
-            {/* Lyrics Input */}
-            <div
-              ref={lyricsRef}
-              className="bg-white dark:bg-suno-card rounded-[14px] border border-zinc-200 dark:border-white/5 overflow-hidden transition-colors group focus-within:border-zinc-400 dark:focus-within:border-white/20 relative flex flex-col"
-              style={{ height: 'auto' }}
-            >
-              <div className="flex items-center justify-between px-3 py-2.5 bg-zinc-50 dark:bg-white/5 border-b border-zinc-100 dark:border-white/5 flex-shrink-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wide" title={t('leaveLyricsEmpty')}>{t('lyrics')}</span>
-                  <button
-                    onClick={() => setInstrumental(!instrumental)}
-                    className={`relative w-8 h-[18px] rounded-full transition-colors flex-shrink-0 ${instrumental ? 'bg-zinc-600 dark:bg-zinc-600' : 'bg-zinc-400 dark:bg-zinc-500'}`}
-                    title={instrumental ? t('instrumental') : t('vocal')}
-                  >
-                    <span className={`absolute top-[3px] w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${instrumental ? 'left-[3px]' : 'left-[17px]'}`} />
-                  </button>
-                </div>
-                <div className="flex items-center gap-2">
-                  {lyricsHistoryRef.current.length > 0 && (
-                    <button
-                      className="p-1.5 hover:bg-zinc-200 dark:hover:bg-white/10 rounded text-zinc-400 hover:text-black dark:hover:text-white transition-colors"
-                      title={t('undo')}
-                      onClick={undoLyrics}
-                    >
-                      <Undo2 size={14} />
-                    </button>
-                  )}
-                  <button
-                    className="p-1.5 hover:bg-zinc-200 dark:hover:bg-white/10 rounded text-zinc-500 hover:text-black dark:hover:text-white transition-colors"
-                    onClick={() => setLyrics('')}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                  <button
-                    className={`p-1.5 hover:bg-zinc-200 dark:hover:bg-white/10 rounded transition-colors ${isGenLyricsActive ? 'text-pink-500' : 'text-zinc-500 hover:text-black dark:hover:text-white'}`}
-                    title={tf('aiGenerate', 'Generate lyrics from scratch')}
-                    onClick={useOpenRouter && isGenLyricsActive ? () => orHook.cancel() : () => handleAiGenerate('lyrics')}
-                    disabled={(isGenLyricsActive && !useOpenRouter) || isFmtLyricsActive || (orRunning && !isGenLyricsActive) || !style.trim()}
-                  >
-                    {useOpenRouter && isGenLyricsActive
-                      ? <Square size={14} />
-                      : (isGenLyricsActive ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />)}
-                  </button>
-                  <button
-                    className={`p-1.5 hover:bg-zinc-200 dark:hover:bg-white/10 rounded transition-colors ${isFmtLyricsActive ? 'text-pink-500' : 'text-zinc-500 hover:text-black dark:hover:text-white'}`}
-                    title={tf('aiFormat', 'Enhance existing lyrics')}
-                    onClick={useOpenRouter && isFmtLyricsActive ? () => orHook.cancel() : () => handleFormat('lyrics')}
-                    disabled={(isFmtLyricsActive && !useOpenRouter) || isGenLyricsActive || (orRunning && !isFmtLyricsActive) || !cleanText(lyrics)}
-                  >
-                    {useOpenRouter && isFmtLyricsActive
-                      ? <Square size={14} />
-                      : (isFmtLyricsActive ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />)}
-                  </button>
-                </div>
-              </div>
-              {!instrumental && (
-                <>
-                  <textarea
-                    value={lyrics}
-                    onChange={(e) => setLyrics(e.target.value)}
-                    placeholder={t('lyricsPlaceholder')}
-                    className="w-full bg-transparent p-3 text-sm text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-600 focus:outline-none resize-none font-mono leading-relaxed"
-                    style={{ height: `${lyricsHeight}px` }}
-                  />
-                  {/* Resize Handle */}
-                  <div
-                    onMouseDown={startResizing}
-                    className="h-3 w-full cursor-ns-resize flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors absolute bottom-0 left-0 z-10"
-                  >
-                    <div className="w-8 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700"></div>
-                  </div>
-                </>
-              )}
-            </div>
+            <LyricsField
+              lyrics={lyrics}
+              onChange={setLyrics}
+              instrumental={instrumental}
+              onInstrumentalChange={setInstrumental}
+              canUndo={lyricsHistoryRef.current.length > 0}
+              onUndo={undoLyrics}
+              ai={{
+                useOpenRouter, orRunning, generating: isGenLyricsActive, formatting: isFmtLyricsActive,
+                canGenerate: Boolean(style.trim()), canFormat: Boolean(cleanText(lyrics)),
+                onGenerate: () => handleAiGenerate('lyrics'), onFormat: () => handleFormat('lyrics'), onCancel: () => orHook.cancel(),
+                generateTitle: tf('aiGenerate', 'Generate lyrics from scratch'), formatTitle: tf('aiFormat', 'Enhance existing lyrics'),
+              }}
+              t={t}
+            />
 
             </>)}
 
@@ -1452,89 +1314,23 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
               </div>
 
             {!simpleView && (<>
-            {/* Style Input */}
-            <div className="bg-white dark:bg-suno-card rounded-[14px] border border-zinc-200 dark:border-white/5 overflow-hidden transition-colors group focus-within:border-zinc-400 dark:focus-within:border-white/20">
-              <div className="flex items-center justify-between px-3 py-2.5 bg-zinc-50 dark:bg-white/5 border-b border-zinc-100 dark:border-white/5">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wide">{t('styleOfMusic')}</span>
-                    <button
-                      onClick={() => setEnhance(!enhance)}
-                      className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium transition-all cursor-pointer ${enhance ? 'bg-violet-100 dark:bg-violet-500/20 text-violet-600 dark:text-violet-400' : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300'}`}
-                      title={t('enhanceTooltip')}
-                    >
-                      <Sparkles size={9} />
-                      <span>{enhance ? 'ON' : 'OFF'}</span>
-                    </button>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1">
-                  {styleHistoryRef.current.length > 0 && (
-                    <button
-                      className="p-1.5 hover:bg-zinc-200 dark:hover:bg-white/10 rounded text-zinc-400 hover:text-black dark:hover:text-white transition-colors"
-                      title={t('undo')}
-                      onClick={undoStyle}
-                    >
-                      <Undo2 size={14} />
-                    </button>
-                  )}
-                  <SavedStylesButtons style={style} token={token} onPick={setStyle} />
-                  <button
-                    className="p-1.5 hover:bg-zinc-200 dark:hover:bg-white/10 rounded text-zinc-500 hover:text-black dark:hover:text-white transition-colors"
-                    onClick={() => setStyle('')}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                  <button
-                    className={`p-1.5 hover:bg-zinc-200 dark:hover:bg-white/10 rounded transition-colors ${isGenStyleActive ? 'text-pink-500' : 'text-zinc-500 hover:text-black dark:hover:text-white'}`}
-                    title={tf('aiGenerate', 'Generate style from scratch')}
-                    onClick={useOpenRouter && isGenStyleActive ? () => orHook.cancel() : () => handleAiGenerate('style')}
-                    disabled={(isGenStyleActive && !useOpenRouter) || isFmtStyleActive || (orRunning && !isGenStyleActive) || !style.trim()}
-                  >
-                    {useOpenRouter && isGenStyleActive
-                      ? <Square size={14} />
-                      : (isGenStyleActive ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />)}
-                  </button>
-                  <button
-                    className={`p-1.5 hover:bg-zinc-200 dark:hover:bg-white/10 rounded transition-colors ${isFmtStyleActive ? 'text-pink-500' : 'text-zinc-500 hover:text-black dark:hover:text-white'}`}
-                    title={tf('aiFormat', 'Enhance existing style')}
-                    onClick={useOpenRouter && isFmtStyleActive ? () => orHook.cancel() : () => handleFormat('style')}
-                    disabled={(isFmtStyleActive && !useOpenRouter) || isGenStyleActive || (orRunning && !isFmtStyleActive) || !style.trim()}
-                  >
-                    {useOpenRouter && isFmtStyleActive
-                      ? <Square size={14} />
-                      : (isFmtStyleActive ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />)}
-                  </button>
-                  <button
-                    className="p-1.5 hover:bg-zinc-200 dark:hover:bg-white/10 rounded transition-colors text-zinc-500 hover:text-black dark:hover:text-white"
-                    title={t('refreshGenres')}
-                    onClick={refreshMusicTags}
-                  >
-                    <Dices size={14} />
-                  </button>
-                </div>
-              </div>
-              <textarea
-                value={style}
-                onChange={(e) => setStyle(e.target.value)}
-                placeholder={emptyStylePlaceholder}
-                className="w-full h-20 bg-transparent p-3 text-sm text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-600 focus:outline-none resize-none"
-              />
-              <div className="px-3 pb-3 space-y-3">
-                {/* Quick Tags */}
-                <div className="flex flex-wrap gap-2">
-                  {musicTags.map(tag => (
-                    <button
-                      key={tag}
-                      onClick={() => setStyle(prev => prev ? `${prev}, ${tag}` : tag)}
-                      className="text-[10px] font-medium bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-600 dark:text-zinc-400 hover:text-black dark:hover:text-white px-2.5 py-1 rounded-full transition-colors border border-zinc-200 dark:border-white/5"
-                    >
-                      {tag}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <StyleField
+              style={style}
+              onChange={setStyle}
+              placeholder={emptyStylePlaceholder}
+              enhance={enhance}
+              onEnhanceChange={setEnhance}
+              canUndo={styleHistoryRef.current.length > 0}
+              onUndo={undoStyle}
+              token={token}
+              ai={{
+                useOpenRouter, orRunning, generating: isGenStyleActive, formatting: isFmtStyleActive,
+                canGenerate: Boolean(style.trim()), canFormat: Boolean(style.trim()),
+                onGenerate: () => handleAiGenerate('style'), onFormat: () => handleFormat('style'), onCancel: () => orHook.cancel(),
+                generateTitle: tf('aiGenerate', 'Generate style from scratch'), formatTitle: tf('aiFormat', 'Enhance existing style'),
+              }}
+              t={t}
+            />
 
             </>)}
 
@@ -1661,252 +1457,47 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
           />
 
         {!simpleView && (<>
-        {/* ADVANCED SETTINGS */}
-        <button
-          onClick={() => setShowAdvanced(!showAdvanced)}
-          className="w-full flex items-center justify-between px-4 py-3 bg-white dark:bg-suno-card rounded-[14px] border border-zinc-200 dark:border-white/5 text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-white/5 transition-colors"
-        >
-          <div className="flex items-center gap-2">
-            <Settings2 size={16} className="text-zinc-500" />
-            <span>{t('advancedSettings')}</span>
-          </div>
-          <ChevronDown size={16} className={`text-zinc-500 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
-        </button>
-
-        {showAdvanced && (
-          <div className="bg-white dark:bg-suno-card rounded-[14px] border border-zinc-200 dark:border-white/5 p-4 space-y-4">
-            {/* Load Parameters from JSON */}
-            <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-zinc-300 dark:border-white/15 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-white/5 cursor-pointer transition-colors">
-              <Upload size={14} />
-              {t('loadParametersJson')}
-              <input
-                type="file"
-                accept=".json"
-                onChange={handleLoadParamsFile}
-                className="hidden"
-              />
-            </label>
-
-            {/* Bulk Generate */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{t('bulkGenerate')}</label>
-                <span className="text-xs font-mono text-zinc-900 dark:text-white bg-zinc-100 dark:bg-black/20 px-2 py-0.5 rounded">
-                  {bulkCount} {t(bulkCount === 1 ? 'job' : 'jobs')}
-                </span>
-              </div>
-              <div className="flex items-center gap-1">
-                {[1, 2, 3, 5, 10].map((count) => (
-                  <button
-                    key={count}
-                    onClick={() => setBulkCount(count)}
-                    className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${
-                      bulkCount === count
-                        ? 'bg-gradient-to-r from-orange-500 to-pink-600 text-white shadow-md'
-                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-700'
-                    }`}
-                  >
-                    {count}
-                  </button>
-                ))}
-              </div>
-              <p className="text-[10px] text-zinc-500">{t('queueMultipleJobs')}</p>
-            </div>
-
-            {/* Inference Steps */}
-            <EditableSlider
-              label={t('inferenceSteps')}
-              value={inferenceSteps}
-              min={1}
-              max={isTurboModel(selectedModel) ? 20 : 200}
-              step={1}
-              onChange={(v) => { setInferenceSteps(v); rememberModelPref(selectedModel, { inferenceSteps: v }); }}
-              helpText={t('moreStepsBetterQuality')}
-              title={tf('hintInferenceSteps', 'More steps usually improves quality but slows generation.')}
-            />
-
-            {/* Guidance Scale */}
-            <EditableSlider
-              label={t('guidanceScale')}
-              value={guidanceScale}
-              min={0}
-              max={selectedModel.includes('merge') ? 100 : 20}
-              step={0.1}
-              onChange={(v) => { guidanceAutoRef.current = false; setGuidanceScale(v); rememberModelPref(selectedModel, { guidanceScale: v }); }}
-              formatDisplay={(val) => val.toFixed(1)}
-              helpText={t('howCloselyFollowPrompt')}
-              title={tf('hintGuidanceScale', 'How strongly the model follows the prompt. Higher = stricter, lower = freer. 0 = no guidance (turbo).')}
-            />
-
-            {/* Shift */}
-            <EditableSlider
-              label={t('shift')}
-              value={shift}
-              min={1}
-              max={isTurboModel(selectedModel) ? 3 : 5}
-              step={isTurboModel(selectedModel) ? 1 : 0.1}
-              onChange={setShift}
-              formatDisplay={(val) => val.toFixed(1)}
-              helpText={t('timestepShiftForBase')}
-              title={tf('hintShift', 'Spreads the denoising steps. Turbo models use 3 with 8 steps; base and SFT models use 1 with about 50 steps.')}
-            />
-
-            {/* Planification du guidage (CFG) : repliée, masquée en turbo. */}
-            <GuidanceSettings
-              cfgIntervalStart={cfgIntervalStart}
-              onCfgIntervalStartChange={setCfgIntervalStart}
-              cfgIntervalEnd={cfgIntervalEnd}
-              onCfgIntervalEndChange={setCfgIntervalEnd}
-              customTimesteps={customTimesteps}
-              onCustomTimestepsChange={setCustomTimesteps}
-              scoreScale={scoreScale}
-              onScoreScaleChange={setScoreScale}
-              lmBatchChunkSize={lmBatchChunkSize}
-              onLmBatchChunkSizeChange={setLmBatchChunkSize}
-              useAdg={useAdg}
-              onUseAdgChange={setUseAdg}
-              turbo={turboActive}
-              t={t}
-              tf={tf}
-            />
-
-            {/* Échantillonnage, sampler/scheduler et DCW — voir
-                SamplingSettings.tsx. Les neuf états restent ici : ils sont
-                lus à la construction de la charge utile. */}
-            <SamplingSettings
-              audioFormat={audioFormat}
-              inferMethod={inferMethod}
-              samplerMode={samplerMode}
-              schedulerType={schedulerType}
-              onAudioFormatChange={setAudioFormat}
-              onInferMethodChange={setInferMethod}
-              onSamplerModeChange={setSamplerMode}
-              onSchedulerTypeChange={setSchedulerType}
-              dcwEnabled={dcwEnabled}
-              dcwMode={dcwMode}
-              dcwScaler={dcwScaler}
-              dcwHighScaler={dcwHighScaler}
-              dcwWavelet={dcwWavelet}
-              onDcwEnabledChange={setDcwEnabled}
-              onDcwModeChange={setDcwMode}
-              onDcwScalerChange={setDcwScaler}
-              onDcwHighScalerChange={setDcwHighScaler}
-              onDcwWaveletChange={setDcwWavelet}
-              turboActive={turboActive}
-              t={t}
-              tf={tf}
-            />
-
-            {/* Qualité MP3 et fondus — voir OutputSettings.tsx. Les quatre
-                états restent ici : ils sont lus à la construction de la
-                charge utile. */}
-            <OutputSettings
-              audioFormat={audioFormat}
-              bitrate={mp3Bitrate}
-              sampleRate={mp3SampleRate}
-              fadeIn={fadeInDuration}
-              fadeOut={fadeOutDuration}
-              onBitrateChange={setMp3Bitrate}
-              onSampleRateChange={setMp3SampleRate}
-              onFadeInChange={setFadeInDuration}
-              onFadeOutChange={setFadeOutDuration}
-              tf={tf}
-            />
-
-            {/* OpenRouter toggle — selects between local LM and remote OpenRouter provider */}
-            <UseOpenRouterToggle value={useOpenRouter} onChange={setUseOpenRouter} />
-
-            <LmSettings
-              useOpenRouter={useOpenRouter}
-              lmBackend={lmBackend}
-              onLmBackendChange={setLmBackend}
-              lmModel={lmModel}
-              onLmModelChange={setLmModel}
-              lmOnDisk={lmOnDisk}
-              applyError={lmApplyError}
-              lmEditingRef={lmEditingRef}
-              modelSwitchStatus={modelSwitchStatus}
-              onApply={handleApplyLmSettings}
-              thinking={thinking}
-              onThinkingChange={setThinking}
-              loraLoaded={loraLoaded}
-              activeLmModel={activeLmModel}
-              t={t}
-              tf={tf}
-            />
-
-            {/* ───── Local AI cover ─────
-                Independent of the LLM provider above. When ON, after the audio is done the server draws an album
-                cover on the GPU and saves it as the song cover; otherwise the song keeps its default gradient. */}
-            <div className="border-t border-zinc-200 dark:border-white/5 pt-2 mt-2">
-              <div className="text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-500 mb-1">
-                {t('aiCover.sectionTitle')}
-              </div>
-              <UseAiCoverToggle value={useAiCover} onChange={setUseAiCover} token={token} />
-            </div>
-
-            {/* Graine de génération et Nouvelle prise — voir SeedSettings.tsx.
-                Les six états restent ici : ils sont lus à la construction de
-                la charge utile. */}
-            <SeedSettings
-              seed={seed}
-              randomSeed={randomSeed}
-              onSeedChange={setSeed}
-              onToggleRandomSeed={toggleRandomSeed}
-              bulkCount={bulkCount}
-              retakeEnabled={retakeEnabled}
-              retakeVariance={retakeVariance}
-              retakeSeed={retakeSeed}
-              onRetakeEnabledChange={setRetakeEnabled}
-              onRetakeVarianceChange={setRetakeVariance}
-              onRetakeSeedChange={setRetakeSeed}
-              t={t}
-              tf={tf}
-            />
-
-            {/* Divider */}
-            <div className="border-t border-zinc-200 dark:border-white/10 pt-4">
-              <p className="text-[10px] text-zinc-500 uppercase tracking-wide font-bold mb-3">{t('expertControls')}</p>
-            </div>
-
-            {uploadError && (
-              <div className="text-[11px] text-rose-500">{uploadError}</div>
-            )}
-
-            <LmParametersPanel
-              useOpenRouter={useOpenRouter}
-              activeLmModel={activeLmModel}
-              showLmParams={showLmParams}
-              onToggleShowLmParams={() => setShowLmParams(!showLmParams)}
-              lmTemperature={lmTemperature}
-              onLmTemperatureChange={setLmTemperature}
-              lmCfgScale={lmCfgScale}
-              onLmCfgScaleChange={setLmCfgScale}
-              lmTopK={lmTopK}
-              onLmTopKChange={setLmTopK}
-              lmTopP={lmTopP}
-              onLmTopPChange={setLmTopP}
-              lmNegativePrompt={lmNegativePrompt}
-              onLmNegativePromptChange={setLmNegativePrompt}
-              t={t}
-              tf={tf}
-            />
-
-            <AudioTransformPanel
-              audioCodes={audioCodes}
-              onAudioCodesChange={setAudioCodes}
-              t={t}
-              tf={tf}
-            />
-
-            <CotDebugToggles
-              values={cotDebugValues}
-              onToggle={handleCotDebugToggle}
-              t={t}
-              tf={tf}
-            />
-          </div>
-        )}
+        <AdvancedSettings
+          open={showAdvanced}
+          onToggleOpen={() => setShowAdvanced(!showAdvanced)}
+          settings={settings}
+          setters={setters}
+          selectedModel={selectedModel}
+          turboActive={turboActive}
+          onInferenceStepsChange={(v) => { setInferenceSteps(v); rememberModelPref(selectedModel, { inferenceSteps: v }); }}
+          onGuidanceScaleChange={(v) => { guidanceAutoRef.current = false; setGuidanceScale(v); rememberModelPref(selectedModel, { guidanceScale: v }); }}
+          onLoadParamsFile={handleLoadParamsFile}
+          uploadError={uploadError}
+          guidance={{
+            cfgIntervalStart, onCfgIntervalStartChange: setCfgIntervalStart,
+            cfgIntervalEnd, onCfgIntervalEndChange: setCfgIntervalEnd,
+            customTimesteps, onCustomTimestepsChange: setCustomTimesteps,
+            scoreScale, onScoreScaleChange: setScoreScale,
+            lmBatchChunkSize, onLmBatchChunkSizeChange: setLmBatchChunkSize,
+          }}
+          fades={{ fadeIn: fadeInDuration, fadeOut: fadeOutDuration, onFadeInChange: setFadeInDuration, onFadeOutChange: setFadeOutDuration }}
+          useOpenRouter={useOpenRouter}
+          onUseOpenRouterChange={setUseOpenRouter}
+          lm={{
+            lmBackend, onLmBackendChange: setLmBackend, lmModel, onLmModelChange: setLmModel, lmOnDisk,
+            applyError: lmApplyError, lmEditingRef, modelSwitchStatus, onApply: handleApplyLmSettings, loraLoaded,
+            activeLmModel,
+          }}
+          useAiCover={useAiCover}
+          onUseAiCoverChange={setUseAiCover}
+          token={token}
+          seed={{
+            seed, randomSeed, onSeedChange: setSeed, onToggleRandomSeed: toggleRandomSeed,
+            retakeEnabled, onRetakeEnabledChange: setRetakeEnabled,
+          }}
+          lmParams={{ activeLmModel, showLmParams, onToggleShowLmParams: () => setShowLmParams(!showLmParams) }}
+          audioCodes={audioCodes}
+          onAudioCodesChange={setAudioCodes}
+          cotDebugValues={cotDebugValues}
+          onCotDebugToggle={handleCotDebugToggle}
+          t={t}
+          tf={tf}
+        />
         </>)}
       </div>
 

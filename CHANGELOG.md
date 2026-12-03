@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-03
+
+### Project
+- **Create tab: the Lyrics and Style fields and the Advanced settings are their own components.** Last of the review's five steps. `LyricsField.tsx` holds the lyrics field with its instrumental switch, undo, clear and resize handle (the height it keeps in `acestep_lyrics_height` and the drag that sets it moved with it); `StyleField.tsx` the style field with Enhance, undo, saved styles, the dice and its six quick tags; `AiFieldButtons.tsx` the Generate / Format pair both fields share (Stop with OpenRouter). `AdvancedSettings.tsx` holds the folded « Advanced settings » block: it takes the generation settings as they are (`settings`, `setters`) and the other states in small groups, 26 props instead of the 70-odd the block passed to its panels. Moved as they were: nothing changes on screen. 15 tests: the AI buttons' states with the local model and with OpenRouter, the lyrics field (undo, instrumental, a drag that sets and keeps the height, past 600 px ignored), the style field (placeholder, a quick tag starts the field or follows a comma, the dice), the folded and unfolded advanced block. `CreatePanel.tsx`: 1 598 lines (2 739 in November, 4 074 in August). `CARTOGRAPHIE-CreatePanel.md`, last measured in August, is brought up to date: what lives outside the panel now, the 55 states left by family, and what could come next.
+
 ## 2026-12-02
 
 ### Project

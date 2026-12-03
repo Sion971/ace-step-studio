@@ -1,251 +1,154 @@
-# CreatePanel.tsx — cartographie et plan de découpage
+# CreatePanel.tsx — cartographie
 
-*Actualisé le 17 août 2026, après la session « cover / graine ».*
+*Actualisé le 3 décembre 2026, après les cinq étapes de la revue externe
+(1er–3 décembre). Le relevé précédent datait du 17 août.*
 
 ## Mesures
 
-| indicateur | valeur | précédent relevé | repère sain |
+| indicateur | aujourd'hui | 17 août 2026 | repère sain |
 |---|---|---|---|
-| lignes | **4 074** | 4 157 | < 300 |
-| déclarations `useState` | **126** | 105 | 5–15 |
-| `useEffect` | 22 | 23 | 2–5 |
-| `useRef` | 30 | 15 | 1–3 |
-| `useCallback` | 10 | 8 | — |
-| `useMemo` | 2 | 2 | — |
-| props | 14 | 14 | 3–7 |
+| lignes | **1 598** | 4 074 | < 300 |
+| déclarations `useState` | **55** (+ 1 objet de 43 réglages) | 126 | 5–15 |
+| `useEffect` | 19 | 22 | 2–5 |
+| `useRef` | 15 | 30 | 1–3 |
+| `useCallback` | 6 | 10 | — |
+| props | 16 | 14 | 3–7 |
 
-*Méthode de comptage :* déclarations réelles, motif
-`const [x, setX] = useState`, et non occurrences textuelles du mot — le relevé
-précédent mélangeait probablement les deux, d'où l'écart apparent sur `useRef`.
+*Méthode de comptage :* déclarations réelles (`const [x, setX] = useState`,
+`= useRef`, `useEffect(`), pas les occurrences du mot.
 
-Le nombre de lignes a peu bougé, mais il masque deux mouvements opposés :
-`ModelMenu.tsx` a été extrait (~195 lignes en moins), tandis que la session
-cover/graine a ajouté le bloc AUDIO unifié, les avertissements de graine et le
-helper `tf()`.
-
-**126 états dans un composant, c'est le symptôme central.** Chaque rendu
-réévalue tout, chaque modification touche un fichier que personne ne peut tenir
-en tête, et les collisions deviennent structurelles. Les 10 `useCallback` pour
-126 états signalent que presque aucune fonction n'est stabilisée : tout enfant
-recevant un handler se re-rend à chaque frappe clavier.
+Le fichier se partage en deux moitiés : **la logique** (états, effets, appels
+au serveur, environ l. 1–910) et **le rendu** (environ l. 910 → fin). Le gros
+du chemin restant vers une taille saine est dans la logique.
 
 ---
 
-## Ce qui a déjà été extrait
+## Ce qui vit hors du panneau
 
-- **`ModelMenu.tsx`** — sélection et bascule de modèle (~195 lignes). L'ancienne
-  *étape 2* du plan est donc faite.
-- **`LmProviderPanel.tsx`**, **`UseAiCoverToggle.tsx`**,
-  **`GenerationStatusPanel.tsx`**, **`LoraPanel.tsx`** — extraits, mais
-  `LoraPanel` remonte encore `loraLoaded` au parent.
-- **`utils/modelNames.ts`** — `getModelDisplayName`, `MODEL_INFO`,
-  `isTurboModel`, `getModelVramMin`, partagés avec `SongList.tsx`.
+### Réglages et requête (logique sans affichage)
 
----
+| module | rôle |
+|---|---|
+| `utils/generationSettings.ts` | la table des 43 réglages de génération : défauts, chemin vers le serveur, vers une chanson (Reuse), vers un fichier de paramètres, réglages propres au modèle |
+| `useGenerationSettings.ts` | ces 43 réglages en **un seul objet d'état**, chacun avec son setter (`setBpm`…) et `apply` pour tout restaurer d'un coup |
+| `generationPayload.ts` | la requête envoyée au serveur (`buildGenerationPayload`), le choix style/paroles/titre (`songFields`), la graine par tâche (`jobSeed`) |
+| `useGenerateClick.ts` | le clic sur Créer : garde, compteur N/10 et cartes provisoires, pré-vol OpenRouter ou local un clic à la fois, une soumission par tâche |
+| `useAiAssist.ts` | les boutons IA Générer et Mettre en forme des champs Style et Paroles (OpenRouter en flux, sinon le modèle de langue local) |
+| `useAudioSource.ts` | l'audio chargé : emplacement unique, modes, envoi, glisser-déposer, bibliothèque |
+| `audioModes.ts`, `coverPrefill.ts`, `musicalOptions.ts` | tables et calculs purs autour de l'audio et des métadonnées |
 
-## Groupes d'états identifiés
+### Affichage
 
-Onze familles nettes. C'est ce découpage naturel qui rend l'extraction possible
-sans réarchitecture.
+| composant | contenu |
+|---|---|
+| `ModelMenu.tsx` | choix et chargement du modèle (`selectModel`, `requestedModel`) |
+| `CreateModeSwitch.tsx` | bascule Simple / Personnalisé (une **vue** : même état, Simple laisse de côté style, paroles, titre et métadonnées) |
+| `AudioModeHeader.tsx`, `AudioPlayerPanel.tsx`, `AudioLibraryModal.tsx`, `TrackPicker.tsx`, `FlowEditSettings.tsx` | le bloc audio |
+| `LyricsField.tsx` | champ Paroles : instrumental, annuler, vider, poignée de redimensionnement (hauteur gardée dans `acestep_lyrics_height`) |
+| `StyleField.tsx` | champ Style : Enhance, annuler, styles enregistrés, dé et 6 tags rapides |
+| `AiFieldButtons.tsx` | la paire Générer / Mettre en forme commune aux deux champs (Stop avec OpenRouter) |
+| `VocalSettings.tsx` | langue, voix, BPM, tonalité, mesure, durée |
+| `SavedStylesButtons.tsx` | styles enregistrés et favori |
+| `LoraPanel.tsx` | LoRA ; seul `loraLoaded` remonte |
+| `AdvancedSettings.tsx` | le bloc replié « Réglages avancés » : fichier de paramètres, génération groupée, pas, guidage, shift, puis les panneaux ci-dessous |
+| `GuidanceSettings.tsx`, `SamplingSettings.tsx`, `OutputSettings.tsx`, `LmSettings.tsx`, `UseOpenRouterToggle.tsx`, `UseAiCoverToggle.tsx`, `SeedSettings.tsx`, `LmParametersPanel.tsx`, `AudioTransformPanel.tsx`, `CotDebugToggles.tsx` | les panneaux des réglages avancés |
+| `GenerationStatusPanel.tsx`, `AudioAnalysisDialog.tsx`, `VoiceRecorder.tsx` | état de génération, analyse d'un audio, micro |
 
-### A. Contenu principal
-`songDescription`, `lyrics`, `style`, `title`
-→ cœur du formulaire, reste dans le composant parent.
-`customMode` supprimé avec le mode Simple.
-
-### B. Voix et métadonnées musicales
-`instrumental`, `vocalLanguage`, `vocalGender`, `bpm`, `keyScale`,
-`timeSignature`
-→ **`<VocalSettings />`** — 6 états
-
-### C. Réglages rapides
-`showAdvanced`, `duration`, `batchSize`, `bulkCount`, `guidanceScale`,
-`randomSeed`, `seed`, `thinking`, `enhance`, `audioFormat`, `inferenceSteps`,
-`inferMethod`
-→ **`<QuickSettings />`** — 12 états
-
-### D. Modèle de langue
-`lmBackend`, `lmModel`, `activeLmModel`, `useOpenRouter`,
-`lastOpenRouterModelId`, `useAiCover`, `showLmParams`, `lmTemperature`,
-`lmCfgScale`, `lmTopK`, `lmTopP`, `lmNegativePrompt`
-→ **`<LmSettings />`** — 12 états, déjà partiellement isolé dans
-`LmProviderPanel.tsx`
-
-### E. Audio de référence et cover — **refondu**
-`referenceAudioUrl`, `sourceAudioUrl`, `referenceAudioTitle`,
-`sourceAudioTitle`, `audioMode`, `showAudioMenu`, `audioCodes`,
-`repaintingStart`, `repaintingEnd`, `instruction`, `audioCoverStrength`,
-`coverNoiseStrength`, `taskType`, `useAdg`, `cfgIntervalStart`,
-`cfgIntervalEnd`, `customTimesteps`
-→ **`<AudioPanel />`** — 17 états
-
-La double implémentation Référence / Cover **n'existe plus** : un emplacement
-unique piloté par un menu de mode (`AUDIO_MODES` au niveau module), sur le
-modèle de Suno. `audioTab` a disparu, le toggle Cover/Repaint aussi, et le
-sélecteur `taskType` des avancés est devenu un affichage dérivé.
-
-Le `taskType` découle désormais du mode via `AUDIO_MODE_MAP[audioMode]`, ce qui
-supprime la seconde source de vérité. C'est la zone qui a produit le bug de
-glisser-déposer, puis celui de l'instruction codée en dur (TROUBLESHOOTING §15).
-
-### F. Chain-of-thought et options LM avancées
-`useCotMetas`, `useCotCaption`, `useCotLanguage`, `autogen`,
-`constrainedDecodingDebug`, `allowLmBatch`, `getScores`, `getLrc`,
-`scoreScale`, `lmBatchChunkSize`, `trackName`, `completeTrackClasses`,
-`isFormatCaption`
-→ rattachable à **`<LmSettings />`** — 13 états
-
-### G. Échantillonnage et qualité
-`samplerMode`, `schedulerType`, `dcwEnabled`, `dcwMode`, `dcwScaler`,
-`dcwHighScaler`, `dcwWavelet`, `retakeSeed`, `retakeVariance`,
-`retakeEnabled`, `flowEditMorph`, `flowEditSourceCaption`,
-`flowEditSourceLyrics`, `flowEditNMin`, `flowEditNMax`, `flowEditNAvg`,
-`mp3Bitrate`, `mp3SampleRate`, `fadeInDuration`, `fadeOutDuration`,
-`repaintMode`, `repaintStrength`
-→ **`<AdvancedSettings />`** — 22 états, le plus gros bloc
-
-Panneau réordonné depuis la session graine : « Graine de génération » précède
-désormais « Nouvelle prise », qui en dérive et possède son propre interrupteur.
-
-### H. LoRA
-`showLoraPanel`, `loraPath`, `loraLoaded`, `loraEnabled`, `loraScale`,
-`loraError`, `isLoraLoading`
-→ **`<LoraPanel />`** — extrait ; seul `loraLoaded` remonte encore
-
-### I. Sélection de modèle
-`selectedModel`, `showModelMenu`, `modelSwitchStatus`, `modelLoadingState`,
-`fetchedModels`
-→ **`<ModelMenu />`** — extrait. `modelSwitchProgress` supprimé (état mort)
-
-### J. Upload et transferts
-`isUploadingReference`, `isUploadingSource`, `isTranscribingReference`,
-`uploadError`, `isFormattingStyle`, `isFormattingLyrics`, `isDraggingFile`,
-`dragKind`, `showAudioModal`
-→ rattachable à **`<AudioPanel />`** — 9 états
-
-### K. Divers
-`musicTags`, `serverPollSeen`, `shift`, `maxDurationWithLm`,
-`maxDurationWithoutLm`, `lyricsHeight`, `isResizing`
-→ reste au parent ou passe en contexte
+`AdvancedSettings` reçoit les réglages de génération tels quels (`settings`,
+`setters`) et les autres états en petits groupes (`guidance`, `lm`, `seed`,
+`fades`, `lmParams`) : ses 26 props remplacent les quelque 70 que le bloc
+passait à ses panneaux.
 
 ---
 
-## Repères de position dans le fichier
+## Ce qui reste dans le panneau
+
+Les 55 `useState`, par famille :
+
+| famille | états | piste |
+|---|---|---|
+| contenu | `songDescription`, `lyrics`, `style`, `title` (+ historiques d'annulation) | reste au parent : tout le monde les lit |
+| vue | `createView`, `showAdvanced`, `showLmParams` | reste |
+| graine | `randomSeed`, `seed`, `retakeEnabled` | `retakeEnabled` pourrait rejoindre l'objet de réglages ; `seed` et `randomSeed` ont leur propre logique (graine par tâche, `jobSeed`) |
+| modèle de langue | `lmBackend`, `lmModel`, `activeLmModel`, `useOpenRouter`, `lastOpenRouterModelId`, `lmOnDisk`, `lmApplyError`, `serverPollSeen` | **hook `useLmState`** : chargement, application, sondage du serveur |
+| modèle DiT | `selectedModel`, `modelSwitchStatus`, `modelLoadingState`, `fetchedModels`, `reuseModelChoice`, `requestedModel`, `maxDurationWithLm`, `maxDurationWithoutLm`, `loraLoaded` | **hook `useModelState`** avec le sondage (l'effet de ~70 lignes) |
+| CoT / options LM | `useCotMetas`, `useCotCaption`, `useCotLanguage`, `autogen`, `constrainedDecodingDebug`, `allowLmBatch`, `getScores`, `isFormatCaption`, `trackName`, `completeTrackClasses`, `scoreScale`, `lmBatchChunkSize` | candidats à `generationSettings` (déjà regroupés pour `CotDebugToggles`) |
+| guidage | `cfgIntervalStart`, `cfgIntervalEnd`, `customTimesteps` | candidats à `generationSettings` |
+| audio / tâche | `audioCodes`, `repaintingStart`, `repaintingEnd`, `taskType`, `mixWithSource`, `mixStemLevel` | rejoindre `useAudioSource` |
+| sortie | `fadeInDuration`, `fadeOutDuration`, `useAiCover` | candidats à `generationSettings` |
+| pré-vol | `preflightFailed`, `localPreflightFailed` | rejoindre `useGenerateClick` |
+| analyse | `analysisTarget`, `analysisAuto` | reste (dialogue) |
+
+---
+
+## Repères dans le fichier
 
 | bloc | ligne approximative |
 |---|---|
-| déclarations d'états | 260 – 1060 |
-| `<ModelMenu />` | 1965 |
-| description du morceau | ~2000 |
-| bloc AUDIO unifié | ~2140 – 2350 |
-| paroles | 2350 |
-| `<LoraPanel />` | 2653 |
-| réglages avancés (`showAdvanced`) | 2674 → fin |
-| graine de génération | 3150 |
-| nouvelle prise | 3208 |
+| contenu et historiques d'annulation | 130 – 175 |
+| réglages (`useGenerationSettings`) | 176 |
+| états LM, CoT, audio, modèle | 195 – 420 |
+| sondage du serveur et du modèle | ~340 – 400 |
+| `applyModelDefaults` / `selectModel` | 457 – 530 |
+| restauration : fichier de paramètres, chanson (Reuse) | ~536 – 640 |
+| préparation de la requête, `useGenerateClick` | 840 – 910 |
+| rendu (`return`) | 914 |
+| `<ModelMenu />`, `<CreateModeSwitch />` | 957 – 990 |
+| description du morceau | ~1020 |
+| bloc audio (`<AudioModeHeader />` → flow-edit) | ~1095 – 1265 |
+| `<LyricsField />`, `<VocalSettings />`, LRC, `<StyleField />` | 1266 – 1337 |
+| titre | ~1345 |
+| `<LoraPanel />`, `<AdvancedSettings />` | 1450 – 1500 |
 
-Ces numéros bougent à chaque modification : les traiter comme des points de
-repère, pas comme des adresses.
+Ces numéros bougent à chaque modification : des repères, pas des adresses.
 
 ---
 
-## Plan de découpage — ordre recommandé
+## Suite possible, par risque croissant
 
-L'ordre suit le **risque croissant** : on commence par les blocs les plus
-isolés, dont l'extraction ne peut rien casser ailleurs.
+1. **Réglages restants dans l'objet** (CoT, guidage, fondus, pochette IA) :
+   même méthode que l'étape 1, la table dit déjà comment chaque réglage va au
+   serveur, à une chanson et à un fichier. Faible risque, une quinzaine
+   d'états en moins.
+2. **Bloc audio en composant** (`~170` lignes de rendu) : l'état vit déjà dans
+   `useAudioSource`, il reste l'affichage à déplacer comme à l'étape 5.
+3. **`useLmState`** et **`useModelState`** : les deux sondages et
+   l'application des réglages LM. Plus couplé (le sondage restaure aussi des
+   réglages, le pré-vol lit le LM actif) : à faire avec des tests de panneau
+   comme `modelDefaults.panel.test.tsx` avant de déplacer.
 
-### ~~Étape 1 — `<LoraPanel />`~~ — faite
-### ~~Étape 2 — `<ModelSelector />`~~ — faite, sous le nom `ModelMenu.tsx`
-
-### ~~Étape 3 — Retirer Simple / Personnalisé~~ — faite
-Le sélecteur, l'état `customMode` et ses six branchements ont disparu ; la
-description « Décrivez votre chanson » a été remontée dans le panneau unifié.
-La charge utile parallèle (TROUBLESHOOTING §12) n'existe plus.
-Trois pièges découverts au passage — 400 silencieux, bouton mort, échec de
-pré-vol fatal — sont documentés en **TROUBLESHOOTING §24**.
-
-### Étape 4 — `<VocalSettings />` (6 états)
-Apparaît à deux endroits — l'extraction supprime une duplication au passage.
-Devient trivial si l'étape 3 est faite d'abord, puisqu'une des deux occurrences
-disparaît.
-**Gain : ~70 lignes. Risque : faible.**
-
-### Étape 5 — `<AdvancedSettings />` (22 états)
-Le plus gros gain. Bloc contigu à partir de la ligne 2674, n'influence la
-génération qu'au moment de construire les paramètres.
-→ Passer un objet unique `advancedParams` + `onChange` plutôt que 22 props.
-**Gain : ~600 lignes. Risque : moyen (beaucoup de champs à vérifier).**
-
-### Étape 6 — `<AudioPanel />` (17 + 9 états)
-Emplacement audio, menu de mode, upload, glisser-déposer. Nettement plus simple
-à extraire depuis la refonte : un seul emplacement au lieu de deux, et
-`AUDIO_MODES` / `AUDIO_MODE_MAP` sont déjà au niveau module, prêts à déménager
-avec le composant.
-**Gain : ~250 lignes. Risque : moyen — le glisser-déposer touche `window`.**
-
-### Étape 7 — `<LmSettings />` (25 états)
-À faire en dernier : interagit avec OpenRouter, la pochette IA et le pré-vol LLM
-avant génération. Le plus couplé au reste.
-**Gain : ~400 lignes. Risque : élevé.**
-
-**Après ces étapes** : `CreatePanel.tsx` passerait d'environ 4 074 à
-**1 200 lignes**, avec une quinzaine d'états au lieu de 126.
+Rien de tout cela ne presse : le panneau est passé de 4 074 à 1 598 lignes et
+chaque morceau sorti a ses tests.
 
 ---
 
 ## Méthode par étape
 
-À chaque extraction, la même séquence :
-
-1. `git commit` de l'état courant (filet de sécurité)
-2. Créer `app/components/create/<Nom>.tsx` avec ses états et son JSX
-3. Dans `CreatePanel`, remplacer le bloc par `<Nom ... />` et supprimer les
-   états déplacés
-4. `npx vite build` — les erreurs TypeScript listent exactement ce qui manquait,
-   c'est le meilleur guide
-5. Tester le comportement dans l'UI
-6. `git commit` avec un message décrivant l'étape
-
-Ne jamais enchaîner deux étapes sans tester : si quelque chose casse, on veut
-savoir laquelle.
-
-**Vérification bon marché avant `vite build`** — un contrôle de syntaxe seul,
-qui ne dépend pas de `node_modules` :
-
-```bash
-npx tsc --jsx preserve --noEmit --skipLibCheck --target es2020 \
-  app/components/CreatePanel.tsx 2>&1 | grep -cE 'error TS1[0-9]{3}'
-```
-
-Doit afficher `0`. Les erreurs `TS2307` (module introuvable) et `TS7xxx`
-(types implicites) sont attendues hors contexte de build complet.
-
----
+1. Partir d'un arbre propre (le commit précédent est le filet).
+2. Déplacer le code **tel quel** dans le nouveau module ; dans `CreatePanel`,
+   remplacer le bloc par l'appel.
+3. `npm run typecheck` : les erreurs listent exactement ce qui manque.
+4. `npx vitest run` (tous les tests), puis `npx vite build`.
+5. Tester dans l'interface ce que le bloc touche.
+6. Un commit par étape.
 
 ## Ce qu'il ne faut PAS faire
 
-**Une réécriture complète.** 4 074 lignes contiennent des années de détails —
-gestion du pré-vol OpenRouter, files d'attente de génération, compatibilité avec
-les paramètres JSON importés. Une réécriture en perdrait la moitié
-silencieusement.
+**Toucher à la logique pendant l'extraction.** Déplacer et corriger en même
+temps rend impossible de savoir quelle modification a cassé quoi. Extraire,
+puis corriger dans un commit séparé (comme les deux corrections du mode Simple
+du 2 décembre).
 
-**Un state manager (Redux, Zustand) d'emblée.** Le problème n'est pas la nature
-du state mais sa concentration. Découper d'abord ; si le passage de props
-devient pénible ensuite, un contexte React suffira probablement.
+**Masquer un contrôle sans neutraliser sa valeur.** Un champ caché dont la
+valeur part quand même dans la charge utile rend le réglage inatteignable sans
+le rendre inoffensif (TROUBLESHOOTING §23, puis le mode Simple du 2 décembre).
 
-**Toucher à la logique pendant l'extraction.** Déplacer du code et le corriger
-en même temps rend impossible de savoir quelle modification a cassé quoi.
-Extraire d'abord, corriger ensuite, dans deux commits séparés.
+**Oublier la restauration.** Un état restauré depuis une chanson (Reuse), le
+serveur ou un fichier de paramètres doit garder sa restauration quand il
+déménage. Pour les 43 réglages, la table de `utils/generationSettings.ts` en
+fait une seule déclaration ; pour les autres, vérifier `settingsFromSong` et
+les effets de restauration du panneau (TROUBLESHOOTING §15).
 
-**Masquer un contrôle sans neutraliser sa valeur.** Un curseur caché dont la
-valeur part quand même dans la charge utile rend le réglage inatteignable sans le
-rendre inoffensif (TROUBLESHOOTING §23). Lors d'une extraction, si un champ passe
-dans un sous-composant conditionnel, vérifier ce que devient sa valeur quand le
-composant n'est pas rendu.
-
-**Oublier la restauration de paramètres.** Plusieurs états sont réhydratés
-depuis un morceau réutilisé (~l. 740-790) et depuis les réglages serveur
-(~l. 490-540). Une extraction qui déplace un état sans déplacer sa réhydratation
-produit un bug silencieux, visible seulement en réutilisant d'anciens
-paramètres — c'est exactement ce qui aurait réintroduit le bug de l'instruction
-(TROUBLESHOOTING §15).
+**Un gestionnaire d'état global (Redux, Zustand).** Le problème était la
+concentration, pas la nature de l'état ; les hooks et l'objet de réglages ont
+suffi.
