@@ -368,3 +368,25 @@ puis relancer `run.bat`. Essayé le 2026-11-07 sur Windows 11 (RTX 5060) : le st
 **Autre solution.** Désactiver Smart App Control (Sécurité Windows > Contrôle des applications et du navigateur). À éviter : Windows ne permet généralement pas de le réactiver sans réinitialisation.
 
 **Dans le code.** `app/server/src/services/windows-block-hint.ts` : sur Windows, quand le démarrage du moteur échoue avec `UNKNOWN`, le serveur écrit ce diagnostic et la commande d'exclusion avec le chemin du dossier (test : `windows-block-hint.test.ts`).
+
+<a id="s65"></a>
+
+## 65. Moteur : chaque requête échoue avec `get_logger() takes 1 positional argument` (opentelemetry-api 1.46, 2026-12-04)
+
+**Symptôme.** Sur une installation faite le 2026-12-04 ou après, le moteur démarre mais chacune de ses requêtes HTTP échoue. Son journal montre, depuis `fastapi/telemetry/_asgi.py` :
+
+```
+TypeError: get_logger() takes 1 positional argument but 3 positional arguments (and 1 keyword-only argument) were given
+```
+
+**Cause.** FastAPI 0.165 dépend de `opentelemetry-api>=1.44.0` et appelle `opentelemetry._logs.get_logger(nom, version, fournisseur, schema_url=...)` avec des arguments positionnels. `opentelemetry-api` 1.46.0, publié le 2026-12-04, n'accepte plus que le nom en positionnel. L'installateur ne bornait pas ces deux paquets : une installation neuve prenait les deux dernières versions, incompatibles entre elles. Vu d'abord dans le CI (run #38, 54 tests HTTP du moteur en échec), reproduit en local avec fastapi 0.165.1 et opentelemetry-api 1.46.0.
+
+**Correctif.** `install.sh`, `install.bat` et le CI installent `"opentelemetry-api<1.46"`. Avec 1.45.3, les 1663 tests du moteur passent. Pour une installation déjà faite, depuis le dossier du studio :
+
+```bash
+uv pip install --python .venv/bin/python "opentelemetry-api<1.46"
+```
+
+Sous Windows : `uv pip install --python .venv\Scripts\python.exe "opentelemetry-api<1.46"`, puis relancer le studio.
+
+**À revoir.** La borne pourra être retirée quand une version de FastAPI passera ces arguments par nom.
