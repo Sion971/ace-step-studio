@@ -133,13 +133,12 @@ def _load_lokr_adapter(decoder: Any, weights_path: str) -> Any:
     except ImportError as exc:
         raise ImportError("LyCORIS library not installed. Please install with: pip install lycoris-lora") from exc
 
+    from acestep.training.lokr_utils import lokr_preset
+
     lokr_config = _load_lokr_config(weights_path)
-    LycorisNetwork.apply_preset(
-        {
-            "unet_target_name": lokr_config.target_modules,
-            "target_name": lokr_config.target_modules,
-        }
-    )
+    # Only the target layers, as in training. A file trained before 2026-12-03 also holds adapters for every other
+    # linear layer, frozen at zero: load_weights (strict=False) leaves those keys out, the sound is the same.
+    LycorisNetwork.apply_preset(lokr_preset(lokr_config.target_modules))
     lycoris_net = create_lycoris(
         decoder,
         1.0,

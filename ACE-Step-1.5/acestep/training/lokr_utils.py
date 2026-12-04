@@ -6,6 +6,7 @@ This module integrates LyCORIS LoKr adapters with the ACE-Step decoder.
 
 import json
 import os
+import re
 from typing import Any, Dict, Optional, Tuple
 
 import torch
@@ -32,18 +33,37 @@ def check_lycoris_available() -> bool:
     return LYCORIS_AVAILABLE
 
 
-def _matches_target_module_name(module_name: str, target_modules) -> bool:
-    """Return True if a LyCORIS module name maps to one of target module suffixes."""
-    if not module_name:
-        return False
-    name = module_name.lower()
-    for target in target_modules or []:
-        t = str(target).strip().lower()
-        if not t:
-            continue
-        if name.endswith(t) or f"_{t}" in name or f".{t}" in name:
-            return True
-    return False
+def lokr_preset(target_modules) -> Dict[str, Any]:
+    """The LyCORIS preset that puts a LoKr adapter on the target layers, and only on them.
+
+    Used by training (``inject_lokr_into_dit``) and by generation (``lora/lifecycle.py``), so a file trained here
+    loads onto the same layers there.
+
+    LyCORIS wraps a layer either by its class (``target_module``) or by its path (``target_name``):
+
+    - ``target_module`` defaults to every ``Linear`` (and the norm and conv classes). Left at its default, all the
+      linear layers of the decoder got an adapter: 360 on the XL, the MLP and the embeddings included. The ones
+      that were not targets were then frozen and stayed at zero (no effect on the sound), but they still rebuilt
+      their weight at each call, twice per training step and at each generation step: LoKr trained about 1.6 times
+      slower than LoRA (104 s against 65 s per XL epoch, 2026-11-02).
+    - ``target_name`` is matched with ``re.match`` from the start of the full path (``layers.0.self_attn.q_proj``):
+      the bare names ``q_proj``... matched nothing ("No modules matched" warning).
+
+    Here no class is targeted, and each target must match the end of the path on whole segments: ``q_proj`` any
+    ``....q_proj`` (self and cross attention), ``self_attn.q_proj`` only ``....self_attn.q_proj``. Every key is
+    set because the preset is class-level state in LyCORIS: nothing must stay from an earlier call.
+    """
+    patterns = [rf"(?:.*\.)?{re.escape(str(t).strip())}$" for t in (target_modules or []) if str(t).strip()]
+    return {
+        "target_module": [],
+        "unet_target_module": [],
+        "target_name": patterns,
+        "unet_target_name": patterns,
+        "module_algo_map": {},
+        "name_algo_map": {},
+        "exclude_name": [],
+        "use_fnmatch": False,
+    }
 
 
 def inject_lokr_into_dit(
@@ -69,12 +89,7 @@ def inject_lokr_into_dit(
     for _, param in model.named_parameters():
         param.requires_grad = False
 
-    LycorisNetwork.apply_preset(
-        {
-            "unet_target_name": lokr_config.target_modules,
-            "target_name": lokr_config.target_modules,
-        }
-    )
+    LycorisNetwork.apply_preset(lokr_preset(lokr_config.target_modules))
 
     lycoris_net = create_lycoris(
         decoder,
@@ -119,42 +134,19 @@ def inject_lokr_into_dit(
     # Always refresh this reference to avoid stale nets from earlier runs.
     decoder._lycoris_net = lycoris_net
 
-    lokr_param_list = []
-    enabled_module_count = 0
-    disabled_module_count = 0
-    disabled_examples = []
-
-    for idx, module in enumerate(getattr(lycoris_net, "loras", []) or []):
-        module_name = (
-            getattr(module, "lora_name", None)
-            or getattr(module, "name", None)
-            or f"{module.__class__.__name__}#{idx}"
+    # The preset only creates adapters on the target layers: all of them train.
+    loras = list(getattr(lycoris_net, "loras", []) or [])
+    if not loras:
+        raise ValueError(
+            f"LoKr: no layer of the decoder matches the targets {lokr_config.target_modules} "
+            "(expected names such as q_proj, k_proj, v_proj, o_proj, or self_attn.q_proj / cross_attn.q_proj)."
         )
-        enabled = _matches_target_module_name(module_name, lokr_config.target_modules)
-
-        if enabled:
-            enabled_module_count += 1
-        else:
-            disabled_module_count += 1
-            if len(disabled_examples) < 8:
-                disabled_examples.append(module_name)
-
+    lokr_param_list = []
+    for module in loras:
         for param in module.parameters():
-            param.requires_grad = enabled
-            if enabled:
-                lokr_param_list.append(param)
-
-    logger.info(
-        f"LoKr target filter: enabled {enabled_module_count} LyCORIS modules "
-        f"(disabled {disabled_module_count}) for targets={lokr_config.target_modules}"
-    )
-    if disabled_examples:
-        logger.info("LoKr disabled non-target modules (sample): " + ", ".join(disabled_examples))
-
-    if not lokr_param_list:
-        for param in lycoris_net.parameters():
             param.requires_grad = True
             lokr_param_list.append(param)
+    logger.info(f"LoKr: {len(loras)} target layers for targets={lokr_config.target_modules}")
 
     # De-duplicate possible shared params.
     unique_params = {id(p): p for p in lokr_param_list}

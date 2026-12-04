@@ -394,7 +394,9 @@ class StreamLokrTests(unittest.TestCase):
         except ImportError:
             self.skipTest("LyCORIS is not installed")
         wrapped = copy.deepcopy(self.reference)
-        LycorisNetwork.apply_preset({"unet_target_name": ["q_proj", "v_proj"], "target_name": ["q_proj", "v_proj"]})
+        from acestep.training.lokr_utils import lokr_preset
+
+        LycorisNetwork.apply_preset(lokr_preset(["q_proj", "v_proj"]))
         net = create_lycoris(wrapped, 1.0, linear_dim=4, linear_alpha=8, algo="lokr", factor=-1)
         net.apply_to()
         torch.manual_seed(1)
