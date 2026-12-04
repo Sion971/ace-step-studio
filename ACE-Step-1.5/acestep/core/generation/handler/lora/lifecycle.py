@@ -133,7 +133,7 @@ def _load_lokr_adapter(decoder: Any, weights_path: str) -> Any:
     except ImportError as exc:
         raise ImportError("LyCORIS library not installed. Please install with: pip install lycoris-lora") from exc
 
-    from acestep.training.lokr_utils import lokr_preset
+    from acestep.training.lokr_utils import lokr_preset, unmatched_lokr_targets
 
     lokr_config = _load_lokr_config(weights_path)
     # Only the target layers, as in training. A file trained before 2026-12-03 also holds adapters for every other
@@ -176,10 +176,58 @@ def _load_lokr_adapter(decoder: Any, weights_path: str) -> Any:
         except Exception as exc:
             logger.warning(f"DoRA mode not supported in current LyCORIS build: {exc}")
 
+    # Checked before apply_to: an error past that point would leave the decoder wrapped although the load failed.
+    _check_lokr_file_matches(decoder, lycoris_net, weights_path, lokr_config.target_modules, unmatched_lokr_targets)
+
     lycoris_net.apply_to()
     decoder._lycoris_net = lycoris_net
     lycoris_net.load_weights(weights_path)
     return lycoris_net
+
+
+def _read_lokr_weight_names(weights_path: str) -> set:
+    """The weight names a LoKr file holds, without loading the tensors when it is a safetensors file."""
+    if os.path.splitext(weights_path)[1] == ".safetensors":
+        from safetensors import safe_open
+
+        with safe_open(weights_path, framework="pt", device="cpu") as sf:
+            return set(sf.keys())
+    import torch
+
+    return set(torch.load(weights_path, map_location="cpu").keys())
+
+
+def _check_lokr_file_matches(decoder: Any, lycoris_net: Any, weights_path: str, targets: Any, unmatched_targets: Any) -> None:
+    """Refuse a LoKr file that would load as no adapter at all; say so when it only covers part of its layers.
+
+    LyCORIS's ``load_weights`` is lenient on purpose (``strict=False``: a file trained before 2026-12-03 holds extra
+    zero adapters that are left out), so on its own a file made for another model, or whose targets name no layer
+    here, would load without a word and change nothing.
+    """
+    loras = list(getattr(lycoris_net, "loras", []) or [])
+    if not loras:
+        raise ValueError(
+            f"LoKr: the targets of this file ({targets}) name no layer of the loaded model; "
+            "was it trained for another model?"
+        )
+    missing_targets = unmatched_targets(decoder, targets)
+    if missing_targets:
+        logger.warning(f"LoKr: the target(s) {missing_targets} of this file name no layer of the loaded model")
+    # Before apply_to the network lists no weight of its own: each module's, under the name the file uses.
+    expected = {f"{module.lora_name}.{key}" for module in loras for key in module.state_dict()}
+    present = _read_lokr_weight_names(weights_path)
+    found = expected & present
+    if not found:
+        raise ValueError(
+            "LoKr: none of the weights of this file match the layers of the loaded model "
+            f"({len(expected)} expected, e.g. {sorted(expected)[0]}); was it trained for another model?"
+        )
+    absent_layers = sorted({name.split('.')[0] for name in expected - present})
+    if absent_layers:
+        logger.warning(
+            f"LoKr: {len(absent_layers)} of {len(loras)} target layers have no weights in this file "
+            f"(e.g. {absent_layers[0]}): those layers get no adapter effect"
+        )
 
 
 def _default_adapter_name_from_path(lora_path: str) -> str:

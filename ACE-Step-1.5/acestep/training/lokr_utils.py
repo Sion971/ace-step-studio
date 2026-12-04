@@ -7,9 +7,10 @@ This module integrates LyCORIS LoKr adapters with the ACE-Step decoder.
 import json
 import os
 import re
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import torch
+import torch.nn as nn
 from loguru import logger
 
 from acestep.training.configs import LoKRConfig
@@ -33,6 +34,27 @@ def check_lycoris_available() -> bool:
     return LYCORIS_AVAILABLE
 
 
+def _clean_targets(target_modules) -> List[str]:
+    return [str(t).strip() for t in (target_modules or []) if str(t).strip()]
+
+
+def _target_pattern(target: str) -> str:
+    """A target matches the end of a layer's path on whole segments: ``q_proj`` any ``....q_proj``."""
+    return rf"(?:.*\.)?{re.escape(target)}$"
+
+
+def unmatched_lokr_targets(decoder, target_modules) -> List[str]:
+    """The targets that name no linear or convolution layer of ``decoder``, by the rule of ``lokr_preset``.
+
+    LyCORIS only says how many layers it wrapped in all: a misspelt target among good ones would just train fewer
+    layers (``["q_proj", "x_proj"]`` trained the q_proj layers and nothing said so).
+    """
+    names = [name for name, module in decoder.named_modules()
+             if isinstance(module, (nn.Linear, nn.Conv1d, nn.Conv2d))]
+    return [t for t in _clean_targets(target_modules)
+            if not any(re.match(_target_pattern(t), name) for name in names)]
+
+
 def lokr_preset(target_modules) -> Dict[str, Any]:
     """The LyCORIS preset that puts a LoKr adapter on the target layers, and only on them.
 
@@ -53,7 +75,7 @@ def lokr_preset(target_modules) -> Dict[str, Any]:
     ``....q_proj`` (self and cross attention), ``self_attn.q_proj`` only ``....self_attn.q_proj``. Every key is
     set because the preset is class-level state in LyCORIS: nothing must stay from an earlier call.
     """
-    patterns = [rf"(?:.*\.)?{re.escape(str(t).strip())}$" for t in (target_modules or []) if str(t).strip()]
+    patterns = [_target_pattern(t) for t in _clean_targets(target_modules)]
     return {
         "target_module": [],
         "unet_target_module": [],
@@ -89,6 +111,13 @@ def inject_lokr_into_dit(
     for _, param in model.named_parameters():
         param.requires_grad = False
 
+    # Each target must name a layer: checked before anything is created, so a typo stops the training at once.
+    missing = unmatched_lokr_targets(decoder, lokr_config.target_modules)
+    if missing:
+        raise ValueError(
+            f"LoKr: no layer of the decoder matches the target(s) {missing} (targets: {lokr_config.target_modules}; "
+            "expected names such as q_proj, k_proj, v_proj, o_proj, or self_attn.q_proj / cross_attn.q_proj)."
+        )
     LycorisNetwork.apply_preset(lokr_preset(lokr_config.target_modules))
 
     lycoris_net = create_lycoris(

@@ -124,6 +124,20 @@ class LokrPresetTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._inject(["to_q"])
 
+    def test_one_misspelt_target_among_good_ones_is_an_error_naming_it(self):
+        # Before: ["q_proj", "x_proj"] trained the q_proj layers alone, without a word.
+        with self.assertRaises(ValueError) as caught:
+            self._inject(["q_proj", "x_proj"])
+        self.assertIn("['x_proj']", str(caught.exception))  # the misspelt one, not the good one
+
+    def test_unmatched_targets_are_checked_one_by_one_on_whole_segments(self):
+        from acestep.training.lokr_utils import unmatched_lokr_targets
+
+        decoder = _Model().decoder
+        self.assertEqual(unmatched_lokr_targets(decoder, ATTN), [])
+        self.assertEqual(unmatched_lokr_targets(decoder, ["self_attn.q_proj", "attn.q_proj", "x_proj"]),
+                         ["attn.q_proj", "x_proj"])
+
     def test_an_earlier_preset_does_not_leak_in(self):
         LycorisNetwork.apply_preset({"target_module": ["Linear"], "name_algo_map": {"layers.0.mlp.up_proj": {}}})
         _, net, _ = self._inject(ATTN)
@@ -160,6 +174,84 @@ class LokrPresetTest(unittest.TestCase):
             self.assertNotIn("missing keys", state)
             with torch.no_grad():
                 self.assertTrue(torch.equal(new.decoder(x), expected))
+
+
+@unittest.skipUnless(HAVE_LYCORIS, "LyCORIS is not installed")
+class LokrLoadCheckTest(unittest.TestCase):
+    """Generation side (lora/lifecycle.py): a file that would load as no adapter is refused, the decoder untouched."""
+
+    def tearDown(self):
+        LycorisNetwork.apply_preset({"target_module": list(_DEFAULT_CLASSES), "target_name": [], "unet_target_name": []})
+
+    def _save(self, tmp, rename=None, drop=None, targets=ATTN):
+        """A trained-looking LoKr file of the test decoder, optionally with its weight names changed or some left out."""
+        from safetensors.torch import save_file
+        from acestep.training.lokr_utils import inject_lokr_into_dit
+
+        _, net, _ = inject_lokr_into_dit(_Model(), LoKRConfig(linear_dim=4, linear_alpha=4, target_modules=targets))
+        torch.manual_seed(5)
+        state = {}
+        for module in net.loras:
+            for key, value in module.state_dict().items():
+                name = f"{module.lora_name}.{key}"
+                if drop and drop in name:
+                    continue
+                state[(rename(name) if rename else name)] = (torch.randn_like(value) * 0.1).contiguous()
+        path = os.path.join(tmp, "lokr_weights.safetensors")
+        save_file(state, path, metadata={"lokr_config": json.dumps(LoKRConfig(linear_dim=4, linear_alpha=4, target_modules=targets).to_dict())})
+        return path
+
+    def _load(self, path):
+        from acestep.core.generation.handler.lora.lifecycle import _load_lokr_adapter
+
+        model = _Model()
+        return model.decoder, _load_lokr_adapter(model.decoder, path)
+
+    def test_a_matching_file_loads_and_changes_the_output(self):
+        x = torch.randn(3, 8, generator=torch.Generator().manual_seed(1))
+        with tempfile.TemporaryDirectory() as tmp:
+            decoder, net = self._load(self._save(tmp))
+        self.assertEqual(len(net.loras), 16)
+        with torch.no_grad():
+            self.assertGreater((decoder(x) - _Model().decoder(x)).abs().max().item(), 1e-4)
+
+    def test_a_file_for_another_model_is_refused_and_the_decoder_left_as_it_was(self):
+        x = torch.randn(3, 8, generator=torch.Generator().manual_seed(1))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._save(tmp, rename=lambda name: name.replace("lycoris_layers_", "lycoris_blocks_"))
+            model = _Model()
+            from acestep.core.generation.handler.lora.lifecycle import _load_lokr_adapter
+
+            with self.assertRaises(ValueError) as caught:
+                _load_lokr_adapter(model.decoder, path)
+        self.assertIn("another model", str(caught.exception))
+        self.assertFalse(hasattr(model.decoder, "_lycoris_net"))
+        with torch.no_grad():
+            self.assertTrue(torch.equal(model.decoder(x), _Model().decoder(x)))  # not wrapped
+
+    def test_targets_that_name_no_layer_are_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._save(tmp)
+            from safetensors.torch import load_file, save_file
+
+            save_file(load_file(path), path, metadata={"lokr_config": json.dumps(
+                LoKRConfig(linear_dim=4, linear_alpha=4, target_modules=["to_q", "to_k"]).to_dict())})
+            with self.assertRaises(ValueError) as caught:
+                self._load(path)
+        self.assertIn("name no layer", str(caught.exception))
+
+    def test_a_file_covering_part_of_its_layers_loads_and_says_so(self):
+        from loguru import logger
+
+        lines = []
+        sink = logger.add(lambda message: lines.append(str(message)), level="WARNING")
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                _, net = self._load(self._save(tmp, drop="cross_attn"))
+        finally:
+            logger.remove(sink)
+        self.assertEqual(len(net.loras), 16)
+        self.assertTrue(any("8 of 16 target layers have no weights" in line for line in lines), lines)
 
 
 if __name__ == "__main__":

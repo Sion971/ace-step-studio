@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-04
+
+### Engine
+- **LoKr: every target is checked, and a file that would load as nothing is refused.** Two points from an outside review of the target-layer fix. In training, a misspelt target among good ones went unnoticed: `["q_proj", "x_proj"]` trained the q_proj layers alone, without a word (only a list where nothing matched stopped). Each target is now checked on its own before anything is created, and one that names no layer stops the training with its name (`unmatched_lokr_targets`, same rule as `lokr_preset`). In generation (`lora/lifecycle.py`), LyCORIS loads leniently on purpose (a file trained before 2026-12-03 holds extra zero adapters), so a file made for another model, or whose targets name no layer here, loaded as a LoKr without effect and no message. Before the adapters are applied, the names the file holds are now compared with those the adapters expect: no adapter or no matching weight is an error, and the decoder is left untouched (checked before `apply_to`, past which a failure would leave it wrapped); a file covering part of its layers loads with a warning saying how many have no weights; a target naming no layer is a warning. Small-card generation already refused a LoKr that reaches no layer. Checked on the real DiT code: a file in the old format loads on the same 32 layers, no warning, output identical bit for bit. 6 tests in `lokr_utils_test.py` (5 of them fail on the previous code); the two DoRA tests of `lifecycle_test.py` stub the file check and now also check it runs on the network that is applied. `ENGINE_PATCHES.md` regenerated.
+
 ## 2026-12-03
 
 ### Engine

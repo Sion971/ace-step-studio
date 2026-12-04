@@ -186,11 +186,15 @@ class LifecycleTests(unittest.TestCase):
         )
         config = lifecycle.LoKRConfig(weight_decompose=True)
 
+        # The file check (lokr_utils_test.LokrLoadCheckTest) reads a real file: stubbed here, where the file is fake.
+        check = Mock(side_effect=lambda _decoder, net, *_args: self.assertFalse(net.apply_to.called))
         with patch.dict("sys.modules", {"lycoris": fake_lycoris}):
             with patch("acestep.core.generation.handler.lora.lifecycle._load_lokr_config", return_value=config):
-                result = lifecycle._load_lokr_adapter(decoder, "weights.safetensors")
+                with patch("acestep.core.generation.handler.lora.lifecycle._check_lokr_file_matches", check):
+                    result = lifecycle._load_lokr_adapter(decoder, "weights.safetensors")
 
         self.assertIs(result, dora_net)
+        self.assertIs(check.call_args.args[1], dora_net)  # the net applied is the one checked, before apply_to
         self.assertEqual(create_lycoris.call_count, 2)
         self.assertNotIn("dora_wd", create_lycoris.call_args_list[0].kwargs)
         self.assertTrue(create_lycoris.call_args_list[1].kwargs["dora_wd"])
@@ -211,8 +215,10 @@ class LifecycleTests(unittest.TestCase):
 
         with patch.dict("sys.modules", {"lycoris": fake_lycoris}):
             with patch("acestep.core.generation.handler.lora.lifecycle._load_lokr_config", return_value=config):
-                with patch("acestep.core.generation.handler.lora.lifecycle.logger.warning") as mock_warning:
-                    result = lifecycle._load_lokr_adapter(decoder, "weights.safetensors")
+                with patch("acestep.core.generation.handler.lora.lifecycle._check_lokr_file_matches") as check:
+                    with patch("acestep.core.generation.handler.lora.lifecycle.logger.warning") as mock_warning:
+                        result = lifecycle._load_lokr_adapter(decoder, "weights.safetensors")
+        self.assertIs(check.call_args.args[1], base_net)
 
         self.assertIs(result, base_net)
         self.assertEqual(create_lycoris.call_count, 2)
