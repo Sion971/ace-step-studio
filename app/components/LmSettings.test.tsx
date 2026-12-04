@@ -56,15 +56,21 @@ describe('the language model selector', () => {
 
 // CreatePanel is too heavy to mount here: what it must pass on and call is read from its source.
 describe('CreatePanel wiring', () => {
-  const source = readFileSync(path.resolve(process.cwd(), 'components/CreatePanel.tsx'), 'utf-8');
+  const read = (file: string) => readFileSync(path.resolve(process.cwd(), 'components', file), 'utf-8');
+  const source = read('CreatePanel.tsx');
+  // The LM and the engine's poll live in their own hooks since 2026-12-03.
+  const lmState = read('useLmState.ts');
+  const engine = read('useEngineModel.ts');
   it('hands the disk state and the failure to the selector, and applies through the service', () => {
     // Through AdvancedSettings, which spreads the `lm` group onto LmSettings.
     expect(source).toMatch(/lm=\{\{[^}]*\blmOnDisk\b/);
     expect(source).toMatch(/lm=\{\{[^}]*applyError: lmApplyError/);
-    expect(source).toContain('await applyLmSettings({');
-    expect(source).not.toContain("setModelSwitchStatus(data.error || 'Failed')"); // the old silent-ish handler
+    expect(source).toContain('lm.applySettings({');
+    expect(lmState).toContain('await applyLmSettings({');
+    for (const text of [source, lmState]) expect(text).not.toContain("setModelSwitchStatus(data.error || 'Failed')"); // the old silent-ish handler
   });
   it('learns what is on the disk from the three places that read the models (the poll, the refresh, the end of an apply)', () => {
-    expect(source.match(/lmOnDiskFrom\(/g)!.length).toBeGreaterThanOrEqual(3);
+    expect(engine.match(/lmOnDiskFrom\(/g)!.length).toBe(2); // the poll, the refresh
+    expect(lmState.match(/lmOnDiskFrom\(/g)!.length).toBe(1); // the end of an apply
   });
 });

@@ -1,27 +1,29 @@
 # CreatePanel.tsx — cartographie
 
 *Actualisé le 3 décembre 2026, après les cinq étapes de la revue externe
-(1er–3 décembre), la sortie du bloc audio et l'entrée des derniers réglages
-dans l'objet de réglages. Le relevé précédent datait du 17 août.*
+(1er–3 décembre) et les trois suites : bloc audio, derniers réglages dans
+l'objet de réglages, modèle et modèle de langue dans leurs hooks. Le relevé
+précédent datait du 17 août.*
 
 ## Mesures
 
 | indicateur | aujourd'hui | 17 août 2026 | repère sain |
 |---|---|---|---|
-| lignes | **1 424** | 4 074 | < 300 |
-| déclarations `useState` | **35** (+ 1 objet de 63 réglages) | 126 | 5–15 |
-| `useEffect` | 19 | 22 | 2–5 |
-| `useRef` | 15 | 30 | 1–3 |
-| `useCallback` | 6 | 10 | — |
+| lignes | **1 246** | 4 074 | < 300 |
+| déclarations `useState` | **24** (+ 1 objet de 63 réglages) | 126 | 5–15 |
+| `useEffect` | 12 | 22 | 2–5 |
+| `useRef` | 11 | 30 | 1–3 |
+| `useCallback` | 5 | 10 | — |
 | props | 16 | 14 | 3–7 |
 
 *Méthode de comptage :* déclarations réelles (`const [x, setX] = useState`,
 `= useRef`, `useEffect(`), pas les occurrences du mot.
 
 Le fichier se partage en deux moitiés : **la logique** (états, effets, appels
-au serveur, environ l. 1–890) et **le rendu** (l. 891 → fin, environ 530
-lignes). Le gros
-du chemin restant vers une taille saine est dans la logique.
+au serveur, environ l. 1–710) et **le rendu** (l. 713 → fin, environ 530
+lignes). Ce qui reste de logique tient surtout aux réglages d'un modèle
+(`applyModelDefaults`), à la restauration (fichier, Réutiliser) et à la
+préparation de la requête : le rendu pèse désormais autant qu'elle.
 
 ---
 
@@ -37,6 +39,8 @@ du chemin restant vers une taille saine est dans la logique.
 | `useGenerateClick.ts` | le clic sur Créer : garde, compteur N/10 et cartes provisoires, pré-vol OpenRouter ou local un clic à la fois, une soumission par tâche |
 | `useAiAssist.ts` | les boutons IA Générer et Mettre en forme des champs Style et Paroles (OpenRouter en flux, sinon le modèle de langue local) |
 | `useAudioSource.ts` | l'audio chargé : emplacement unique, modes, envoi, glisser-déposer, bibliothèque |
+| `useEngineModel.ts` | le moteur vu du panneau : le modèle affiché, le changement de modèle en cours, l'état du moteur (sondé toutes les 2 s), les modèles proposés (relus après chaque génération), la durée maximale (selon le LM chargé). Quand le moteur tourne un autre modèle, il appelle le `selectModel` du panneau, qui apporte les réglages de ce modèle |
+| `useLmState.ts` | le modèle de langue : celui choisi (`lmModel`, `lmBackend`), celui chargé (`activeLmModel`), ceux sur le disque, OpenRouter à sa place, « Appliquer les réglages du LM ». Le sondage lui passe ce qu'il apprend (`syncFromEngine`) ; un LM de chanson réutilisée est gardé jusqu'à l'application (`keepUntilApplied`) |
 | `audioModes.ts`, `coverPrefill.ts`, `musicalOptions.ts` | tables et calculs purs autour de l'audio et des métadonnées |
 
 ### Affichage
@@ -67,15 +71,15 @@ passait à ses panneaux.
 
 ## Ce qui reste dans le panneau
 
-Les 35 `useState`, par famille :
+Les 24 `useState`, par famille :
 
 | famille | états | piste |
 |---|---|---|
 | contenu | `songDescription`, `lyrics`, `style`, `title` (+ historiques d'annulation) | reste au parent : tout le monde les lit |
 | vue | `createView`, `showAdvanced`, `showLmParams` | reste |
 | graine | `randomSeed`, `seed` | restent : leur propre logique (graine par tâche, `jobSeed`, tirage à la bascule) |
-| modèle de langue | `lmBackend`, `lmModel`, `activeLmModel`, `useOpenRouter`, `lastOpenRouterModelId`, `lmOnDisk`, `lmApplyError`, `serverPollSeen` | **hook `useLmState`** : chargement, application, sondage du serveur |
-| modèle DiT | `selectedModel`, `modelSwitchStatus`, `modelLoadingState`, `fetchedModels`, `reuseModelChoice`, `requestedModel`, `maxDurationWithLm`, `maxDurationWithoutLm`, `loraLoaded` | **hook `useModelState`** avec le sondage (l'effet de ~70 lignes) |
+| OpenRouter | `lastOpenRouterModelId` | reste : lu par le pré-vol et la requête |
+| modèle | `reuseModelChoice`, `requestedModel`, `loraLoaded` | restent : le choix Charger / Garder de Réutiliser, la demande passée au menu, l'état du LoRA |
 | audio / tâche | `audioCodes`, `repaintingStart`, `repaintingEnd`, `taskType` | rejoindre `useAudioSource` |
 | pochette IA | `useAiCover` | reste : préférence gardée dans le navigateur (`aiCoverStorage`), ni chanson ni serveur |
 | pré-vol | `preflightFailed`, `localPreflightFailed` | rejoindre `useGenerateClick` |
@@ -89,18 +93,17 @@ Les 35 `useState`, par famille :
 |---|---|
 | contenu et historiques d'annulation | 129 – 175 |
 | réglages (`useGenerationSettings`) | 176 |
-| états LM, audio, modèle | 195 – 400 |
-| sondage du serveur et du modèle | ~325 – 385 |
-| `applyModelDefaults` / `selectModel` | 437 – 510 |
-| restauration : fichier de paramètres, chanson (Reuse) | ~516 – 620 |
-| préparation de la requête, `useGenerateClick` | 820 – 890 |
-| rendu (`return`) | 891 |
-| `<ModelMenu />`, `<CreateModeSwitch />` | 934 – 970 |
-| description du morceau | ~1020 |
-| `<AudioSlot />` | 1060 |
-| `<LyricsField />`, `<VocalSettings />`, LRC, `<StyleField />` | 1092 – 1170 |
-| titre | ~1171 |
-| `<LoraPanel />`, `<AdvancedSettings />` | 1276 – 1325 |
+| `useLmState` | 213 |
+| `useEngineModel` | 280 |
+| `applyModelDefaults` / `selectModel` | 345 – 400 |
+| restauration : fichier de paramètres, chanson (Reuse) | ~424 – 500 |
+| préparation de la requête, `useGenerateClick` | 642 – 710 |
+| rendu (`return`) | 713 |
+| `<ModelMenu />`, `<CreateModeSwitch />` | 756 – 790 |
+| `<AudioSlot />` | 882 |
+| `<LyricsField />`, `<VocalSettings />`, LRC, `<StyleField />` | 914 – 990 |
+| titre | ~993 |
+| `<LoraPanel />`, `<AdvancedSettings />` | 1098 – 1150 |
 
 Ces numéros bougent à chaque modification : des repères, pas des adresses.
 
@@ -114,13 +117,17 @@ Ces numéros bougent à chaque modification : des repères, pas des adresses.
    paramètres lit ceux que le moteur nomme, et le genre de la voix, qui avait
    un chemin vers la chanson sans être ni envoyé ni gardé, l'est maintenant.
 2. ~~**Bloc audio en composant**~~ — fait le 3 décembre (`AudioSlot.tsx`).
-3. **`useLmState`** et **`useModelState`** : les deux sondages et
-   l'application des réglages LM. Plus couplé (le sondage restaure aussi des
-   réglages, le pré-vol lit le LM actif) : à faire avec des tests de panneau
-   comme `modelDefaults.panel.test.tsx` avant de déplacer.
+3. ~~**`useLmState`** et **`useEngineModel`**~~ — fait le 3 décembre. Les
+   tests de panneau d'abord (`engineSync.panel.test.tsx`, 6 cas, chacun mis
+   en échec par une panne volontaire du code d'origine), puis le déplacement :
+   les mêmes tests passent, et les mêmes pannes faites dans les hooks les font
+   toujours échouer.
 
-Rien ne presse : le panneau est passé de 4 074 à 1 424 lignes et
-chaque morceau sorti a ses tests.
+Les trois suites sont faites : le panneau est passé de 4 074 à 1 246 lignes
+et chaque morceau sorti a ses tests. Pistes restantes, sans urgence :
+l'audio et la tâche (`audioCodes`, `repaintingStart` / `End`, `taskType`)
+vers `useAudioSource`, et le pré-vol (`preflightFailed`…) vers
+`useGenerateClick`.
 
 ---
 

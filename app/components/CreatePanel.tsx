@@ -20,8 +20,6 @@ import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import type { TranslationKey } from '../i18n/translations';
 import { generateApi, settingsApi } from '../services/api';
-import { applyLmSettings, lmOnDiskFrom } from '../services/lmSwitch';
-import { watchEngineLimits, pickMaxDuration } from '../services/engineLimits';
 import { fillTemplate } from '../utils/fillTemplate';
 import { EditableSlider } from './EditableSlider';
 import { GenerationStatusPanel } from './GenerationStatusPanel';
@@ -36,6 +34,8 @@ import { type AudioModeId } from './audioModes';
 import { buildGenerationPayload, songFields, type JobSlot, type PayloadState } from './generationPayload';
 import { useGenerateClick } from './useGenerateClick';
 import { useAiAssist } from './useAiAssist';
+import { useLmState } from './useLmState';
+import { useEngineModel } from './useEngineModel';
 import { LyricsField } from './LyricsField';
 import { AudioSlot } from './AudioSlot';
 import { AdvancedSettings } from './AdvancedSettings';
@@ -209,25 +209,12 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       return next;
     });
   };
-  const [lmBackend, setLmBackend] = useState<'pt' | 'vllm'>('pt');
-  const [lmModel, setLmModel] = useState('');
-  // Tracks the *actual* LM model loaded on the backend (server-reported, distinct
-  // from `lmModel` which represents the user-selected target). Empty string means
-  // no local LM is currently loaded.
-  const [activeLmModel, setActiveLmModel] = useState('');
-  // True after the first successful server poll — used to defer the default-ON
-  // toggle effect so we don't race against the initial render state.
-  const [serverPollSeen, setServerPollSeen] = useState<boolean>(false);
-
-  // OpenRouter (LLM provider) integration
-  const [useOpenRouter, setUseOpenRouter] = useState<boolean>(() => {
-    const stored = llmStorage.getUseOpenRouter();
-    // Default ON when never set: in `run-no-lm.bat` the local LM is unavailable
-    // so the AI buttons must route through OpenRouter to do anything at all.
-    // Users on `run.bat` who want the local LM can flip the toggle off in one
-    // click; the choice is then persisted.
-    return stored ?? true;
-  });
+  // The language model: chosen, loaded in the engine, on disk, OpenRouter instead (useLmState.ts).
+  const lm = useLmState({ t, tf });
+  const {
+    lmBackend, setLmBackend, lmModel, setLmModel, activeLmModel, lmEditingRef, lmOnDisk, lmApplyError,
+    useOpenRouter, setUseOpenRouter,
+  } = lm;
   const [lastOpenRouterModelId, setLastOpenRouterModelId] = useState<string | null>(null);
 
   // Local AI cover (SDXL Turbo, GPU) — independent toggle, default OFF.
@@ -277,19 +264,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   React.useEffect(() => { localStorage.setItem('ace-style', style); }, [style]);
   React.useEffect(() => { localStorage.setItem('ace-title', title); }, [title]);
 
-  // OpenRouter: default toggle ON in no-LM mode (only if user hasn't explicitly set it).
-  // Gated on serverPollSeen so we don't race against the initial render —
-  // the initial activeLmModel='' is meaningless until the server has replied.
-  useEffect(() => {
-    if (!serverPollSeen) return;
-    if (llmStorage.getUseOpenRouter() === null && !activeLmModel) {
-      setUseOpenRouter(true);
-    }
-  }, [serverPollSeen, activeLmModel]);
-
-  // OpenRouter: persist toggle on every change
-  useEffect(() => { llmStorage.setUseOpenRouter(useOpenRouter); }, [useOpenRouter]);
-
   // Load settings on mount (once)
   const settingsLoadedOnceRef = useRef(false);
   React.useEffect(() => {
@@ -302,80 +276,14 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     }).catch(() => { settingsLoadedRef.current = true; });
   }, [token]);
 
-  // Model selection
-  const [selectedModel, setSelectedModel] = useState<string>(() => {
-    return localStorage.getItem('ace-model') || 'acestep-v15-xl-turbo-bf16';
-  });
-  const selectedModelRef = useRef(selectedModel);
-  selectedModelRef.current = selectedModel;
-  // Set below, next to the model settings (applyModelDefaults); the poll calls it through this ref.
+  // The engine: the model shown, its state, the models it offers, the longest song (useEngineModel.ts). Its poll shows
+  // the model the engine runs, with that model's settings: through selectModel, set below with the settings.
   const selectModelRef = useRef<(model: string, options?: { keepSettings?: boolean }) => void>(() => {});
-  const [modelSwitchStatus, setModelSwitchStatus] = useState<string | null>(null);
-  const [modelLoadingState, setModelLoadingState] = useState<{ state: string; model: string; connected?: boolean; activeModel?: string; backendDown?: boolean }>({ state: 'ready', model: '', connected: false, backendDown: true });
-  // When true, user is editing LM settings — don't overwrite with server values
-  const lmEditingRef = useRef(false);
-  // Mirrors modelSwitchStatus so the poll interval below (set up once with
-  // an empty dependency array) always reads the live value instead of the
-  // `null` it would otherwise capture forever in its closure.
-  const modelSwitchStatusRef = useRef(modelSwitchStatus);
-  useEffect(() => { modelSwitchStatusRef.current = modelSwitchStatus; }, [modelSwitchStatus]);
-
-  // Poll model loading status every 2s
-  React.useEffect(() => {
-    const poll = setInterval(async () => {
-      try {
-        const res = await fetch('/api/generate/model-status');
-        if (res.ok) {
-          const data = await res.json();
-          setModelLoadingState({ ...data, backendDown: false });
-          // Sync selectedModel with real active model (only when ready + connected)
-          // Don't override during model switch (user already selected the target).
-          // Read from the ref (always current), NOT the `modelSwitchStatus` state —
-          // this effect only runs once ([] deps), so the state would otherwise stay
-          // stuck at its initial `null` value forever and this guard would never work.
-          if (data.state === 'ready' && data.activeModel && data.connected && !modelSwitchStatusRef.current) {
-            // The engine runs another model than the one shown (at start, or switched elsewhere): show it, with its settings.
-            if (selectedModelRef.current !== data.activeModel) {
-              localStorage.setItem('ace-model', data.activeModel);
-              selectModelRef.current(data.activeModel);
-            }
-            // Sync LM from server — unless user is actively editing settings
-            if (!lmEditingRef.current) {
-              if (data.activeLmModel) setLmModel(data.activeLmModel);
-              if (data.activeLmBackend) setLmBackend(data.activeLmBackend);
-            }
-            // Always track the *actual* loaded LM (independent of editing state).
-            // Empty string when backend reports no LM available.
-            setActiveLmModel(typeof data.activeLmModel === 'string' ? data.activeLmModel : '');
-            // Mark that at least one server poll has completed successfully so the
-            // default-ON toggle effect can evaluate against real server state.
-            setServerPollSeen(true);
-          }
-          // During loading, show the target model
-          if (data.state === 'loading' && data.model && data.model !== selectedModelRef.current) {
-            selectModelRef.current(data.model);
-          }
-          // Refresh models list
-          const modelsRes = await fetch('/api/generate/models');
-          if (modelsRes.ok) {
-            const modelsData = await modelsRes.json();
-            if (modelsData.models) setFetchedModels(modelsData.models);
-            { const lm = lmOnDiskFrom(modelsData.lm_models); if (lm) setLmOnDisk(lm); }
-          }
-        }
-      } catch {
-        // Backend not reachable
-        setModelLoadingState(prev => ({ ...prev, connected: false, backendDown: true }));
-      }
-    }, 2000);
-    return () => clearInterval(poll);
-  }, []);
+  const {
+    selectedModel, setSelectedModel, modelSwitchStatus, setModelSwitchStatus, modelLoadingState, fetchedModels,
+    setFetchedModels, activeMaxDuration,
+  } = useEngineModel({ lm, selectModel: (model, options) => selectModelRef.current(model, options), isGenerating });
   
-  // Available models fetched from backend
-  const [fetchedModels, setFetchedModels] = useState<{ name: string; is_active: boolean; is_preloaded: boolean }[]>([]);
-  // Les LM présents sur le disque (null tant que le serveur ne l'a pas dit) et le dernier échec d'« Appliquer les réglages du LM ».
-  const [lmOnDisk, setLmOnDisk] = useState<string[] | null>(null);
-  const [lmApplyError, setLmApplyError] = useState<string | null>(null);
 
   // Fallback model list when backend is unavailable
   // Model metadata
@@ -484,7 +392,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     setSelectedModel(model);
     if (!options?.keepSettings) applyModelDefaults(model);
   };
-  // The poll and refreshModels run from closures made once: they read the current model and action through refs.
+  // The engine's poll and refreshModels call it through this ref (useEngineModel).
   selectModelRef.current = selectModel;
   // The model shown at start gets its settings once (later choices go through selectModel).
   useEffect(() => { applyModelDefaults(selectedModel); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -578,70 +486,12 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
         setReuseModelChoice({ model: p.ditModel, settings: model });
       }
       if (p.seed !== undefined && p.seed >= 0) { setSeed(p.seed); setRandomSeed(false); }
-      if (p.lmModel || p.lmBackend) {
-        if (p.lmModel) setLmModel(p.lmModel);
-        if (p.lmBackend) setLmBackend(p.lmBackend);
-        lmEditingRef.current = true;
-      }
+      lm.keepUntilApplied(p.lmModel, p.lmBackend);
     }
   }, [initialData]);
 
 
 
-  const refreshModels = useCallback(async () => {
-    try {
-      const modelsRes = await fetch('/api/generate/models');
-      if (modelsRes.ok) {
-        const data = await modelsRes.json();
-        const models = data.models || [];
-        { const lm = lmOnDiskFrom(data.lm_models); if (lm) setLmOnDisk(lm); }
-        if (models.length > 0) {
-          setFetchedModels(models);
-          // Always sync to the backend's active model
-          const active = models.find((m: any) => m.is_active);
-          if (active && active.name !== selectedModelRef.current) {
-            localStorage.setItem('ace-model', active.name);
-            selectModelRef.current(active.name);
-          }
-        }
-      }
-    } catch {
-      // ignore - will use fallback model list
-    }
-  }, []);
-
-  useEffect(() => {
-    const loadModelsAndLimits = async () => {
-      await refreshModels();
-    };
-
-    loadModelsAndLimits();
-  }, []);
-
-  // The longest song depends on the machine (its GPU memory, and the language model): the server reads it from the
-  // engine, which may still be starting. 240 s is only what the slider allows until the engine has answered.
-  useEffect(() => watchEngineLimits(
-    () => fetch('/api/generate/limits'),
-    ({ withLm, withoutLm }) => {
-      setMaxDurationWithLm(withLm);
-      setMaxDurationWithoutLm(withoutLm);
-    },
-  ), []);
-
-  // Re-fetch models after generation completes to update active model
-  const prevIsGeneratingRef = useRef(isGenerating);
-  useEffect(() => {
-    if (prevIsGeneratingRef.current && !isGenerating) {
-      void refreshModels();
-    }
-    prevIsGeneratingRef.current = isGenerating;
-  }, [isGenerating, refreshModels]);
-
-  // The limit follows the language model being loaded in the engine (activeLmModel, polled), not the thinking switch.
-  const activeMaxDuration = pickMaxDuration(
-    { withLm: maxDurationWithLm, withoutLm: maxDurationWithoutLm },
-    serverPollSeen ? !!activeLmModel : null,
-  );
 
   useEffect(() => {
     if (duration > activeMaxDuration) {
@@ -785,36 +635,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
           ? t('durationFromSourcePending')
           : trackModeBlock;
 
-  // Extrait du bloc JSX inline d'origine (bouton "Appliquer les reglages
-  // LM") lors de l'extraction de LmSettings.tsx — logique metier, reste
-  // ici plutot que dans le composant presentationnel, transmise comme
-  // simple callback.
-  const handleApplyLmSettings = async () => {
-    if (!token || !lmModel) return;
-    const lmName = `LM ${lmModel.replace('acestep-5Hz-lm-', '')}`;
-    const applying = `${tf('applyingLmSettings', 'Restarting pipeline')}...`;
-    setLmApplyError(null);
-    setModelSwitchStatus(applying);
-    // Un LM absent du disque est téléchargé d'abord (avant, il ne pouvait pas être choisi depuis l'interface), puis chargé.
-    const result = await applyLmSettings({
-      token, selectedModel, lmModel, lmBackend, lmOnDisk,
-      onProgress: (progress) => setModelSwitchStatus(
-        progress.kind === 'applying' ? applying
-          : progress.percent !== undefined ? `⬇ ${progress.percent}%`
-          : fillTemplate(t('downloadingModelNamed'), { name: lmName }),
-      ),
-    });
-    setModelSwitchStatus('');
-    if (!('stage' in result)) {
-      lmEditingRef.current = false; // re-sync from server on next poll
-    } else {
-      setLmApplyError(result.stage === 'download'
-        ? fillTemplate(t('lmDownloadFailed'), { name: lmName })
-        : fillTemplate(t('modelSwitchFailed'), { name: lmName, reason: result.reason }));
-      setTimeout(() => setLmApplyError(null), 15000);
-    }
-    fetch('/api/generate/models').then(r => r.json()).then(d => { const lm = lmOnDiskFrom(d.lm_models); if (lm) setLmOnDisk(lm); }).catch(() => {});
-  };
+  // "Apply LM settings" (useLmState): its progress shows as the model switch status.
+  const handleApplyLmSettings = () => lm.applySettings({ token, selectedModel, setStatus: setModelSwitchStatus });
 
   // What a click sends: the song's fields and the request of each job, once the pre-flight draft (if any) is known.
   const prepareRequest = (d: SongDraft | null) => {
