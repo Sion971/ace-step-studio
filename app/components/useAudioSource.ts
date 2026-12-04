@@ -44,7 +44,6 @@ export interface UseAudioSourceOptions {
   onImportCreated?: (trackId: string) => Promise<void> | void;
   pendingAudioSelection?: PendingAudioSelection | null;
   onAudioSelectionApplied?: () => void;
-  setTaskType: Setter<string>;
   setAudioCoverStrength: Setter<number>;
   setCoverNoiseStrength: Setter<number>;
   /** Opens the analysis window for an audio just imported, when that option is on. */
@@ -77,10 +76,17 @@ export interface UseAudioSourceOptions {
 
 export function useAudioSource({
   token, createdSongs, importedSongs, onReferenceTracksChanged, onImportCreated, pendingAudioSelection, onAudioSelectionApplied,
-  setTaskType, setAudioCoverStrength, setCoverNoiseStrength, offerAnalysis, analysisAuto, reversedSuffix, speedLabel, extendedSuffix,
+  setAudioCoverStrength, setCoverNoiseStrength, offerAnalysis, analysisAuto, reversedSuffix, speedLabel, extendedSuffix,
   title, setTitle, style, setStyle, lyrics, setLyrics, bpm, setBpm, keyScale, setKeyScale, timeSignature, setTimeSignature,
   vocalLanguage, setVocalLanguage, instrumental, setInstrumental,
 }: UseAudioSourceOptions) {
+  // The task the audio sets for the engine (text2music without audio, cover, repaint, lego...), the region of the
+  // waveform (repaint, Lego, Crop: seconds, end -1 for the end of the audio) and the audio codes of the Advanced
+  // settings. A parameters file sets them too (CreatePanel's handleLoadParamsFile).
+  const [taskType, setTaskType] = useState('text2music');
+  const [repaintingStart, setRepaintingStart] = useState(0);
+  const [repaintingEnd, setRepaintingEnd] = useState(-1);
+  const [audioCodes, setAudioCodes] = useState('');
   const [referenceAudioUrl, setReferenceAudioUrl] = useState('');
   const [sourceAudioUrl, setSourceAudioUrl] = useState('');
   const [referenceAudioTitle, setReferenceAudioTitle] = useState('');
@@ -752,6 +758,7 @@ export function useAudioSource({
   }, [showAudioMenu]);
 
   return {
+    taskType, setTaskType, repaintingStart, setRepaintingStart, repaintingEnd, setRepaintingEnd, audioCodes, setAudioCodes,
     activeAudioDuration, activeAudioElRef, activeAudioInputRef, activeAudioMode, activeAudioPlaying, activeAudioTime,
     activeAudioTitle, activeAudioUrl, audioAddMenuRef, audioMenuRef, audioModalTab, audioModalTarget, audioMode,
     audioTarget, cancelTranscription, changeAudioMode, clearActiveAudio, deleteReferenceTrack, fetchReferenceTracks,

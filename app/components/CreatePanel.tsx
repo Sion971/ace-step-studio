@@ -225,15 +225,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // LM Parameters (under Expert)
   const [showLmParams, setShowLmParams] = useState(false);
 
-  // Expert Parameters (now in Advanced section)
-  const [audioCodes, setAudioCodes] = useState('');
-  const [repaintingStart, setRepaintingStart] = useState(0);
-  const [repaintingEnd, setRepaintingEnd] = useState(-1);
-  const [taskType, setTaskType] = useState('text2music');
-
-  const [maxDurationWithLm, setMaxDurationWithLm] = useState(240);
-  const [maxDurationWithoutLm, setMaxDurationWithoutLm] = useState(240);
-
   // LoRA — l'état complet vit dans <LoraPanel />, seul loraLoaded remonte ici
   // (paramètres de génération + désactivation de thinking/useAdg).
   const [loraLoaded, setLoraLoaded] = useState(false);
@@ -291,11 +282,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // Check if model is a turbo variant (no CFG, max ~20 steps, euler only)
   const turboActive = isTurboModel(selectedModel);
 
-  // Vrai quand le dernier clic a genere malgre un pre-vol en echec : les
-  // paroles manqueront. Sans ce signal, l'echec n'apparaissait que dans la
-  // console du navigateur.
-  const [preflightFailed, setPreflightFailed] = useState(false);
-  const [localPreflightFailed, setLocalPreflightFailed] = useState(false);
   // Fenetre « Analyser l'audio » : s'ouvre toute seule pour un fichier importe ou un enregistrement (si l'option est active),
   // jamais pour un audio pris dans la bibliotheque ; le bouton du lecteur l'ouvre a la demande.
   const [analysisTarget, setAnalysisTarget] = useState<{ url: string; title: string } | null>(null);
@@ -313,7 +299,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // The audio field (reference / source, mode menu, library, uploads, what a cover takes from its source): useAudioSource.ts.
   const audioSource = useAudioSource({
     token, createdSongs, importedSongs, onReferenceTracksChanged, onImportCreated, pendingAudioSelection, onAudioSelectionApplied,
-    setTaskType, setAudioCoverStrength, setCoverNoiseStrength, offerAnalysis, analysisAuto,
+    setAudioCoverStrength, setCoverNoiseStrength, offerAnalysis, analysisAuto,
     reversedSuffix: t('reversedSuffix'),
     speedLabel: (factor: number) => `×${factor.toLocaleString(language)}`,
     extendedSuffix: t('extendedSuffix'),
@@ -332,6 +318,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     showAudioModal, sourceAudioRef, sourceAudioTitle, sourceAudioUrl, sourceDuration, sourceInputRef, toggleAudio,
     uploadError, uploadReferenceTrack, useReferenceTrack, processingKind, processError,
     speedFactor, speedKeepPitch, chooseSpeed, cropDone, cropSource, extendSeconds, setExtendSeconds,
+    taskType, setTaskType, repaintingStart, setRepaintingStart, repaintingEnd, setRepaintingEnd, audioCodes, setAudioCodes,
   } = audioSource;
 
 
@@ -664,12 +651,13 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   };
 
   // The click on Create: guards, placeholder cards, pre-flight queue, then one submission per job (useGenerateClick.ts).
-  const handleGenerate = useGenerateClick({
+  // The pre-flight flags it returns are shown under the Create button.
+  const { handleGenerate, preflightFailed, localPreflightFailed } = useGenerateClick({
     blocked: Boolean(descriptionCannotBeUsed || coverModeMissingSource || trackModeBlock),
     preflightWillRun, localPreflightWillRun, payloadValidWithoutDraft, token,
     bulkCount, setBulkCount, randomSeed, seed, title: sentTitle, style: sentStyle, lyrics: sentLyrics, songDescription, selectedModel,
     vocalLanguage, instrumental, duration: sentMetadata.duration, thinking, lmTemperature, lmTopK, lmTopP,
-    setPreflightFailed, setLocalPreflightFailed, setLastOpenRouterModelId, prepareRequest, onGenerate,
+    setLastOpenRouterModelId, prepareRequest, onGenerate,
     incrementPendingClicks, decrementPendingClicks, createTempSongForClick, removeTempSongForClick,
     updateTempSongForClick, registerPreflightAbort, unregisterPreflightAbort, waitForJobsToDrain,
   });

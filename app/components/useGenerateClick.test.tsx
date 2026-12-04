@@ -5,8 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const createSample = vi.fn();
 vi.mock('../services/api', () => ({ generateApi: { createSample: (...args: unknown[]) => createSample(...args) } }));
+const orGenerate = vi.fn();
+vi.mock('../services/llm/openrouter', () => ({
+  OpenRouterProvider: class { generate(...args: unknown[]) { return orGenerate(...args); } },
+}));
 
-import { useGenerateClick, type GenerateClickOptions } from './useGenerateClick';
+import { useGenerateClick, type GenerateClick, type GenerateClickOptions } from './useGenerateClick';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -18,7 +22,7 @@ function setup(over: Partial<GenerateClickOptions> = {}) {
     token: 'tok', bulkCount: 1, setBulkCount: vi.fn(), randomSeed: false, seed: 42, title: 'Song', style: 'piano',
     lyrics: '', songDescription: '', selectedModel: 'turbo', vocalLanguage: 'fr', instrumental: false, duration: -1,
     thinking: false, lmTemperature: 0.8, lmTopK: 0, lmTopP: 0.9,
-    setPreflightFailed: vi.fn(), setLocalPreflightFailed: vi.fn(), setLastOpenRouterModelId: vi.fn(),
+    setLastOpenRouterModelId: vi.fn(),
     prepareRequest: vi.fn((draft) => (job) => ({ title: `${draft?.caption ?? 'typed'}#${job.index}`, seed: job.seed, _tempId: job.tempId }) as never),
     onGenerate: vi.fn(async (p: { title?: string }) => { calls.push(`sent ${p.title}`); }),
     incrementPendingClicks: vi.fn((k) => calls.push(`+${k}`)),
@@ -30,15 +34,21 @@ function setup(over: Partial<GenerateClickOptions> = {}) {
     waitForJobsToDrain: vi.fn(async () => {}),
     ...over,
   };
-  let click: () => Promise<void> = async () => {};
-  function Probe() { click = useGenerateClick(options); return null; }
+  let state: GenerateClick | null = null;
+  function Probe() { state = useGenerateClick(options); return null; }
   const root = createRoot(document.createElement('div'));
   act(() => root.render(<Probe />));
-  return { options, calls, click: () => click(), unmount: () => act(() => root.unmount()) };
+  return {
+    options, calls,
+    click: () => act(async () => { await state!.handleGenerate(); }),
+    /** The pre-flight flags after the last render. */
+    flags: () => ({ preflightFailed: state!.preflightFailed, localPreflightFailed: state!.localPreflightFailed }),
+    unmount: () => act(() => root.unmount()),
+  };
 }
 
 describe('useGenerateClick', () => {
-  afterEach(() => { createSample.mockReset(); });
+  afterEach(() => { createSample.mockReset(); orGenerate.mockReset(); });
 
   it('does nothing while a reason not to start is shown', async () => {
     const h = setup({ blocked: true });
@@ -88,7 +98,7 @@ describe('useGenerateClick', () => {
     await h.click();
     expect(h.options.onGenerate).not.toHaveBeenCalled();
     expect(h.calls).toEqual(expect.arrayContaining(['-2', 'remove tmp1', 'remove tmp2']));
-    expect(h.options.setLocalPreflightFailed).toHaveBeenCalledWith(true);
+    expect(h.flags()).toEqual({ preflightFailed: false, localPreflightFailed: true });
     h.unmount();
   });
 
@@ -97,7 +107,29 @@ describe('useGenerateClick', () => {
     const h = setup({ localPreflightWillRun: true, payloadValidWithoutDraft: true });
     await h.click();
     expect(h.calls).toContain('sent typed#0');
-    expect(h.options.setLocalPreflightFailed).toHaveBeenCalledWith(true);
+    expect(h.flags().localPreflightFailed).toBe(true);
+    // The next click starts by clearing what the last one said.
+    createSample.mockResolvedValue({ caption: 'lm', lyrics: 'la la' });
+    await h.click();
+    expect(h.flags().localPreflightFailed).toBe(false);
+    h.unmount();
+  });
+
+  it('OpenRouter pre-flight that fails with a style typed: generates without the lyrics and says so', async () => {
+    orGenerate.mockRejectedValue(new Error('401'));
+    const h = setup({ preflightWillRun: true, payloadValidWithoutDraft: true, songDescription: 'a song about rain' });
+    await h.click();
+    expect(h.calls).toContain('sent typed#0');
+    expect(h.flags()).toEqual({ preflightFailed: true, localPreflightFailed: false });
+    h.unmount();
+  });
+
+  it('OpenRouter pre-flight that fails with nothing typed: nothing is sent, and no "generated without lyrics" warning', async () => {
+    orGenerate.mockRejectedValue(new Error('401'));
+    const h = setup({ preflightWillRun: true, payloadValidWithoutDraft: false, style: '', songDescription: 'a song about rain' });
+    await h.click();
+    expect(h.options.onGenerate).not.toHaveBeenCalled();
+    expect(h.flags().preflightFailed).toBe(false);
     h.unmount();
   });
 });

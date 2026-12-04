@@ -6,7 +6,7 @@
 //   - one submission per job, each waiting for the server to take the previous one, so the songs come out in order;
 //   - the release of every slot and card on a failure.
 // The request itself is built by the panel (prepareRequest, see generationPayload.ts) once the draft is known.
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { GenerationParams, Song } from '../types';
 import type { SongDraft } from '../services/llm/types';
 import { OpenRouterProvider } from '../services/llm/openrouter';
@@ -40,8 +40,6 @@ export interface GenerateClickOptions {
   lmTemperature: number;
   lmTopK: number;
   lmTopP: number;
-  setPreflightFailed: (failed: boolean) => void;
-  setLocalPreflightFailed: (failed: boolean) => void;
   setLastOpenRouterModelId: (id: string | null) => void;
   prepareRequest: (draft: SongDraft | null) => (job: JobSlot) => GenerationParams;
   onGenerate: (params: GenerationParams) => void | Promise<void>;
@@ -55,7 +53,16 @@ export interface GenerateClickOptions {
   waitForJobsToDrain?: () => Promise<void>;
 }
 
-export function useGenerateClick(options: GenerateClickOptions): () => Promise<void> {
+/** The click handler, and what the last click's pre-flight left to say (shown under the Create button). */
+export interface GenerateClick {
+  handleGenerate: () => Promise<void>;
+  /** OpenRouter did not answer: the song was generated without its lyrics. */
+  preflightFailed: boolean;
+  /** The local language model could not expand the description (generated without it, or nothing started). */
+  localPreflightFailed: boolean;
+}
+
+export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
   // FIFO queue for OR pre-flight LLM calls — bulk clicks chain through this
   // ref so the LLM hits one request at a time AND each click waits for the
   // previous track's full completion (audio + cover) before its own LLM
@@ -68,13 +75,19 @@ export function useGenerateClick(options: GenerateClickOptions): () => Promise<v
   const {
     blocked, preflightWillRun, localPreflightWillRun, payloadValidWithoutDraft, token, bulkCount, setBulkCount,
     randomSeed, seed, title, style, lyrics, songDescription, selectedModel, vocalLanguage, instrumental, duration,
-    thinking, lmTemperature, lmTopK, lmTopP, setPreflightFailed, setLocalPreflightFailed, setLastOpenRouterModelId,
+    thinking, lmTemperature, lmTopK, lmTopP, setLastOpenRouterModelId,
     prepareRequest, onGenerate, incrementPendingClicks, decrementPendingClicks, createTempSongForClick,
     removeTempSongForClick, updateTempSongForClick, registerPreflightAbort, unregisterPreflightAbort,
     waitForJobsToDrain,
   } = options;
 
-  return async () => {
+  // Vrai quand le dernier clic a genere malgre un pre-vol en echec : les
+  // paroles manqueront. Sans ce signal, l'echec n'apparaissait que dans la
+  // console du navigateur. Each click starts by clearing both.
+  const [preflightFailed, setPreflightFailed] = useState(false);
+  const [localPreflightFailed, setLocalPreflightFailed] = useState(false);
+
+  const handleGenerate = async () => {
     // Per-click LLM draft from pre-flight (used to populate effStyle/effLyrics/etc
     // and the AI cover prompt). null = pre-flight either didn't run
     // (custom mode or local LM available) or failed (we'd have early-returned).
@@ -358,4 +371,6 @@ export function useGenerateClick(options: GenerateClickOptions): () => Promise<v
     // after beginPollingJob). Releasing here would cause a 1→0→1 blink while
     // the POST is still in flight.
   };
+
+  return { handleGenerate, preflightFailed, localPreflightFailed };
 }
