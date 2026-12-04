@@ -91,14 +91,20 @@ export function useEngineModel({ lm, selectModel, isGenerating }: Options) {
           }
           // Refresh models list, when the engine's state has changed or it has not been read for a while
           const modelsKey = [data.state, data.model, data.activeModel, data.activeLmModel, data.connected].join('|');
+          // In its own try: the state has just answered, so a slow list (the server scanning the disk) must not
+          // mark the engine as off. Not read: lastModelsKey is unchanged, so the next poll asks again.
           if (modelsKey !== lastModelsKey || Date.now() - lastModelsAt >= MODELS_EVERY_MS) {
-            const modelsRes = await get('/api/generate/models');
-            if (modelsRes.ok) {
-              const modelsData = await modelsRes.json();
-              if (modelsData.models) setFetchedModels(modelsData.models);
-              { const onDisk = lmOnDiskFrom(modelsData.lm_models); if (onDisk) lmRef.current.setLmOnDisk(onDisk); }
-              lastModelsKey = modelsKey;
-              lastModelsAt = Date.now();
+            try {
+              const modelsRes = await get('/api/generate/models');
+              if (modelsRes.ok) {
+                const modelsData = await modelsRes.json();
+                if (modelsData.models) setFetchedModels(modelsData.models);
+                { const onDisk = lmOnDiskFrom(modelsData.lm_models); if (onDisk) lmRef.current.setLmOnDisk(onDisk); }
+                lastModelsKey = modelsKey;
+                lastModelsAt = Date.now();
+              }
+            } catch {
+              // No answer within POLL_TIMEOUT_MS: kept as it was, asked again at the next poll
             }
           }
         }

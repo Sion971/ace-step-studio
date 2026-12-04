@@ -37,6 +37,8 @@ let server: {
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
 let hang = false;
+/** The models list does not answer (the server scanning a slow disk), while the state does. */
+let hangModels = false;
 let releaseHang: () => void = () => {};
 const calls = (part: string) => (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(([u]) => String(u).includes(part)).length;
 
@@ -55,6 +57,7 @@ beforeEach(() => {
   applyLmSettings.mockReset();
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   hang = false;
+  hangModels = false;
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
     if (u.includes('/model-status')) {
@@ -68,7 +71,14 @@ beforeEach(() => {
       }
       return json(server.status);
     }
-    if (u.includes('/api/generate/models')) return json(server.models);
+    if (u.includes('/api/generate/models')) {
+      if (hangModels) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        });
+      }
+      return json(server.models);
+    }
     if (u.includes('/api/generate/limits')) return json(server.limits);
     return json({});
   }));
@@ -233,6 +243,28 @@ describe('the poll of the engine', () => {
     hang = false;
     await poll();
     expect(calls('/model-status')).toBe(3);
+    expect(container.textContent).not.toContain(en.backendOff);
+  });
+
+  it('a models list without answer does not make the engine look off, and is read again', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    await render();
+    await poll(); // the engine answers, the list is read
+    expect(container.textContent).not.toContain(en.backendOff);
+    const before = calls('/api/generate/models');
+    hangModels = true;
+    server.status = { ...server.status, activeLmModel: LM17 }; // the state changed: the list is asked
+    await poll();
+    expect(calls('/api/generate/models')).toBe(before + 1);
+    await act(async () => { vi.advanceTimersByTime(8000); });
+    await flush();
+    expect(container.textContent).not.toContain(en.backendOff); // the state answered: the engine is there
+    hangModels = false;
+    await poll();
+    expect(calls('/api/generate/models')).toBe(before + 2); // not read the first time: asked again
+    await poll();
+    expect(calls('/api/generate/models')).toBe(before + 2); // read: not asked again
     expect(container.textContent).not.toContain(en.backendOff);
   });
 
