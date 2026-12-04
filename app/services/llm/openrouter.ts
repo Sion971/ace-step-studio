@@ -1,4 +1,5 @@
-import { OpenRouter } from '@openrouter/sdk';
+// The SDK (with zod, about 1.4 MB of source) is loaded on the first OpenRouter call, not with the first screen.
+import type { OpenRouter } from '@openrouter/sdk';
 import { llmStorage } from './storage';
 import { buildGenerate, buildFormat, type ChatMessage } from './prompts';
 import { extractPartial } from './partialJson';
@@ -65,7 +66,8 @@ function mapErrorToCode(err: any): ErrorCode {
   return 'NETWORK';
 }
 
-function makeClient(apiKey: string): OpenRouter {
+async function makeClient(apiKey: string): Promise<OpenRouter> {
+  const { OpenRouter } = await import('@openrouter/sdk');
   return new OpenRouter({
     apiKey,
     httpReferer: PROJECT_HEADERS.httpReferer,
@@ -105,12 +107,12 @@ async function listModels(client: OpenRouter, apiKey: string, force = false): Pr
 
 export async function refreshModelList(apiKey: string): Promise<any[]> {
   if (!apiKey) return [];
-  return listModels(makeClient(apiKey), apiKey, true);
+  return listModels(await makeClient(apiKey), apiKey, true);
 }
 
 export async function getModelList(apiKey: string): Promise<any[]> {
   if (!apiKey) return [];
-  return listModels(makeClient(apiKey), apiKey, false);
+  return listModels(await makeClient(apiKey), apiKey, false);
 }
 
 export async function testApiKey(apiKey: string, model?: string): Promise<{ ok: true }> {
@@ -167,7 +169,7 @@ export class OpenRouterProvider {
     if (!cfg.apiKey) throw new OpenRouterError('KEY_MISSING', 'OpenRouter API key not set');
     if (!cfg.model) throw new OpenRouterError('MODEL_UNAVAILABLE', 'OpenRouter model not selected — pick one from the list');
 
-    const client = makeClient(cfg.apiKey);
+    const client = await makeClient(cfg.apiKey);
 
     // Adaptive request body: only forward params the chosen model declares
     // support for in its OpenRouter `supported_parameters` field.

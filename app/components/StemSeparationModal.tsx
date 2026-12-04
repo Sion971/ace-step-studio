@@ -7,12 +7,13 @@
  * progression, puis chaque stem avec lecture et telechargement individuel.
  * ==========================================================================*/
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, lazy, Suspense } from 'react';
 import { X, Layers, Download, Loader2, Play, Pause, Volume2, VolumeX, Edit3, Music } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
 import { fillTemplate } from '../utils/fillTemplate';
 import { AudioWaveform } from './AudioWaveform';
-import { MidiPianoRoll } from './MidiPianoRoll';
+// The piano roll brings Tone.js (about 1 MB of source): loaded when a stem is first opened as MIDI.
+const MidiPianoRoll = lazy(() => import('./MidiPianoRoll').then(m => ({ default: m.MidiPianoRoll })));
 import { openInStudio } from './openInStudio';
 
 interface StemSeparationModalProps {
@@ -374,11 +375,13 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
       </div>
     </div>
     {midiStemName && result?.stems?.[midiStemName] && (
-      <MidiPianoRoll
-        audioUrl={result.stems[midiStemName]}
-        stemName={STEM_LABELS[midiStemName] || midiStemName}
-        onClose={() => setMidiStemName(null)}
-      />
+      <Suspense fallback={null}>
+        <MidiPianoRoll
+          audioUrl={result.stems[midiStemName]}
+          stemName={STEM_LABELS[midiStemName] || midiStemName}
+          onClose={() => setMidiStemName(null)}
+        />
+      </Suspense>
     )}
     </>
   );

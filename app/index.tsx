@@ -5,6 +5,7 @@ import App from './App';
 import { AuthProvider } from './context/AuthContext';
 import { ResponsiveProvider } from './context/ResponsiveContext';
 import { startPresence } from './services/presence';
+import { watchStaleChunks } from './utils/staleChunk';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -12,6 +13,7 @@ if (!rootElement) {
 }
 
 startPresence();
+watchStaleChunks();
 
 const root = ReactDOM.createRoot(rootElement);
 root.render(

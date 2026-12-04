@@ -1,5 +1,7 @@
 import { totalGenerationSlots } from './services/jobCount';
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'react';
+// Pages not shown at start load when first opened (components/lazyPages.ts).
+import { LibraryView, UserProfile, PlaylistDetail, SongProfile, SearchPage, TrainingPanel, ToolsPanel, NewsPage, StudioPage } from './components/lazyPages';
 
 // Vue affichée au lancement, quand aucune route n'est demandée.
 // `true` : le profil de l'utilisateur. `false` : le panneau Créer.
@@ -10,14 +12,11 @@ import type { AudioModeId } from './components/audioModes';
 import { SongList } from './components/SongList';
 import { RightSidebar } from './components/RightSidebar';
 import { Player } from './components/Player';
-import { LibraryView } from './components/LibraryView';
 import { CreatePlaylistModal, AddToPlaylistModal } from './components/PlaylistModals';
 import { VideoGeneratorModal } from './components/VideoGeneratorModal';
 import { CoverRegenModal } from './components/CoverRegenModal';
 import { UsernameModal } from './components/UsernameModal';
-import { UserProfile } from './components/UserProfile';
 import { SettingsModal } from './components/SettingsModal';
-import { SongProfile } from './components/SongProfile';
 import { Song, GenerationParams, View, Playlist } from './types';
 // Resizable panel hook
 function useResizablePanel(key: string, defaultWidth: number, min: number, max: number, direction: 'left' | 'right' = 'left') {
@@ -68,13 +67,7 @@ import { useResponsive } from './context/ResponsiveContext';
 import { I18nProvider, useI18n } from './context/I18nContext';
 import { SetupScreen } from './components/SetupScreen';
 import { List, GraduationCap } from 'lucide-react';
-import { PlaylistDetail } from './components/PlaylistDetail';
 import { Toast, ToastType } from './components/Toast';
-import { SearchPage } from './components/SearchPage';
-import { TrainingPanel } from './components/TrainingPanel';
-import { ToolsPanel } from './components/ToolsPanel';
-import { NewsPage } from './components/NewsPage';
-import { StudioPage } from './components/StudioPage';
 import type { StudioInstrumentRequest } from './components/StudioPage';
 import { durationToSeconds } from './components/studioBridge';
 import { STUDIO_OPEN_EVENT } from './components/openInStudio';
@@ -2416,9 +2409,13 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
         />
 
         <main className={`flex-1 flex overflow-hidden relative ${currentView === 'create' ? '' : 'md:rounded-[20px] md:ring-1 ring-zinc-300/70 dark:ring-white/[0.07]'}`}>
-          {renderContent()}
+          {/* A page loaded on demand shows an empty area for the moment it takes to arrive (a local file: very short). */}
+          <Suspense fallback={<div className="flex-1" data-testid="page-loading" />}>
+            {renderContent()}
+          </Suspense>
           {(studioOpened || currentView === 'studio') && (
             <div className={currentView === 'studio' ? 'contents' : 'hidden'} data-testid="studio-host">
+              <Suspense fallback={currentView === 'studio' ? <div className="flex-1" data-testid="page-loading" /> : null}>
               <StudioPage
                 songs={songs}
                 workspaces={workspaces.map(w => ({ id: w.id, name: w.name }))}
@@ -2434,6 +2431,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
                 incoming={studioIncoming}
                 onIncomingDone={() => setStudioIncoming(null)}
               />
+              </Suspense>
             </div>
           )}
         </main>
