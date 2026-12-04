@@ -89,8 +89,11 @@ jobs:
         with:
           python-version: "3.12"
       - name: Playwright and Chromium
+        # Downloads Chromium and installs its system libraries through apt: a stalled mirror (as in run #33 for
+        # ffmpeg) or download must not hold the job until its own limit.
+        timeout-minutes: 10
         run: |
-          pip install playwright
+          pip install --retries 3 --timeout 30 playwright
           playwright install --with-deps chromium
       - name: Add tracks, set the tempo, mix down, save and reopen a project
         run: python3 app/e2e/studio_editor_e2e.py

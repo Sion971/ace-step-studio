@@ -36,6 +36,10 @@ let server: {
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
+let hang = false;
+let releaseHang: () => void = () => {};
+const calls = (part: string) => (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(([u]) => String(u).includes(part)).length;
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -50,10 +54,18 @@ beforeEach(() => {
   };
   applyLmSettings.mockReset();
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  hang = false;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
     if (u.includes('/model-status')) {
       if (server.down) throw new TypeError('Failed to fetch');
+      // An engine that does not answer: the request waits until the panel gives it up.
+      if (hang) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          releaseHang = () => _resolve(json(server.status));
+        });
+      }
       return json(server.status);
     }
     if (u.includes('/api/generate/models')) return json(server.models);
@@ -188,3 +200,65 @@ describe('the song length follows the LM loaded in the engine', () => {
     expect(await generate(onGenerate)).toMatchObject({ duration: 300 });
   });
 });
+
+describe('the poll of the engine', () => {
+  it('waits for an answer before asking again', async () => {
+    await render();
+    hang = true;
+    await poll();
+    await poll();
+    await poll();
+    expect(calls('/model-status')).toBe(1); // one request in flight, not three
+    hang = false;
+    releaseHang();
+    await flush();
+    await poll();
+    expect(calls('/model-status')).toBe(2);
+  });
+
+  it('gives up a request that never answers, says the engine is off, then asks again', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    await render();
+    await poll(); // the engine answers once ("Backend off" is what the panel shows until then)
+    expect(container.textContent).not.toContain(en.backendOff);
+    hang = true;
+    await poll();
+    await act(async () => { vi.advanceTimersByTime(7000); });
+    await flush();
+    expect(container.textContent).not.toContain(en.backendOff); // still waiting
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    await flush();
+    expect(container.textContent).toContain(en.backendOff); // given up after 8 s
+    hang = false;
+    await poll();
+    expect(calls('/model-status')).toBe(3);
+    expect(container.textContent).not.toContain(en.backendOff);
+  });
+
+  it('reads the models list when the engine changes, not at each poll', async () => {
+    await render();
+    const atStart = calls('/api/generate/models'); // the read at mount
+    await poll(); // first state seen: read
+    await poll();
+    await poll();
+    await poll();
+    expect(calls('/api/generate/models')).toBe(atStart + 1);
+    server.status = { ...server.status, activeLmModel: LM17 };
+    await poll();
+    expect(calls('/api/generate/models')).toBe(atStart + 2);
+  });
+});
+
+describe('OpenRouter', () => {
+  it('is on until the user turns it off, and the choice is kept', async () => {
+    await render();
+    expect(localStorage.getItem('acestep.llm.useOpenRouter')).toBe('true');
+    localStorage.setItem('acestep.llm.useOpenRouter', 'false');
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render();
+    expect(localStorage.getItem('acestep.llm.useOpenRouter')).toBe('false');
+  });
+});
+

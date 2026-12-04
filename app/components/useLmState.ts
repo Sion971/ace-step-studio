@@ -26,8 +26,8 @@ export function useLmState({ t, tf }: Options) {
   // from `lmModel` which represents the user-selected target). Empty string means
   // no local LM is currently loaded.
   const [activeLmModel, setActiveLmModel] = useState('');
-  // True after the first successful server poll — used to defer the default-ON
-  // toggle effect so we don't race against the initial render state.
+  // True after the first successful server poll: until then activeLmModel='' says nothing (useEngineModel's length
+  // limit waits for it).
   const [serverPollSeen, setServerPollSeen] = useState<boolean>(false);
   // When true, user is editing LM settings — don't overwrite with server values
   const lmEditingRef = useRef(false);
@@ -45,17 +45,9 @@ export function useLmState({ t, tf }: Options) {
     return stored ?? true;
   });
 
-  // OpenRouter: default toggle ON in no-LM mode (only if user hasn't explicitly set it).
-  // Gated on serverPollSeen so we don't race against the initial render —
-  // the initial activeLmModel='' is meaningless until the server has replied.
-  useEffect(() => {
-    if (!serverPollSeen) return;
-    if (llmStorage.getUseOpenRouter() === null && !activeLmModel) {
-      setUseOpenRouter(true);
-    }
-  }, [serverPollSeen, activeLmModel]);
-
-  // OpenRouter: persist toggle on every change
+  // OpenRouter: persist toggle on every change. (An effect used to turn it on after the first poll when nothing was
+  // stored and no local LM was loaded; it never ran: this one stores the value at mount, so "nothing stored" was
+  // never true by then, and the initial value above already defaults to ON when nothing is stored.)
   useEffect(() => { llmStorage.setUseOpenRouter(useOpenRouter); }, [useOpenRouter]);
 
   /** The engine is ready: take its LM, unless the user is choosing another one. Only setters and a ref: stable. */

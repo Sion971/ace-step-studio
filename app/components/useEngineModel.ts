@@ -11,6 +11,11 @@ import { watchEngineLimits, pickMaxDuration } from '../services/engineLimits';
 import type { FetchedModel, ModelLoadingState } from './ModelMenu';
 import type { LmState } from './useLmState';
 
+/** A poll request without an answer after this long is given up (the engine counts as unreachable). */
+const POLL_TIMEOUT_MS = 8000;
+/** The models list is read again at least this often while the engine's state does not change. */
+const MODELS_EVERY_MS = 30000;
+
 type SelectModel = (model: string, options?: { keepSettings?: boolean }) => void;
 
 interface Options {
@@ -42,11 +47,28 @@ export function useEngineModel({ lm, selectModel, isGenerating }: Options) {
   // Available models fetched from backend
   const [fetchedModels, setFetchedModels] = useState<FetchedModel[]>([]);
 
-  // Poll model loading status every 2s
+  // Poll model loading status every 2s. One poll at a time: a slow engine used to pile them up (two requests every
+  // 2 s, each waiting on the last), and a request that never answers is given up after POLL_TIMEOUT_MS. The models
+  // list only changes with the engine's state (or a download, which reads it itself): it is read when that state
+  // changes, and at most every MODELS_EVERY_MS otherwise, not at each poll.
   useEffect(() => {
-    const poll = setInterval(async () => {
+    let busy = false;
+    let lastModelsKey = '';
+    let lastModelsAt = 0;
+    const get = async (url: string) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), POLL_TIMEOUT_MS);
       try {
-        const res = await fetch('/api/generate/model-status');
+        return await fetch(url, { signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    const poll = setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const res = await get('/api/generate/model-status');
         if (res.ok) {
           const data = await res.json();
           setModelLoadingState({ ...data, backendDown: false });
@@ -67,17 +89,24 @@ export function useEngineModel({ lm, selectModel, isGenerating }: Options) {
           if (data.state === 'loading' && data.model && data.model !== selectedModelRef.current) {
             selectModelRef.current(data.model);
           }
-          // Refresh models list
-          const modelsRes = await fetch('/api/generate/models');
-          if (modelsRes.ok) {
-            const modelsData = await modelsRes.json();
-            if (modelsData.models) setFetchedModels(modelsData.models);
-            { const onDisk = lmOnDiskFrom(modelsData.lm_models); if (onDisk) lmRef.current.setLmOnDisk(onDisk); }
+          // Refresh models list, when the engine's state has changed or it has not been read for a while
+          const modelsKey = [data.state, data.model, data.activeModel, data.activeLmModel, data.connected].join('|');
+          if (modelsKey !== lastModelsKey || Date.now() - lastModelsAt >= MODELS_EVERY_MS) {
+            const modelsRes = await get('/api/generate/models');
+            if (modelsRes.ok) {
+              const modelsData = await modelsRes.json();
+              if (modelsData.models) setFetchedModels(modelsData.models);
+              { const onDisk = lmOnDiskFrom(modelsData.lm_models); if (onDisk) lmRef.current.setLmOnDisk(onDisk); }
+              lastModelsKey = modelsKey;
+              lastModelsAt = Date.now();
+            }
           }
         }
       } catch {
-        // Backend not reachable
+        // Backend not reachable (or no answer within POLL_TIMEOUT_MS)
         setModelLoadingState(prev => ({ ...prev, connected: false, backendDown: true }));
+      } finally {
+        busy = false;
       }
     }, 2000);
     return () => clearInterval(poll);
