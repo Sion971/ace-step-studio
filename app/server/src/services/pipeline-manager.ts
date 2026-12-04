@@ -1,4 +1,4 @@
-import { spawn, ChildProcess, execSync } from 'child_process';
+import { spawn, ChildProcess, execSync, type SpawnOptions } from 'child_process';
 import { existsSync } from 'fs';
 import path from 'path';
 import { config } from '../config/index.js';
@@ -181,22 +181,7 @@ class PipelineManager {
     console.log(`[Pipeline] Starting: ${pythonPath} ${args.join(' ')}`);
     console.log(`[Pipeline] CWD: ${aceStepDir}`);
 
-    this.process = spawn(pythonPath, args, {
-      cwd: aceStepDir,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'inherit'],  // stderr=inherit for tqdm progress bars
-      env: {
-        ...process.env,
-        PYTHONUNBUFFERED: '1',
-        PYTHONIOENCODING: 'utf-8',
-        ACESTEP_SAVE_MEMORY: '1',  // skip storing intermediate GPU tensors between generations
-        ACESTEP_OFFLOAD_TO_CPU: '1',  // LM unloads from GPU when DiT runs (persists across model switches)
-        ACESTEP_STUDIO_EVENTS: '1',  // the engine prints download events on stdout (acestep/download_events.py)
-        ACESTEP_LM_OFFLOAD_TO_CPU: '1',
-        // Small card (HW_MODE=stream): the engine stays on the processor and streams the DiT blocks through the card.
-        ...(isStreamMode() ? { ACESTEP_SMALL_GPU_STREAM: '1' } : {}),
-      },
-    });
+    this.process = spawn(pythonPath, args, this.engineSpawnOptions(aceStepDir));
 
     this.process.stdout!.on('data', (data: Buffer) => {
       this.ingestStdout(data.toString());
@@ -469,7 +454,32 @@ class PipelineManager {
   }
 
   /**
-   * Stops the engine: SIGTERM, then SIGKILL after KILL_GRACE_MS if it is still there (taskkill /F on Windows). The promise
+   * How the engine is started: its folder, its output, its environment. Outside Windows it leads its own process group, so
+   * that stopping it reaches the children it started too (killProcess signals the group). Ctrl+C in the terminal then goes
+   * to the server only, whose SIGINT handler stops the engine.
+   */
+  engineSpawnOptions(cwd?: string): SpawnOptions {
+    return {
+      ...(cwd ? { cwd } : {}),
+      windowsHide: true,
+      detached: process.platform !== 'win32',
+      stdio: ['ignore', 'pipe', 'inherit'],  // stderr=inherit for tqdm progress bars
+      env: {
+        ...process.env,
+        PYTHONUNBUFFERED: '1',
+        PYTHONIOENCODING: 'utf-8',
+        ACESTEP_SAVE_MEMORY: '1',  // skip storing intermediate GPU tensors between generations
+        ACESTEP_OFFLOAD_TO_CPU: '1',  // LM unloads from GPU when DiT runs (persists across model switches)
+        ACESTEP_STUDIO_EVENTS: '1',  // the engine prints download events on stdout (acestep/download_events.py)
+        ACESTEP_LM_OFFLOAD_TO_CPU: '1',
+        // Small card (HW_MODE=stream): the engine stays on the processor and streams the DiT blocks through the card.
+        ...(isStreamMode() ? { ACESTEP_SMALL_GPU_STREAM: '1' } : {}),
+      },
+    };
+  }
+
+  /**
+   * Stops the engine and its children: SIGTERM, then SIGKILL after KILL_GRACE_MS if it is still there (taskkill /T /F on Windows). The promise
    * settles once the process has exited, or at most KILL_WAIT_MAX_MS after SIGKILL, so a caller can wait for the card to be
    * free (shutdown before the Studio exits, a training) and is never stuck. Callers that do not wait lose nothing.
    */
@@ -480,6 +490,16 @@ class PipelineManager {
     if (!proc?.pid) return Promise.resolve();
     if (proc.exitCode != null || proc.signalCode != null) return Promise.resolve();
 
+    // A process started here leads its own group (engineSpawnOptions): the signal goes to the group, the engine's children
+    // included. Anything else (an engine started otherwise, a test double) gets it alone, as before.
+    const pid = proc.pid;
+    const group = process.platform !== 'win32' && proc instanceof ChildProcess;
+    const signal = (sig: NodeJS.Signals) => {
+      if (group) {
+        try { process.kill(-pid, sig); return; } catch { /* no such group: fall back to the process */ }
+      }
+      try { proc.kill(sig); } catch { /* already dead */ }
+    };
     let killTimer: NodeJS.Timeout | null = null;
     let maxTimer: NodeJS.Timeout | null = null;
     const exited = new Promise<void>((resolve) => {
@@ -491,10 +511,8 @@ class PipelineManager {
       if (process.platform === 'win32') {
         execSync(`taskkill /pid ${proc.pid} /T /F`, { stdio: 'ignore' });
       } else {
-        proc.kill('SIGTERM');
-        killTimer = setTimeout(() => {
-          try { proc.kill('SIGKILL'); } catch { /* already dead */ }
-        }, KILL_GRACE_MS);
+        signal('SIGTERM');
+        killTimer = setTimeout(() => signal('SIGKILL'), KILL_GRACE_MS);
       }
     } catch {
       // Process may already be dead
@@ -502,6 +520,8 @@ class PipelineManager {
     return exited.finally(() => {
       if (killTimer) clearTimeout(killTimer);
       if (maxTimer) clearTimeout(maxTimer);
+      // The engine is gone; a child still in its group (one that ignored SIGTERM) would keep memory or the card.
+      if (group) { try { process.kill(-pid, 'SIGKILL'); } catch { /* the group is empty */ } }
     });
   }
 

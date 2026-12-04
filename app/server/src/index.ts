@@ -382,6 +382,9 @@ async function startServer() {
 
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
+  // Closing the terminal: the engine leads its own session outside Windows (engineSpawnOptions) and no longer gets the
+  // hangup itself, so the server stops it. Without this handler Node would exit at once and leave the engine running.
+  process.on('SIGHUP', shutdown);
   process.on('exit', () => {
     if (managePipeline && pipelineManager.getStatus().state !== 'stopped') {
       pipelineManager.shutdown();
