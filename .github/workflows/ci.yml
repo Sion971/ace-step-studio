@@ -26,8 +26,12 @@ jobs:
             app/package-lock.json
             app/server/package-lock.json
       - name: ffmpeg (the audio conversion tests use it)
+        # An Ubuntu mirror that stops answering held apt-get update for the whole job (run #33, 2026-12-03: 20 min,
+        # then cancelled): each request now gives up after 30 s and is tried 3 times, and the step has its own limit.
+        timeout-minutes: 8
         run: |
-          if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+          APT="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get $APT update && sudo apt-get $APT install -y ffmpeg; fi
           ffmpeg -version | head -1
       - uses: actions/setup-python@v7
         with:
