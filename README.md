@@ -424,7 +424,7 @@ ACE-Step's own GPU table marks the XL models as unsupported below about 12 GB of
 |---|---|---|
 | XL Turbo generation, 225 s track, 8 steps | RTX 5060 8 GB | DiT about 13.5 s, audio decoding about 6 s |
 | LoRA training, XL, 16 songs, rank 16 | RTX 5060 8 GB | 2.07 GiB peak VRAM, about 65 s per epoch (100 epochs: 1 h 49) |
-| LoKr training, XL, 16 songs, dim 16 | RTX 5060 8 GB | 2.18 GiB peak VRAM, about 104 s per epoch |
+| LoKr training, XL, 16 songs, dim 16 | RTX 5060 8 GB | 1.89 GiB peak VRAM, about 81 s per epoch (10 epochs: 15 min 41) |
 | LoRA training, 2B Turbo, 16 songs | GTX 1050 2 GB | 1.16 GiB peak VRAM, about 14 minutes per epoch |
 
 These are single runs on one machine each, not benchmarks. The XL path needs about 10 GB of free RAM on top of the system's own use (32 GB advised).
