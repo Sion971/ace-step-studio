@@ -11,6 +11,7 @@ import { CreatePanel } from './components/CreatePanel';
 import type { AudioModeId } from './components/audioModes';
 import { SongList } from './components/SongList';
 import { RightSidebar } from './components/RightSidebar';
+import { useAudioPlayer } from './components/useAudioPlayer';
 import { Player } from './components/Player';
 import { CreatePlaylistModal, AddToPlaylistModal } from './components/PlaylistModals';
 import { VideoGeneratorModal } from './components/VideoGeneratorModal';
@@ -232,25 +233,11 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
   const [referenceTracks, setReferenceTracks] = useState<ReferenceTrack[]>([]);
   // The imports as cover sources: the Create panel finds one by its audio and takes its analysed lyrics.
   const importedSongsForCover = useMemo(() => referenceTracks.map(t => coverSongFromImport(t)), [referenceTracks]);
-  const [playQueue, setPlayQueue] = useState<Song[]>([]);
-  const [queueIndex, setQueueIndex] = useState(-1);
 
   // Selection State
-  const [currentSong, setCurrentSong] = useState<Song | null>(null);
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
   const [selectedPlaylist, setSelectedPlaylist] = useState<Playlist | null>(null);
 
-  // Player State
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(() => {
-    const stored = localStorage.getItem('volume');
-    return stored ? parseFloat(stored) : 0.8;
-  });
-  const [playbackRate, setPlaybackRate] = useState(1.0);
-  const [isShuffle, setIsShuffle] = useState(false);
-  const [repeatMode, setRepeatMode] = useState<'none' | 'all' | 'one'>('all');
 
   // UI State
   const [isGenerating, setIsGenerating] = useState(false);
@@ -342,11 +329,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
   // Reuse State
   const [reuseData, setReuseData] = useState<{ song: Song, timestamp: number } | null>(null);
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const selectedSongRef = useRef<Song | null>(null);
-  const currentSongIdRef = useRef<string | null>(null);
-  const pendingSeekRef = useRef<number | null>(null);
-  const playNextRef = useRef<() => void>(() => {});
 
   // Mobile Details Modal State
   const [showMobileDetails, setShowMobileDetails] = useState(false);
@@ -385,6 +368,13 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
   const closeToast = () => {
     setToast(prev => ({ ...prev, isVisible: false }));
   };
+
+  // The player (components/useAudioPlayer.ts).
+  const {
+    currentSong, setCurrentSong, isPlaying, setIsPlaying, currentTime, duration, volume, setVolume, playbackRate,
+    setPlaybackRate, isShuffle, setIsShuffle, repeatMode, setRepeatMode, playQueue, setPlayQueue, queueIndex,
+    playSong, togglePlay, playFirst, playNext, playPrevious, handleSeek, audioRef,
+  } = useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong, setShowRightSidebar, token, showToast, t });
 
   // Show username modal if not authenticated and not loading
   useEffect(() => {
@@ -641,244 +631,6 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     }
   }, [currentView, loadReferenceTracks]);
 
-  // Player Logic
-  const getActiveQueue = (song?: Song) => {
-    if (playQueue.length > 0) return playQueue;
-    if (song && songs.some(s => s.id === song.id)) return songs;
-    return songs;
-  };
-
-  const playNext = useCallback(() => {
-    if (!currentSong) return;
-    const queue = getActiveQueue(currentSong);
-    if (queue.length === 0) return;
-
-    const currentIndex = queueIndex >= 0 && queue[queueIndex]?.id === currentSong.id
-      ? queueIndex
-      : queue.findIndex(s => s.id === currentSong.id);
-    if (currentIndex === -1) return;
-
-    if (repeatMode === 'one') {
-      if (audioRef.current) {
-        audioRef.current.currentTime = 0;
-        audioRef.current.play();
-      }
-      return;
-    }
-
-    // Find next playable song (has audioUrl and not generating)
-    const queueLen = queue.length;
-    for (let i = 1; i <= queueLen; i++) {
-      let nextIndex;
-      if (isShuffle) {
-        nextIndex = Math.floor(Math.random() * queueLen);
-        if (queueLen > 1 && nextIndex === currentIndex) continue;
-      } else {
-        nextIndex = currentIndex + i;
-        // In 'none' repeat mode, stop at end of queue
-        if (repeatMode === 'none' && nextIndex >= queueLen) {
-          setIsPlaying(false);
-          return;
-        }
-        nextIndex = nextIndex % queueLen;
-      }
-
-      const candidate = queue[nextIndex];
-      if (candidate.audioUrl && !candidate.isGenerating) {
-        setQueueIndex(nextIndex);
-        setCurrentSong(candidate);
-        setIsPlaying(true);
-        return;
-      }
-    }
-
-    // No playable songs found
-    setIsPlaying(false);
-  }, [currentSong, queueIndex, isShuffle, repeatMode, playQueue, songs]);
-
-  const playPrevious = useCallback(() => {
-    if (!currentSong) return;
-    const queue = getActiveQueue(currentSong);
-    if (queue.length === 0) return;
-
-    const currentIndex = queueIndex >= 0 && queue[queueIndex]?.id === currentSong.id
-      ? queueIndex
-      : queue.findIndex(s => s.id === currentSong.id);
-    if (currentIndex === -1) return;
-
-    if (currentTime > 3) {
-      if (audioRef.current) audioRef.current.currentTime = 0;
-      return;
-    }
-
-    // Find previous playable song (has audioUrl and not generating)
-    const queueLen = queue.length;
-    for (let i = 1; i <= queueLen; i++) {
-      let prevIndex;
-      if (isShuffle) {
-        prevIndex = Math.floor(Math.random() * queueLen);
-        if (queueLen > 1 && prevIndex === currentIndex) continue;
-      } else {
-        prevIndex = currentIndex - i;
-        // In 'none' repeat mode, stop at beginning of queue
-        if (repeatMode === 'none' && prevIndex < 0) {
-          if (audioRef.current) audioRef.current.currentTime = 0;
-          return;
-        }
-        prevIndex = (prevIndex + queueLen) % queueLen;
-      }
-
-      const candidate = queue[prevIndex];
-      if (candidate.audioUrl && !candidate.isGenerating) {
-        setQueueIndex(prevIndex);
-        setCurrentSong(candidate);
-        setIsPlaying(true);
-        return;
-      }
-    }
-
-    // No playable songs found
-    setIsPlaying(false);
-  }, [currentSong, queueIndex, currentTime, isShuffle, repeatMode, playQueue, songs]);
-
-  useEffect(() => {
-    playNextRef.current = playNext;
-  }, [playNext]);
-
-  // Audio Setup
-  useEffect(() => {
-    audioRef.current = new Audio();
-    audioRef.current.crossOrigin = "anonymous";
-    const audio = audioRef.current;
-    audio.volume = volume;
-
-    const onTimeUpdate = () => setCurrentTime(audio.currentTime);
-    const applyPendingSeek = () => {
-      if (pendingSeekRef.current === null) return;
-      if (audio.seekable.length === 0) return;
-      const target = pendingSeekRef.current;
-      const safeTarget = Number.isFinite(audio.duration)
-        ? Math.min(Math.max(target, 0), audio.duration)
-        : Math.max(target, 0);
-      audio.currentTime = safeTarget;
-      setCurrentTime(safeTarget);
-      pendingSeekRef.current = null;
-    };
-
-    const onLoadedMetadata = () => {
-      setDuration(audio.duration);
-      applyPendingSeek();
-    };
-
-    const onCanPlay = () => {
-      applyPendingSeek();
-    };
-
-    const onProgress = () => {
-      applyPendingSeek();
-    };
-
-    const onEnded = () => {
-      playNextRef.current();
-    };
-
-    const onError = (e: Event) => {
-      if (audio.error && audio.error.code !== 1) {
-        console.error("Audio playback error:", audio.error);
-        if (audio.error.code === 4) {
-          showToast(t('songNotAvailable'), 'error');
-        } else {
-          showToast(t('unableToPlay'), 'error');
-        }
-      }
-      setIsPlaying(false);
-    };
-
-    audio.addEventListener('timeupdate', onTimeUpdate);
-    audio.addEventListener('loadedmetadata', onLoadedMetadata);
-    audio.addEventListener('canplay', onCanPlay);
-    audio.addEventListener('progress', onProgress);
-    audio.addEventListener('ended', onEnded);
-    audio.addEventListener('error', onError);
-
-    return () => {
-      audio.pause();
-      audio.removeEventListener('timeupdate', onTimeUpdate);
-      audio.removeEventListener('loadedmetadata', onLoadedMetadata);
-      audio.removeEventListener('canplay', onCanPlay);
-      audio.removeEventListener('progress', onProgress);
-      audio.removeEventListener('ended', onEnded);
-      audio.removeEventListener('error', onError);
-    };
-  }, []);
-
-  // Handle Playback State
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || !currentSong?.audioUrl) return;
-
-    const playAudio = async () => {
-      try {
-        await audio.play();
-      } catch (err) {
-        if (err instanceof Error && err.name !== 'AbortError') {
-          console.error("Playback failed:", err);
-          if (err.name === 'NotSupportedError') {
-            showToast(t('songNotAvailable'), 'error');
-          }
-          setIsPlaying(false);
-        }
-      }
-    };
-
-    if (currentSongIdRef.current !== currentSong.id) {
-      currentSongIdRef.current = currentSong.id;
-      audio.src = currentSong.audioUrl;
-      audio.load();
-      if (isPlaying) playAudio();
-    } else {
-      if (isPlaying) playAudio();
-      else audio.pause();
-    }
-  }, [currentSong, isPlaying]);
-
-  // Handle Volume
-  useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.volume = volume;
-    }
-    localStorage.setItem('volume', String(volume));
-  }, [volume]);
-
-  // Handle Playback Rate
-  useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.playbackRate = playbackRate;
-    }
-  }, [playbackRate]);
-
-  // Spacebar play/pause
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== 'Space') return;
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement)?.isContentEditable) return;
-      e.preventDefault();
-      if (currentSong) {
-        if (currentSong.audioUrl) {
-          setIsPlaying(prev => !prev);
-        }
-      } else {
-        // No song selected — play first available
-        const available = songs.filter(s => s.audioUrl && !s.isGenerating);
-        if (available.length > 0) {
-          playSong(available[0], available);
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentSong, songs]);
 
   // Helper to cleanup a job and check if all jobs are done
   const cleanupJob = useCallback((jobId: string, tempId: string) => {
@@ -1515,64 +1267,6 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     resumeJobs();
   }, [isAuthenticated, token, beginPollingJob]);
 
-  const togglePlay = () => {
-    const song = currentSong || selectedSong;
-    if (!song) return;
-    if (!song.audioUrl) {
-      showToast(t('songNotAvailable'), 'error');
-      return;
-    }
-    // If no currentSong yet, start playing the selected song
-    if (!currentSong && song) {
-      playSong(song);
-      return;
-    }
-    setIsPlaying(!isPlaying);
-  };
-
-  const playFirst = () => {
-    const available = songs.filter(s => s.audioUrl && !s.isGenerating);
-    if (available.length > 0) {
-      playSong(available[0], available);
-    }
-  };
-
-  const playSong = (song: Song, list?: Song[]) => {
-    const nextQueue = list && list.length > 0
-      ? list
-      : (playQueue.length > 0 && playQueue.some(s => s.id === song.id))
-          ? playQueue
-          : (songs.some(s => s.id === song.id) ? songs : [song]);
-    const nextIndex = nextQueue.findIndex(s => s.id === song.id);
-    setPlayQueue(nextQueue);
-    setQueueIndex(nextIndex);
-
-    if (currentSong?.id !== song.id) {
-      const updatedSong = { ...song, viewCount: (song.viewCount || 0) + 1 };
-      setCurrentSong(updatedSong);
-      setSelectedSong(updatedSong);
-      setIsPlaying(true);
-      setSongs(prev => prev.map(s => s.id === song.id ? updatedSong : s));
-      songsApi.trackPlay(song.id, token).catch(err => console.error('Failed to track play:', err));
-    } else {
-      togglePlay();
-    }
-    if (currentSong?.id === song.id) {
-      setSelectedSong(song);
-    }
-    setShowRightSidebar(true);
-  };
-
-  const handleSeek = (time: number) => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (Number.isNaN(audio.duration) || audio.readyState < 1 || audio.seekable.length === 0) {
-      pendingSeekRef.current = time;
-      return;
-    }
-    audio.currentTime = time;
-    setCurrentTime(time);
-  };
 
   const toggleLike = async (songId: string) => {
     if (!token) return;
