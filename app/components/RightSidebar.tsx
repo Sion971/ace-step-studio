@@ -34,7 +34,6 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
     const { token, user } = useAuth();
     const { t } = useI18n();
     const [showMenu, setShowMenu] = useState(false);
-    const [isOwner, setIsOwner] = useState(false);
     // Realigning the synchronised lyrics with Whisper: running, then the result line under the button.
     const [realignNote, setRealignNote] = useState<{ ok: boolean; text: string } | null>(null);
     const [tagsExpanded, setTagsExpanded] = useState(false);
@@ -48,11 +47,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
     const [titleError, setTitleError] = useState<string | null>(null);
     const [isSavingTitle, setIsSavingTitle] = useState(false);
 
-    useEffect(() => {
-        if (song) {
-            setIsOwner(user?.id === song.userId);
-        }
-    }, [song, user]);
+    // Read at each render: a song from someone else never shows the owner's buttons, not even for one render.
+    const isOwner = !!song && !!user && user.id === song.userId;
 
     // The result line of a realignment belongs to the song it was made for: another song opened meanwhile gets neither
     // the line nor a disabled button, and the realigned song is updated from its latest version.
@@ -89,12 +85,12 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
     const saveTitleEdit = async () => {
         if (!song) return;
         if (!token) {
-            setTitleError('Please sign in to rename.');
+            setTitleError(t('renameNeedsSignIn'));
             return;
         }
         const trimmed = titleDraft.trim();
         if (!trimmed) {
-            setTitleError('Title cannot be empty.');
+            setTitleError(t('renameEmptyTitle'));
             return;
         }
         if (trimmed === song.title) {
@@ -108,8 +104,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
             onSongUpdate?.({ ...song, title: trimmed });
             setIsEditingTitle(false);
         } catch (err) {
-            const message = err instanceof Error ? err.message : 'Rename failed';
-            setTitleError(message);
+            setTitleError(err instanceof Error && err.message ? `${t('renameFailed')} ${err.message}` : t('renameFailed'));
         } finally {
             setIsSavingTitle(false);
         }

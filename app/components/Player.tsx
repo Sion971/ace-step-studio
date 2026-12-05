@@ -96,6 +96,11 @@ export const Player: React.FC<PlayerProps> = ({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
+    // Unmuting gives back the volume used before the mute (0.8 when there was none, as when the page opened muted).
+    const lastVolumeRef = useRef(volume > 0 ? volume : 0.8);
+    if (volume > 0) lastVolumeRef.current = volume;
+    const toggleMute = () => onVolumeChange(volume === 0 ? lastVolumeRef.current : 0);
+
     // Hide player when no song selected
     if (!currentSong) {
         return null;
@@ -256,7 +261,7 @@ export const Player: React.FC<PlayerProps> = ({
                             />
                         </div>
                         <button
-                            onClick={() => onVolumeChange(volume === 0 ? 0.8 : 0)}
+                            onClick={toggleMute}
                             className="text-zinc-400 dark:text-white/50 tap-highlight-none"
                         >
                             {volume === 0 ? <VolumeX size={20} /> : <Volume2 size={20} />}
@@ -523,7 +528,7 @@ export const Player: React.FC<PlayerProps> = ({
                             {/* Volume Control */}
                             <div className="flex items-center gap-4 w-full max-w-xs">
                                 <button
-                                    onClick={() => onVolumeChange(volume === 0 ? 0.8 : 0)}
+                                    onClick={toggleMute}
                                     className="text-zinc-500 dark:text-white/50 hover:text-zinc-900 dark:hover:text-white transition-colors"
                                 >
                                     {volume === 0 ? <VolumeX size={22} /> : <Volume2 size={22} />}
@@ -740,7 +745,7 @@ export const Player: React.FC<PlayerProps> = ({
                         }}
                     >
                         <button
-                            onClick={() => onVolumeChange(volume === 0 ? 0.8 : 0)}
+                            onClick={toggleMute}
                             className="p-1.5 lg:p-2 hover:bg-zinc-100 dark:hover:bg-white/10 rounded-full transition-colors"
                         >
                             {volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}

@@ -539,6 +539,8 @@ export const SongList: React.FC<SongListProps> = ({
                                 <UploadItem
                                     key={`upload_${item.id}`}
                                     track={item.track}
+                                    isCurrent={currentSong?.id === uploadToSong(item.track).id}
+                                    isPlaying={isPlaying}
                                     onPlay={() => onPlay(uploadToSong(item.track, item.createdAt))}
                                     onUseAsReference={() => onUseUploadAsReference?.(item.track)}
                                     onCoverSong={() => onCoverUpload?.(item.track)}
@@ -1005,16 +1007,19 @@ const UploadItem: React.FC<{
     /** Playlists and workspaces take imports too (the server keeps them apart from the created songs). */
     onAddToPlaylist?: () => void;
     onAddToWorkspace?: () => void;
-}> = ({ track, onPlay, onUseAsReference, onCoverSong, onOpenVideo, onAddToPlaylist, onAddToWorkspace }) => {
+    /** The import is the song in the player (drawn as such, like a created song). */
+    isCurrent?: boolean;
+    isPlaying?: boolean;
+}> = ({ track, onPlay, onUseAsReference, onCoverSong, onOpenVideo, onAddToPlaylist, onAddToWorkspace, isCurrent = false, isPlaying = false }) => {
     return (
         <SongItem
             song={uploadToSong(track)}
-            isCurrent={false}
+            isCurrent={isCurrent}
             isSelected={false}
             isSelectionMode={false}
             isChecked={false}
             isLiked={false}
-            isPlaying={false}
+            isPlaying={isPlaying}
             isOwner={false}
             onPlay={() => onPlay()}
             onSelect={() => onPlay()}

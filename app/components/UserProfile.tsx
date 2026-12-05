@@ -174,10 +174,10 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
 
             // Update bio (and any URL-based avatar/banner if not using file upload)
             const updates: Record<string, string> = { bio: editBio };
-            if (!avatarFile && editAvatarUrl !== profileUser.avatar_url) {
+            if (!avatarFile && editAvatarUrl !== (profileUser.avatar_url || '')) { // none stored reads as ''
                 updates.avatarUrl = editAvatarUrl;
             }
-            if (!bannerFile && editBannerUrl !== profileUser.banner_url) {
+            if (!bannerFile && editBannerUrl !== (profileUser.banner_url || '')) {
                 updates.bannerUrl = editBannerUrl;
             }
 

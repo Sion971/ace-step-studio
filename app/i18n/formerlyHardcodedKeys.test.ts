@@ -12,6 +12,9 @@ import { zh } from './zh';
 // Several carry a {{marker}} for a value (a status, an address, a duration): every language must keep the SAME markers, or a value
 // silently disappears from the message.
 const KEYS = [
+  'renameNeedsSignIn',
+  'renameEmptyTitle',
+  'renameFailed',
   'audioModeCover',
   'audioModeInspiration',
   'audioModeRepaint',
