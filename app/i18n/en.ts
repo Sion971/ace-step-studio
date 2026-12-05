@@ -302,6 +302,8 @@ export const en = {
     aiFormat: 'Enhance existing',
     pageLoadFailedTitle: 'This page could not be loaded',
     pageLoadFailedBody: 'The server may be restarting, or the Studio was just updated. Reload the page; what you were making is kept.',
+    pianoRollLoadFailedTitle: 'The MIDI piano roll could not be loaded',
+    pianoRollLoadFailedBody: 'The server may be restarting, or the Studio was just updated. Close this window and open the stem as MIDI again, or reload the page.',
     reloadPage: 'Reload',
     jobTrackingLost: 'Lost track of a generation: the server stopped answering. It may still finish: the song will show in the list when it does, after a reload if needed.',
     generationFailed: 'Generation failed. Please try again.',

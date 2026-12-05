@@ -4,13 +4,14 @@
 // `resetKey` (the page shown) clears the message when the user goes to another page.
 import React from 'react';
 import { useI18n } from '../context/I18nContext';
+import type { TranslationKey } from '../i18n/translations';
 
-const PageLoadFailed: React.FC = () => {
+const PageLoadFailed: React.FC<{ titleKey: TranslationKey; bodyKey: TranslationKey }> = ({ titleKey, bodyKey }) => {
   const { t } = useI18n();
   return (
     <div role="alert" className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
-      <p className="font-semibold text-zinc-900 dark:text-white">{t('pageLoadFailedTitle')}</p>
-      <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-md">{t('pageLoadFailedBody')}</p>
+      <p className="font-semibold text-zinc-900 dark:text-white">{t(titleKey)}</p>
+      <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-md">{t(bodyKey)}</p>
       <button
         onClick={() => window.location.reload()}
         className="px-4 py-2 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black text-sm font-medium hover:opacity-90"
@@ -21,7 +22,13 @@ const PageLoadFailed: React.FC = () => {
   );
 };
 
-interface Props { resetKey: string; children: React.ReactNode }
+interface Props {
+  resetKey: string;
+  children: React.ReactNode;
+  /** The message's words, where what failed is not a page (the MIDI piano roll in the stem window). */
+  titleKey?: TranslationKey;
+  bodyKey?: TranslationKey;
+}
 interface State { failed: boolean; key: string }
 
 export class PageErrorBoundary extends React.Component<Props, State> {
@@ -41,6 +48,7 @@ export class PageErrorBoundary extends React.Component<Props, State> {
   }
 
   render() {
-    return this.state.failed ? <PageLoadFailed /> : this.props.children;
+    const { titleKey = 'pageLoadFailedTitle', bodyKey = 'pageLoadFailedBody' } = this.props;
+    return this.state.failed ? <PageLoadFailed titleKey={titleKey} bodyKey={bodyKey} /> : this.props.children;
   }
 }

@@ -378,7 +378,7 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
       </div>
     </div>
     {midiStemName && result?.stems?.[midiStemName] && (
-      <PageErrorBoundary resetKey={midiStemName}>
+      <PageErrorBoundary resetKey={midiStemName} titleKey="pianoRollLoadFailedTitle" bodyKey="pianoRollLoadFailedBody">
       <Suspense fallback={null}>
         <MidiPianoRoll
           audioUrl={result.stems[midiStemName]}

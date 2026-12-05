@@ -299,6 +299,8 @@ export const ja = {
   aiFormat: '既存を改善',
   pageLoadFailedTitle: 'このページを読み込めませんでした',
   pageLoadFailedBody: 'サーバーが再起動中か、Studio が更新されたばかりの可能性があります。ページを再読み込みしてください。作業内容は保持されます。',
+  pianoRollLoadFailedTitle: 'MIDI ピアノロールを読み込めませんでした',
+  pianoRollLoadFailedBody: 'サーバーが再起動中か、Studio が更新されたばかりの可能性があります。このウィンドウを閉じてステムを MIDI でもう一度開くか、ページを再読み込みしてください。',
   reloadPage: '再読み込み',
   jobTrackingLost: '生成の追跡が途切れました：サーバーが応答しません。生成は完了する可能性があり、完了すると曲がリストに表示されます（必要なら再読み込みしてください）。',
   generationFailed: '生成に失敗しました。もう一度お試しください。',

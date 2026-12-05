@@ -311,6 +311,8 @@ export const fr = {
     aiFormat: 'Améliorer l’existant',
     pageLoadFailedTitle: 'Cette page n\'a pas pu être chargée',
     pageLoadFailedBody: 'Le serveur redémarre peut-être, ou le Studio vient d\'être mis à jour. Rechargez la page : ce que vous faisiez est conservé.',
+    pianoRollLoadFailedTitle: 'Le piano roll MIDI n\'a pas pu être chargé',
+    pianoRollLoadFailedBody: 'Le serveur redémarre peut-être, ou le Studio vient d\'être mis à jour. Fermez cette fenêtre et rouvrez la piste en MIDI, ou rechargez la page.',
     reloadPage: 'Recharger',
     jobTrackingLost: 'Suivi d\'une génération perdu : le serveur ne répond plus. Elle peut encore aboutir : la chanson apparaîtra dans la liste, au besoin après un rechargement.',
     generationFailed: 'La génération a échoué. Veuillez réessayer.',

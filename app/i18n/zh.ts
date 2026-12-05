@@ -299,6 +299,8 @@ export const zh = {
     aiFormat: '优化现有',
     pageLoadFailedTitle: '无法加载此页面',
     pageLoadFailedBody: '服务器可能正在重启，或者 Studio 刚刚更新。请重新加载页面，您正在进行的工作会被保留。',
+    pianoRollLoadFailedTitle: '无法加载 MIDI 钢琴卷帘',
+    pianoRollLoadFailedBody: '服务器可能正在重启，或者 Studio 刚刚更新。请关闭此窗口后重新以 MIDI 打开该音轨，或重新加载页面。',
     reloadPage: '重新加载',
     jobTrackingLost: '已失去对一个生成任务的跟踪：服务器没有响应。它可能仍会完成，完成后歌曲会出现在列表中（必要时请重新加载）。',
     generationFailed: '生成失败，请重试。',

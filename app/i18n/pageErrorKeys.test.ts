@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The page area's error message (components/PageErrorBoundary.tsx) and the lost generation message (useGenerationJobs) exist
+// The page area's error message and the piano roll's (components/PageErrorBoundary.tsx) and the lost generation message (useGenerationJobs) exist
 // in every language: a missing one would show English to the five others.
 import { describe, it, expect } from 'vitest';
 import { en } from './en';
@@ -9,7 +9,7 @@ import { ko } from './ko';
 import { ru } from './ru';
 import { zh } from './zh';
 
-const KEYS = ['pageLoadFailedTitle', 'pageLoadFailedBody', 'reloadPage', 'jobTrackingLost'] as const;
+const KEYS = ['pageLoadFailedTitle', 'pageLoadFailedBody', 'reloadPage', 'jobTrackingLost', 'pianoRollLoadFailedTitle', 'pianoRollLoadFailedBody'] as const;
 
 describe('page error and lost generation keys', () => {
   for (const [name, dict] of Object.entries({ en, fr, ja, ko, ru, zh })) {

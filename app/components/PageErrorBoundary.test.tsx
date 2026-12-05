@@ -59,6 +59,26 @@ describe('PageErrorBoundary', () => {
     act(() => root.unmount());
   });
 
+  it('says what failed in its own words where it is not a page (the MIDI piano roll in the stem window)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    localStorage.setItem('language', 'en');
+    const Broken = lazy(() => Promise.reject(new Error('no')));
+    const { container, root } = await render(
+      <PageErrorBoundary resetKey="vocals" titleKey="pianoRollLoadFailedTitle" bodyKey="pianoRollLoadFailedBody">
+        <Suspense fallback={null}><Broken /></Suspense>
+      </PageErrorBoundary>,
+    );
+    expect(container.textContent).toContain(en.pianoRollLoadFailedTitle);
+    expect(container.textContent).toContain(en.pianoRollLoadFailedBody);
+    expect(container.textContent).not.toContain(en.pageLoadFailedTitle);
+    act(() => root.unmount());
+  });
+
+  it('the stem window gives the piano roll its own words', () => {
+    const src = readFileSync(path.join(here, 'StemSeparationModal.tsx'), 'utf8');
+    expect(src).toMatch(/<PageErrorBoundary[^>]*titleKey="pianoRollLoadFailedTitle"[^>]*bodyKey="pianoRollLoadFailedBody"/);
+  });
+
   it('App puts each of its two page areas inside one', () => {
     const app = readFileSync(path.join(here, '..', 'App.tsx'), 'utf8');
     const boundaries = app.match(/<PageErrorBoundary[^>]*>\s*<Suspense/g) || [];
