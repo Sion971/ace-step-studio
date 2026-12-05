@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, User, Sparkles } from 'lucide-react';
+import { User, Sparkles } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
 
 interface UsernameModalProps {

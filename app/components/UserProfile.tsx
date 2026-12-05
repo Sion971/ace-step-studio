@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Song, Playlist } from '../types';
-import { usersApi, UserProfile as UserProfileType, songsApi } from '../services/api';
+import { usersApi, UserProfile as UserProfileType } from '../services/api';
 import { toSong } from '../services/songMapper';
 import { useAuth } from '../context/AuthContext';
-import { ArrowLeft, Play, Pause, Heart, Eye, Users, Music as MusicIcon, ChevronRight, Share2, MoreHorizontal, Edit3, X, Camera, Image as ImageIcon, Upload, Loader2, Move } from 'lucide-react';
+import { ArrowLeft, Play, Pause, Heart, Eye, Music as MusicIcon, ChevronRight, Edit3, X, Camera, Image as ImageIcon, Upload, Loader2, Move } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
 
 import { parseServerDate } from '../utils/serverDate';
@@ -11,7 +11,6 @@ interface UserProfileProps {
     username: string;
     onBack: () => void;
     onPlaySong: (song: Song, list?: Song[]) => void;
-    onNavigateToProfile: (username: string) => void;
     onNavigateToPlaylist?: (playlistId: string) => void;
     currentSong?: Song | null;
     isPlaying?: boolean;
@@ -19,7 +18,7 @@ interface UserProfileProps {
     onToggleLike?: (songId: string) => void;
 }
 
-export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPlaySong, onNavigateToProfile, onNavigateToPlaylist, currentSong, isPlaying, likedSongIds = new Set(), onToggleLike }) => {
+export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPlaySong, onNavigateToPlaylist, currentSong, isPlaying, likedSongIds = new Set(), onToggleLike }) => {
     const { t, language } = useI18n();
     // Locale a 3 branches (zh/fr/en), factorisee pour eviter de dupliquer
     // le meme enchainement de conditions aux deux endroits qui affichent

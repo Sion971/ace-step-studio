@@ -1,7 +1,6 @@
 // Two languages chosen in a row, faster than their files arrive: the last one chosen is the one shown, whatever order
 // the files come in. The French file is held back here until the Japanese one has arrived.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 

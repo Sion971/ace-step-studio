@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // AudioSlot alone, with a fake useAudioSource: what each mode adds under the player. The panel tests (coverPrefill,
 // reuseSettings…) cover the slot inside CreatePanel.
-import React, { act } from 'react';
+import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioSlot } from './AudioSlot';

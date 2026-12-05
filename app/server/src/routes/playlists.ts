@@ -1,5 +1,4 @@
 import { Router, Response } from 'express';
-import { randomUUID } from 'crypto';
 import { pool } from '../db/pool.js';
 import { SONG_COLUMNS } from '../db/song-columns.js';
 import { authMiddleware, optionalAuthMiddleware, AuthenticatedRequest } from '../middleware/auth.js';

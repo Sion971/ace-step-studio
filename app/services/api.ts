@@ -4,7 +4,7 @@ import { parseServerDate } from '../utils/serverDate';
 const API_BASE = '';
 
 // Resolve audio URL based on storage type
-export function getAudioUrl(audioUrl: string | undefined | null, songId?: string): string | undefined {
+export function getAudioUrl(audioUrl: string | undefined | null): string | undefined {
   if (!audioUrl) return undefined;
 
   // Local storage: already relative, works with proxy
@@ -192,7 +192,7 @@ export interface Song {
 function transformSongs(songs: Song[]): Song[] {
   return songs.map(song => {
     const rawUrl = song.audio_url || song.audioUrl;
-    const resolvedUrl = getAudioUrl(rawUrl, song.id);
+    const resolvedUrl = getAudioUrl(rawUrl);
     return {
       ...song,
       audio_url: resolvedUrl,
@@ -235,7 +235,7 @@ export const songsApi = {
     const result = await api(`/api/songs/${id}`, { token: token || undefined }) as { song: any };
     const s = result.song;
     const rawUrl = s.audio_url || s.audioUrl;
-    const resolvedUrl = getAudioUrl(rawUrl, s.id);
+    const resolvedUrl = getAudioUrl(rawUrl);
     return { song: {
       ...s,
       audio_url: resolvedUrl,
@@ -253,7 +253,7 @@ export const songsApi = {
     const result = await api(`/api/songs/${id}/full`, { token: token || undefined }) as { song: any };
     const s = result.song;
     const rawUrl = s.audio_url || s.audioUrl;
-    const resolvedUrl = getAudioUrl(rawUrl, s.id);
+    const resolvedUrl = getAudioUrl(rawUrl);
     return {
       ...result,
       song: {
@@ -311,7 +311,7 @@ export const songsApi = {
     const result = await api(`/api/songs/${id}`, { method: 'PATCH', body: updates, token }) as { song: any };
     const s = result.song;
     const rawUrl = s.audio_url || s.audioUrl;
-    const resolvedUrl = getAudioUrl(rawUrl, s.id);
+    const resolvedUrl = getAudioUrl(rawUrl);
 
     return {
       song: {

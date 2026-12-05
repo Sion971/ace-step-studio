@@ -297,7 +297,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     preflightAbortersRef.current.clear();
 
     // Clean up all active jobs
-    activeJobsRef.current.forEach(({ tempId, pollInterval }) => {
+    activeJobsRef.current.forEach(({ pollInterval }) => {
       clearInterval(pollInterval);
     });
     const tempIds = new Set([...activeJobsRef.current.values()].map(j => j.tempId));
@@ -334,7 +334,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     preflightAbortersRef.current.clear();
 
     // Clean up all active jobs
-    activeJobsRef.current.forEach(({ tempId, pollInterval }) => {
+    activeJobsRef.current.forEach(({ pollInterval }) => {
       clearInterval(pollInterval);
     });
     const tempIds = new Set([...activeJobsRef.current.values()].map(j => j.tempId));

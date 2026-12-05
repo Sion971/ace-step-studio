@@ -1,21 +1,12 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
-  Square, FolderOpen, Loader2,
+  Square, Loader2,
   AlertCircle, CheckCircle2, ArrowRightLeft, GitMerge, Layers,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 
 type ToolTab = 'bf16' | 'merge' | 'bake';
-
-interface AnalyzeResult {
-  sourceType: string;
-  displayName: string;
-  safetensorCount: number;
-  supportCount: number;
-  totalSizeMb: number;
-  hasIndex?: boolean;
-}
 
 interface ToolStatus {
   status: 'idle' | 'running' | 'done' | 'error';

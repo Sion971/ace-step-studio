@@ -4,7 +4,7 @@ import { songsApi } from '../services/api';
 import { toSong } from '../services/songMapper';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
-import { ArrowLeft, Play, Pause, Heart, Share2, MoreHorizontal, ThumbsDown, Music as MusicIcon, Edit3, Eye } from 'lucide-react';
+import { ArrowLeft, Play, Pause, Heart, Share2, MoreHorizontal, Edit3, Eye } from 'lucide-react';
 import { ShareModal } from './ShareModal';
 import { SongDropdownMenu } from './SongDropdownMenu';
 

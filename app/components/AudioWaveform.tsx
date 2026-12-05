@@ -119,7 +119,7 @@ export const AudioWaveform: React.FC<AudioWaveformProps> = ({
 
     // Draw region handles
     if (hasRegion) {
-      [rStart, rEnd].forEach((pos, idx) => {
+      [rStart, rEnd].forEach((pos) => {
         const x = pos * w;
         ctx.fillStyle = '#a855f7';
         ctx.fillRect(x - 1.5, 0, 3, h);

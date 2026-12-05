@@ -208,13 +208,8 @@ router.get('/status', authMiddleware, async (_req: AuthenticatedRequest, res: Re
   res.json({ ...loraState, small_gpu: isStreamMode() });
 });
 
-// GET /api/lora/available — Liste les LoRA valides dans lora_output/, en
-// excluant "checkpoints" (points de sauvegarde intermediaires
-// d'entrainement, pas un adaptateur pret a charger) et "runs" (journaux
-// d'entrainement, sans rapport). Ne retient que les dossiers contenant
-// reellement un adapter_config.json + un .safetensors — evite de
-// proposer un dossier vide ou incomplet dans le menu.
-const EXCLUDED_LORA_DIRS = new Set(['checkpoints', 'runs']);
+// GET /api/lora/available — Liste les LoRA valides dans lora_output/ (voir listAvailableLoras : sans "checkpoints" ni
+// "runs", seulement les dossiers avec un adapter_config.json et un .safetensors).
 
 router.get('/available', authMiddleware, async (_req: AuthenticatedRequest, res: Response) => {
   try {

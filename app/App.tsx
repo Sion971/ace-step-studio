@@ -1,5 +1,5 @@
 import { totalGenerationSlots } from './services/jobCount';
-import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 // Pages not shown at start load when first opened (components/lazyPages.ts).
 import { LibraryView, UserProfile, PlaylistDetail, SongProfile, SearchPage, TrainingPanel, ToolsPanel, NewsPage, StudioPage } from './components/lazyPages';
 
@@ -83,7 +83,7 @@ function AppContent() {
   const { t } = useI18n();
 
   // Responsive
-  const { isMobile, isDesktop } = useResponsive();
+  const { isMobile } = useResponsive();
 
   // Auth
   const { user, token, isAuthenticated, isLoading: authLoading, setupUser, logout } = useAuth();
@@ -122,17 +122,17 @@ function AppContent() {
   // Which page shows, and the address bar (components/useAppNavigation.ts).
   const {
     currentView, setCurrentView, studioOpened, viewingUsername, viewingSongId, viewingPlaylistId,
-    handleNavigateToProfile, handleBackFromProfile, handleNavigateToSong, handleBackFromSong,
-    handleNavigateToPlaylist, handleBackFromPlaylist,
+    handleNavigateToProfile, handleBackFromProfile, handleNavigateToSong, handleBackFromSong, handleNavigateToPlaylist,
+    handleBackFromPlaylist,
   } = useAppNavigation({ user, authLoading, setMobileShowList, setLibraryInitialTab });
 
   // The library and its loading (components/useLibraryData.ts).
   const {
-    songs, setSongs, playlists, setPlaylists, regularPlaylists, workspaces, likedSongIds, setLikedSongIds,
-    referenceTracks, setReferenceTracks, importedSongsForCover, activeWorkspaceFilter, setActiveWorkspaceFilter,
-    activeWorkspaceIdRef, refreshWorkspaceSongIdsRef, refreshActiveWorkspaceSongIdsRef, activeWorkspaceSongIds,
-    setActiveWorkspaceSongIds, songsInAnyWorkspace, refreshWorkspaceSongIds, refreshActiveWorkspaceSongIds,
-    loadReferenceTracks, handleImportCreated,
+    songs, setSongs, setPlaylists, regularPlaylists, workspaces, likedSongIds, setLikedSongIds, referenceTracks,
+    setReferenceTracks, importedSongsForCover, activeWorkspaceFilter, setActiveWorkspaceFilter, activeWorkspaceIdRef,
+    refreshWorkspaceSongIdsRef, refreshActiveWorkspaceSongIdsRef, activeWorkspaceSongIds, setActiveWorkspaceSongIds,
+    songsInAnyWorkspace, refreshWorkspaceSongIds, refreshActiveWorkspaceSongIds, loadReferenceTracks,
+    handleImportCreated,
   } = useLibraryData({ token, isAuthenticated, currentView });
 
 
@@ -181,8 +181,8 @@ function AppContent() {
   // The player (components/useAudioPlayer.ts).
   const {
     currentSong, setCurrentSong, isPlaying, setIsPlaying, currentTime, duration, volume, setVolume, playbackRate,
-    setPlaybackRate, isShuffle, setIsShuffle, repeatMode, setRepeatMode, playQueue, setPlayQueue, queueIndex,
-    playSong, togglePlay, playFirst, playNext, playPrevious, handleSeek, audioRef,
+    setPlaybackRate, isShuffle, setIsShuffle, repeatMode, setRepeatMode, setPlayQueue, playSong, togglePlay, playNext,
+    playPrevious, handleSeek, audioRef,
   } = useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong, setShowRightSidebar, token, showToast, t });
 
   // Show username modal if not authenticated and not loading
@@ -245,8 +245,9 @@ function AppContent() {
   // What changes the library: reloading the list, liking, deleting, the workspaces, a new cover
   // (components/useLibraryActions.ts).
   const {
-    refreshSongsList, toggleLike, handleDeleteSong, handleDeleteSongs, handleDeleteReferenceTrack, handleSelectWorkspace,
-    handleBackToWorkspaces, handleClearWorkspaceFilter, handleRenameWorkspace, handlePlaylistDeleted, applyCoverUpdate,
+    refreshSongsList, toggleLike, handleDeleteSong, handleDeleteSongs, handleDeleteReferenceTrack,
+    handleSelectWorkspace, handleBackToWorkspaces, handleClearWorkspaceFilter, handleRenameWorkspace,
+    handlePlaylistDeleted, applyCoverUpdate,
   } = useLibraryActions({
     token, t, songs, setSongs, likedSongIds, setLikedSongIds, setPlaylists, setReferenceTracks, selectedSong,
     setSelectedSong, selectedSongRef, currentSong, setCurrentSong, setIsPlaying, setPlayQueue, audioRef,
@@ -257,10 +258,9 @@ function AppContent() {
 
   // The generations (components/useGenerationJobs.ts).
   const {
-    isGenerating, activeJobCount, pendingClickCount, handleGenerate, cancelGeneration, resetSingleJob,
-    cancelAllGenerations, resetGeneration, waitForJobsToDrain, incrementPendingClicks, decrementPendingClicks,
-    registerPreflightAbort, unregisterPreflightAbort, createTempSongForClick, updateTempSongForClick,
-    removeTempSongForClick,
+    isGenerating, activeJobCount, pendingClickCount, handleGenerate, cancelGeneration, resetSingleJob, resetGeneration,
+    waitForJobsToDrain, incrementPendingClicks, decrementPendingClicks, registerPreflightAbort,
+    unregisterPreflightAbort, createTempSongForClick, updateTempSongForClick, removeTempSongForClick,
   } = useGenerationJobs({
     token, isAuthenticated, user, t, setSongs, setSelectedSong, setShowRightSidebar, setShowUsernameModal, setCurrentView,
     setMobileShowList, showToast, refreshSongsList, activeWorkspaceIdRef, refreshWorkspaceSongIdsRef,
@@ -394,7 +394,6 @@ function AppContent() {
             username={viewingUsername}
             onBack={handleBackFromProfile}
             onPlaySong={playSong}
-            onNavigateToProfile={handleNavigateToProfile}
             onNavigateToPlaylist={handleNavigateToPlaylist}
             currentSong={currentSong}
             isPlaying={isPlaying}
@@ -442,7 +441,6 @@ function AppContent() {
             currentSong={currentSong}
             isPlaying={isPlaying}
             onNavigateToProfile={handleNavigateToProfile}
-            onNavigateToSong={handleNavigateToSong}
             onNavigateToPlaylist={handleNavigateToPlaylist}
           />
         );
@@ -708,7 +706,6 @@ function AppContent() {
         onVolumeChange={setVolume}
         playbackRate={playbackRate}
         onPlaybackRateChange={setPlaybackRate}
-        audioRef={audioRef}
         isShuffle={isShuffle}
         onToggleShuffle={() => setIsShuffle(!isShuffle)}
         repeatMode={repeatMode}
@@ -720,7 +717,6 @@ function AppContent() {
         onReusePrompt={() => currentSong && handleReuse(currentSong)}
         onAddToPlaylist={() => currentSong && openAddToPlaylistModal(currentSong)}
         onDelete={() => currentSong && handleDeleteSong(currentSong)}
-        onPlayFirst={playFirst}
       />}
 
       <CreatePlaylistModal

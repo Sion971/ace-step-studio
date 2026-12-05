@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Eye, EyeOff, ChevronDown, ChevronRight, RotateCcw, Loader2, RefreshCw } from 'lucide-react';
-import { llmStorage, DEFAULT_OR_CONFIG } from '../services/llm/storage';
+import { llmStorage } from '../services/llm/storage';
 import { getModelList, refreshModelList, testApiKey } from '../services/llm/openrouter';
 import { DEFAULT_GENERATE_PROMPT, DEFAULT_FORMAT_PROMPT } from '../services/llm/prompts';
 import { EditableSlider } from './EditableSlider';

@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Playlist, playlistsApi, songsApi } from '../services/api';
+import { Playlist, playlistsApi } from '../services/api';
 import type { Song } from '../types';
 import { mapPlaylistSong, type PlaylistSong } from '../services/playlistSongs';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
-import { ArrowLeft, Play, MoreHorizontal, Clock, Calendar, Shuffle, Trash2, Mic2, Music } from 'lucide-react';
+import { ArrowLeft, Play, Clock, Trash2, Music } from 'lucide-react';
 
 interface PlaylistDetailProps {
     playlistId: string;

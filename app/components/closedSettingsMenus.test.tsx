@@ -3,7 +3,7 @@
 // added to a menu but not to the table would be dropped by Reuse, the parameters file and the server reload. The
 // type check in the table covers the settings typed as a union; this test covers those typed as a plain string or
 // number (sampler, scheduler, wavelet, MP3 quality), by reading the menus themselves.
-import React, { act } from 'react';
+import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { SamplingSettings } from './SamplingSettings';

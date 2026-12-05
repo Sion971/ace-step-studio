@@ -18,7 +18,6 @@ import { EditableSlider } from './EditableSlider';
 import { LoraCatalogModal } from './LoraCatalogModal';
 import { isTurboModel } from '../utils/modelNames';
 import { loraHubApi, recommendedParts, scaleFor, trainedParts, type InstalledLoraDto } from '../services/loraHub';
-import { fillTemplate } from '../utils/fillTemplate';
 
 interface LoraPanelProps {
   token: string | null;

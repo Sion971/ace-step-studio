@@ -346,7 +346,7 @@ export class DownloadTracker {
       },
       profile: input.profilePath ? readHardwareProfile(input.profilePath) : undefined,
     };
-    if (phase === 'downloading') snapshot.etaMs = this.estimateRemainingMs(components, now);
+    if (phase === 'downloading') snapshot.etaMs = this.estimateRemainingMs(components);
     if (phase === 'error') snapshot.error = failed?.error || input.lastError || undefined;
     return snapshot;
   }
@@ -375,7 +375,7 @@ export class DownloadTracker {
    * Remaining time, from the speed measured on the components that already finished in this session.
    * Returns undefined when it cannot be computed honestly: no finished download to measure, or a missing size.
    */
-  private estimateRemainingMs(components: ComponentStatus[], now: number): number | undefined {
+  private estimateRemainingMs(components: ComponentStatus[]): number | undefined {
     let bytes = 0;
     let seconds = 0;
     for (const c of components) {

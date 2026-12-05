@@ -4,7 +4,6 @@ import { Mic, Square, Play, Pause, RotateCcw, Loader2, X } from 'lucide-react';
 interface VoiceRecorderProps {
   token: string | null;
   onSongCreated: (song: unknown) => void;
-  t: (key: string) => string;
   tf: (key: string, fallback: string) => string;
 }
 
@@ -36,7 +35,7 @@ type RecorderStep = 'idle' | 'recording' | 'preview' | 'describing' | 'saving';
  * pour eviter de faire grossir CreatePanel — seul le bouton et le prop
  * onSongCreated s'y integrent.
  */
-export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ token, onSongCreated, t, tf }) => {
+export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ token, onSongCreated, tf }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState<RecorderStep>('idle');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);

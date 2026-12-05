@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Song } from '../types';
-import { Heart, Share2, Play, Pause, MoreHorizontal, X, Copy, Wand2, MoreVertical, Download, Repeat, Video, Music, Link as LinkIcon, Sparkles, Globe, Lock, Trash2, Edit3, Layers, ChevronDown, ClipboardCopy, ImagePlus, AudioLines, Bookmark, BookmarkCheck } from 'lucide-react';
+import { Heart, Share2, Play, Pause, X, Copy, MoreVertical, Download, Repeat, Video, Music, Link as LinkIcon, Edit3, Layers, ChevronDown, ClipboardCopy, ImagePlus, AudioLines, Bookmark, BookmarkCheck } from 'lucide-react';
 import { songsApi, savedStylesApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
@@ -121,12 +121,6 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
             const name = decodeURIComponent(parts[parts.length - 1] || url);
             return name.replace(/\.[^/.]+$/, '') || name;
         }
-    };
-
-    const openSource = (url?: string) => {
-        if (!url) return;
-        const resolved = url.startsWith('http') ? url : `${window.location.origin}${url}`;
-        window.open(resolved, '_blank');
     };
 
     if (!song) return (

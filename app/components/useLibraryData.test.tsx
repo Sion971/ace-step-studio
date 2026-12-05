@@ -1,7 +1,6 @@
 // Two workspaces opened in a row, faster than the server answers: the songs shown are those of the last one opened,
 // whatever order the answers come in. The answer for the first workspace is held back here.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { useLibraryData } from './useLibraryData';

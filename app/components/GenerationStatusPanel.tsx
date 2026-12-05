@@ -28,7 +28,7 @@ interface Props {
 
 export const GenerationStatusPanel: React.FC<Props> = ({ state, onCancel, onRetry, onDismiss }) => {
   const { t } = useI18n();
-  const [tick, setTick] = useState(0);
+  const [, setTick] = useState(0); // only redraws the elapsed time
 
   // Re-tick every 100ms while a run is active so elapsed timer updates
   useEffect(() => {

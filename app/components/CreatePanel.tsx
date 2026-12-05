@@ -1,6 +1,6 @@
 import { CreateModeSwitch, hasNothingToSend, readCreateView, saveCreateView, type CreateView } from './CreateModeSwitch';
 import { LoraPanel } from './LoraPanel';
-import { VocalSettings, type VocalGender } from './VocalSettings';
+import { VocalSettings } from './VocalSettings';
 import type { CotDebugTogglesValues } from './CotDebugToggles';
 import { AudioLibraryModal } from './AudioLibraryModal';
 import { useFavoriteStyle } from './SavedStylesButtons';
@@ -164,28 +164,20 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // The generation settings: one state object (useGenerationSettings), read and set under their usual names.
   const { settings, setters, apply: applySettingValues } = useGenerationSettings();
   const {
-    instrumental, vocalLanguage, vocalGender, bpm, keyScale, timeSignature, duration, batchSize, bulkCount,
-    guidanceScale, thinking, enhance, getLrc, audioFormat, inferenceSteps, inferMethod, shift, lmTemperature,
-    lmCfgScale, lmTopK, lmTopP, lmNegativePrompt, useAdg, samplerMode, schedulerType, dcwEnabled, dcwMode,
-    dcwScaler, dcwHighScaler, dcwWavelet, retakeSeed, retakeVariance, flowEditMorph, flowEditSourceCaption,
-    flowEditSourceLyrics, flowEditNMin, flowEditNMax, flowEditNAvg, audioCoverStrength, coverNoiseStrength,
-    repaintStrength, mp3Bitrate, mp3SampleRate, cfgIntervalStart, cfgIntervalEnd, customTimesteps, useCotMetas,
-    useCotCaption, useCotLanguage, autogen, constrainedDecodingDebug, allowLmBatch, getScores, scoreScale,
+    instrumental, vocalLanguage, vocalGender, bpm, keyScale, timeSignature, duration, batchSize, bulkCount, thinking,
+    enhance, getLrc, lmTemperature, lmTopK, lmTopP, useAdg, cfgIntervalStart, cfgIntervalEnd, customTimesteps,
+    useCotMetas, useCotCaption, useCotLanguage, autogen, constrainedDecodingDebug, allowLmBatch, getScores, scoreScale,
     lmBatchChunkSize, isFormatCaption, trackName, completeTrackClasses, mixWithSource, mixStemLevel, fadeInDuration,
     fadeOutDuration, retakeEnabled,
   } = settings;
   const {
-    setInstrumental, setVocalLanguage, setVocalGender, setBpm, setKeyScale, setTimeSignature, setDuration,
-    setBatchSize, setBulkCount, setGuidanceScale, setThinking, setEnhance, setGetLrc, setAudioFormat,
-    setInferenceSteps, setInferMethod, setShift, setLmTemperature, setLmCfgScale, setLmTopK, setLmTopP,
-    setLmNegativePrompt, setUseAdg, setSamplerMode, setSchedulerType, setDcwEnabled, setDcwMode, setDcwScaler,
-    setDcwHighScaler, setDcwWavelet, setRetakeSeed, setRetakeVariance, setFlowEditMorph,
-    setFlowEditSourceCaption, setFlowEditSourceLyrics, setFlowEditNMin, setFlowEditNMax, setFlowEditNAvg,
-    setAudioCoverStrength, setCoverNoiseStrength, setRepaintStrength, setMp3Bitrate, setMp3SampleRate,
-    setCfgIntervalStart, setCfgIntervalEnd, setCustomTimesteps, setUseCotMetas, setUseCotCaption, setUseCotLanguage,
-    setAutogen, setConstrainedDecodingDebug, setAllowLmBatch, setGetScores, setScoreScale, setLmBatchChunkSize,
-    setIsFormatCaption, setTrackName, setCompleteTrackClasses, setMixWithSource, setMixStemLevel, setFadeInDuration,
-    setFadeOutDuration, setRetakeEnabled,
+    setInstrumental, setVocalLanguage, setVocalGender, setBpm, setKeyScale, setTimeSignature, setDuration, setBatchSize,
+    setBulkCount, setGuidanceScale, setThinking, setEnhance, setGetLrc, setInferenceSteps, setShift, setUseAdg,
+    setSamplerMode, setSchedulerType, setDcwEnabled, setAudioCoverStrength, setCoverNoiseStrength, setCfgIntervalStart,
+    setCfgIntervalEnd, setCustomTimesteps, setUseCotMetas, setUseCotCaption, setUseCotLanguage, setAutogen,
+    setConstrainedDecodingDebug, setAllowLmBatch, setGetScores, setScoreScale, setLmBatchChunkSize, setIsFormatCaption,
+    setTrackName, setCompleteTrackClasses, setMixWithSource, setMixStemLevel, setFadeInDuration, setFadeOutDuration,
+    setRetakeEnabled,
   } = setters;
 
   // Advanced Settings
@@ -212,8 +204,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // The language model: chosen, loaded in the engine, on disk, OpenRouter instead (useLmState.ts).
   const lm = useLmState({ t, tf });
   const {
-    lmBackend, setLmBackend, lmModel, setLmModel, activeLmModel, lmEditingRef, lmOnDisk, lmApplyError,
-    useOpenRouter, setUseOpenRouter,
+    lmBackend, setLmBackend, lmModel, setLmModel, activeLmModel, lmEditingRef, lmOnDisk, lmApplyError, useOpenRouter,
+    setUseOpenRouter,
   } = lm;
   const [lastOpenRouterModelId, setLastOpenRouterModelId] = useState<string | null>(null);
 
@@ -308,18 +300,14 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     vocalLanguage, setVocalLanguage, instrumental, setInstrumental,
   });
   const {
-    activeAudioDuration, activeAudioElRef, activeAudioInputRef, activeAudioMode, activeAudioPlaying, activeAudioTime,
-    activeAudioTitle, activeAudioUrl, audioAddMenuRef, audioMenuRef, audioModalTab, audioModalTarget, audioMode,
-    audioTarget, cancelTranscription, changeAudioMode, clearActiveAudio, deleteReferenceTrack, fetchReferenceTracks,
-    getAudioLabel, handleDrop, handleFileSelect, isDraggingFile, isLoadingTracks, isReferenceTarget,
-    isTranscribingReference, isUploadingReference, isUploadingSource, openAudioModal, recordTrackDuration,
-    referenceAudioRef, referenceAudioTitle, referenceAudioUrl, referenceInputRef, referenceTracks, setAudioMode,
-    setReferenceDuration, setReferencePlaying, setReferenceTime, setShowAudioAddMenu, setShowAudioMenu,
-    setShowAudioModal, setSourceDuration, setSourcePlaying, setSourceTime, showAudioAddMenu, showAudioMenu,
-    showAudioModal, sourceAudioRef, sourceAudioTitle, sourceAudioUrl, sourceDuration, sourceInputRef, toggleAudio,
-    uploadError, uploadReferenceTrack, useReferenceTrack, processingKind, processError,
-    speedFactor, speedKeepPitch, chooseSpeed, cropDone, cropSource, extendSeconds, setExtendSeconds,
-    taskType, setTaskType, repaintingStart, setRepaintingStart, repaintingEnd, setRepaintingEnd, audioCodes, setAudioCodes,
+    activeAudioTitle, activeAudioUrl, audioModalTab, audioModalTarget, audioMode, cancelTranscription,
+    deleteReferenceTrack, fetchReferenceTracks, getAudioLabel, handleFileSelect, isLoadingTracks,
+    isTranscribingReference, isUploadingReference, isUploadingSource, recordTrackDuration, referenceAudioRef,
+    referenceAudioTitle, referenceAudioUrl, referenceInputRef, referenceTracks, setAudioMode, setReferenceDuration,
+    setReferencePlaying, setReferenceTime, setShowAudioModal, setSourceDuration, setSourcePlaying, setSourceTime,
+    showAudioModal, sourceAudioRef, sourceAudioTitle, sourceAudioUrl, sourceDuration, sourceInputRef, uploadError,
+    uploadReferenceTrack, useReferenceTrack, cropDone, cropSource, extendSeconds, taskType, setTaskType,
+    repaintingStart, setRepaintingStart, repaintingEnd, setRepaintingEnd, audioCodes, setAudioCodes,
   } = audioSource;
 
 
@@ -794,7 +782,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
                 const url = rec.audio_url || rec.audioUrl;
                 if (url) offerAnalysis(url, rec.title);
               }}
-              t={t}
               tf={tf}
             />
 

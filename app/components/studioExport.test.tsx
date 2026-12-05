@@ -19,7 +19,7 @@ function frameWith(MixdownAsync?: (sel: [number, number] | null, done: (b: unkno
 
 describe('exportEditorMix', () => {
   it('renders the whole timeline to a WAV file', async () => {
-    const mix = vi.fn((sel, done) => done(pcm(2)));
+    const mix = vi.fn((_sel, done) => done(pcm(2)));
     const r = await exportEditorMix(frameWith(mix), 'a.wav');
     expect(mix.mock.calls[0][0]).toBeNull();
     expect(r?.file.name).toBe('a.wav');
@@ -27,12 +27,12 @@ describe('exportEditorMix', () => {
     expect(r?.duration).toBeCloseTo(2);
   });
   it('renders only the range when given one', async () => {
-    const mix = vi.fn((sel, done) => done(pcm(1)));
+    const mix = vi.fn((_sel, done) => done(pcm(1)));
     await exportEditorMix(frameWith(mix), 'a.wav', { start: 1, end: 2 });
     expect(mix.mock.calls[0][0]).toEqual([1, 2]);
   });
   it('gives null when there is nothing to mix or no editor', async () => {
-    expect(await exportEditorMix(frameWith((s, d) => d(null)), 'a.wav')).toBeNull();
+    expect(await exportEditorMix(frameWith((_s, d) => d(null)), 'a.wav')).toBeNull();
     expect(await exportEditorMix(frameWith(), 'a.wav')).toBeNull();
     expect(await exportEditorMix(null, 'a.wav')).toBeNull();
   });
@@ -61,7 +61,7 @@ describe('StudioExportPanel', () => {
     document.body.appendChild(host);
     root = createRoot(host);
     await act(async () => {
-      root!.render(<StudioExportPanel tf={tf} onExport={onExport} getFrame={() => frameWith((s, d) => d(pcm(3)))} getRegion={() => null} {...over} />);
+      root!.render(<StudioExportPanel tf={tf} onExport={onExport} getFrame={() => frameWith((_s, d) => d(pcm(3)))} getRegion={() => null} {...over} />);
     });
     return onExport;
   };
@@ -107,7 +107,7 @@ describe('StudioExportPanel', () => {
     expect(onExport).not.toHaveBeenCalled();
   });
   it('exports the selected range', async () => {
-    const mix = vi.fn((s, d) => d(pcm(1)));
+    const mix = vi.fn((_s, d) => d(pcm(1)));
     const onExport = await setup({ getFrame: () => frameWith(mix), getRegion: () => ({ start: 4, end: 5 }) });
     await click(host!.querySelector('input[type="checkbox"]')!);
     await click(q('studio-export-button'));
@@ -115,7 +115,7 @@ describe('StudioExportPanel', () => {
     expect(mix.mock.calls[0][0]).toEqual([4, 5]);
   });
   it('reports an empty editor', async () => {
-    const onExport = await setup({ getFrame: () => frameWith((s, d) => d(null)) });
+    const onExport = await setup({ getFrame: () => frameWith((_s, d) => d(null)) });
     await click(q('studio-export-button'));
     expect(msg()).toContain('Nothing to export');
     expect(onExport).not.toHaveBeenCalled();

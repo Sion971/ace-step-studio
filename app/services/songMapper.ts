@@ -37,7 +37,7 @@ export function toSong(s: any): Song {
     lyrics: s.lyrics ?? '',
     style: s.style ?? '',
     coverUrl: pick('cover_url', 'coverUrl') || getCoverUrl(s.id),
-    audioUrl: getAudioUrl(pick('audio_url', 'audioUrl'), s.id),
+    audioUrl: getAudioUrl(pick('audio_url', 'audioUrl')),
     duration: formatSongDuration(s.duration),
     bpm: Number(s.bpm) || 0,
     keyScale: pick('key_scale', 'keyScale') || '',

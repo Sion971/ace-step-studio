@@ -12,7 +12,6 @@ interface SearchPageProps {
   currentSong?: Song | null;
   isPlaying?: boolean;
   onNavigateToProfile?: (username: string) => void;
-  onNavigateToSong?: (songId: string) => void;
   onNavigateToPlaylist?: (playlistId: string) => void;
 }
 
@@ -28,7 +27,6 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   currentSong,
   isPlaying,
   onNavigateToProfile,
-  onNavigateToSong,
   onNavigateToPlaylist,
 }) => {
   const { t } = useI18n();

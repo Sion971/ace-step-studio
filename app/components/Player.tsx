@@ -21,7 +21,6 @@ interface PlayerProps {
     onVolumeChange: (val: number) => void;
     playbackRate: number;
     onPlaybackRateChange: (rate: number) => void;
-    audioRef: React.RefObject<HTMLAudioElement>;
     isShuffle: boolean;
     onToggleShuffle: () => void;
     repeatMode: 'none' | 'all' | 'one';
@@ -33,7 +32,6 @@ interface PlayerProps {
     onReusePrompt?: () => void;
     onAddToPlaylist?: () => void;
     onDelete?: () => void;
-    onPlayFirst?: () => void;
 }
 
 export const Player: React.FC<PlayerProps> = ({
@@ -49,7 +47,6 @@ export const Player: React.FC<PlayerProps> = ({
     onVolumeChange,
     playbackRate,
     onPlaybackRateChange,
-    audioRef,
     isShuffle,
     onToggleShuffle,
     repeatMode,
@@ -61,7 +58,6 @@ export const Player: React.FC<PlayerProps> = ({
     onReusePrompt,
     onAddToPlaylist,
     onDelete,
-    onPlayFirst
 }) => {
     const { user } = useAuth();
     const { isMobile } = useResponsive();

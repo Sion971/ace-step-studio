@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // The whole App, real pages and a real-time wait for the engine's first answer (2 s): longer than the default 5 s.
 vi.setConfig({ testTimeout: 30_000 });
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-import React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 // The News page cannot load here (as when the server restarts while it is fetched): case E1. No other case opens it.

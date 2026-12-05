@@ -12,18 +12,15 @@ import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { blockWhileTraining } from '../middleware/training-busy.js';
 import { wantsFavoriteStyle } from '../services/empty-style.js';
 import { favoriteStyleText } from './saved-styles.js';
-import { getGradioClient } from '../services/gradio-client.js';
-import { LISTED_DIT_MODELS, LISTED_LM_MODELS, downloadArgs, downloadPlan, isDownloadableModel, isLmModel } from '../services/model-downloads.js';
+import { LISTED_DIT_MODELS, LISTED_LM_MODELS, downloadPlan, isDownloadableModel, isLmModel } from '../services/model-downloads.js';
 import {
   generateMusicViaAPI,
   getJobStatus,
   discoverEndpoints,
-  checkSpaceHealth,
   cleanupJob,
   cancelJob,
   cancelAllJobs,
   hasUnfinishedGeneration,
-  getJobRawResponse,
   downloadAudioToBuffer,
   resolvePythonPath,
 } from '../services/acestep.js';
@@ -1049,7 +1046,6 @@ let modelLoadingStatus: { state: string; model: string; progress?: string } = {
   model: 'acestep-v15-xl-turbo-bf16',
 };
 
-let lmSynced = false;
 // Longest duration the engine accepts for this machine (it depends on the GPU's memory, and on the language model).
 // The interface asks for it before it lets the duration slider go up; 503 while the engine has not printed it yet.
 router.get('/limits', async (_req, res: Response) => {

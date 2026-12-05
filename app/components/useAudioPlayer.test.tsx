@@ -1,7 +1,6 @@
 // The player's messages follow the language chosen since the start: the audio element's listeners are set up once, so
 // they used to keep the words of the language of the first render.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { useAudioPlayer } from './useAudioPlayer';

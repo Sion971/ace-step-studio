@@ -1,4 +1,4 @@
-import { writeFile, mkdir, copyFile, rm, readFile } from 'fs/promises';
+import { writeFile, mkdir, copyFile, readFile } from 'fs/promises';
 import { parseSeeds } from './seed-info.js';
 import { existsSync } from 'fs';
 import path from 'path';
@@ -80,8 +80,6 @@ export function resolvePythonPath(baseDir: string): string {
 }
 
 const ACESTEP_DIR = resolveAceStepPath();
-const SCRIPTS_DIR = path.join(__dirname, '../../scripts');
-const PYTHON_SCRIPT = path.join(SCRIPTS_DIR, 'simple_generate.py');
 
 // ---------------------------------------------------------------------------
 // Gradio generation: named args for /generation_wrapper
@@ -649,9 +647,6 @@ async function processGenerationViaGradio(
   } catch {}
   console.log(describeGenerationArgs(args, loraSnapshot));
 
-  const caption = captionFor(params);
-  const prompt = params.customMode ? caption : (params.songDescription || caption);
-
   job.stage = 'generating';
 
   // Signal that generation is in progress (blocks model switch)
@@ -1001,7 +996,7 @@ export function cancelAllJobs(): number {
 
   // Mark running jobs as failed too (Gradio predict can't be aborted mid-flight,
   // but the job will be marked as cancelled so the frontend stops polling)
-  for (const [id, job] of activeJobs) {
+  for (const job of activeJobs.values()) {
     if (job.status === 'running') {
       job.status = 'failed';
       job.error = 'Cancelled by user';

@@ -42,7 +42,6 @@ class PipelineManager {
   private isShuttingDown = false;
   private isSwitchingModel = false;
   private isStoppedForTraining = false;
-  private wasStoppedForTraining = false;
   private readyResolve: (() => void) | null = null;
   private readyReject: ((err: Error) => void) | null = null;
   private startupTimer: ReturnType<typeof setTimeout> | null = null;
@@ -529,7 +528,6 @@ class PipelineManager {
 /** Arrêt temporaire (entraînement LoRA) : libère la VRAM, restart possible. */
   async stopForTraining(): Promise<void> {
     this.isStoppedForTraining = true;
-    this.wasStoppedForTraining = true;
     this.stopHealthCheck();
     console.log('[Pipeline] Stopping to free VRAM for training...');
     await this.killProcess();

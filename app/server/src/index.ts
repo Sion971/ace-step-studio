@@ -120,7 +120,7 @@ app.use('/audio', express.static(path.join(__dirname, '../public/audio')));
 // et le multithreading WASM) exige ces en-tetes sur TOUTE sous-ressource,
 // pas seulement sur le document HTML. Sans eux, le navigateur echoue de facon
 // intermittente et silencieuse, requete par requete (NS_ERROR_BLOCKED_BY_POLICY).
-app.use('/models', (req, res, next) => {
+app.use('/models', (_req, res, next) => {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
   next();
@@ -129,14 +129,14 @@ app.use('/models', (req, res, next) => {
 // Runtimes JS/WASM rapatries a l'installation (voir .gitignore).
 // Meme contrainte que /models : doit preceder le catch-all SPA.
 // Meme contrainte que /models — voir le commentaire ci-dessus.
-app.use('/vendor', (req, res, next) => {
+app.use('/vendor', (_req, res, next) => {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
   next();
 }, express.static(path.join(__dirname, '../public/vendor')));
 
 // Audio Editor (AudioMass) - needs relaxed CSP for inline scripts and external images
-app.use('/editor', (req, res, next) => {
+app.use('/editor', (_req, res, next) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' blob: data: http://localhost:* https:; connect-src 'self' http://localhost:* https:; worker-src 'self' blob:");
   next();
 }, express.static(path.join(__dirname, '../audio-editor')));
@@ -147,7 +147,7 @@ app.use('/editor', (req, res, next) => {
 app.use('/audio-editor-staged', express.static(config.audioEditorStaging.dir));
 
 // Demucs Web (Stem Extraction) - requires COOP/COEP headers for SharedArrayBuffer and relaxed CSP for ONNX runtime
-app.use('/demucs-web', (req, res, next) => {
+app.use('/demucs-web', (_req, res, next) => {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
   res.setHeader('Content-Security-Policy', [

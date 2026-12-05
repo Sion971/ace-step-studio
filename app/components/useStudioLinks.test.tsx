@@ -3,7 +3,6 @@
 // 45 minutes, and its polling stops when the Studio's host unmounts. Given up, it is cancelled on the server too: it
 // would otherwise go on running on the card for nobody.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { useStudioLinks, INSTRUMENT_POLL_FAILURES_MAX, INSTRUMENT_MAX_MS } from './useStudioLinks';

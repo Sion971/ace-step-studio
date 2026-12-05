@@ -14,7 +14,7 @@
 // The archive is written by the system's tar (GNU tar on Linux, bsdtar on Windows 10 and later), streamed as it is made:
 // several GB of audio never sit in memory. Only portable options are used (-c, -f -, -C).
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Writable } from 'node:stream';

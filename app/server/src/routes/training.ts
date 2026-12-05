@@ -14,12 +14,9 @@ import { resolvePythonPath } from '../services/acestep.js';
 import { trainingAudioRoots, isServableTrainingAudio, TRAINING_AUDIO_MIME } from '../services/training-audio-path.js';
 import multer from 'multer';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { existsSync, readdirSync, statSync, readFileSync } from 'fs';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-import { mkdir, writeFile, readFile } from 'fs/promises';
+import { mkdir, writeFile } from 'fs/promises';
 import { getAudioDuration } from '../services/audio-duration.js';
 import { randomUUID } from 'crypto';
 
@@ -387,10 +384,7 @@ router.post('/scan-directory', authMiddleware, async (req: AuthenticatedRequest,
   try {
     const {
       audioDir,
-      datasetName = 'my_lora_dataset',
-      customTag = '',
-      tagPosition = 'prepend',
-      allInstrumental = true,
+      allInstrumental = true, // the name, tag and tag position go to build-dataset, which writes the file
     } = req.body;
 
     if (!audioDir || typeof audioDir !== 'string') {
@@ -507,7 +501,6 @@ router.get('/lora-checkpoints', authMiddleware, async (req: AuthenticatedRequest
       return;
     }
 
-    const entries = readdirSync(resolvedDir);
     const checkpointsDir = path.join(resolvedDir, 'checkpoints');
     const checkpoints: string[] = [];
 

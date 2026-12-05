@@ -187,7 +187,7 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
       playNextRef.current();
     };
 
-    const onError = (e: Event) => {
+    const onError = () => {
       if (audio.error && audio.error.code !== 1) {
         console.error("Audio playback error:", audio.error);
         if (audio.error.code === 4) {
