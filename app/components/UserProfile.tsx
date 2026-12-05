@@ -41,16 +41,18 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
     // valeur reste ajustable par le proprietaire et persiste par profil.
     const BANNER_POS_DEFAULT = 30;
     const bannerPosKey = `ace-bannerPos:${username}`;
-    const [bannerPosY, setBannerPosY] = useState<number>(() => {
-        const stored = Number(localStorage.getItem(`ace-bannerPos:${username}`));
-        return Number.isFinite(stored) && stored > 0 ? stored : 30;
-    });
+    // A stored framing, 0 (the very top) included; none stored gives the default.
+    const storedBannerPos = (key: string) => {
+        const raw = localStorage.getItem(key);
+        const n = raw === null || raw.trim() === '' ? NaN : Number(raw);
+        return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : BANNER_POS_DEFAULT;
+    };
+    const [bannerPosY, setBannerPosY] = useState<number>(() => storedBannerPos(bannerPosKey));
     const [isFramingBanner, setIsFramingBanner] = useState(false);
     const bannerDragRef = useRef<{ startY: number; startPos: number; height: number } | null>(null);
 
     useEffect(() => {
-        const stored = Number(localStorage.getItem(bannerPosKey));
-        setBannerPosY(Number.isFinite(stored) && stored > 0 ? stored : BANNER_POS_DEFAULT);
+        setBannerPosY(storedBannerPos(bannerPosKey));
         setIsFramingBanner(false);
     }, [bannerPosKey]);
 
@@ -97,7 +99,11 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
 
     // `silent` : recharge sans l'ecran de chargement plein page (apres un
     // enregistrement, pour ne pas faire clignoter tout le profil).
+    // Only the answer for the profile asked last is shown: going from one profile to another, the first one may answer
+    // after the second.
+    const loadSeq = useRef(0);
     const loadUserProfile = async (silent = false) => {
+        const seq = ++loadSeq.current;
         if (!silent) setLoading(true);
         try {
             const [profileRes, songsRes, playlistsRes] = await Promise.all([
@@ -105,6 +111,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
                 usersApi.getPublicSongs(username),
                 usersApi.getPublicPlaylists(username)
             ]);
+            if (seq !== loadSeq.current) return;
 
             setProfileUser(profileRes.user);
             setEditBio(profileRes.user.bio || '');
@@ -115,9 +122,9 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
             setPublicSongs(transformedSongs);
             setPublicPlaylists(playlistsRes.playlists || []);
         } catch (error) {
-            console.error('Failed to load user profile:', error);
+            if (seq === loadSeq.current) console.error('Failed to load user profile:', error);
         } finally {
-            setLoading(false);
+            if (seq === loadSeq.current) setLoading(false);
         }
     };
 

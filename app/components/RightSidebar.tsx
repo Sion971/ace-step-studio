@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Song } from '../types';
 import { Heart, Share2, Play, Pause, X, Copy, MoreVertical, Download, Repeat, Video, Music, Link as LinkIcon, Edit3, Layers, ChevronDown, ClipboardCopy, ImagePlus, AudioLines, Bookmark, BookmarkCheck } from 'lucide-react';
 import { songsApi, savedStylesApi } from '../services/api';
@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { SongDropdownMenu } from './SongDropdownMenu';
 import { ShareModal } from './ShareModal';
+import { downloadSongAudio } from '../utils/downloadSong';
 import { StemSeparationModal } from './StemSeparationModal';
 import { AlbumCover } from './AlbumCover';
 import { formatTimeSignature } from '../services/timeSignature';
@@ -35,7 +36,6 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
     const [showMenu, setShowMenu] = useState(false);
     const [isOwner, setIsOwner] = useState(false);
     // Realigning the synchronised lyrics with Whisper: running, then the result line under the button.
-    const [realigning, setRealigning] = useState(false);
     const [realignNote, setRealignNote] = useState<{ ok: boolean; text: string } | null>(null);
     const [tagsExpanded, setTagsExpanded] = useState(false);
     const [shareModalOpen, setShareModalOpen] = useState(false);
@@ -54,7 +54,12 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
         }
     }, [song, user]);
 
-    // The result line of a realignment belongs to the song it was made for.
+    // The result line of a realignment belongs to the song it was made for: another song opened meanwhile gets neither
+    // the line nor a disabled button, and the realigned song is updated from its latest version.
+    const openSongRef = useRef(song);
+    openSongRef.current = song;
+    const [realigningId, setRealigningId] = useState<string | null>(null);
+    const realigning = realigningId !== null && realigningId === song?.id;
     useEffect(() => { setRealignNote(null); }, [song?.id]);
 
     useEffect(() => {
@@ -364,18 +369,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                                 className="p-2 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
                                 title={t('downloadAudio')}
                                 onClick={async () => {
-                                    if (!song.audioUrl) return;
                                     try {
-                                        const response = await fetch(song.audioUrl);
-                                        const blob = await response.blob();
-                                        const url = URL.createObjectURL(blob);
-                                        const link = document.createElement('a');
-                                        link.href = url;
-                                        link.download = `${song.title || 'song'}.mp3`;
-                                        document.body.appendChild(link);
-                                        link.click();
-                                        document.body.removeChild(link);
-                                        URL.revokeObjectURL(url);
+                                        await downloadSongAudio(song);
                                     } catch (error) {
                                         console.error('Download failed:', error);
                                     }
@@ -667,16 +662,18 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                                 title={t('realignLyricsHint')}
                                 onClick={async () => {
                                     if (!token) return;
-                                    setRealigning(true);
+                                    const id = song.id;
+                                    const stillOpen = () => openSongRef.current?.id === id;
+                                    setRealigningId(id);
                                     setRealignNote(null);
                                     try {
-                                        const r = await songsApi.realignLyrics(song.id, token);
-                                        onSongUpdate?.({ ...song, lrcContent: r.lrcContent });
-                                        setRealignNote({ ok: true, text: t('realignLyricsDone').replace('{heard}', String(r.heardLines)).replace('{total}', String(r.totalLines)) });
+                                        const r = await songsApi.realignLyrics(id, token);
+                                        onSongUpdate?.({ ...(stillOpen() ? openSongRef.current! : song), lrcContent: r.lrcContent });
+                                        if (stillOpen()) setRealignNote({ ok: true, text: t('realignLyricsDone').replace('{heard}', String(r.heardLines)).replace('{total}', String(r.totalLines)) });
                                     } catch (e) {
                                         const code = (e as { code?: string })?.code;
                                         const reason = e instanceof Error ? e.message.replace(/^\d{3}:\s*/, '') : '';
-                                        setRealignNote({
+                                        if (stillOpen()) setRealignNote({
                                             ok: false,
                                             text: code === 'NO_WHISPER' ? t('realignLyricsNoWhisper')
                                                 : code === 'TOO_FEW_WORDS' ? t('realignLyricsTooFew')
@@ -684,7 +681,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                                                 : `${t('realignLyricsFailed')} ${reason}`,
                                         });
                                     } finally {
-                                        setRealigning(false);
+                                        setRealigningId(cur => (cur === id ? null : cur));
                                     }
                                 }}
                                 className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-[14px] bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-600 dark:text-zinc-400 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-wait"

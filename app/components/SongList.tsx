@@ -794,6 +794,7 @@ const SongItem: React.FC<SongItemProps> = ({
                                 onClick={(e) => {
                                     if (isOwner && !song.isGenerating) {
                                         e.stopPropagation();
+                                        setEditedTitle(song.title); // the title may have been renamed elsewhere since
                                         setIsEditingTitle(true);
                                     }
                                 }}

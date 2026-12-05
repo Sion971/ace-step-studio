@@ -6,6 +6,7 @@ import { useResponsive } from '../context/ResponsiveContext';
 import { useI18n } from '../context/I18nContext';
 import { SongDropdownMenu } from './SongDropdownMenu';
 import { ShareModal } from './ShareModal';
+import { downloadSongAudio } from '../utils/downloadSong';
 import { AlbumCover } from './AlbumCover';
 
 interface PlayerProps {
@@ -119,18 +120,8 @@ export const Player: React.FC<PlayerProps> = ({
     const progressPercent = duration ? (currentTime / duration) * 100 : 0;
 
     const handleDownload = async () => {
-        if (!currentSong?.audioUrl) return;
         try {
-            const response = await fetch(currentSong.audioUrl);
-            const blob = await response.blob();
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `${currentSong.title || 'song'}.mp3`;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
+            await downloadSongAudio(currentSong);
         } catch (error) {
             console.error('Download failed:', error);
         }
