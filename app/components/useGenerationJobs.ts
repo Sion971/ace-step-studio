@@ -10,6 +10,11 @@ import { buildGenerationRequest, enrichFromSample } from './generationRequest';
 import type { ToastType } from './Toast';
 import type { TranslationKey } from '../i18n/translations';
 
+/** A job's status request without an answer after this counts as a failed poll. */
+export const JOB_POLL_TIMEOUT_MS = 10_000;
+/** Failed polls in a row (every 2 s: about a minute) before a job is given up. */
+export const JOB_POLL_FAILURES_MAX = 30;
+
 export interface GenerationJobsDeps {
   token: string | null;
   isAuthenticated: boolean;
@@ -376,9 +381,21 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     if (!token) return;
     if (activeJobsRef.current.has(jobId)) return;
 
+    // One status request at a time; a request without an answer within JOB_POLL_TIMEOUT_MS counts as a failed poll. A
+    // failed poll (the server restarting, the network) does not end the job: the generation goes on on the server. Only
+    // JOB_POLL_FAILURES_MAX failures in a row (about a minute) give it up, with a message.
+    let busy = false;
+    let failures = 0;
     const pollInterval = setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      let timeout: ReturnType<typeof setTimeout> | undefined;
       try {
-        const status = await generateApi.getStatus(jobId, token);
+        const status = await Promise.race([
+          generateApi.getStatus(jobId, token),
+          new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error('no answer')), JOB_POLL_TIMEOUT_MS); }),
+        ]);
+        failures = 0;
         const normalizedProgress = Number.isFinite(Number(status.progress))
           ? (Number(status.progress) > 1 ? Number(status.progress) / 100 : Number(status.progress))
           : undefined;
@@ -422,8 +439,17 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
           }
         }
       } catch (pollError) {
-        console.error(`Polling error for job ${jobId}:`, pollError);
-        cleanupJob(jobId, tempId);
+        failures += 1;
+        if (failures < JOB_POLL_FAILURES_MAX) {
+          console.warn(`Polling error for job ${jobId} (${failures}/${JOB_POLL_FAILURES_MAX}):`, pollError);
+        } else {
+          console.error(`Polling error for job ${jobId}, given up:`, pollError);
+          cleanupJob(jobId, tempId);
+          showToast(t('jobTrackingLost'), 'error');
+        }
+      } finally {
+        if (timeout) clearTimeout(timeout);
+        busy = false;
       }
     }, 2000);
 

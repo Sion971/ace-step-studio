@@ -2,7 +2,7 @@
 // songs of a workspace for its selector, "Add an instrument" (a Lego generation handed back as one track), "Export to
 // the library", and the editor's projects stored by the server. Moved from App.tsx as it was
 // (docs/superpowers/plans/2026-12-04-app-split.md, task 6).
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Song, View } from '../types';
 import { generateApi, songsApi, playlistsApi, settingsApi, studioProjectsApi } from '../services/api';
 import { toSong } from '../services/songMapper';
@@ -10,6 +10,11 @@ import type { StudioInstrumentRequest } from './StudioPage';
 import { durationToSeconds } from './studioBridge';
 import { STUDIO_OPEN_EVENT } from './openInStudio';
 import type { StudioIncoming, StudioIncomingItem } from './openInStudio';
+
+/** Failed polls in a row (every 2 s: about a minute) before an instrument generation is given up. */
+export const INSTRUMENT_POLL_FAILURES_MAX = 30;
+/** An instrument generation without an end after this is given up (as the cover watch of the Create tab). */
+export const INSTRUMENT_MAX_MS = 45 * 60 * 1000;
 
 export interface StudioLinksDeps {
   token: string | null;
@@ -42,6 +47,13 @@ export function useStudioLinks({ token, refreshSongsList, setCurrentView }: Stud
 
   // Studio tab, "Add an instrument": runs Lego on a song over its whole length, without mixing, and hands back the
   // audio of the new track only. No card is added to the Create view; the song list is refreshed when it is done.
+  // The instrument generations being followed: stopped when the Studio's host unmounts.
+  const instrumentStopsRef = useRef<Set<(why: Error) => void>>(new Set());
+  useEffect(() => {
+    const stops = instrumentStopsRef.current;
+    return () => { [...stops].forEach(abandon => abandon(new Error('the Studio was closed'))); };
+  }, []);
+
   const generateStudioInstrument = useCallback(async (req: StudioInstrumentRequest): Promise<string[]> => {
     if (!token) throw new Error('not signed in');
     const { song } = req;
@@ -105,25 +117,39 @@ export function useStudioLinks({ token, refreshSongsList, setCurrentView }: Stud
       audioFormat: 'flac',
       cover: { ai: false },
     } as any, token);
+    // Followed like a job of the Create tab: one request at a time; a failed poll (the server restarting) does not end
+    // it, INSTRUMENT_POLL_FAILURES_MAX in a row do; INSTRUMENT_MAX_MS without an end gives it up; the Studio's host
+    // unmounting stops it.
     return await new Promise<string[]>((resolve, reject) => {
+      const startedAt = Date.now();
+      let busy = false;
+      let failures = 0;
+      const stop = () => { clearInterval(timer); instrumentStopsRef.current.delete(abandon); };
+      const abandon = (why: Error) => { stop(); reject(why); };
+      instrumentStopsRef.current.add(abandon);
       const timer = setInterval(async () => {
+        if (busy) return;
+        if (Date.now() - startedAt > INSTRUMENT_MAX_MS) { abandon(new Error('the instrument took too long')); return; }
+        busy = true;
         try {
           const st = await generateApi.getStatus(job.jobId, token);
+          failures = 0;
           const p = Number(st.progress);
           req.onProgress?.(Number.isFinite(p) ? (p > 1 ? p / 100 : p) : undefined, st.stage);
           if (st.status === 'succeeded' && st.result) {
-            clearInterval(timer);
+            stop();
             const urls = st.result.audioUrls || [];
             const stems = Math.max(1, Number((st.result as any).stemCount) || 1);
             refreshSongsList();
             resolve(urls.slice(0, stems));
           } else if (st.status === 'failed') {
-            clearInterval(timer);
-            reject(new Error(st.error || 'generation failed'));
+            abandon(new Error(st.error || 'generation failed'));
           }
         } catch (e) {
-          clearInterval(timer);
-          reject(e);
+          failures += 1;
+          if (failures >= INSTRUMENT_POLL_FAILURES_MAX) abandon(e instanceof Error ? e : new Error(String(e)));
+        } finally {
+          busy = false;
         }
       }, 2000);
     });

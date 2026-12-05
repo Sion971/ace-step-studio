@@ -9,6 +9,9 @@ vi.setConfig({ testTimeout: 30_000 });
 import React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+// The News page cannot load here (as when the server restarts while it is fetched): case E1. No other case opens it.
+vi.mock('./components/NewsPage', () => { throw new TypeError('Failed to fetch dynamically imported module'); });
+
 import App from './App';
 import { AuthProvider } from './context/AuthContext';
 import { ResponsiveProvider } from './context/ResponsiveContext';
@@ -26,7 +29,7 @@ let server: {
   liked: any[];
   playlists: any[];
   history: any[];
-  jobs: Record<string, any>;
+  jobs: Record<string, any>; // a job's status, or 'unreachable' / 'hang'
   generateReply: any;
   lm: string;
 };
@@ -87,6 +90,8 @@ beforeEach(() => {
     if (path === '/api/generate/history') return json({ jobs: server.history });
     if (path.startsWith('/api/generate/status/')) {
       const id = path.split('/').pop()!;
+      if (server.jobs[id] === 'unreachable') throw new TypeError('Failed to fetch'); // the server restarting
+      if (server.jobs[id] === 'hang') return new Promise<Response>(() => {});       // no answer at all
       return json(server.jobs[id] ?? { status: 'running', progress: 10 });
     }
     if (path === '/api/generate/model-status') return json({ state: 'ready', activeModel: 'acestep-v15-turbo', connected: true, activeLmModel: server.lm });
@@ -324,6 +329,43 @@ describe('generations', () => {
     expect(generatePosts()[1].body).toMatchObject({ style: 'lofi beat, mellow keys' }); // the local LM's draft
   });
 
+  // Break: in beginPollingJob, give the job up on the first failed poll again (cleanupJob in the catch).
+  it('G7: a few polls without answer (the server restarting) keep the card, and the song arrives when it answers again', async () => {
+    await openCreate();
+    fakeIntervals();
+    await clickCreate();
+    server.jobs.job1 = 'unreachable';
+    await poll(); await poll(); await poll();
+    expect(text()).toContain(en.cancelGeneration); // still followed
+    server.jobs.job1 = { status: 'succeeded', progress: 100, result: { audioUrls: ['/audio/s4.mp3'] } };
+    server.songs = [song('s4', 'Brand new song'), ...server.songs];
+    await poll();
+    await until(() => text().includes('Brand new song') && !text().includes(en.cancelGeneration), 'finished song in the list');
+  });
+
+  // Break: in beginPollingJob, never give up (drop the failure limit).
+  it('G8: a job the server never answers about again is given up after a while, with a message', async () => {
+    await openCreate();
+    fakeIntervals();
+    await clickCreate();
+    server.jobs.job1 = 'unreachable';
+    for (let i = 0; i < 29; i++) await poll();
+    expect(text()).toContain(en.cancelGeneration);
+    await poll();
+    await until(() => text().includes(en.jobTrackingLost), 'lost-track message');
+    expect(text()).not.toContain(en.cancelGeneration);
+  });
+
+  // Break: in beginPollingJob, drop the guard that skips a tick while a poll is waiting.
+  it('G9: one status request at a time for a job', async () => {
+    await openCreate();
+    fakeIntervals();
+    await clickCreate();
+    server.jobs.job1 = 'hang';
+    await poll(); await poll(); await poll();
+    expect(statusCalls('job1')).toBe(1);
+  });
+
   // Breaks: in createTempSongForClick, file the card under `undefined` instead of activeWorkspaceIdRef.current (the POST
   // loses its workspace); in beginPollingJob, drop the refresh of the workspace open when the job ends.
   it('G4: a song asked from a workspace goes to that workspace, and the workspace open when it ends is refreshed', async () => {
@@ -427,5 +469,18 @@ describe('studio', () => {
     });
     await until(() => window.location.pathname === '/studio' && !!container.querySelector('[data-testid="studio-host"]:not(.hidden)'), 'studio shown');
     expect(text()).not.toContain(en.yourLibrary);
+  });
+});
+
+describe('a page that cannot load', () => {
+  // Break: remove the <PageErrorBoundary> around renderContent() in App.tsx (the whole interface unmounts: blank screen).
+  it('E1: says so in the page area, with a reload button; the menu stays and another page opens', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await open('/news');
+    await until(() => text().includes(en.pageLoadFailedTitle), 'the message in the page area');
+    expect(Array.from(container.querySelectorAll('button')).some(b => b.textContent === en.reloadPage)).toBe(true);
+    const library = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Library')!;
+    await act(async () => { library.click(); });
+    await until(() => text().includes(en.yourLibrary) && !text().includes(en.pageLoadFailedTitle), 'library opens');
   });
 });

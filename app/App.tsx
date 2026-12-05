@@ -73,6 +73,7 @@ import { SetupScreen } from './components/SetupScreen';
 import { List, GraduationCap } from 'lucide-react';
 import { Toast, ToastType } from './components/Toast';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { PageErrorBoundary } from './components/PageErrorBoundary';
 
 
 import { coverMetaFromSong, coverSongFromImport, type CoverMeta } from './components/coverPrefill';
@@ -659,28 +660,33 @@ function AppContent() {
 
         <main className={`flex-1 flex overflow-hidden relative ${currentView === 'create' ? '' : 'md:rounded-[20px] md:ring-1 ring-zinc-300/70 dark:ring-white/[0.07]'}`}>
           {/* A page loaded on demand shows an empty area for the moment it takes to arrive (a local file: very short). */}
-          <Suspense fallback={<div className="flex-1" data-testid="page-loading" />}>
-            {renderContent()}
-          </Suspense>
+          {/* A page that cannot load (components/PageErrorBoundary.tsx) shows a message here; the rest of the app stays. */}
+          <PageErrorBoundary resetKey={currentView}>
+            <Suspense fallback={<div className="flex-1" data-testid="page-loading" />}>
+              {renderContent()}
+            </Suspense>
+          </PageErrorBoundary>
           {(studioOpened || currentView === 'studio') && (
             <div className={currentView === 'studio' ? 'contents' : 'hidden'} data-testid="studio-host">
-              <Suspense fallback={currentView === 'studio' ? <div className="flex-1" data-testid="page-loading" /> : null}>
-              <StudioPage
-                songs={songs}
-                workspaces={workspaces.map(w => ({ id: w.id, name: w.name }))}
-                songsInAnyWorkspace={songsInAnyWorkspace}
-                loadWorkspaceSongs={loadStudioWorkspaceSongs}
-                onGenerateInstrument={generateStudioInstrument}
-                onDeleteSongs={handleDeleteSongs}
-                uploadAudio={async (file: File) => (await generateApi.uploadAudio(file, token!)).url}
-                onExportMix={exportStudioMix}
-                onStretch={(file: File, ratio: number) => songsApi.stretchSongAudio(file, ratio, token!)}
-                projectsApi={studioProjects}
-                active={currentView === 'studio'}
-                incoming={studioIncoming}
-                onIncomingDone={() => setStudioIncoming(null)}
-              />
-              </Suspense>
+              <PageErrorBoundary resetKey="studio">
+                <Suspense fallback={currentView === 'studio' ? <div className="flex-1" data-testid="page-loading" /> : null}>
+                <StudioPage
+                  songs={songs}
+                  workspaces={workspaces.map(w => ({ id: w.id, name: w.name }))}
+                  songsInAnyWorkspace={songsInAnyWorkspace}
+                  loadWorkspaceSongs={loadStudioWorkspaceSongs}
+                  onGenerateInstrument={generateStudioInstrument}
+                  onDeleteSongs={handleDeleteSongs}
+                  uploadAudio={async (file: File) => (await generateApi.uploadAudio(file, token!)).url}
+                  onExportMix={exportStudioMix}
+                  onStretch={(file: File, ratio: number) => songsApi.stretchSongAudio(file, ratio, token!)}
+                  projectsApi={studioProjects}
+                  active={currentView === 'studio'}
+                  incoming={studioIncoming}
+                  onIncomingDone={() => setStudioIncoming(null)}
+                />
+                </Suspense>
+              </PageErrorBoundary>
             </div>
           )}
         </main>

@@ -48,6 +48,11 @@ avant le lecteur, les actions après.
   `refreshActiveWorkspaceSongIdsRef` sous forme de refs : une tâche qui se
   termine longtemps après le clic lit l'espace ouvert à ce moment-là. Passer
   une valeur figerait l'état du moment du rendu.
+- **Une page ne peut plus tout effacer** : la zone des pages et le Studio sont
+  chacun dans un `PageErrorBoundary` (message et bouton « Recharger »).
+- **Un sondage raté n'abandonne pas une génération** : une requête à la fois,
+  30 échecs d'affilée avant l'abandon (`JOB_POLL_FAILURES_MAX`), de même pour
+  l'instrument du Studio (`INSTRUMENT_POLL_FAILURES_MAX`, 45 min au plus).
 - **La fin d'une chanson enchaîne par `playNextRef`** : l'écouteur `ended` est
   créé une seule fois ; il lit toujours le dernier `playNext` par la ref.
 - **Un nouveau réglage restauré par Réutiliser** passe toujours par la charge
@@ -70,7 +75,7 @@ avant le lecteur, les actions après.
 
 ## Le filet de sécurité
 
-`app.panel.test.tsx` rend l'`App` entier contre un faux serveur, en 14 cas :
+`app.panel.test.tsx` rend l'`App` entier contre un faux serveur, en 18 cas :
 
 | cas | ce qu'il vérifie | casse qui le fait échouer |
 |---|---|---|
@@ -84,10 +89,14 @@ avant le lecteur, les actions après.
 | G3 | annulation : serveur prévenu, suivi arrêté, place libérée | `clearInterval` de l'annulation retiré |
 | G4 | l'espace de travail du clic part avec la requête ; l'espace ouvert à la fin est relu | carte rangée sans espace ; relecture retirée ; espace figé au clic |
 | G6 | un clic en attente derrière une génération (brouillon du LM local) part quand on l'annule | `drainQueueWaiters()` retiré de l'annulation |
+| G7 | quelques sondages sans réponse (serveur qui redémarre) gardent la carte ; la chanson arrive ensuite | abandon au premier échec |
+| G8 | 30 sondages ratés d'affilée : abandon, avec un message | jamais d'abandon |
+| G9 | une seule requête de suivi à la fois | garde « une à la fois » retirée |
 | G5 | reprise après rechargement | suivi des tâches reprises retiré |
 | L1 | aimer, supprimer avec confirmation | appel « aimer » retiré |
 | L2 | ajouter à une playlist | confirmation retirée |
 | S1 | l'audio envoyé à l'éditeur ouvre `/studio` | passage à la page Studio retiré |
+| E1 | une page qui ne se charge pas affiche un message ; le menu reste et une autre page s'ouvre | `PageErrorBoundary` retiré |
 
 Chaque casse a été rejouée dans le hook où le code est arrivé : le cas
 échoue toujours.
