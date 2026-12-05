@@ -96,8 +96,8 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
     return () => clearInterval(id);
   }, []);
 
-  const vramPct = info.vram_total > 0 ? Math.round((info.vram_used / info.vram_total) * 100) : 0;
-  const ramPct = info.ram_total > 0 ? Math.round((info.ram_used / info.ram_total) * 100) : 0;
+  const vramPct = info.vram_total ? Math.round(((info.vram_used ?? 0) / info.vram_total) * 100) : 0;
+  const ramPct = info.ram_total ? Math.round(((info.ram_used ?? 0) / info.ram_total) * 100) : 0;
   const modelShort = (info.activeModel || '').replace('acestep-v15-', '').replace('marcorez8/', '');
   const lmShort = (info.activeLmModel || '').replace('acestep-5Hz-lm-', '');
   const lmBackend = info.activeLmBackend || '';
@@ -147,7 +147,7 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
       {/* GPU */}
       <div className="flex items-center justify-between text-zinc-500">
         <span className="truncate">{(info.gpu || 'GPU').replace('NVIDIA GeForce ', '')}</span>
-        {info.gpu_temp > 0 && <span className="tabular-nums">{info.gpu_temp}°C</span>}
+        {(info.gpu_temp ?? 0) > 0 && <span className="tabular-nums">{info.gpu_temp}°C</span>}
       </div>
 
       {/* VRAM */}
@@ -237,10 +237,10 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
       </div>
 
       {/* VRAM optimizations */}
-      {(info.offloadToCpu || info.chunkedFfn > 1 || info.pinnedMemory) && (
+      {(info.offloadToCpu || (info.chunkedFfn ?? 0) > 1 || info.pinnedMemory) && (
         <div className="flex items-center gap-1 text-[8px] text-zinc-600 pt-0.5 border-t border-zinc-800/50 flex-wrap">
           {info.offloadToCpu && <span className="bg-zinc-800/50 text-zinc-500 px-1 rounded">offload</span>}
-          {info.chunkedFfn > 1 && <span className="bg-zinc-800/50 text-zinc-500 px-1 rounded">FFN×{info.chunkedFfn}</span>}
+          {(info.chunkedFfn ?? 0) > 1 && <span className="bg-zinc-800/50 text-zinc-500 px-1 rounded">FFN×{info.chunkedFfn}</span>}
           {info.pinnedMemory && <span className="bg-zinc-800/50 text-zinc-500 px-1 rounded">pinned</span>}
         </div>
       )}

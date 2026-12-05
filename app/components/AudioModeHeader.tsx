@@ -1,6 +1,7 @@
 import React from 'react';
 import { Plus, ChevronDown, Library, Upload } from 'lucide-react';
 import { AUDIO_MODES, type AudioModeDef, type AudioModeId } from './audioModes';
+import type { TranslationKey } from '../i18n/translations';
 
 interface AudioModeHeaderProps {
   activeAudioUrl: string;
@@ -9,7 +10,7 @@ interface AudioModeHeaderProps {
 
   showAudioAddMenu: boolean;
   onToggleAudioAddMenu: () => void;
-  audioAddMenuRef: React.RefObject<HTMLDivElement>;
+  audioAddMenuRef: React.RefObject<HTMLDivElement | null>;
   // Chacun regroupe la fermeture du menu ET l'action elle-meme — dans le
   // code d'origine, les deux se produisaient ensemble sur un seul clic.
   // CreatePanel implemente ces deux callbacks en conservant ce couplage ;
@@ -20,10 +21,10 @@ interface AudioModeHeaderProps {
 
   showAudioMenu: boolean;
   onToggleAudioMenu: () => void;
-  audioMenuRef: React.RefObject<HTMLDivElement>;
+  audioMenuRef: React.RefObject<HTMLDivElement | null>;
   onChangeAudioMode: (id: AudioModeId) => void;
 
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   tf: (key: string, fallback: string) => string;
 }
 

@@ -208,7 +208,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({ songs, workspaces = [], 
     const ratio = tempoRatioForSong(frameRef.current, song);
     if (!ratio) return file;
     try {
-      const project = Math.round(Number(getEditorApi(frameRef.current)?.multitrack.GetBeat?.().bpm));
+      const project = Math.round(Number(getEditorApi(frameRef.current)?.multitrack?.GetBeat?.().bpm));
       const out = await stretch(file, ratio);
       setNotice(`${tfRef.current('studioAlignDone', 'Stretched to the tempo of the project:')} ${Math.round(Number(song.bpm))} → ${project} BPM`);
       return new File([out], editorFileName(`${song.title ?? file.name} (${project} BPM)`, '.wav'), { type: 'audio/wav' });

@@ -107,7 +107,7 @@ export const Player: React.FC<PlayerProps> = ({
         return `${minutes}:${seconds.toString().padStart(2, '0')}`;
     };
 
-    const handleSeekInteraction = (e: React.MouseEvent<HTMLDivElement>, ref: React.RefObject<HTMLDivElement>) => {
+    const handleSeekInteraction = (e: React.MouseEvent<HTMLDivElement>, ref: React.RefObject<HTMLDivElement | null>) => {
         if (!ref.current || !duration) return;
         const rect = ref.current.getBoundingClientRect();
         const x = e.clientX - rect.left;

@@ -1,4 +1,5 @@
 import React from 'react';
+import type { TranslationKey } from '../i18n/translations';
 
 export const VOCAL_LANGUAGE_KEYS = [
   { value: 'unknown', key: 'autoInstrumental' as const },
@@ -64,7 +65,7 @@ interface VocalSettingsProps {
   onVocalLanguageChange: (value: string) => void;
   onVocalGenderChange: (value: VocalGender) => void;
   /** Fonction de traduction fournie par le parent (contexte I18n). */
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }
 
 /**

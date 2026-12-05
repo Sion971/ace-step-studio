@@ -288,7 +288,7 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {fillTemplate(t('stemsResult'), { count: Object.keys(result.stems).length, seconds: result.elapsedSeconds })}
+                  {fillTemplate(t('stemsResult'), { count: Object.keys(result.stems).length, seconds: result.elapsedSeconds ?? '?' })}
                 </p>
                 <button
                   onClick={handleOpenAllInEditor}

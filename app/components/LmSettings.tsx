@@ -1,6 +1,7 @@
 import React from 'react';
 import { Loader2 } from 'lucide-react';
 import { LmProviderPanel } from './LmProviderPanel';
+import type { TranslationKey } from '../i18n/translations';
 
 interface LmSettingsProps {
   useOpenRouter: boolean;
@@ -18,7 +19,7 @@ interface LmSettingsProps {
    *  Mutee directement (pas de setter), comme dans le code d'origine. */
   lmEditingRef: React.MutableRefObject<boolean>;
 
-  modelSwitchStatus: string;
+  modelSwitchStatus: string | null;
   onApply: () => void;
 
   thinking: boolean;
@@ -28,7 +29,7 @@ interface LmSettingsProps {
    *  ou OpenRouter actif). */
   activeLmModel: string;
 
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   tf: (key: string, fallback: string) => string;
 }
 

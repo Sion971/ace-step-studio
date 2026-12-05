@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ChevronDown, Sliders } from 'lucide-react';
+import type { TranslationKey } from '../i18n/translations';
 
 interface GuidanceSettingsProps {
   cfgIntervalStart: number;
@@ -20,7 +21,7 @@ interface GuidanceSettingsProps {
   /** Modèle turbo : le moteur impose guidance_scale = 1, donc tout ce bloc
    *  (préréglages, intervalle CFG…) est sans effet — on ne l'affiche pas. */
   turbo?: boolean;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   tf: (key: string, fallback: string) => string;
 }
 

@@ -1,4 +1,5 @@
 import React from 'react';
+import type { TranslationKey } from '../i18n/translations';
 
 interface SamplingSettingsProps {
   audioFormat: string;
@@ -26,7 +27,7 @@ interface SamplingSettingsProps {
    *  `isTurboModel(selectedModel)` côté parent. */
   turboActive: boolean;
 
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   /** Repli quand la clé i18n manque — `t()` renvoie la clé elle-même. */
   tf: (key: string, fallback: string) => string;
 }

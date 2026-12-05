@@ -77,11 +77,11 @@ export interface GenerationParams {
   /** Not for the engine (the gender is in the style): kept with the song so Reuse sets the selector back. */
   vocalGender?: 'male' | 'female';
 
-  // Music Parameters
-  bpm: number;
-  keyScale: string;
-  timeSignature: string;
-  duration: number;
+  // Music Parameters (left out: the engine, or the language model, picks)
+  bpm?: number;
+  keyScale?: string;
+  timeSignature?: string;
+  duration?: number;
 
   // Generation Settings
   inferenceSteps: number;

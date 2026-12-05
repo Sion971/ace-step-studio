@@ -1,4 +1,5 @@
 import React from 'react';
+import type { TranslationKey } from '../i18n/translations';
 
 export interface CotDebugTogglesValues {
   useAdg: boolean;
@@ -18,7 +19,7 @@ interface CotDebugTogglesProps {
   /** Un seul callback, clé du champ modifié — évite dix props onChange
    *  individuelles pour dix booléens uniformes. */
   onToggle: (key: keyof CotDebugTogglesValues) => void;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   tf: (key: string, fallback: string) => string;
 }
 

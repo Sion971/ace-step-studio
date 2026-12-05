@@ -174,9 +174,10 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
     const synth = synthRef.current;
 
     const allNotes = midi.tracks.flatMap((t) => t.notes);
-    const part = new Tone.Part((time, note: typeof allNotes[0]) => {
+    type NoteEvent = { time: number; note: (typeof allNotes)[0] };
+    const part = new Tone.Part<NoteEvent>((time, { note }) => {
       synth.triggerAttackRelease(note.name, note.duration, time, note.velocity);
-    }, allNotes.map((n) => [n.time, n])).start(0);
+    }, allNotes.map((n) => ({ time: n.time, note: n }))).start(0);
     part.loop = false;
     partRef.current = part;
 

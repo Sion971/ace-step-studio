@@ -21,6 +21,7 @@ import { markLogLines } from './logLines';
 import {
   ATTENTION_TYPES, DEFAULT_PRESET_VALUES, SCHEDULER_TYPES, TRAINING_PRESETS, findPreset, presetForVram, smallCardByDefault, type PresetValues,
 } from '../../services/training-presets';
+import type { TranslationKey } from '../../i18n/translations';
 
 /* ----------------------------------------------------------------------------
  * 1. TYPES
@@ -53,7 +54,7 @@ interface TrainingStatus {
 
 interface TrainTabProps {
   token: string | null;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   markStep: (step: PipelineStepKey) => void;
 }
 

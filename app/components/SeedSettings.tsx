@@ -1,5 +1,6 @@
 import React from 'react';
 import { Dices, Hash, RefreshCw } from 'lucide-react';
+import type { TranslationKey } from '../i18n/translations';
 
 interface SeedSettingsProps {
   /** Graine de generation. -1 vaut « aleatoire » cote moteur. */
@@ -21,7 +22,7 @@ interface SeedSettingsProps {
   onRetakeVarianceChange: (value: number) => void;
   onRetakeSeedChange: (value: string) => void;
 
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   /** Repli quand la cle i18n manque — `t()` renvoie la cle elle-meme. */
   tf: (key: string, fallback: string) => string;
 }

@@ -50,7 +50,7 @@ describe('pipelineManager start-up delay', () => {
     const started = manager.start();
     await vi.advanceTimersByTimeAsync(300_001);
     await started;
-    expect(warn.mock.calls.some(c => String(c[0]).includes('Startup timeout'))).toBe(true);
+    expect(warn.mock.calls.some((c: unknown[]) => String(c[0]).includes('Startup timeout'))).toBe(true);
   });
 
   it('says nothing once the engine was stopped for a training before the delay ran out', async () => {
@@ -63,7 +63,7 @@ describe('pipelineManager start-up delay', () => {
     await stopped;
     await started;
     await vi.advanceTimersByTimeAsync(400_000);
-    expect(warn.mock.calls.some(c => String(c[0]).includes('Startup timeout'))).toBe(false);
+    expect(warn.mock.calls.some((c: unknown[]) => String(c[0]).includes('Startup timeout'))).toBe(false);
   });
 
   it('says nothing when the engine exits by itself', async () => {
@@ -75,6 +75,6 @@ describe('pipelineManager start-up delay', () => {
     proc.emit('exit', 1, null);
     await started;
     await vi.advanceTimersByTimeAsync(400_000);
-    expect(warn.mock.calls.some(c => String(c[0]).includes('Startup timeout'))).toBe(false);
+    expect(warn.mock.calls.some((c: unknown[]) => String(c[0]).includes('Startup timeout'))).toBe(false);
   });
 });

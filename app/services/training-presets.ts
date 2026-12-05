@@ -1,3 +1,4 @@
+import type { TranslationKey } from '../i18n/translations';
 // Preselected training settings, by GPU memory.
 //
 // The six presets are those that ACE-Step ships with its trainer (ACE-Step-1.5/acestep/training_v2/presets/*.json), minus what the
@@ -25,7 +26,7 @@ export type PresetId = 'vram_8gb' | 'vram_12gb' | 'vram_16gb' | 'vram_24gb_plus'
 export interface TrainingPreset {
   id: PresetId;
   /** Key of the label in the translation tables. */
-  labelKey: string;
+  labelKey: TranslationKey;
   values: Partial<PresetValues>;
 }
 

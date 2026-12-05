@@ -1,10 +1,11 @@
 import React from 'react';
+import type { TranslationKey } from '../i18n/translations';
 
 interface AudioTransformPanelProps {
   audioCodes: string;
   onAudioCodesChange: (value: string) => void;
 
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   tf: (key: string, fallback: string) => string;
 }
 

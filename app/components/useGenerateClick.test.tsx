@@ -11,6 +11,7 @@ vi.mock('../services/llm/openrouter', () => ({
 }));
 
 import { useGenerateClick, type GenerateClick, type GenerateClickOptions } from './useGenerateClick';
+import type { JobSlot } from './generationPayload';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -23,7 +24,7 @@ function setup(over: Partial<GenerateClickOptions> = {}) {
     lyrics: '', songDescription: '', selectedModel: 'turbo', vocalLanguage: 'fr', instrumental: false, duration: -1,
     thinking: false, lmTemperature: 0.8, lmTopK: 0, lmTopP: 0.9,
     setLastOpenRouterModelId: vi.fn(),
-    prepareRequest: vi.fn((draft) => (job) => ({ title: `${draft?.caption ?? 'typed'}#${job.index}`, seed: job.seed, _tempId: job.tempId }) as never),
+    prepareRequest: vi.fn((draft) => (job: JobSlot) => ({ title: `${draft?.caption ?? 'typed'}#${job.index}`, seed: job.seed, _tempId: job.tempId }) as never),
     onGenerate: vi.fn(async (p: { title?: string }) => { calls.push(`sent ${p.title}`); }),
     incrementPendingClicks: vi.fn((k) => calls.push(`+${k}`)),
     decrementPendingClicks: vi.fn((k) => calls.push(`-${k}`)),

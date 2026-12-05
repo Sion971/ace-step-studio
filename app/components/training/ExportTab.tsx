@@ -2,12 +2,13 @@ import React, { useState, useCallback } from 'react';
 import { Download, Loader2 } from 'lucide-react';
 import { trainingApi } from '../../services/api';
 import { Section, FieldRow } from './TrainingUIComponents';
+import type { TranslationKey } from '../../i18n/translations';
 
 type PipelineStepKey = 'upload' | 'edit' | 'save' | 'preprocess' | 'train' | 'export';
 
 interface ExportTabProps {
   token: string | null;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   markStep: (step: PipelineStepKey) => void;
 }
 

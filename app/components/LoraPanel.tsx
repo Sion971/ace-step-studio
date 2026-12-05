@@ -18,10 +18,11 @@ import { EditableSlider } from './EditableSlider';
 import { LoraCatalogModal } from './LoraCatalogModal';
 import { isTurboModel } from '../utils/modelNames';
 import { loraHubApi, recommendedParts, scaleFor, trainedParts, type InstalledLoraDto } from '../services/loraHub';
+import type { TranslationKey } from '../i18n/translations';
 
 interface LoraPanelProps {
   token: string | null;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   /** Modèle actif — un changement déclenche le déchargement du LoRA. */
   selectedModel: string;
   /** État remonté au parent (paramètres de génération + arbitrages). */

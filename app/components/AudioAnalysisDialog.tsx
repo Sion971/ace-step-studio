@@ -131,7 +131,7 @@ export const AudioAnalysisDialog: React.FC<Props> = ({ audioUrl, title, token, f
           {state === 'done' && analysis && analysis.lyrics && analysis.lyricsSource === 'model' && (
             <p className="mb-3 text-xs text-amber-600 dark:text-amber-400" data-testid="analysis-no-whisper">{t('analysisNoWhisper')}</p>
           )}
-          {state === 'done' && fields.length > 0 && (
+          {state === 'done' && analysis && fields.length > 0 && (
             <ul className="space-y-2">
               {fields.map((id) => {
                 const header = (

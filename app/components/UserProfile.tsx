@@ -142,7 +142,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
     };
 
     const handleSaveProfile = async () => {
-        if (!token) return;
+        if (!token || !profileUser) return;
         setIsSaving(true);
         try {
             // Upload avatar if changed

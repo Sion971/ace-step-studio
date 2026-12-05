@@ -1,4 +1,5 @@
 // @vitest-environment node
+import type { SpawnOptions } from 'child_process';
 import { describe, it, expect } from 'vitest';
 import { browserOpenCommand, launchDetached, maybeOpenBrowser } from './open-browser.js';
 
@@ -58,10 +59,10 @@ describe('maybeOpenBrowser', () => {
 
 describe('launchDetached', () => {
   const fake = () => {
-    const calls: { command: string; options: Record<string, unknown> }[] = [];
+    const calls: { command: string; options: SpawnOptions }[] = [];
     const events: string[] = [];
     let unrefs = 0;
-    const spawnFn = (command: string, options: Record<string, unknown>) => {
+    const spawnFn = (command: string, options: SpawnOptions) => {
       calls.push({ command, options });
       return {
         on: (event: string) => void events.push(event),

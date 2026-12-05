@@ -1,6 +1,7 @@
 import React from 'react';
 import { AudioWaveform } from './AudioWaveform';
 import type { AudioModeDef } from './audioModes';
+import type { TranslationKey } from '../i18n/translations';
 
 interface AudioPlayerPanelProps {
   activeAudioUrl: string;
@@ -9,7 +10,7 @@ interface AudioPlayerPanelProps {
   activeAudioTime: number;
   activeAudioDuration: number;
   activeAudioPlaying: boolean;
-  activeAudioElRef: React.RefObject<HTMLAudioElement>;
+  activeAudioElRef: React.RefObject<HTMLAudioElement | null>;
   isReferenceTarget: boolean;
   /** Zone de travail (barre de region et champs Region) : repaint et lego. */
   isRepaintMode: boolean;
@@ -45,7 +46,7 @@ interface AudioPlayerPanelProps {
 
   formatTime: (seconds: number) => string;
   getAudioLabel: (url: string) => string;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   tf: (key: string, fallback: string) => string;
 }
 

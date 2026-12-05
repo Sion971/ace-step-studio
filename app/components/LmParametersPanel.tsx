@@ -1,6 +1,7 @@
 import React from 'react';
 import { Music2, ChevronDown } from 'lucide-react';
 import { EditableSlider } from './EditableSlider';
+import type { TranslationKey } from '../i18n/translations';
 
 interface LmParametersPanelProps {
   /** Le panneau entier ne s'affiche que si un LM local est réellement
@@ -22,7 +23,7 @@ interface LmParametersPanelProps {
   lmNegativePrompt: string;
   onLmNegativePromptChange: (value: string) => void;
 
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   tf: (key: string, fallback: string) => string;
 }
 

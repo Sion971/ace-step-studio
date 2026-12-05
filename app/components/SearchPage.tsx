@@ -18,10 +18,6 @@ interface SearchPageProps {
 
 const MAX_RESULTS = 20;
 
-interface ExtendedSong extends Song {
-  creator_avatar?: string | null;
-}
-
 export const SearchPage: React.FC<SearchPageProps> = ({
   onPlaySong,
   currentSong,
@@ -31,11 +27,11 @@ export const SearchPage: React.FC<SearchPageProps> = ({
 }) => {
   const { t } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
-  const [featuredSongs, setFeaturedSongs] = useState<ExtendedSong[]>([]);
+  const [featuredSongs, setFeaturedSongs] = useState<Song[]>([]);
   const [featuredCreators, setFeaturedCreators] = useState<Array<UserProfile & { song_count?: number }>>([]);
   const [featuredPlaylists, setFeaturedPlaylists] = useState<Array<Playlist & { creator?: string; creator_avatar?: string; song_count?: number }>>([]);
   const [searchResults, setSearchResults] = useState<{
-    songs: ExtendedSong[];
+    songs: Song[];
     creators: Array<UserProfile & { song_count?: number }>;
     playlists: Array<Playlist & { creator?: string; creator_avatar?: string; song_count?: number }>;
   } | null>(null);
@@ -54,7 +50,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   }, []);
 
   // services/songMapper.ts; the search also shows a caption when a song has no style.
-  const transformSong = (s: any): ExtendedSong => ({
+  const transformSong = (s: any): Song => ({
     ...s,
     ...toSong(s),
     style: s.style || s.caption || '',
@@ -422,7 +418,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
 };
 
 interface FeaturedSongCardProps {
-  song: ExtendedSong;
+  song: Song;
   isPlaying?: boolean;
   onPlay: () => void;
   onNavigateToProfile?: (username: string) => void;
@@ -550,7 +546,7 @@ interface PlaylistCardProps {
   playlist: Playlist & { creator?: string; creator_avatar?: string; song_count?: number };
   onNavigateToPlaylist?: (playlistId: string) => void;
   onNavigateToProfile?: (username: string) => void;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
 }
 
 const PlaylistCard: React.FC<PlaylistCardProps> = ({

@@ -5,6 +5,7 @@ import { Section, FieldRow } from './TrainingUIComponents';
 import { fillTemplate } from '../../utils/fillTemplate';
 import { savePathForName } from './datasetPaths';
 import { formatTimeSignature } from '../../services/timeSignature';
+import type { TranslationKey } from '../../i18n/translations';
 
 type PipelineStepKey = 'upload' | 'edit' | 'save' | 'preprocess' | 'train' | 'export';
 
@@ -55,7 +56,7 @@ const safeString = (val: unknown): string => {
 
 interface DatasetTabProps {
   token: string | null;
-  t: (key: string) => string;
+  t: (key: TranslationKey) => string;
   markStep: (step: PipelineStepKey) => void;
 }
 
