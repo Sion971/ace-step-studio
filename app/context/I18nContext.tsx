@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
-import { translations, Language, TranslationKey } from '../i18n/translations';
+import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { initialLanguage, loadLanguage, loadedTranslations, Language, TranslationKey } from '../i18n/translations';
+import { en } from '../i18n/en';
 
 interface I18nContextType {
   language: Language;
@@ -10,16 +11,19 @@ interface I18nContextType {
 const I18nContext = createContext<I18nContextType | undefined>(undefined);
 
 export const I18nProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [language, setLanguage] = useState<Language>(() => {
-    const stored = localStorage.getItem('language') as Language;
-    if (stored === 'zh' || stored === 'en' || stored === 'ja' || stored === 'fr' || stored === 'ko' || stored === 'ru') return stored;
-    if (typeof navigator !== 'undefined' && navigator.language?.startsWith('fr')) return 'fr';
-    return 'en';
-  });
+  // The language saved at start is loaded before the interface is drawn (index.tsx). If it is not there yet (a test, a
+  // file that failed to load), English shows until it arrives.
+  const [language, setLanguageState] = useState<Language>(initialLanguage);
+  const [, setLoadedCount] = useState(0);
+  const dict = loadedTranslations(language);
+  useEffect(() => {
+    if (!dict) void loadLanguage(language).then(() => setLoadedCount(n => n + 1), () => { /* stays in English */ });
+  }, [language, dict]);
 
+  // A language chosen in the settings replaces the current one once its file has arrived (no English in between).
   const handleSetLanguage = (lang: Language) => {
-    setLanguage(lang);
     localStorage.setItem('language', lang);
+    void loadLanguage(lang).then(() => setLanguageState(lang), () => setLanguageState(lang));
   };
 
   const t = (key: TranslationKey): string => {
@@ -27,7 +31,7 @@ export const I18nProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     // anglais, une clé absente d'une traduction remontait telle quelle ; comme
     // une chaîne non vide est truthy, les `|| fallback` des composants ne se
     // déclenchaient jamais et l'identifiant technique s'affichait à l'écran.
-    return translations[language][key] || translations.en[key] || key;
+    return dict?.[key] || en[key] || key;
   };
 
   return (
