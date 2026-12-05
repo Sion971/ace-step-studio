@@ -33,7 +33,7 @@ L'ordre compte : chaque hook reçoit ce que les précédents rendent.
 | `useLibraryData` | 214 | les chansons, playlists et espaces de travail, les favoris, les imports (`ReferenceTrack`), l'espace ouvert dans Créer et les chansons de chaque espace, leur chargement | le jeton, `currentView` |
 | `useAudioPlayer` | 346 | l'élément audio, la file, volume, vitesse, aléatoire, répétition, suivant / précédent, la barre d'espace | `songs`, la chanson sélectionnée |
 | `useLibraryActions` | 313 | ce qui change la bibliothèque : recharger la liste, aimer, supprimer (chansons, imports), ouvrir / quitter / renommer un espace, une playlist supprimée ailleurs, une nouvelle pochette | les données, le lecteur (il arrête la chanson supprimée) |
-| `useGenerationJobs` | 750 | de Créer à la chanson finie : carte provisoire, compteur, annulation du pré-vol, file d'attente des clics, requête, suivi de chaque tâche, pochette faite après l'audio, reprise après rechargement | `refreshSongsList`, les refs d'espace de travail |
+| `useGenerationJobs` | 638 | de Créer à la chanson finie : carte provisoire, compteur, annulation du pré-vol, file d'attente des clics, requête, suivi de chaque tâche, pochette faite après l'audio, reprise après rechargement | `refreshSongsList`, les refs d'espace de travail |
 | `useStudioLinks` | 162 | les liens de l'onglet Studio : l'audio envoyé à l'éditeur, les chansons d'un espace, « Ajouter un instrument », « Exporter vers la bibliothèque », les projets | `refreshSongsList`, `setCurrentView` |
 | `usePlaylistModals` | 121 | les deux fenêtres pour ranger une chanson (nouvelle playlist / espace, ajouter à une playlist / un espace) et ce qu'elles font sur le serveur | `setPlaylists`, les rafraîchissements d'espace |
 
@@ -51,9 +51,11 @@ avant le lecteur, les actions après.
 - **La fin d'une chanson enchaîne par `playNextRef`** : l'écouteur `ended` est
   créé une seule fois ; il lit toujours le dernier `playNext` par la ref.
 - **Un nouveau réglage restauré par Réutiliser** passe toujours par la charge
-  utile *et* par le `params` du serveur (règle de `CreatePanel`) ; la requête
-  est désormais construite dans `useGenerationJobs.ts`, et
-  `workspace-file.test.ts` la lit là.
+  utile *et* par le `params` du serveur (règle de `CreatePanel`). La requête est
+  construite dans `components/generationRequest.ts` : un champ que le panneau
+  pose doit y être listé, sinon `startGeneration` le perd sans rien dire
+  (`generationRequest.test.ts` le vérifie sur une vraie charge utile du
+  panneau ; `workspace-file.test.ts` y lit l'espace de travail envoyé).
 
 ## Ce qui reste dans App.tsx
 
@@ -95,7 +97,7 @@ Chaque casse a été rejouée dans le hook où le code est arrivé : le cas
 - **Découper le rendu** (`renderContent()` et les fenêtres) en composants : ils
   recevraient des dizaines de props transmises sans logique ; à faire seulement
   si le rendu grossit.
-- **`useGenerationJobs` (750 lignes)** reste gros : `handleGenerate` à lui seul
-  fait environ 240 lignes, dont la construction de la requête. Elle pourrait
-  devenir une fonction pure testée à part, comme `buildGenerationPayload` côté
-  `CreatePanel`.
+- ~~Sortir la construction de la requête de `handleGenerate`~~ : fait le
+  4 décembre. `components/generationRequest.ts` (`enrichFromSample`,
+  `buildGenerationRequest`) est testé à part, dont un cas qui vérifie que chaque
+  champ posé par `CreatePanel` arrive dans la requête.
