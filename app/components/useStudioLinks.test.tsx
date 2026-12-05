@@ -1,6 +1,7 @@
 // "Add an instrument" in the Studio: a Lego generation followed until its track is ready. Like the job polling of the
 // Create tab, a failed poll (the server restarting) does not end it; it is given up after many failures in a row or after
-// 45 minutes, and its polling stops when the Studio's host unmounts.
+// 45 minutes, and its polling stops when the Studio's host unmounts. Given up, it is cancelled on the server too: it
+// would otherwise go on running on the card for nobody.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { act } from 'react';
@@ -12,6 +13,7 @@ import { useStudioLinks, INSTRUMENT_POLL_FAILURES_MAX, INSTRUMENT_MAX_MS } from 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 let reply: 'unreachable' | Record<string, unknown> = { status: 'running', progress: 10 };
 let statusCalls = 0;
+let cancels: string[] = [];
 let links: ReturnType<typeof useStudioLinks>;
 let root: Root;
 
@@ -23,8 +25,10 @@ beforeEach(async () => {
   vi.useFakeTimers();
   reply = { status: 'running', progress: 10 };
   statusCalls = 0;
+  cancels = [];
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const url = String(input);
+    if (url.startsWith('/api/generate/cancel/') && init?.method === 'POST') { cancels.push(url); return json({ success: true }); }
     if (url === '/api/generate/models') return json({ models: [{ name: 'acestep-v15-xl-base-bf16', is_active: true }] }); // Lego's model already loaded
     if (url === '/api/generate' && init?.method === 'POST') return json({ jobId: 'job7', status: 'queued' });
     if (url.startsWith('/api/generate/status/')) {
@@ -65,6 +69,7 @@ describe('generateStudioInstrument', () => {
     const caught = done.catch(e => e);
     await act(async () => { await vi.advanceTimersByTimeAsync(INSTRUMENT_MAX_MS + 4000); });
     expect(await caught).toBeInstanceOf(Error);
+    expect(cancels).toEqual(['/api/generate/cancel/job7']); // given up here: stopped on the card too
   });
 
   it("stops polling when the Studio's host unmounts", async () => {
@@ -76,5 +81,6 @@ describe('generateStudioInstrument', () => {
     await tick(5);
     expect(statusCalls).toBe(before);
     expect(await caught).toBeInstanceOf(Error);
+    expect(cancels).toEqual(['/api/generate/cancel/job7']); // the Studio closed: the generation is stopped too
   });
 });

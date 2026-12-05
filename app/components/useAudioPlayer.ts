@@ -18,6 +18,12 @@ export interface AudioPlayerDeps {
 }
 
 export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong, setShowRightSidebar, token, showToast, t }: AudioPlayerDeps) {
+  // The audio element's listeners are set up once: they read the current words and toast through these refs, so their
+  // messages follow a language chosen since the start.
+  const tRef = useRef(t);
+  tRef.current = t;
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
   const [playQueue, setPlayQueue] = useState<Song[]>([]);
   const [queueIndex, setQueueIndex] = useState(-1);
 
@@ -185,9 +191,9 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
       if (audio.error && audio.error.code !== 1) {
         console.error("Audio playback error:", audio.error);
         if (audio.error.code === 4) {
-          showToast(t('songNotAvailable'), 'error');
+          showToastRef.current(tRef.current('songNotAvailable'), 'error');
         } else {
-          showToast(t('unableToPlay'), 'error');
+          showToastRef.current(tRef.current('unableToPlay'), 'error');
         }
       }
       setIsPlaying(false);

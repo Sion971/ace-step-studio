@@ -193,10 +193,14 @@ export function useLibraryData({ token, isAuthenticated, currentView }: LibraryD
   // reutilisable apres qu'un morceau ait bouge pendant qu'on est deja a
   // l'interieur d'un espace — sans ca, deplacer un morceau hors de l'espace
   // affiche le laissait visible a tort jusqu'a un nouveau clic sur la carte.
+  // Two workspaces opened in a row: only the answer for the last one asked is shown, whatever order the answers come in.
+  const requestedWorkspaceRef = useRef<string | null>(null);
   const refreshActiveWorkspaceSongIds = useCallback(async (workspaceId: string) => {
     if (!token) return;
+    requestedWorkspaceRef.current = workspaceId;
     try {
       const res = await playlistsApi.getPlaylist(workspaceId, token);
+      if (requestedWorkspaceRef.current !== workspaceId) return;
       setActiveWorkspaceSongIds(new Set((res.songs || []).map((s: any) => s.id)));
     } catch (e) {
       console.error('Failed to refresh active workspace songs:', e);

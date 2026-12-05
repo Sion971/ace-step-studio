@@ -131,13 +131,16 @@ export function useLibraryActions({
       await songsApi.toggleLike(songId, token);
     } catch (error) {
       console.error('Failed to toggle like:', error);
-      // Revert on error
+      // Revert on error: the heart and the like count, in the list and in the details.
       setLikedSongIds(prev => {
         const next = new Set(prev);
         if (isLiked) next.add(songId);
         else next.delete(songId);
         return next;
       });
+      const undo = (s: Song) => ({ ...s, likeCount: Math.max(0, (s.likeCount || 0) + (isLiked ? 1 : -1)) });
+      setSongs(prev => prev.map(s => s.id === songId ? undo(s) : s));
+      setSelectedSong(prev => prev?.id === songId ? undo(prev) : prev);
     }
   };
 
@@ -301,6 +304,7 @@ export function useLibraryActions({
     const bust = `${coverUrl}${coverUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
     setSongs(prev => prev.map(s => s.id === songId ? { ...s, coverUrl: bust } : s));
     setSelectedSong(prev => prev?.id === songId ? { ...prev, coverUrl: bust } : prev);
+    setCurrentSong(prev => prev?.id === songId ? { ...prev, coverUrl: bust } : prev);
     setSongForVideo(prev => prev?.id === songId ? { ...prev, coverUrl: bust } : prev);
     // An import's cover: the library list draws imports from the reference tracks.
     if (songId.startsWith('upload_')) {

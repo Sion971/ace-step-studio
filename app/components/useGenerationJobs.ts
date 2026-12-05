@@ -39,6 +39,9 @@ export function useGenerationJobs({
   setMobileShowList, showToast, refreshSongsList, activeWorkspaceIdRef, refreshWorkspaceSongIdsRef,
   refreshActiveWorkspaceSongIdsRef,
 }: GenerationJobsDeps) {
+  const [isGenerating, setIsGenerating] = useState(false);
+  // The workspace open when each card was clicked (sent with its request), by card id.
+  const tempWorkspaceRef = useRef<Map<string, string | undefined>>(new Map());
   // Track multiple concurrent generation jobs
   const activeJobsRef = useRef<Map<string, { tempId: string; pollInterval: ReturnType<typeof setInterval> }>>(new Map());
   const [activeJobCount, setActiveJobCount] = useState(0);
@@ -128,6 +131,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
   // card represents a real running backend job — wiping it would leave the
   // user with audio gen running invisibly. Skip in that case.
   const removeTempSongForClick = useCallback((tempId: string) => {
+    tempWorkspaceRef.current.delete(tempId);
     setSongs(prev => prev.filter(s => {
       if (s.id !== tempId) return true;
       // Promoted to active job → keep
@@ -135,9 +139,6 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       return false;
     }));
   }, []);
-
-  const [isGenerating, setIsGenerating] = useState(false);
-  const tempWorkspaceRef = useRef<Map<string, string | undefined>>(new Map());
 
   // Cleanup active jobs on unmount
   useEffect(() => {
@@ -249,6 +250,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
         ac.abort();
         preflightAbortersRef.current.delete(id);
       }
+      tempWorkspaceRef.current.delete(id);
       setSongs(prev => prev.filter(s => s.id !== id));
       drainQueueWaiters();
       return;
@@ -262,6 +264,9 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       });
     } catch { /* ignore */ }
 
+    // Its polling stops with it: the server marks the job failed ("Reset by user"), which a polling left running would
+    // show as an error every 2 s.
+    clearInterval(jobData.pollInterval);
     activeJobsRef.current.delete(id);
     setSongs(prev => prev.filter(s => s.id !== jobData.tempId));
     setActiveJobCount(activeJobsRef.current.size);
@@ -481,8 +486,10 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     // Long generations (XL SFT 50 steps, batch, covers) can take 15+ minutes legitimately.
   }, [token, cleanupJob, refreshSongsList, watchCover, retryRefreshUntilShown]);
 
-  const buildTempSongFromParams = (params: GenerationParams, tempId: string, createdAt?: string) => ({
+  // `jobId`: the job on the server, for a card picked up after a reload (Cancel and Reset send it, not the card's id).
+  const buildTempSongFromParams = (params: GenerationParams, tempId: string, createdAt?: string, jobId?: string) => ({
     id: tempId,
+    ...(jobId ? { jobId } : {}),
     title: params.title || t('generating') || 'Generating...',
     lyrics: '',
     style: params.style || params.songDescription || '',
@@ -657,7 +664,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
               }
             })();
 
-            next.unshift(buildTempSongFromParams(params, tempId, job.created_at));
+            next.unshift(buildTempSongFromParams(params, tempId, job.created_at, jobId));
             existingIds.add(tempId);
           }
           return next;

@@ -165,6 +165,22 @@ describe('navigation', () => {
     await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
     await until(() => text().includes(en.yourLibrary), 'library again');
   });
+
+  // Break: drop the '/training' and '/tools' routes (a reload there went back to the page before).
+  it('N3: Training and Tools have an address: opened from the menu, and opened again by a reload', async () => {
+    await open('/create');
+    const training = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim() === en.training)!;
+    await act(async () => { training.click(); });
+    await until(() => window.location.pathname === '/training' && text().includes(en.trainingDescription), 'training page at /training');
+    const tools = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim() === en.tools)!;
+    await act(async () => { tools.click(); });
+    await until(() => window.location.pathname === '/tools' && text().includes(en.mergeTitle), 'tools page at /tools');
+
+    act(() => root.unmount()); root = createRoot(container);
+    await open('/training'); // a reload on Training stays on Training
+    await until(() => text().includes(en.trainingDescription), 'training page');
+    expect(window.location.pathname).toBe('/training');
+  });
 });
 
 /** The play overlay on the cover of a song's row in the list. */
@@ -416,7 +432,7 @@ describe('generations', () => {
     await until(() => demosReads() > before, 'the workspace open at the end is read again');
   });
 
-  // Break: in the resume effect, drop the beginPollingJob(jobId, tempId) loop.
+  // Breaks: in the resume effect, drop the beginPollingJob(jobId, tempId) loop; give the resumed card no jobId.
   it('G5: a generation still running on the server comes back after a reload, and its polling goes on', async () => {
     server.history = [{ id: 'job9', status: 'running', params: JSON.stringify({ title: 'Resumed song', style: 'jazz' }), created_at: '2026-12-04T10:00:00Z' }];
     fakeIntervals();
@@ -424,6 +440,14 @@ describe('generations', () => {
     await until(() => text().includes('Resumed song'), 'resumed card');
     await poll();
     expect(statusCalls('job9')).toBeGreaterThan(0);
+    // Cancel reaches the job the card stands for (its id on the server), not the card's own id.
+    const cancel = Array.from(container.querySelectorAll('button')).find(b => b.textContent === en.cancelGeneration)!;
+    await act(async () => { cancel.click(); });
+    await settle();
+    expect(calls.some(c => c.method === 'POST' && c.url === '/api/generate/cancel/job9')).toBe(true);
+    const before = statusCalls('job9');
+    await poll(); await poll();
+    expect(statusCalls('job9')).toBe(before); // and its polling stops
   });
 });
 

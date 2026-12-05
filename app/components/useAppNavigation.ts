@@ -122,6 +122,10 @@ export function useAppNavigation({ user, authLoading, setMobileShowList, setLibr
         setCurrentView('news');
       } else if (path === '/studio') {
         setCurrentView('studio');
+      } else if (path === '/training') {
+        setCurrentView('training');
+      } else if (path === '/tools') {
+        setCurrentView('tools');
       }
     };
 

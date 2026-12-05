@@ -60,7 +60,7 @@ export function useStudioLinks({ token, refreshSongsList, setCurrentView }: Stud
     const seconds = durationToSeconds(song.duration);
     // The engine runs whatever model is loaded, whatever the request says (a Turbo model would clamp the steps to 8 and the
     // guidance to 1): Lego needs the Base model loaded first, as the model menu does.
-    try {
+    {
       const listRes = await fetch('/api/generate/models');
       const listed = ((await listRes.json()).models || []) as { name: string; is_active?: boolean }[];
       const info = listed.find((m) => m.name === req.model);
@@ -74,8 +74,6 @@ export function useStudioLinks({ token, refreshSongsList, setCurrentView }: Stud
         const swData = await sw.json().catch(() => ({} as { success?: boolean; error?: string }));
         if (!swData.success) throw new Error(swData.error || `model switch failed (HTTP ${sw.status})`);
       }
-    } catch (e) {
-      throw e instanceof Error ? e : new Error(String(e));
     }
     // Same defaults as the Create tab: its saved language and time signature (the engine would otherwise fall back to
     // "en" and "N/A", which is what made the Studio runs differ from a Create run on the same song).
@@ -125,7 +123,15 @@ export function useStudioLinks({ token, refreshSongsList, setCurrentView }: Stud
       let busy = false;
       let failures = 0;
       const stop = () => { clearInterval(timer); instrumentStopsRef.current.delete(abandon); };
-      const abandon = (why: Error) => { stop(); reject(why); };
+      // Given up here (too long, the Studio closed, the server silent): stopped on the server too, or it would go on
+      // running on the card for nobody. A job the server itself ended needs no cancel (see `failed` below).
+      const abandon = (why: Error, cancelOnServer = true) => {
+        stop();
+        if (cancelOnServer) {
+          void fetch(`/api/generate/cancel/${job.jobId}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+        }
+        reject(why);
+      };
       instrumentStopsRef.current.add(abandon);
       const timer = setInterval(async () => {
         if (busy) return;
@@ -143,7 +149,7 @@ export function useStudioLinks({ token, refreshSongsList, setCurrentView }: Stud
             refreshSongsList();
             resolve(urls.slice(0, stems));
           } else if (st.status === 'failed') {
-            abandon(new Error(st.error || 'generation failed'));
+            abandon(new Error(st.error || 'generation failed'), false);
           }
         } catch (e) {
           failures += 1;

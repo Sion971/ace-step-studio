@@ -8,12 +8,15 @@
  * ==========================================================================*/
 
 import React, { useState, useRef, useEffect, lazy, Suspense } from 'react';
+import { retryOnce } from './lazyPages';
+import { PageErrorBoundary } from './PageErrorBoundary';
 import { X, Layers, Download, Loader2, Play, Pause, Volume2, VolumeX, Edit3, Music } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
 import { fillTemplate } from '../utils/fillTemplate';
 import { AudioWaveform } from './AudioWaveform';
 // The piano roll brings Tone.js (about 1 MB of source): loaded when a stem is first opened as MIDI.
-const MidiPianoRoll = lazy(() => import('./MidiPianoRoll').then(m => ({ default: m.MidiPianoRoll })));
+// Asked once more if its file fails (retryOnce); a failure stays inside this window (PageErrorBoundary).
+const MidiPianoRoll = lazy(retryOnce(() => import('./MidiPianoRoll').then(m => ({ default: m.MidiPianoRoll }))));
 import { openInStudio } from './openInStudio';
 
 interface StemSeparationModalProps {
@@ -375,6 +378,7 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
       </div>
     </div>
     {midiStemName && result?.stems?.[midiStemName] && (
+      <PageErrorBoundary resetKey={midiStemName}>
       <Suspense fallback={null}>
         <MidiPianoRoll
           audioUrl={result.stems[midiStemName]}
@@ -382,6 +386,7 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
           onClose={() => setMidiStemName(null)}
         />
       </Suspense>
+      </PageErrorBoundary>
     )}
     </>
   );

@@ -43,6 +43,8 @@ avant le lecteur, les actions après.
 
 ## Règles à garder
 
+- **Une carte reprise après rechargement porte son `jobId`** : Annuler et Reset
+  l'envoient, pas l'identifiant de la carte (`job_<id>`).
 - **Les refs restent des refs.** `useGenerationJobs` reçoit
   `activeWorkspaceIdRef`, `refreshWorkspaceSongIdsRef` et
   `refreshActiveWorkspaceSongIdsRef` sous forme de refs : une tâche qui se
@@ -75,12 +77,13 @@ avant le lecteur, les actions après.
 
 ## Le filet de sécurité
 
-`app.panel.test.tsx` rend l'`App` entier contre un faux serveur, en 19 cas :
+`app.panel.test.tsx` rend l'`App` entier contre un faux serveur, en 20 cas :
 
 | cas | ce qu'il vérifie | casse qui le fait échouer |
 |---|---|---|
 | N1 | l'adresse choisit la page ; `/` ouvre le profil | branche `/library` renommée |
 | N2 | le retour du navigateur | écouteur `popstate` retiré |
+| N3 | Entraînement et Outils ont une adresse, gardée au rechargement | routes `/training` et `/tools` retirées |
 | P1 | lecture, barre d'espace | bascule de la barre d'espace retirée |
 | P2 | la suivante à la fin, « répéter une » | `playNextRef.current = playNext` retiré |
 | P3 | « précédent » avant / après 3 s | seuil passé à 300 s |
@@ -93,7 +96,7 @@ avant le lecteur, les actions après.
 | G8 | 30 sondages ratés d'affilée : abandon, avec un message | jamais d'abandon |
 | G9 | une seule requête de suivi à la fois | garde « une à la fois » retirée |
 | G10 | une chanson finie s'affiche même si la liste n'a pas pu être lue à cet instant | nouvel essai de relecture retiré |
-| G5 | reprise après rechargement | suivi des tâches reprises retiré |
+| G5 | reprise après rechargement ; Annuler atteint la génération reprise | suivi des tâches reprises retiré ; carte reprise sans `jobId` |
 | L1 | aimer, supprimer avec confirmation | appel « aimer » retiré |
 | L2 | ajouter à une playlist | confirmation retirée |
 | S1 | l'audio envoyé à l'éditeur ouvre `/studio` | passage à la page Studio retiré |

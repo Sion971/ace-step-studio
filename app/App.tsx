@@ -1,5 +1,5 @@
 import { totalGenerationSlots } from './services/jobCount';
-import React, { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 // Pages not shown at start load when first opened (components/lazyPages.ts).
 import { LibraryView, UserProfile, PlaylistDetail, SongProfile, SearchPage, TrainingPanel, ToolsPanel, NewsPage, StudioPage } from './components/lazyPages';
 
@@ -21,7 +21,7 @@ import { VideoGeneratorModal } from './components/VideoGeneratorModal';
 import { CoverRegenModal } from './components/CoverRegenModal';
 import { UsernameModal } from './components/UsernameModal';
 import { SettingsModal } from './components/SettingsModal';
-import { Song, Playlist } from './types';
+import { Song } from './types';
 // Resizable panel hook
 function useResizablePanel(key: string, defaultWidth: number, min: number, max: number, direction: 'left' | 'right' = 'left') {
   const [width, setWidth] = React.useState(() => {
@@ -64,13 +64,13 @@ function useResizablePanel(key: string, defaultWidth: number, min: number, max: 
 
   return { width, handle };
 }
-import { generateApi, songsApi, playlistsApi, settingsApi, studioProjectsApi } from './services/api';
+import { generateApi, songsApi } from './services/api';
 import { toSong } from './services/songMapper';
 import { useAuth } from './context/AuthContext';
 import { useResponsive } from './context/ResponsiveContext';
 import { I18nProvider, useI18n } from './context/I18nContext';
 import { SetupScreen } from './components/SetupScreen';
-import { List, GraduationCap } from 'lucide-react';
+import { List } from 'lucide-react';
 import { Toast, ToastType } from './components/Toast';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { PageErrorBoundary } from './components/PageErrorBoundary';
@@ -102,7 +102,6 @@ function AppContent() {
 
   // Selection State
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
-  const [selectedPlaylist, setSelectedPlaylist] = useState<Playlist | null>(null);
 
 
   // UI State
@@ -645,6 +644,10 @@ function AppContent() {
               window.history.pushState({}, '', '/news');
             } else if (v === 'studio') {
               window.history.pushState({}, '', '/studio');
+            } else if (v === 'training') {
+              window.history.pushState({}, '', '/training');
+            } else if (v === 'tools') {
+              window.history.pushState({}, '', '/tools');
             }
             if (isMobile) setShowLeftSidebar(false);
           }}

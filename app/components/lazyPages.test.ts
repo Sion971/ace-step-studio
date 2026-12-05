@@ -66,3 +66,11 @@ describe('retryOnce: a page whose file failed to load is asked once more', () =>
     for (const name of PAGES) expect(new RegExp(`${name}: retryOnce\\(`).test(src), name).toBe(true);
   });
 });
+
+describe('the MIDI piano roll', () => {
+  it('is asked once more if its file fails, and a failure stays inside the stem window', () => {
+    const src = read('StemSeparationModal.tsx');
+    expect(src).toMatch(/const MidiPianoRoll = lazy\(retryOnce\(/);
+    expect(src).toMatch(/<PageErrorBoundary[^>]*>\s*<Suspense fallback=\{null\}>\s*<MidiPianoRoll/);
+  });
+});
