@@ -6,6 +6,7 @@ import { DownloadTracker, StdoutRouter, type DownloadEvent, type DownloadSnapsho
 import { dropGpuDiagnostic } from './cpu-log-filter.js';
 import { startupLmModel } from './lm-startup.js';
 import { isCpuMode, isStreamMode } from './hardware-mode.js';
+import { portInUse, portHolderPid, orphanEngineMessage } from './engine-port.js';
 
 export type PipelineState =
   | 'stopped'
@@ -139,6 +140,17 @@ class PipelineManager {
     this.state = 'starting';
     this.message = 'Spawning Python pipeline...';
     this.lastError = null;
+
+    // An engine left running (the server killed with kill -9, or short of memory: outside Windows the engine leads its
+    // own process group and outlives the server) still holds the port: a new engine could only fail on it. Say which
+    // process to stop instead (services/engine-port.ts). Checked after 'starting' is set, so two calls cannot both pass.
+    if (await portInUse(port)) {
+      const msg = orphanEngineMessage(port, await portHolderPid(port));
+      this.state = 'error';
+      this.lastError = msg;
+      this.message = msg;
+      throw new Error(msg);
+    }
     this.tracker.reset();
     this.router = new StdoutRouter();
 
@@ -268,17 +280,6 @@ class PipelineManager {
     }
     if (text.includes('Running on local URL') || text.includes('Running on')) {
       this.onReady();
-    }
-  }
-
-  private parseStderr(text: string) {
-    if (text.includes('CUDA out of memory') || text.includes('OutOfMemoryError')) {
-      this.lastError = 'CUDA out of memory';
-      this.message = 'GPU memory exhausted';
-    }
-    if (text.includes('Address already in use')) {
-      this.lastError = `Port ${config.pipeline.port} already in use`;
-      this.message = this.lastError;
     }
   }
 

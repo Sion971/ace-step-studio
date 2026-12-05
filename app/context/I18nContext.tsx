@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { initialLanguage, loadLanguage, loadedTranslations, Language, TranslationKey } from '../i18n/translations';
 import { en } from '../i18n/en';
 
@@ -21,9 +21,13 @@ export const I18nProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, [language, dict]);
 
   // A language chosen in the settings replaces the current one once its file has arrived (no English in between).
+  // Only the last one chosen is applied: two choices in a row whose files arrive in the other order end on the last one.
+  const requestedRef = useRef<Language | null>(null);
   const handleSetLanguage = (lang: Language) => {
     localStorage.setItem('language', lang);
-    void loadLanguage(lang).then(() => setLanguageState(lang), () => setLanguageState(lang));
+    requestedRef.current = lang;
+    const apply = () => { if (requestedRef.current === lang) setLanguageState(lang); };
+    void loadLanguage(lang).then(apply, apply);
   };
 
   const t = (key: TranslationKey): string => {
