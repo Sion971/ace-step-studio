@@ -18,7 +18,7 @@ export const INSTRUMENT_MAX_MS = 45 * 60 * 1000;
 
 export interface StudioLinksDeps {
   token: string | null;
-  refreshSongsList: () => Promise<void>;
+  refreshSongsList: () => Promise<boolean>;
   setCurrentView: (view: View) => void;
 }
 

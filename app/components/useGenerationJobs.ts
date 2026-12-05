@@ -27,7 +27,7 @@ export interface GenerationJobsDeps {
   setCurrentView: (view: View) => void;
   setMobileShowList: (show: boolean) => void;
   showToast: (message: string, type?: ToastType) => void;
-  refreshSongsList: () => Promise<void>;
+  refreshSongsList: () => Promise<boolean>;
   /** Refs, not values: the polling reads them when a job ends, long after the click. */
   activeWorkspaceIdRef: React.MutableRefObject<string | undefined>;
   refreshWorkspaceSongIdsRef: React.MutableRefObject<(() => Promise<void>) | null>;
@@ -377,6 +377,26 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     coverWatchersRef.current.set(jobId, timer);
   }, [token, refreshSongsList]);
 
+  // A list reload that failed just as a job ended: asked again every 2 s (up to JOB_POLL_FAILURES_MAX times, one at a time).
+  const refreshRetryRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(() => () => { if (refreshRetryRef.current) clearInterval(refreshRetryRef.current); }, []);
+  const retryRefreshUntilShown = useCallback(() => {
+    if (refreshRetryRef.current) return; // one retry loop serves every job that ended meanwhile
+    let tries = 0;
+    let busy = false;
+    const stop = () => { if (refreshRetryRef.current) clearInterval(refreshRetryRef.current); refreshRetryRef.current = null; };
+    refreshRetryRef.current = setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        tries += 1;
+        if ((await refreshSongsList()) || tries >= JOB_POLL_FAILURES_MAX) stop();
+      } finally {
+        busy = false;
+      }
+    }, 2000);
+  }, [refreshSongsList]);
+
   const beginPollingJob = useCallback((jobId: string, tempId: string) => {
     if (!token) return;
     if (activeJobsRef.current.has(jobId)) return;
@@ -422,7 +442,9 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
           await refreshWorkspaceSongIdsRef.current?.();
           const openWorkspace = activeWorkspaceIdRef.current;
           if (openWorkspace) await refreshActiveWorkspaceSongIdsRef.current?.(openWorkspace);
-          await refreshSongsList();
+          // The card is gone by now: if the list cannot be read at this very moment (a cut), the song would only show at
+          // the next reload. Ask again every 2 s, as the polling does.
+          if (!(await refreshSongsList())) retryRefreshUntilShown();
           if (status.coverPending) watchCover(jobId);
 
           if (window.innerWidth < 768) {
@@ -457,7 +479,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     setActiveJobCount(activeJobsRef.current.size);
     // No client-side timeout — backend reports status='failed' if something goes wrong.
     // Long generations (XL SFT 50 steps, batch, covers) can take 15+ minutes legitimately.
-  }, [token, cleanupJob, refreshSongsList, watchCover]);
+  }, [token, cleanupJob, refreshSongsList, watchCover, retryRefreshUntilShown]);
 
   const buildTempSongFromParams = (params: GenerationParams, tempId: string, createdAt?: string) => ({
     id: tempId,

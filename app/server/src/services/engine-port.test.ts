@@ -40,6 +40,18 @@ describe('finding the process that holds the port', () => {
   });
 });
 
+describe('netstat in another language', () => {
+  it('finds the pid whatever the word for "listening" (here French Windows)', () => {
+    const out = [
+      '  TCP    127.0.0.1:8001         0.0.0.0:0              ÉCOUTE          5120',
+      '  TCP    127.0.0.1:8001         127.0.0.1:51000        ESTABLISHED     5120',
+      '  TCP    [::1]:8002             [::]:0                 ABHÖREN         6000',
+    ].join('\r\n');
+    expect(pidFromNetstat(out, 8001)).toBe(5120);
+    expect(pidFromNetstat(out, 8002)).toBe(6000);
+  });
+});
+
 describe('orphanEngineMessage', () => {
   it('names the port and gives the command to stop the process, with its pid when known', () => {
     expect(orphanEngineMessage(8001, 48213, 'linux')).toMatch(/8001.*kill 48213/s);

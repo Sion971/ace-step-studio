@@ -20,12 +20,16 @@ export function pidFromSs(output: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-/** The pid listening on the port in the output of `netstat -ano` (Windows), or null. */
+/**
+ * The pid listening on the port in the output of `netstat -ano` (Windows), or null. The state column is translated with
+ * Windows' language (LISTENING, ÉCOUTE, ABHÖREN…), so a listening line is told by its remote address, which is only a
+ * wildcard with port 0 (0.0.0.0:0, [::]:0) while listening.
+ */
 export function pidFromNetstat(output: string, port: number): number | null {
   for (const line of output.split(/\r?\n/)) {
     const cols = line.trim().split(/\s+/);
-    if (cols.length < 5 || cols[0] !== 'TCP' || cols[3] !== 'LISTENING') continue;
-    if (cols[1].endsWith(`:${port}`)) return Number(cols[4]) || null;
+    if (cols.length < 5 || cols[0] !== 'TCP') continue;
+    if (cols[1].endsWith(`:${port}`) && cols[2].endsWith(':0')) return Number(cols[cols.length - 1]) || null;
   }
   return null;
 }

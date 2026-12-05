@@ -58,8 +58,9 @@ export function useLibraryActions({
   setConfirmDialog, showToast,
 }: LibraryActionsDeps) {
   // Refresh songs list (called when any job completes successfully)
-  const refreshSongsList = useCallback(async () => {
-    if (!token) return;
+  // True once the list has been read; false when it could not be (the caller may try again).
+  const refreshSongsList = useCallback(async (): Promise<boolean> => {
+    if (!token) return false;
     try {
       const response = await songsApi.getMySongs(token);
       const loadedSongs: Song[] = response.songs.map(toSong);
@@ -90,8 +91,10 @@ export function useLibraryActions({
       if (current?.isGenerating || (current && !loadedSongs.some(s => s.id === current.id))) {
         setSelectedSong(loadedSongs[0] ?? null);
       }
+      return true;
     } catch (error) {
       console.error('Failed to refresh songs:', error);
+      return false;
     }
   }, [token]);
 

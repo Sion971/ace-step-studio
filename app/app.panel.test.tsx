@@ -32,6 +32,7 @@ let server: {
   jobs: Record<string, any>; // a job's status, or 'unreachable' / 'hang'
   generateReply: any;
   lm: string;
+  songsFailures: number; // the next song-list reads that fail (a server cut)
 };
 let calls: { method: string; url: string; body?: any }[] = [];
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -63,6 +64,7 @@ beforeEach(() => {
     jobs: {},
     generateReply: { jobId: 'job1', status: 'queued', queuePosition: 1 },
     lm: '',
+    songsFailures: 0,
   };
   vi.stubGlobal('Audio', FakeAudio);
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
@@ -73,7 +75,10 @@ beforeEach(() => {
     calls.push({ method, url, body });
     const path = url.split('?')[0];
     if (path === '/api/auth/auto') return json({ user: USER, token: 'tok' });
-    if (path === '/api/songs' && method === 'GET') return json({ songs: server.songs });
+    if (path === '/api/songs' && method === 'GET') {
+      if (server.songsFailures > 0) { server.songsFailures -= 1; throw new TypeError('Failed to fetch'); }
+      return json({ songs: server.songs });
+    }
     if (path === '/api/songs/liked/list') return json({ songs: server.liked });
     if (/^\/api\/songs\/[^/]+\/like$/.test(path)) return json({ liked: true });
     if (/^\/api\/songs\/[^/]+$/.test(path) && method === 'DELETE') return json({ success: true });
@@ -364,6 +369,20 @@ describe('generations', () => {
     server.jobs.job1 = 'hang';
     await poll(); await poll(); await poll();
     expect(statusCalls('job1')).toBe(1);
+  });
+
+  // Break: in beginPollingJob, on success, drop the retry of a list reload that failed.
+  it('G10: a finished song shows even when the song list cannot be read just as it ends', async () => {
+    await openCreate();
+    fakeIntervals();
+    await clickCreate();
+    server.jobs.job1 = { status: 'succeeded', progress: 100, result: { audioUrls: ['/audio/s4.mp3'] } };
+    server.songs = [song('s4', 'Brand new song'), ...server.songs];
+    server.songsFailures = 1;
+    await poll();
+    expect(text()).not.toContain('Brand new song'); // the read failed, the card is gone
+    await poll();
+    await until(() => text().includes('Brand new song'), 'the song shows once the list can be read');
   });
 
   // Breaks: in createTempSongForClick, file the card under `undefined` instead of activeWorkspaceIdRef.current (the POST

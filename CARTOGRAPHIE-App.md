@@ -75,7 +75,7 @@ avant le lecteur, les actions après.
 
 ## Le filet de sécurité
 
-`app.panel.test.tsx` rend l'`App` entier contre un faux serveur, en 18 cas :
+`app.panel.test.tsx` rend l'`App` entier contre un faux serveur, en 19 cas :
 
 | cas | ce qu'il vérifie | casse qui le fait échouer |
 |---|---|---|
@@ -92,6 +92,7 @@ avant le lecteur, les actions après.
 | G7 | quelques sondages sans réponse (serveur qui redémarre) gardent la carte ; la chanson arrive ensuite | abandon au premier échec |
 | G8 | 30 sondages ratés d'affilée : abandon, avec un message | jamais d'abandon |
 | G9 | une seule requête de suivi à la fois | garde « une à la fois » retirée |
+| G10 | une chanson finie s'affiche même si la liste n'a pas pu être lue à cet instant | nouvel essai de relecture retiré |
 | G5 | reprise après rechargement | suivi des tâches reprises retiré |
 | L1 | aimer, supprimer avec confirmation | appel « aimer » retiré |
 | L2 | ajouter à une playlist | confirmation retirée |

@@ -15,7 +15,7 @@ let statusCalls = 0;
 let links: ReturnType<typeof useStudioLinks>;
 let root: Root;
 
-const Host = () => { links = useStudioLinks({ token: 'tok', refreshSongsList: async () => {}, setCurrentView: () => {} }); return null; };
+const Host = () => { links = useStudioLinks({ token: 'tok', refreshSongsList: async () => true, setCurrentView: () => {} }); return null; };
 const REQ = { song: { id: 's1', title: 'Song', duration: '2:00', audioUrl: '/audio/s1.mp3' }, trackName: 'drums', model: 'acestep-v15-xl-base-bf16', style: 'drums', guidance: 7 } as any;
 const tick = async (n = 1) => { for (let i = 0; i < n; i++) await act(async () => { await vi.advanceTimersByTimeAsync(2000); }); };
 
