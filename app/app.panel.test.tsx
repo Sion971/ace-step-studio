@@ -1,0 +1,367 @@
+// Safety net for the split of App.tsx: the whole App rendered (auth, pages loaded on demand, player, generations,
+// library) with the server answered by a fetch double. Each case was made to fail by breaking App.tsx on purpose before
+// the split; the break is named on the case. See docs/superpowers/plans/2026-12-04-app-split.md.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The whole App, real pages and a real-time wait for the engine's first answer (2 s): longer than the default 5 s.
+vi.setConfig({ testTimeout: 30_000 });
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+import React from 'react';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import App from './App';
+import { AuthProvider } from './context/AuthContext';
+import { ResponsiveProvider } from './context/ResponsiveContext';
+import { en } from './i18n/en';
+
+const USER = { id: 'u1', username: 'tester' };
+const song = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
+  id, title, user_id: 'u1', creator: 'tester', audio_url: `/audio/${id}.mp3`, duration: 120, is_public: true,
+  created_at: `2026-12-0${id.slice(1)}T10:00:00Z`, style: 'pop', lyrics: '', tags: [], ...extra,
+});
+
+/** What the server answers; a case changes it between two steps. */
+let server: {
+  songs: any[];
+  liked: any[];
+  playlists: any[];
+  history: any[];
+  jobs: Record<string, any>;
+  generateReply: any;
+};
+let calls: { method: string; url: string; body?: any }[] = [];
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+/** A stand-in for the browser's audio element: records play/pause and can end a song. */
+class FakeAudio extends EventTarget {
+  static last: FakeAudio | null = null;
+  src = ''; volume = 1; playbackRate = 1; currentTime = 0; duration = 120; paused = true; error: any = null;
+  seekable = { length: 1 }; crossOrigin: string | null = null;
+  constructor() { super(); FakeAudio.last = this; }
+  load() {}
+  play() { this.paused = false; return Promise.resolve(); }
+  pause() { this.paused = true; }
+}
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem('language', 'en');
+  localStorage.setItem('ace-style', 'piano ballad');
+  calls = [];
+  server = {
+    songs: [song('s3', 'Third song'), song('s2', 'Second song'), song('s1', 'First song')],
+    liked: [],
+    playlists: [{ id: 'p1', name: 'Road trip', kind: 'playlist', songCount: 0 }, { id: 'w1', name: 'Album', kind: 'workspace', songCount: 0 }],
+    history: [],
+    jobs: {},
+    generateReply: { jobId: 'job1', status: 'queued', queuePosition: 1 },
+  };
+  vi.stubGlobal('Audio', FakeAudio);
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method || 'GET';
+    let body: any;
+    try { body = init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : undefined; } catch { body = undefined; }
+    calls.push({ method, url, body });
+    const path = url.split('?')[0];
+    if (path === '/api/auth/auto') return json({ user: USER, token: 'tok' });
+    if (path === '/api/songs' && method === 'GET') return json({ songs: server.songs });
+    if (path === '/api/songs/liked/list') return json({ songs: server.liked });
+    if (/^\/api\/songs\/[^/]+\/like$/.test(path)) return json({ liked: true });
+    if (/^\/api\/songs\/[^/]+$/.test(path) && method === 'DELETE') return json({ success: true });
+    if (/^\/api\/songs\/[^/]+(\/full)?$/.test(path)) {
+      const id = path.split('/')[3];
+      const s = server.songs.find(x => x.id === id);
+      return s ? json({ song: s }) : json({ error: 'not found' }, 404);
+    }
+    if (path === '/api/playlists' && method === 'GET') return json({ playlists: server.playlists });
+    if (path === '/api/playlists/workspace-song-ids') return json({ songIds: [] });
+    if (/^\/api\/playlists\/[^/]+\/songs$/.test(path) && method === 'POST') return json({ success: true });
+    if (/^\/api\/playlists\/[^/]+$/.test(path)) return json({ playlist: server.playlists.find(p => path.endsWith(p.id)), songs: [] });
+    if (path === '/api/generate' && method === 'POST') return json(server.generateReply);
+    if (path === '/api/generate/history') return json({ jobs: server.history });
+    if (path.startsWith('/api/generate/status/')) {
+      const id = path.split('/').pop()!;
+      return json(server.jobs[id] ?? { status: 'running', progress: 10 });
+    }
+    if (path === '/api/generate/model-status') return json({ state: 'ready', activeModel: 'acestep-v15-turbo', connected: true });
+    if (path === '/api/generate/models') return json({ models: [{ name: 'acestep-v15-turbo', is_active: true }] });
+    if (path.startsWith('/api/users/tester')) {
+      if (path.endsWith('/songs')) return json({ songs: server.songs });
+      if (path.endsWith('/playlists')) return json({ playlists: [] });
+      return json({ user: { ...USER, createdAt: '2026-12-01T00:00:00Z' } });
+    }
+    if (path === '/api/reference-tracks') return json({ tracks: [] });
+    return json({});
+  }));
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  window.history.replaceState({}, '', '/');
+});
+
+/** Lets promises, lazy pages and React settle, in real time. */
+const settle = async (ms = 30) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
+const until = async (check: () => boolean, what: string, tries = 100) => {
+  for (let i = 0; i < tries; i++) { if (check()) return; await settle(); }
+  throw new Error(`never happened: ${what}\n${container.textContent?.slice(0, 400)}`);
+};
+const text = () => container.textContent || '';
+const open = async (path: string) => {
+  window.history.replaceState({}, '', path);
+  await act(async () => {
+    root.render(<AuthProvider><ResponsiveProvider><App /></ResponsiveProvider></AuthProvider>);
+  });
+  await until(() => calls.some(c => c.url === '/api/songs'), 'songs loaded');
+  await settle();
+};
+
+describe('navigation', () => {
+  // Break: in the URL effect, drop the '/library' branch → stays on Create.
+  it('N1: the address picks the page: /library, /song/<id>, and / opens the profile of the user signed in', async () => {
+    await open('/library');
+    await until(() => text().includes(en.yourLibrary), 'library page');
+
+    act(() => root.unmount()); root = createRoot(container);
+    await open('/song/s2');
+    await until(() => text().includes('Second song') && window.location.pathname === '/song/s2', 'song page');
+
+    act(() => root.unmount()); root = createRoot(container);
+    await open('/');
+    await until(() => window.location.pathname === '/@tester', 'profile address');
+  });
+
+  // Break: remove window.addEventListener('popstate', handleUrlChange).
+  it('N2: going back in the browser shows the page before again', async () => {
+    await open('/library');
+    await until(() => text().includes(en.yourLibrary), 'library page');
+    window.history.pushState({}, '', '/song/s1');
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    await until(() => text().includes('First song') && !text().includes(en.yourLibrary), 'song page after popstate');
+    window.history.pushState({}, '', '/library');
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    await until(() => text().includes(en.yourLibrary), 'library again');
+  });
+});
+
+/** The play overlay on the cover of a song's row in the list. */
+const playInList = async (title: string) => {
+  const overlays = Array.from(container.querySelectorAll<HTMLElement>('div.cursor-pointer')).filter(d => d.className.includes('backdrop-blur-[1px]'));
+  const target = overlays.find(o => {
+    let el: HTMLElement | null = o;
+    for (let i = 0; i < 8 && el; i++) { el = el.parentElement; if (el?.textContent?.includes(title)) return !['First song', 'Second song', 'Third song'].filter(t => t !== title).some(t => el!.textContent!.includes(t)); }
+    return false;
+  });
+  if (!target) throw new Error(`no play overlay for ${title}`);
+  await act(async () => { target.click(); });
+  await settle();
+};
+const playerButton = (icon: string) => {
+  // The player's own buttons carry no title (the "Reuse prompt" button of the details panel also shows a repeat icon).
+  const svg = Array.from(container.querySelectorAll('svg')).find(s => (s.getAttribute('class') || '').split(' ').includes(`lucide-${icon}`) && s.closest('button') && !s.closest('button')!.title);
+  if (!svg) throw new Error(`no ${icon} button`);
+  return svg.closest('button') as HTMLButtonElement;
+};
+const audio = () => FakeAudio.last!;
+const playingId = () => audio().src.match(/\/audio\/(s\d)/)?.[1];
+
+describe('player', () => {
+  // Break: in the spacebar effect, drop setIsPlaying(prev => !prev).
+  it('P1: a song played from the list goes to the player; the space bar pauses and plays again', async () => {
+    await open('/create');
+    await playInList('Second song');
+    await until(() => playingId() === 's2' && !audio().paused, 's2 playing');
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); });
+    await until(() => audio().paused, 'paused by space');
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); });
+    await until(() => !audio().paused, 'playing again by space');
+  });
+
+  // Break: remove `playNextRef.current = playNext` (the ended listener keeps the first playNext).
+  it('P2: when a song ends the next one starts; in "repeat one" the same one starts again', async () => {
+    await open('/create');
+    await playInList('Third song');
+    await until(() => playingId() === 's3', 's3 playing');
+    await act(async () => { audio().dispatchEvent(new Event('ended')); });
+    await until(() => playingId() === 's2', 'next song after ended');
+
+    await act(async () => { playerButton('repeat').click(); }); // all → one
+    await until(() => Array.from(container.querySelectorAll('svg')).some(s => (s.getAttribute('class') || '').includes('repeat-1') || (s.getAttribute('class') || '').includes('repeat1')), 'repeat one shown');
+    audio().currentTime = 50;
+    await act(async () => { audio().dispatchEvent(new Event('ended')); });
+    await settle();
+    expect(playingId()).toBe('s2');
+    expect(audio().currentTime).toBe(0);
+  });
+
+  // Break: in playPrevious, change `currentTime > 3` to `currentTime > 300`.
+  it('P3: "previous" after 3 s goes back to the start of the song; before, to the song before', async () => {
+    await open('/create');
+    await playInList('Second song');
+    await until(() => playingId() === 's2', 's2 playing');
+    audio().currentTime = 5;
+    await act(async () => { audio().dispatchEvent(new Event('timeupdate')); });
+    await act(async () => { playerButton('skip-back').click(); });
+    await settle();
+    expect(playingId()).toBe('s2');
+    expect(audio().currentTime).toBe(0);
+    await act(async () => { audio().dispatchEvent(new Event('timeupdate')); });
+    await act(async () => { playerButton('skip-back').click(); });
+    await until(() => playingId() === 's3', 'the song before (newest first)');
+  });
+});
+
+// The panel's Create button (the sidebar's "Create" entry comes first in the page).
+const createButton = () => Array.from(container.querySelectorAll('button')).filter(b => b.textContent?.startsWith(en.createButton)).pop() as HTMLButtonElement;
+const generatePosts = () => calls.filter(c => c.url === '/api/generate' && c.method === 'POST');
+
+/** Opens the Create page in the Custom view (a style is saved), once the engine has answered (until then Create waits). */
+const openCreate = async (path = '/create') => {
+  await open(path);
+  await until(() => !text().includes('Backend off'), 'engine seen', 150);
+  const custom = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim() === en.custom)!;
+  await act(async () => { custom.click(); });
+};
+/** From here the job polling (every 2 s) runs on a clock the case moves. */
+const fakeIntervals = () => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+const poll = async () => { await act(async () => { vi.advanceTimersByTime(2100); }); await settle(); };
+const clickCreate = async () => { await act(async () => { createButton().click(); }); await settle(); };
+const statusCalls = (job: string) => calls.filter(c => c.url === `/api/generate/status/${job}`).length;
+
+describe('generations', () => {
+  // Break: in beginPollingJob, on 'succeeded', drop `await refreshSongsList()`.
+  it('G1: Create sends the generation, a card waits, the polling moves it, and the finished song replaces it', async () => {
+    await openCreate();
+    fakeIntervals();
+    await clickCreate();
+    expect(generatePosts()).toHaveLength(1);
+    expect(generatePosts()[0].body).toMatchObject({ style: 'piano ballad' });
+    await until(() => text().includes(en.cancelGeneration), 'card being made');
+    server.jobs.job1 = { status: 'queued', queuePosition: 2 };
+    await poll();
+    await until(() => text().includes('#2'), 'queue position from the polling');
+    server.jobs.job1 = { status: 'running', progress: 40, stage: 'stageGenerating' };
+    await poll();
+    await until(() => !text().includes('#2') && text().includes(en.cancelGeneration), 'card running, no queue position');
+    server.jobs.job1 = { status: 'succeeded', progress: 100, result: { audioUrls: ['/audio/s4.mp3'] } };
+    server.songs = [song('s4', 'Brand new song'), ...server.songs];
+    await poll();
+    await until(() => text().includes('Brand new song') && !text().includes(en.cancelGeneration), 'finished song in the list');
+  });
+
+  // Break: in beginPollingJob, on 'failed', drop the showToast(...) call.
+  it('G2: a failure on the server says so and removes the card', async () => {
+    await openCreate();
+    fakeIntervals();
+    await clickCreate();
+    await until(() => text().includes(en.cancelGeneration), 'card being made');
+    server.jobs.job1 = { status: 'failed', error: 'CUDA exploded' };
+    await poll();
+    await until(() => text().includes('CUDA exploded'), 'error shown');
+    expect(text()).not.toContain(en.cancelGeneration);
+  });
+
+  // Break: in cancelGeneration, drop clearInterval(jobData.pollInterval).
+  it('G3: cancelling a running generation tells the server, stops the polling and frees the slot', async () => {
+    await openCreate();
+    fakeIntervals();
+    await clickCreate();
+    await until(() => createButton().textContent!.includes('1/10'), 'one slot taken');
+    const cancel = Array.from(container.querySelectorAll('button')).find(b => b.textContent === en.cancelGeneration)!;
+    await act(async () => { cancel.click(); });
+    await settle();
+    expect(calls.some(c => c.method === 'POST' && c.url === '/api/generate/cancel/job1')).toBe(true);
+    const before = statusCalls('job1');
+    await poll(); await poll();
+    expect(statusCalls('job1')).toBe(before);
+    expect(createButton().textContent).not.toContain('1/10');
+  });
+
+  // Break: in createTempSongForClick, file the card under `undefined` instead of activeWorkspaceIdRef.current.
+  it('G4: a song asked from a workspace goes to that workspace, even if another one is open when it is shown', async () => {
+    await open('/library');
+    await until(() => text().includes(en.yourLibrary), 'library');
+    const tab = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim().startsWith(en.workspaces))!;
+    await act(async () => { tab.click(); });
+    await until(() => text().includes('Album'), 'workspace listed');
+    const album = Array.from(container.querySelectorAll<HTMLElement>('*')).find(e => e.children.length === 0 && e.textContent === 'Album')!;
+    await act(async () => { album.click(); });
+    await until(() => window.location.pathname !== '/library' || !text().includes(en.yourLibrary), 'create page in Album');
+    await until(() => !text().includes('Backend off'), 'engine seen', 150);
+    const custom = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim() === en.custom)!;
+    await act(async () => { custom.click(); });
+    fakeIntervals();
+    await clickCreate();
+    expect(generatePosts()[0].body).toMatchObject({ workspaceId: 'w1' });
+  });
+
+  // Break: in the resume effect, drop the beginPollingJob(jobId, tempId) loop.
+  it('G5: a generation still running on the server comes back after a reload, and its polling goes on', async () => {
+    server.history = [{ id: 'job9', status: 'running', params: JSON.stringify({ title: 'Resumed song', style: 'jazz' }), created_at: '2026-12-04T10:00:00Z' }];
+    fakeIntervals();
+    await open('/create');
+    await until(() => text().includes('Resumed song'), 'resumed card');
+    await poll();
+    expect(statusCalls('job9')).toBeGreaterThan(0);
+  });
+});
+
+/** The card of a song in the list: the nearest block around its title that has its own action buttons. */
+const rowOf = (title: string) => {
+  const leaf = Array.from(container.querySelectorAll<HTMLElement>('*')).find(e => e.children.length === 0 && e.textContent === title);
+  let el: HTMLElement | null = leaf ?? null;
+  while (el && !el.querySelector('svg.lucide-thumbs-up')) el = el.parentElement;
+  if (!el) throw new Error(`no card for ${title}`);
+  return el;
+};
+const buttonWith = (scope: HTMLElement, icon: string) => {
+  const svg = Array.from(scope.querySelectorAll('svg')).find(s => (s.getAttribute('class') || '').split(' ').includes(`lucide-${icon}`));
+  if (!svg) throw new Error(`no ${icon} in scope`);
+  return svg.closest('button') as HTMLButtonElement;
+};
+const clickText = async (label: string, scope: ParentNode = document.body) => {
+  const el = Array.from(scope.querySelectorAll<HTMLElement>('button, [role=menuitem], div, span')).filter(e => e.textContent?.trim() === label).pop();
+  if (!el) throw new Error(`nothing labelled ${label}`);
+  await act(async () => { el.click(); });
+  await settle();
+};
+
+describe('library', () => {
+  // Break: in toggleLike, skip the songsApi.toggleLike call.
+  it('L1: liking a song tells the server; deleting one (confirmed) removes it from the list', async () => {
+    await open('/create');
+    await act(async () => { buttonWith(rowOf('Second song'), 'thumbs-up').click(); });
+    await settle();
+    expect(calls.some(c => c.method === 'POST' && c.url === '/api/songs/s2/like')).toBe(true);
+
+    await act(async () => { buttonWith(rowOf('First song'), 'ellipsis').click(); });
+    await settle();
+    await clickText(en.deleteSong);
+    await clickText(en.delete);
+    await until(() => calls.some(c => c.method === 'DELETE' && c.url === '/api/songs/s1'), 'delete sent');
+    await until(() => !text().includes('First song'), 'song gone from the list');
+  });
+
+  // Break: in addSongToPlaylist, drop showToast(t('songAddedToPlaylist')).
+  it('L2: adding a song to a playlist tells the server and says it is done', async () => {
+    await open('/create');
+    await act(async () => { buttonWith(rowOf('Third song'), 'ellipsis').click(); });
+    await settle();
+    await clickText(en.addToPlaylist);
+    await until(() => text().includes('Road trip'), 'playlist chooser');
+    await clickText('Road trip');
+    await until(() => calls.some(c => c.method === 'POST' && c.url === '/api/playlists/p1/songs'), 'add sent');
+    expect(calls.find(c => c.url === '/api/playlists/p1/songs')!.body).toEqual({ songId: 's3' });
+    await until(() => text().includes(en.songAddedToPlaylist), 'confirmation shown');
+  });
+});
