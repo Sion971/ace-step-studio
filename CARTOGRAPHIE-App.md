@@ -68,7 +68,7 @@ avant le lecteur, les actions après.
 
 ## Le filet de sécurité
 
-`app.panel.test.tsx` rend l'`App` entier contre un faux serveur, en 13 cas :
+`app.panel.test.tsx` rend l'`App` entier contre un faux serveur, en 14 cas :
 
 | cas | ce qu'il vérifie | casse qui le fait échouer |
 |---|---|---|
@@ -80,7 +80,8 @@ avant le lecteur, les actions après.
 | G1 | envoi, suivi, chanson finie | rechargement de la liste après succès retiré |
 | G2 | échec signalé, carte retirée | message d'échec retiré |
 | G3 | annulation : serveur prévenu, suivi arrêté, place libérée | `clearInterval` de l'annulation retiré |
-| G4 | l'espace de travail du clic part avec la requête | carte rangée sans espace |
+| G4 | l'espace de travail du clic part avec la requête ; l'espace ouvert à la fin est relu | carte rangée sans espace ; relecture retirée ; espace figé au clic |
+| G6 | un clic en attente derrière une génération (brouillon du LM local) part quand on l'annule | `drainQueueWaiters()` retiré de l'annulation |
 | G5 | reprise après rechargement | suivi des tâches reprises retiré |
 | L1 | aimer, supprimer avec confirmation | appel « aimer » retiré |
 | L2 | ajouter à une playlist | confirmation retirée |

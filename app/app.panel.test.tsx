@@ -28,6 +28,7 @@ let server: {
   history: any[];
   jobs: Record<string, any>;
   generateReply: any;
+  lm: string;
 };
 let calls: { method: string; url: string; body?: any }[] = [];
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -58,6 +59,7 @@ beforeEach(() => {
     history: [],
     jobs: {},
     generateReply: { jobId: 'job1', status: 'queued', queuePosition: 1 },
+    lm: '',
   };
   vi.stubGlobal('Audio', FakeAudio);
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
@@ -87,7 +89,8 @@ beforeEach(() => {
       const id = path.split('/').pop()!;
       return json(server.jobs[id] ?? { status: 'running', progress: 10 });
     }
-    if (path === '/api/generate/model-status') return json({ state: 'ready', activeModel: 'acestep-v15-turbo', connected: true });
+    if (path === '/api/generate/model-status') return json({ state: 'ready', activeModel: 'acestep-v15-turbo', connected: true, activeLmModel: server.lm });
+    if (path === '/api/generate/create-sample') return json({ caption: 'lofi beat, mellow keys', lyrics: '' });
     if (path === '/api/generate/models') return json({ models: [{ name: 'acestep-v15-turbo', is_active: true }] });
     if (path.startsWith('/api/users/tester')) {
       if (path.endsWith('/songs')) return json({ songs: server.songs });
@@ -238,6 +241,13 @@ const poll = async () => { await act(async () => { vi.advanceTimersByTime(2100);
 const clickCreate = async () => { await act(async () => { createButton().click(); }); await settle(); };
 const statusCalls = (job: string) => calls.filter(c => c.url === `/api/generate/status/${job}`).length;
 
+
+/** Types into a field the way a person does (React listens to the input event). */
+const typeInto = async (field: HTMLTextAreaElement | HTMLInputElement, value: string) => {
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!;
+  await act(async () => { setter.call(field, value); field.dispatchEvent(new Event('input', { bubbles: true })); });
+};
+
 describe('generations', () => {
   // Break: in beginPollingJob, on 'succeeded', drop `await refreshSongsList()`.
   it('G1: Create sends the generation, a card waits, the polling moves it, and the finished song replaces it', async () => {
@@ -287,22 +297,62 @@ describe('generations', () => {
     expect(createButton().textContent).not.toContain('1/10');
   });
 
-  // Break: in createTempSongForClick, file the card under `undefined` instead of activeWorkspaceIdRef.current.
-  it('G4: a song asked from a workspace goes to that workspace, even if another one is open when it is shown', async () => {
+  // Break: in cancelGeneration, drop the drainQueueWaiters() call of the server-job branch.
+  it('G6: a click waiting behind a running generation (local LM draft) starts once that generation is cancelled', async () => {
+    localStorage.setItem('acestep.llm.useOpenRouter', 'false');
+    server.lm = 'acestep-5Hz-lm-1.7B';
+    await openCreate();
+    fakeIntervals();
+    await clickCreate(); // no description: sent at once, job1 runs
+    expect(generatePosts()).toHaveLength(1);
+    server.generateReply = { jobId: 'job2', status: 'queued', queuePosition: 1 };
+    const simple = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim() === en.simple)!;
+    await act(async () => { simple.click(); }); // the description is the Simple view's field
+    const description = Array.from(container.querySelectorAll('textarea')).find(a => a.placeholder === en.songDescriptionPlaceholder)!;
+    if (!description) throw new Error('fields: ' + Array.from(container.querySelectorAll('textarea')).map(a => a.placeholder).join(' | '));
+    await typeInto(description, 'a calm lofi beat');
+    await clickCreate(); // a description and the engine's LM: its draft waits for job1 to end
+    await settle(100);
+    expect(calls.some(c => c.url === '/api/generate/create-sample')).toBe(false);
+    expect(generatePosts()).toHaveLength(1);
+    // The newest card comes first: job1's is the last one.
+    const cancel = Array.from(container.querySelectorAll('button')).filter(b => b.textContent === en.cancelGeneration).pop()!;
+    await act(async () => { cancel.click(); });
+    expect(calls.some(c => c.method === 'POST' && c.url === '/api/generate/cancel/job1')).toBe(true);
+    await until(() => calls.some(c => c.url === '/api/generate/create-sample'), 'the waiting draft starts');
+    await until(() => generatePosts().length === 2, 'the second generation is sent');
+    expect(generatePosts()[1].body).toMatchObject({ style: 'lofi beat, mellow keys' }); // the local LM's draft
+  });
+
+  // Breaks: in createTempSongForClick, file the card under `undefined` instead of activeWorkspaceIdRef.current (the POST
+  // loses its workspace); in beginPollingJob, drop the refresh of the workspace open when the job ends.
+  it('G4: a song asked from a workspace goes to that workspace, and the workspace open when it ends is refreshed', async () => {
+    server.playlists = [...server.playlists, { id: 'w2', name: 'Demos', kind: 'workspace', songCount: 0 }];
+    const openWorkspace = async (name: string) => {
+      await act(async () => { window.history.pushState({}, '', '/library'); window.dispatchEvent(new PopStateEvent('popstate')); });
+      await until(() => text().includes(en.yourLibrary), 'library');
+      const tab = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim().startsWith(en.workspaces))!;
+      await act(async () => { tab.click(); });
+      await until(() => text().includes(name), `workspace ${name} listed`);
+      const card = Array.from(container.querySelectorAll<HTMLElement>('*')).find(e => e.children.length === 0 && e.textContent === name)!;
+      await act(async () => { card.click(); });
+      await until(() => !text().includes(en.yourLibrary), `create page in ${name}`);
+    };
     await open('/library');
-    await until(() => text().includes(en.yourLibrary), 'library');
-    const tab = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim().startsWith(en.workspaces))!;
-    await act(async () => { tab.click(); });
-    await until(() => text().includes('Album'), 'workspace listed');
-    const album = Array.from(container.querySelectorAll<HTMLElement>('*')).find(e => e.children.length === 0 && e.textContent === 'Album')!;
-    await act(async () => { album.click(); });
-    await until(() => window.location.pathname !== '/library' || !text().includes(en.yourLibrary), 'create page in Album');
+    await openWorkspace('Album');
     await until(() => !text().includes('Backend off'), 'engine seen', 150);
     const custom = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim() === en.custom)!;
     await act(async () => { custom.click(); });
     fakeIntervals();
     await clickCreate();
     expect(generatePosts()[0].body).toMatchObject({ workspaceId: 'w1' });
+
+    await openWorkspace('Demos'); // another workspace is open when the job ends
+    const demosReads = () => calls.filter(c => c.method === 'GET' && c.url === '/api/playlists/w2').length;
+    const before = demosReads();
+    server.jobs.job1 = { status: 'succeeded', progress: 100, result: { audioUrls: ['/audio/s4.mp3'] } };
+    await poll();
+    await until(() => demosReads() > before, 'the workspace open at the end is read again');
   });
 
   // Break: in the resume effect, drop the beginPollingJob(jobId, tempId) loop.
