@@ -46,6 +46,9 @@ jobs:
       - name: Type check
         working-directory: app
         run: npm run typecheck
+      - name: Lint (React hooks rules)
+        working-directory: app
+        run: npm run lint
       - name: Unit tests (app and server)
         working-directory: app
         run: npm test

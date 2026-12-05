@@ -313,7 +313,12 @@ approche.
 
 ## 38. Contrôle des types de l'interface
 
-`cd app && npm run typecheck` (= `tsc --noEmit`) : **0 erreur** attendue.
+`cd app && npm run typecheck` (= `tsc --noEmit`) : **0 erreur** attendue. TypeScript est en mode strict et refuse le code inutilisé
+(`strict`, `noUnusedLocals`, `noUnusedParameters`, dans `app/tsconfig.json` et `app/server/tsconfig.json`).
+
+`cd app && npm run lint` : les règles des hooks React (ESLint, `eslint.config.mjs`), **0 erreur** attendue. Un effet ou un
+callback qui ne déclare pas tout ce qu'il lit est une erreur. Un effet qui ne réagit volontairement qu'à une partie dit pourquoi,
+sur la ligne `eslint-disable-next-line` placée au-dessus de sa liste. La CI fait les deux contrôles avant les tests.
 
 **Pourquoi ce contrôle ne disait presque rien avant.** `@types/react` et `@types/react-dom` n'étaient ni déclarés ni installés.
 TypeScript traitait donc tout React (hooks, composants) comme non typé, et le mode strict étant désactivé il ne s'en plaignait
