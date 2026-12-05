@@ -133,7 +133,7 @@ export function useAppNavigation({ user, authLoading, setMobileShowList, setLibr
 
     window.addEventListener('popstate', handleUrlChange);
     return () => window.removeEventListener('popstate', handleUrlChange);
-  }, []);
+  }, [setMobileShowList]);
 
   // Ouverture par défaut sur le profil de l'utilisateur.
   //

@@ -265,6 +265,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       applySettings(settingsFromServer(withoutModelSettings(raw, selectedModel)));
       settingsLoadedRef.current = true;
     }).catch(() => { settingsLoadedRef.current = true; });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once, at the first sign-in; applySettings is redefined on each render, selectedModel is read as it is then
   }, [token]);
 
   // The engine: the model shown, its state, the models it offers, the longest song (useEngineModel.ts). Its poll shows
@@ -397,15 +398,15 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       guidanceAutoRef.current = false;
       setGuidanceScale((prev) => (prev === TRACK_TASK_GUIDANCE ? BASE_GUIDANCE : prev));
     }
-  }, [audioMode, selectedModel]);
+  }, [audioMode, selectedModel, setGuidanceScale]);
 
   // Auto-disable thinking and ADG when LoRA is loaded
   useEffect(() => {
     if (loraLoaded) {
-      if (thinking) setThinking(false);
-      if (useAdg) setUseAdg(false);
+      setThinking(false); // nothing to do when already off
+      setUseAdg(false);
     }
-  }, [loraLoaded]);
+  }, [loraLoaded, setThinking, setUseAdg]);
 
   // Load generation parameters from JSON file
   const handleLoadParamsFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -475,6 +476,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       if (p.seed !== undefined && p.seed >= 0) { setSeed(p.seed); setRandomSeed(false); }
       lm.keepUntilApplied(p.lmModel, p.lmBackend);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a song reused: applied once when it arrives, with the panel as it is then
   }, [initialData]);
 
 
@@ -484,7 +486,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     if (duration > activeMaxDuration) {
       setDuration(activeMaxDuration);
     }
-  }, [duration, activeMaxDuration]);
+  }, [duration, activeMaxDuration, setDuration]);
 
 
 

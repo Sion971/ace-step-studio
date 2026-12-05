@@ -47,11 +47,11 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
   const playNextRef = useRef<() => void>(() => {});
 
   // Player Logic
-  const getActiveQueue = (song?: Song) => {
+  const getActiveQueue = useCallback((song?: Song) => {
     if (playQueue.length > 0) return playQueue;
     if (song && songs.some(s => s.id === song.id)) return songs;
     return songs;
-  };
+  }, [playQueue, songs]);
 
   const playNext = useCallback(() => {
     if (!currentSong) return;
@@ -99,7 +99,7 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
 
     // No playable songs found
     setIsPlaying(false);
-  }, [currentSong, queueIndex, isShuffle, repeatMode, playQueue, songs]);
+  }, [currentSong, queueIndex, isShuffle, repeatMode, getActiveQueue]);
 
   const playPrevious = useCallback(() => {
     if (!currentSong) return;
@@ -144,7 +144,7 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
 
     // No playable songs found
     setIsPlaying(false);
-  }, [currentSong, queueIndex, currentTime, isShuffle, repeatMode, playQueue, songs]);
+  }, [currentSong, queueIndex, currentTime, isShuffle, repeatMode, getActiveQueue]);
 
   useEffect(() => {
     playNextRef.current = playNext;
@@ -215,6 +215,7 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the audio element is made once; later volumes go through the volume effect
   }, []);
 
   // Handle Playback State
@@ -229,7 +230,7 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
         if (err instanceof Error && err.name !== 'AbortError') {
           console.error("Playback failed:", err);
           if (err.name === 'NotSupportedError') {
-            showToast(t('songNotAvailable'), 'error');
+            showToastRef.current(tRef.current('songNotAvailable'), 'error');
           }
           setIsPlaying(false);
         }
@@ -277,7 +278,7 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
         // No song selected — play first available
         const available = songs.filter(s => s.audioUrl && !s.isGenerating);
         if (available.length > 0) {
-          playSong(available[0], available);
+          playSongRef.current(available[0], available);
         }
       }
     };
@@ -332,6 +333,9 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
     }
     setShowRightSidebar(true);
   };
+  // The spacebar reads the current playSong (its effect is made again only when the song or the list changes).
+  const playSongRef = useRef(playSong);
+  playSongRef.current = playSong;
 
   const handleSeek = (time: number) => {
     const audio = audioRef.current;

@@ -36,7 +36,7 @@ export function useStudioLinks({ token, refreshSongsList, setCurrentView }: Stud
     };
     window.addEventListener(STUDIO_OPEN_EVENT, onOpen);
     return () => window.removeEventListener(STUDIO_OPEN_EVENT, onOpen);
-  }, []);
+  }, [setCurrentView]);
 
   // Songs of one named workspace, for the Studio tab's workspace selector.
   const loadStudioWorkspaceSongs = useCallback(async (workspaceId: string): Promise<Song[]> => {

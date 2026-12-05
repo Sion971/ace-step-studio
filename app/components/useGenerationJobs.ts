@@ -118,12 +118,12 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     };
     setSongs(prev => [tempSong, ...prev]);
     return tempId;
-  }, [t, user]);
+  }, [t, user, activeWorkspaceIdRef, setSongs]);
 
   // Update placeholder fields as LLM streams data, e.g. style/lyrics.
   const updateTempSongForClick = useCallback((tempId: string, patch: Partial<Song>) => {
     setSongs(prev => prev.map(s => s.id === tempId ? { ...s, ...patch } : s));
-  }, []);
+  }, [setSongs]);
 
   // Failure path — drop the placeholder so the user doesn't see a stuck "Queued…"
   // BUT only if the card is still a placeholder (no `jobId` yet). Once App.tsx
@@ -138,16 +138,17 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       if (s.jobId) return true;
       return false;
     }));
-  }, []);
+  }, [setSongs]);
 
   // Cleanup active jobs on unmount
   useEffect(() => {
+    const jobs = activeJobsRef.current; // the same Map for the hook's whole life
     return () => {
       // Clear all polling intervals when component unmounts
-      activeJobsRef.current.forEach(({ pollInterval }) => {
+      jobs.forEach(({ pollInterval }) => {
         clearInterval(pollInterval);
       });
-      activeJobsRef.current.clear();
+      jobs.clear();
     };
   }, []);
 
@@ -170,7 +171,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       setIsGenerating(false);
     }
     drainQueueWaiters();
-  }, []);
+  }, [drainQueueWaiters, setSongs]);
 
   // Cancel a single generation. The `id` may be either:
   //  - a backend jobId (track is past pre-flight, audio gen is running) → POST /cancel
@@ -229,7 +230,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
         s.id === jobData.tempId ? { ...s, isGenerating: false, stage: 'cancelled' } : s
       ));
     }
-  }, [token, drainQueueWaiters, decrementPendingClicks]);
+  }, [token, drainQueueWaiters, decrementPendingClicks, setSongs]);
 
   // Reset a single job — hard cancel (interrupt Gradio GPU + remove card).
   // `id` may be either a backend jobId or a pre-flight tempId (placeholder
@@ -276,7 +277,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     // Wake parked pre-flight clicks — without this the FIFO chain hangs
     // forever and the next click never fires its LLM.
     drainQueueWaiters();
-  }, [token, drainQueueWaiters]);
+  }, [token, drainQueueWaiters, setSongs]);
 
   // Cancel all generation jobs
   const cancelAllGenerations = useCallback(async () => {
@@ -314,7 +315,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     drainQueueWaiters();
     // Reset the visual click-pending counter too — same reasoning.
     setPendingClickCount(0);
-  }, [token, drainQueueWaiters]);
+  }, [token, drainQueueWaiters, setSongs]);
 
   // Hard reset — cancel + interrupt GPU generation
   const resetGeneration = useCallback(async () => {
@@ -349,7 +350,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     // showing whatever pendingClickCount was at the moment of reset.
     drainQueueWaiters();
     setPendingClickCount(0);
-  }, [token, drainQueueWaiters]);
+  }, [token, drainQueueWaiters, setSongs]);
 
   // The AI cover is made by the server AFTER the audio is done, so the job polling above has already stopped when it
   // lands. Keep asking the job (cheap) until the server says the cover is no longer pending, then reload the list.
@@ -491,7 +492,8 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     setActiveJobCount(activeJobsRef.current.size);
     // No client-side timeout — backend reports status='failed' if something goes wrong.
     // Long generations (XL SFT 50 steps, batch, covers) can take 15+ minutes legitimately.
-  }, [token, cleanupJob, refreshSongsList, watchCover, retryRefreshUntilShown]);
+  }, [token, cleanupJob, refreshSongsList, watchCover, retryRefreshUntilShown, setSongs, setMobileShowList,
+    activeWorkspaceIdRef, refreshWorkspaceSongIdsRef, refreshActiveWorkspaceSongIdsRef]);
 
   // `jobId`: the job on the server, for a card picked up after a reload (Cancel and Reset send it, not the card's id).
   const buildTempSongFromParams = (params: GenerationParams, tempId: string, createdAt?: string, jobId?: string) => ({
@@ -689,7 +691,8 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     };
 
     resumeJobs();
-  }, [isAuthenticated, token, beginPollingJob]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sign-in; buildTempSongFromParams is redefined on each render (its t only titles the card)
+  }, [isAuthenticated, token, beginPollingJob, setSongs]);
 
   return {
     isGenerating, activeJobCount, pendingClickCount, handleGenerate, cancelGeneration, resetSingleJob,

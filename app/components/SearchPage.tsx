@@ -52,6 +52,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
 
   useEffect(() => {
     loadFeaturedContent();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the featured lists load once, when the page opens
   }, []);
 
   // services/songMapper.ts; the search also shows a caption when a song has no style.

@@ -64,6 +64,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
             setTitleError(null);
             setIsSavingTitle(false);
         }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new song resets the title editor; an edit of the same song keeps the draft
     }, [song?.id]);
 
     const startTitleEdit = () => {

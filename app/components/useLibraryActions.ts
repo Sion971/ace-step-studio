@@ -96,7 +96,7 @@ export function useLibraryActions({
       console.error('Failed to refresh songs:', error);
       return false;
     }
-  }, [token]);
+  }, [token, selectedSongRef, setCurrentSong, setSelectedSong, setSongs]);
 
   const toggleLike = async (songId: string) => {
     if (!token) return;
@@ -311,7 +311,7 @@ export function useLibraryActions({
       const trackId = songId.slice('upload_'.length);
       setReferenceTracks(prev => prev.map(t => t.id === trackId ? { ...t, cover_url: bust } : t));
     }
-  }, []);
+  }, [setCurrentSong, setReferenceTracks, setSelectedSong, setSongForVideo, setSongs]);
 
   return {
     refreshSongsList, toggleLike, handleDeleteSong, handleDeleteSongs, handleDeleteReferenceTrack, handleSelectWorkspace,

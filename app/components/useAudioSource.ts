@@ -166,6 +166,7 @@ export function useAudioSource({
       pendingAudioSelection.meta
     );
     onAudioSelectionApplied?.();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- applied once per selection; applyAudioTargetUrl is redefined on each render
   }, [pendingAudioSelection, onAudioSelectionApplied]);
 
   useEffect(() => {

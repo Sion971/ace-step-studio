@@ -75,6 +75,7 @@ export const VideoGeneratorModal: React.FC<VideoGeneratorModalProps> = ({ isOpen
     if (!isOpen || !song) return;
     setTitle(song.title || '');
     if (song.creator) setArtist(song.creator);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only the fields read here: other changes to the song keep what was typed
   }, [isOpen, song?.id, song?.title, song?.creator]);
 
   // A new song: its artist, lyrics on when it has synchronised lyrics.
@@ -84,6 +85,7 @@ export const VideoGeneratorModal: React.FC<VideoGeneratorModalProps> = ({ isOpen
     setLyricsMode(song.lrcContent && song.lrcContent.trim() ? 'karaoke' : 'none');
     setOffset(0);
     setNote(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new song only: other changes to the song keep the choices made here
   }, [song?.id]);
 
   // The preview is the still the video will use (lyrics and waveform are added by ffmpeg).
@@ -100,6 +102,7 @@ export const VideoGeneratorModal: React.FC<VideoGeneratorModalProps> = ({ isOpen
       }
     }, 250);
     return () => { alive = false; clearTimeout(timer); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the song itself is read through song?.id and coverUrl
   }, [isOpen, song?.id, coverUrl, title, artist, aspect, background, showTitle]);
 
   // Closing the window stops a video being made.
