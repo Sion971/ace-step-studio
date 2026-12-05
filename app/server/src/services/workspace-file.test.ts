@@ -45,9 +45,11 @@ describe('the path from the click to the workspace', () => {
     const generate = readFileSync(new URL('../routes/generate.ts', import.meta.url), 'utf8');
     expect(generate).toMatch(/workspaceId: typeof workspaceId === 'string'/);
     expect(generate).toContain('fileSongsInWorkspace(req.user!.id, params.workspaceId, insertedSongIds)');
-    const app = readFileSync(new URL('../../../App.tsx', import.meta.url), 'utf8');
+    // The request is built where the generations live (moved out of App.tsx on 2026-12-04).
+    const app = readFileSync(new URL('../../../components/useGenerationJobs.ts', import.meta.url), 'utf8');
     expect(app).toMatch(/_tempId: params\._tempId,\s+\/\/[^\n]*\n\s+workspaceId,/);
-    // The card being made shows in the workspace it was asked from.
-    expect(app).toContain('s.isGenerating ? s.workspaceId === activeWorkspaceFilter.id');
+    // The card being made shows in the workspace it was asked from (the list's filter stays in App.tsx).
+    const appView = readFileSync(new URL('../../../App.tsx', import.meta.url), 'utf8');
+    expect(appView).toContain('s.isGenerating ? s.workspaceId === activeWorkspaceFilter.id');
   });
 });
