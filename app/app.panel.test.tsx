@@ -365,3 +365,17 @@ describe('library', () => {
     await until(() => text().includes(en.songAddedToPlaylist), 'confirmation shown');
   });
 });
+
+describe('studio', () => {
+  // Break: in the studio-open listener, drop setCurrentView('studio').
+  it('S1: audio sent to the editor from a menu opens the Studio page at /studio', async () => {
+    const { STUDIO_OPEN_EVENT } = await import('./components/openInStudio');
+    await open('/library');
+    await until(() => text().includes(en.yourLibrary), 'library');
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(STUDIO_OPEN_EVENT, { detail: { items: [{ url: '/audio/s1.mp3', name: 'First song' }] } }));
+    });
+    await until(() => window.location.pathname === '/studio' && !!container.querySelector('[data-testid="studio-host"]:not(.hidden)'), 'studio shown');
+    expect(text()).not.toContain(en.yourLibrary);
+  });
+});
