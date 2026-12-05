@@ -402,6 +402,13 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     }, 2000);
   }, [refreshSongsList]);
 
+  // A job is followed for minutes, by an interval made once: it reads the current t and showToast through these, so a
+  // message shows in the language chosen since the job started.
+  const tRef = useRef(t);
+  tRef.current = t;
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
+
   const beginPollingJob = useCallback((jobId: string, tempId: string) => {
     if (!token) return;
     if (activeJobsRef.current.has(jobId)) return;
@@ -460,9 +467,9 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
           console.error(`Job ${jobId} failed:`, status.error);
           const err = status.error || 'Unknown error';
           if (err.includes('VRAM') || err.includes('Insufficient free')) {
-            showToast(t('vramError') || 'Not enough GPU VRAM. Reduce duration, batch size, or switch to a lighter model.', 'error');
+            showToastRef.current(tRef.current('vramError') || 'Not enough GPU VRAM. Reduce duration, batch size, or switch to a lighter model.', 'error');
           } else {
-            showToast(`${t('generationFailed')}: ${err}`, 'error');
+            showToastRef.current(`${tRef.current('generationFailed')}: ${err}`, 'error');
           }
         }
       } catch (pollError) {
@@ -472,7 +479,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
         } else {
           console.error(`Polling error for job ${jobId}, given up:`, pollError);
           cleanupJob(jobId, tempId);
-          showToast(t('jobTrackingLost'), 'error');
+          showToastRef.current(tRef.current('jobTrackingLost'), 'error');
         }
       } finally {
         if (timeout) clearTimeout(timeout);

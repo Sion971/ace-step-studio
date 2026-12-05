@@ -16,11 +16,13 @@ let songs: Song[] = [];
 const toasts: string[] = [];
 let root: Root;
 
+let lang = 'en';
+let failAs: Record<string, unknown> = { status: 'failed', error: 'Reset by user' };
 const Host = () => {
   const [list, setList] = React.useState<Song[]>([]);
   songs = list;
   jobs = useGenerationJobs({
-    token: 'tok', isAuthenticated: true, user: { username: 'tester' }, t: (k) => k,
+    token: 'tok', isAuthenticated: true, user: { username: 'tester' }, t: ((l) => (k) => `${l}:${k}`)(lang), // like the provider: each t knows only the language it was made for
     setSongs: setList, setSelectedSong: () => {}, setShowRightSidebar: () => {}, setShowUsernameModal: () => {},
     setCurrentView: () => {}, setMobileShowList: () => {}, showToast: (m) => { toasts.push(m); },
     refreshSongsList: async () => true,
@@ -31,6 +33,8 @@ const Host = () => {
 };
 
 beforeEach(async () => {
+  lang = 'en';
+  failAs = { status: 'failed', error: 'Reset by user' };
   statusCalls = 0;
   toasts.length = 0;
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
@@ -41,7 +45,7 @@ beforeEach(async () => {
     if (url.startsWith('/api/generate/status/')) {
       statusCalls += 1;
       // After a reset the server marks the job failed; a polling that goes on would show it as an error every 2 s.
-      return json({ status: 'failed', error: 'Reset by user' });
+      return json(failAs);
     }
     return json({ success: true });
   }));
@@ -59,5 +63,17 @@ describe('resetSingleJob on a job being followed', () => {
     for (let i = 0; i < 5; i++) await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     expect(statusCalls).toBe(before);
     expect(toasts).toEqual([]);
+  });
+});
+
+describe('a job followed across a language change', () => {
+  it('says that it failed in the language chosen since it started', async () => {
+    failAs = { status: 'running', progress: 10 };
+    await act(async () => { await jobs.handleGenerate({ customMode: true, style: 'pop', lyrics: '' } as GenerationParams); });
+    lang = 'fr';
+    await act(async () => { root.render(<Host />); }); // the language changed: a new t
+    failAs = { status: 'failed', error: 'boom' };
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(toasts).toEqual(['fr:generationFailed: boom']);
   });
 });

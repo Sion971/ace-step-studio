@@ -71,7 +71,7 @@ function useModelList() {
     } catch {} finally {
       setLoading(false);
     }
-  }, []);
+  }, [headersRef]);
 
   useEffect(() => { refresh(); }, [refresh]);
 
@@ -123,7 +123,7 @@ function useToolPolling(endpoint: string) {
         // Connection lost — will retry on next interval
       }
     }, 500);
-  }, [endpoint]);
+  }, [endpoint, headersRef]);
 
   const stopPolling = useCallback(() => {
     if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
@@ -246,14 +246,14 @@ const BF16Tool: React.FC = () => {
     } catch (e) {
       setStatus({ status: 'error', error: e instanceof Error ? e.message : 'Failed' });
     }
-  }, [selected, checkpointsDir, startPolling, reset, setStatus, setLog]);
+  }, [selected, checkpointsDir, startPolling, reset, setStatus, setLog, headersRef, t]);
 
   const handleStop = useCallback(async () => {
     await fetch('/api/tools/bf16/stop', { method: 'POST', headers: headersRef.current }).catch(() => {});
     stopPolling();
     setStatus({ status: 'error', error: t('toolCancelled') });
     setLog(prev => [...prev, t('toolCancelled')]);
-  }, [stopPolling, setStatus, setLog]);
+  }, [stopPolling, setStatus, setLog, headersRef, t]);
 
   // Refresh model list when conversion finishes
   useEffect(() => {
@@ -363,14 +363,14 @@ const MergeTool: React.FC = () => {
     } catch (e) {
       setStatus({ status: 'error', error: e instanceof Error ? e.message : 'Failed' });
     }
-  }, [modelA, modelB, finalOutputName, checkpointsDir, alpha, startPolling, reset, setStatus, setLog]);
+  }, [modelA, modelB, finalOutputName, checkpointsDir, alpha, startPolling, reset, setStatus, setLog, headersRef, t, method]);
 
   const handleStop = useCallback(async () => {
     await fetch('/api/tools/merge/stop', { method: 'POST', headers: headersRef.current }).catch(() => {});
     stopPolling();
     setStatus({ status: 'error', error: t('toolCancelled') });
     setLog(prev => [...prev, t('toolCancelled')]);
-  }, [stopPolling, setStatus, setLog]);
+  }, [stopPolling, setStatus, setLog, headersRef, t]);
 
   useEffect(() => {
     if (status.status === 'done') refreshModels();
@@ -486,7 +486,7 @@ const BakeLoRATool: React.FC = () => {
       .then(r => r.ok ? r.json() : { loras: [] })
       .then(d => setLoras(d.loras || []))
       .catch(() => {});
-  }, []);
+  }, [headersRef]);
 
   const baseModel = models.find(m => m.name === baseModelName);
   const lora = loras.find(l => l.name === loraName);
@@ -516,14 +516,14 @@ const BakeLoRATool: React.FC = () => {
     } catch (e) {
       setStatus({ status: 'error', error: e instanceof Error ? e.message : 'Failed' });
     }
-  }, [baseModel, lora, finalOutputName, checkpointsDir, strength, startPolling, reset, setStatus, setLog]);
+  }, [baseModel, lora, finalOutputName, checkpointsDir, strength, startPolling, reset, setStatus, setLog, headersRef, t]);
 
   const handleStop = useCallback(async () => {
     await fetch('/api/tools/bake/stop', { method: 'POST', headers: headersRef.current }).catch(() => {});
     stopPolling();
     setStatus({ status: 'error', error: t('toolCancelled') });
     setLog(prev => [...prev, t('toolCancelled')]);
-  }, [stopPolling, setStatus, setLog]);
+  }, [stopPolling, setStatus, setLog, headersRef, t]);
 
   useEffect(() => {
     if (status.status === 'done') refreshModels();

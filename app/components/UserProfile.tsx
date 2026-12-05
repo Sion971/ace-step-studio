@@ -92,6 +92,8 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
 
     useEffect(() => {
         loadUserProfile();
+    // The token is not listed: the profile the server sends is the same signed in or not (ownership comes from the user).
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadUserProfile is redefined on each render; see above for token
     }, [username]);
 
     // `silent` : recharge sans l'ecran de chargement plein page (apres un

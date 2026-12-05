@@ -34,7 +34,9 @@ export const PlaylistDetail: React.FC<PlaylistDetailProps> = ({ playlistId, onBa
 
     useEffect(() => {
         loadPlaylist();
-    }, [playlistId]);
+    // Again once signing in ends: opened by a reload, the page asks before the token is there, and a private one is refused.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadPlaylist is redefined on each render; it reads only playlistId and token, listed here
+    }, [playlistId, token]);
 
     const loadPlaylist = async () => {
         setLoading(true);

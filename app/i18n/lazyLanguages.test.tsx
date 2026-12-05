@@ -75,3 +75,30 @@ describe('I18nProvider', () => {
     act(() => root.unmount());
   });
 });
+
+describe('t', () => {
+  it('keeps the same function while the language stays, and a new one when it changes', async () => {
+    localStorage.setItem('language', 'en');
+    const seen: Array<(k: any) => string> = [];
+    let choose: (l: 'ja') => void = () => {};
+    let bump: () => void = () => {};
+    const Probe = () => {
+      const { t, setLanguage } = useI18n();
+      seen.push(t); choose = setLanguage;
+      return null;
+    };
+    const Outer = () => { // the provider itself draws again, as when what holds it changes
+      const [n, setN] = React.useState(0);
+      bump = () => setN(m => m + 1);
+      return <I18nProvider><Probe key={n % 1} /><span>{n}</span></I18nProvider>;
+    };
+    const root = createRoot(document.createElement('div'));
+    await act(async () => { root.render(<Outer />); });
+    await act(async () => { bump(); });
+    expect(seen[seen.length - 1]).toBe(seen[0]); // a render without a language change keeps t
+    await act(async () => { choose('ja'); await loadLanguage('ja'); });
+    expect(seen[seen.length - 1]).not.toBe(seen[0]);
+    expect(seen[seen.length - 1]('create')).toBe(ja.create);
+    act(() => root.unmount());
+  });
+});

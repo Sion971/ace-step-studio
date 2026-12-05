@@ -33,6 +33,7 @@ let server: {
   generateReply: any;
   lm: string;
   songsFailures: number; // the next song-list reads that fail (a server cut)
+  authHeldUntil: string | null; // sign-in answers only once this URL has been asked (a reload, signing in still going)
 };
 let calls: { method: string; url: string; body?: any }[] = [];
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -65,6 +66,7 @@ beforeEach(() => {
     generateReply: { jobId: 'job1', status: 'queued', queuePosition: 1 },
     lm: '',
     songsFailures: 0,
+    authHeldUntil: null,
   };
   vi.stubGlobal('Audio', FakeAudio);
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
@@ -74,7 +76,13 @@ beforeEach(() => {
     try { body = init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : undefined; } catch { body = undefined; }
     calls.push({ method, url, body });
     const path = url.split('?')[0];
-    if (path === '/api/auth/auto') return json({ user: USER, token: 'tok' });
+    if (path === '/api/auth/auto') {
+      if (server.authHeldUntil) {
+        const wanted = server.authHeldUntil;
+        await new Promise<void>(resolve => { const t = setInterval(() => { if (calls.some(c => c.url === wanted)) { clearInterval(t); resolve(); } }, 10); });
+      }
+      return json({ user: USER, token: 'tok' });
+    }
     if (path === '/api/songs' && method === 'GET') {
       if (server.songsFailures > 0) { server.songsFailures -= 1; throw new TypeError('Failed to fetch'); }
       return json({ songs: server.songs });
@@ -84,13 +92,20 @@ beforeEach(() => {
     if (/^\/api\/songs\/[^/]+$/.test(path) && method === 'DELETE') return json({ success: true });
     if (/^\/api\/songs\/[^/]+(\/full)?$/.test(path)) {
       const id = path.split('/')[3];
-      const s = server.songs.find(x => x.id === id);
+      const s = server.songs.find(x => x.id === id) as { private?: boolean } | undefined;
+      const signed = !!(init?.headers as Record<string, string> | undefined)?.Authorization;
+      if (s?.private && !signed) return json({ error: 'Access denied' }, 403); // a private song needs the token
       return s ? json({ song: s }) : json({ error: 'not found' }, 404);
     }
     if (path === '/api/playlists' && method === 'GET') return json({ playlists: server.playlists });
     if (path === '/api/playlists/workspace-song-ids') return json({ songIds: [] });
     if (/^\/api\/playlists\/[^/]+\/songs$/.test(path) && method === 'POST') return json({ success: true });
-    if (/^\/api\/playlists\/[^/]+$/.test(path)) return json({ playlist: server.playlists.find(p => path.endsWith(p.id)), songs: [] });
+    if (/^\/api\/playlists\/[^/]+$/.test(path)) {
+      const pl = server.playlists.find(p => path.endsWith(p.id));
+      const signed = !!(init?.headers as Record<string, string> | undefined)?.Authorization;
+      if (pl?.private && !signed) return json({ error: 'Access denied' }, 403); // a private playlist needs the token
+      return json({ playlist: pl, songs: pl?.songs ?? [] });
+    }
     if (path === '/api/generate' && method === 'POST') return json(server.generateReply);
     if (path === '/api/generate/history') return json({ jobs: server.history });
     if (path.startsWith('/api/generate/status/')) {
@@ -472,6 +487,23 @@ const clickText = async (label: string, scope: ParentNode = document.body) => {
 };
 
 describe('library', () => {
+  // Break: in PlaylistDetail, load on [playlistId] only (the page asked before sign-in ended never asks again).
+  it('L3: a private playlist opened by a reload shows once signing in is done', async () => {
+    server.playlists = [...server.playlists, { id: 'p9', name: 'Secret mix', kind: 'playlist', private: true, songCount: 1,
+      songs: [song('s2', 'Second song')] }];
+    server.authHeldUntil = '/api/playlists/p9';
+    await open('/playlist/p9');
+    await until(() => text().includes('Secret mix'), 'the private playlist, once signed in');
+  });
+
+  // Break: in SongProfile, load on [songId] only.
+  it('L4: a private song opened by a reload shows once signing in is done', async () => {
+    server.songs = [...server.songs, song('s9', 'Hidden demo', { private: true })];
+    server.authHeldUntil = '/api/songs/s9/full';
+    await open('/song/s9');
+    await until(() => text().includes('Hidden demo') && !text().includes(en.loadingSong), 'the private song, once signed in');
+  });
+
   // Break: in toggleLike, skip the songsApi.toggleLike call.
   it('L1: liking a song tells the server; deleting one (confirmed) removes it from the list', async () => {
     await open('/create');

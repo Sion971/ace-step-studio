@@ -99,7 +99,9 @@ export const SongProfile: React.FC<SongProfileProps> = ({ songId, onBack, onPlay
     useEffect(() => {
         loadSongData();
         return () => resetMetaTags();
-    }, [songId]);
+    // Again once signing in ends: opened by a reload, the page asks before the token is there, and a private one is refused.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadSongData is redefined on each render; it reads only songId and token, listed here
+    }, [songId, token]);
 
     useEffect(() => {
         if (song) {

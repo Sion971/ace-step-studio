@@ -256,7 +256,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     } finally {
       setUploading(false);
     }
-  }, [token, queuedFiles, uploadDatasetName, datasetSettings, markStep]);
+  }, [token, queuedFiles, uploadDatasetName, datasetSettings, markStep, t]);
 
   const handleScanDirectory = useCallback(async () => {
     if (!token || !scanDir) return;
@@ -302,7 +302,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     } finally {
       setScanning(false);
     }
-  }, [token, scanDir, datasetSettings]);
+  }, [token, scanDir, datasetSettings, markStep]);
 
   const handleLoadDataset = useCallback(async () => {
     if (!token || !datasetPath) return;
@@ -464,7 +464,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     } finally {
       setPreprocessDatasetLoading(false);
     }
-  }, [token, preprocessDatasetPath]);
+  }, [token, preprocessDatasetPath, t]);
 
   const handlePreprocess = useCallback(async () => {
     if (!token) return;
@@ -482,7 +482,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     } finally {
       setPreprocessing(false);
     }
-  }, [token, preprocessDatasetPath, savePath, datasetPath, preprocessOutputDir, markStep]);
+  }, [token, preprocessDatasetPath, savePath, datasetPath, preprocessOutputDir, markStep, t]);
 
   return (
     <>

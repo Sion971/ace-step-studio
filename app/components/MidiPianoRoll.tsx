@@ -48,6 +48,9 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   const [pitchRange, setPitchRange] = useState<[number, number]>([48, 72]);
 
   // --- Conversion audio -> MIDI, une seule fois a l'ouverture -----------
+  // The conversion runs once per audio; its error message reads the current t (the language may change meanwhile).
+  const tRef = useRef(t);
+  tRef.current = t;
   useEffect(() => {
     let cancelled = false;
 
@@ -60,7 +63,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
         const response = await fetch('/api/midi/convert', { method: 'POST', body: formData });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || fillTemplate(t('midiFailed'), { status: response.status }));
+          throw new Error(data.error || fillTemplate(tRef.current('midiFailed'), { status: response.status }));
         }
 
         const blob = await response.blob();
@@ -78,7 +81,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
         setMidi(parsed);
         setMidiBlob(blob);
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : t('midiConversionError'));
+        if (!cancelled) setError(err instanceof Error ? err.message : tRef.current('midiConversionError'));
       } finally {
         if (!cancelled) setIsConverting(false);
       }

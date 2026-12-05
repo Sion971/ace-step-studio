@@ -1,0 +1,82 @@
+// @vitest-environment happy-dom
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider, useI18n } from '../context/I18nContext';
+import { loadLanguage } from '../i18n/translations';
+import { en } from '../i18n/en';
+import { fr } from '../i18n/fr';
+import { ToolsPanel } from './ToolsPanel';
+
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ token: 'tok' }) }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+let container: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+let choose: (l: 'fr') => void = () => {};
+
+const Probe = () => { choose = useI18n().setLanguage; return null; };
+
+beforeEach(() => {
+  localStorage.setItem('language', 'en');
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/tools/models') return json({ models: [{ name: 'turbo', path: '/m/turbo', sizeMb: 1, safetensorCount: 1, isBf16: false }], checkpointsDir: '/m' });
+    if (url.endsWith('/status')) return json({ status: 'running' });
+    return json({});
+  }));
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.unstubAllGlobals();
+});
+
+describe('a tool stopped after a language change', () => {
+  // Break: drop t from handleStop's dependencies in BF16Tool (it keeps the language of the first render).
+  it('says it was cancelled in the language chosen since', async () => {
+    await act(async () => { root.render(<I18nProvider><Probe /><ToolsPanel /></I18nProvider>); });
+    const select = container.querySelector('select')!;
+    await act(async () => {
+      select.value = 'turbo';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const button = (label: string) => [...container.querySelectorAll('button')].find(b => b.textContent?.trim() === label)!;
+    await act(async () => { button('Start Conversion').click(); });
+    await act(async () => { choose('fr'); await loadLanguage('fr'); });
+    await act(async () => { button(fr.bf16Stop).click(); });
+    expect(container.textContent).toContain(fr.toolCancelled);
+  });
+});
+
+describe('the merge tool', () => {
+  // Break: drop method from handleStart's dependencies in MergeTool.
+  it('merges with the method chosen last, even after both models', async () => {
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => {
+      if (url === '/api/tools/models') return json({ models: [
+        { name: 'a', path: '/m/a', sizeMb: 1, safetensorCount: 1, isBf16: true },
+        { name: 'b', path: '/m/b', sizeMb: 1, safetensorCount: 1, isBf16: true },
+      ], checkpointsDir: '/m' });
+      return json({});
+    });
+    await act(async () => { root.render(<I18nProvider><ToolsPanel /></I18nProvider>); });
+    const button = (label: string) => [...container.querySelectorAll('button')].find(b => b.textContent?.trim() === label)!;
+    await act(async () => { button(en.mergeTitle).click(); });
+    const pick = async (el: HTMLSelectElement, value: string) => {
+      await act(async () => { el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    };
+    const selects = () => [...container.querySelectorAll('select')];
+    await pick(selects()[0], 'a');
+    await pick(selects()[1], 'b');
+    await pick(selects()[2], 'add_difference');
+    await act(async () => { button(en.mergeStart).click(); });
+    const start = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find(c => c[0] === '/api/tools/merge/start')!;
+    expect(JSON.parse(start[1].body).method).toBe('add_difference');
+  });
+});
