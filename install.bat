@@ -279,10 +279,20 @@ if not defined HW_CC_INT (
 )
 if %HW_CC_INT% GEQ 80 (
     set "FLASH_OK=1"
-    echo GPU detecte : capacite de calcul %HW_CC% - flash-attn sera installe.
 ) else (
     set "FLASH_NOTE=capacite de calcul %HW_CC% : flash-attn exige 8.0 ou plus"
 )
+REM Smart App Control actif ^(etat 1^) : Windows refuse les DLL non signees, dont celle de cette roue
+REM communautaire. Inutile de la telecharger pour la retirer aussitot ^(voir TROUBLESHOOTING, section 46^).
+if "%FLASH_OK%"=="0" goto :flash_elig_done
+set "SAC_STATE="
+for /f "tokens=3" %%v in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy" /v VerifiedAndReputablePolicyState 2^>nul ^| findstr /i "VerifiedAndReputablePolicyState"') do set "SAC_STATE=%%v"
+if not "%SAC_STATE%"=="0x1" goto :flash_elig_ok
+set "FLASH_OK=0"
+set "FLASH_NOTE=Smart App Control, le Controle intelligent des applications de Windows, est actif et bloque les DLL non signees, dont celle de flash-attn"
+goto :flash_elig_done
+:flash_elig_ok
+echo GPU detecte : capacite de calcul %HW_CC% - flash-attn sera installe.
 :flash_elig_done
 echo.
 
@@ -482,8 +492,11 @@ uv pip install "%FLASH_URL%"
 if errorlevel 1 goto :flash_failed
 REM Verification FONCTIONNELLE sur le GPU reel : une roue qui ne contient pas l'architecture de la
 REM carte s'importe sans erreur, puis echoue au premier vrai appel ^("no kernel image is available"^).
-.venv\Scripts\python.exe -c "import torch; from flash_attn import flash_attn_func; q=torch.randn(1,128,8,64,device='cuda',dtype=torch.bfloat16); flash_attn_func(q,q,q); torch.cuda.synchronize()" >nul
-if errorlevel 1 goto :flash_notrun
+REM check-flash-attn.py distingue ce cas d'un refus de Windows ^(code 3^) et affiche la raison sur une ligne.
+.venv\Scripts\python.exe check-flash-attn.py
+set "FLASH_RC=%errorlevel%"
+if "%FLASH_RC%"=="3" goto :flash_blocked
+if not "%FLASH_RC%"=="0" goto :flash_notrun
 echo   OK - flash-attn s'execute sur ce GPU ^(test fonctionnel^).
 goto :flash_done
 :flash_failed
@@ -493,6 +506,12 @@ goto :flash_done
 :flash_notrun
 echo   ATTENTION : la roue flash-attn ne s'execute pas sur ce GPU ^(architecture absente ?^).
 echo   flash-attn est retire ; SDPA prendra le relais ^(fonctionnel, juste sans cette acceleration^).
+uv pip uninstall flash-attn
+goto :flash_done
+:flash_blocked
+echo   flash-attn est retire : Windows a bloque sa DLL, une roue communautaire non signee
+echo   ^(Smart App Control ou une autre strategie de controle d'application^). Ce n'est pas la carte.
+echo   SDPA prend le relais : tout fonctionne, seule cette acceleration manque.
 uv pip uninstall flash-attn
 goto :flash_done
 :flash_skip
