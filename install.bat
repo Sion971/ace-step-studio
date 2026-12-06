@@ -194,10 +194,15 @@ REM   CUDA 12.8 + PyTorch 2.11.0 : pour les pilotes plus anciens ^(derniere pile
 REM CUDA 13.2 n'est pas propose : classe experimental par PyTorch.
 set "ST_DEFAULT=2"
 if %DRIVER_CUDA10% GEQ 130 set "ST_DEFAULT=1"
+REM Smart App Control actif ^(etat 0x1^) : Windows refusera la DLL non signee de flash-attn, quelle que soit la pile.
+REM Lu ici pour que le menu le dise ; l'etape 2b s'en sert aussi ^(voir TROUBLESHOOTING, section 46^).
+set "SAC_STATE="
+for /f "tokens=3" %%v in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy" /v VerifiedAndReputablePolicyState 2^>nul ^| findstr /i "VerifiedAndReputablePolicyState"') do set "SAC_STATE=%%v"
 echo.
 echo Pile CUDA :
-echo   1. CUDA 13.0 - PyTorch 2.14.1 ^(la plus recente ; exige un pilote NVIDIA 580 ou plus^)
-echo   2. CUDA 12.8 - PyTorch 2.11.0 ^(pilotes plus anciens ; sans flash-attn precompile^)
+echo   1. CUDA 13.0 - PyTorch 2.14.1 ^(la plus recente ; exige un pilote NVIDIA 580 ou plus ; flash-attn precompile^)
+echo   2. CUDA 12.8 - PyTorch 2.11.0 ^(pilotes plus anciens ; sans flash-attn^)
+if "%SAC_STATE%"=="0x1" echo   Smart App Control est actif : flash-attn ne sera installe avec aucune des deux piles ^(SDPA le remplace^).
 if "%DRIVER_CUDA10%"=="0" (
     echo   Pilote NVIDIA non detecte ^(nvidia-smi^) - suggestion prudente : option 2.
 ) else (
@@ -282,11 +287,9 @@ if %HW_CC_INT% GEQ 80 (
 ) else (
     set "FLASH_NOTE=capacite de calcul %HW_CC% : flash-attn exige 8.0 ou plus"
 )
-REM Smart App Control actif ^(etat 1^) : Windows refuse les DLL non signees, dont celle de cette roue
-REM communautaire. Inutile de la telecharger pour la retirer aussitot ^(voir TROUBLESHOOTING, section 46^).
+REM Smart App Control actif ^(SAC_STATE lu avant le menu des piles^) : Windows refuse les DLL non signees, dont
+REM celle de cette roue communautaire. Inutile de la telecharger pour la retirer aussitot.
 if "%FLASH_OK%"=="0" goto :flash_elig_done
-set "SAC_STATE="
-for /f "tokens=3" %%v in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy" /v VerifiedAndReputablePolicyState 2^>nul ^| findstr /i "VerifiedAndReputablePolicyState"') do set "SAC_STATE=%%v"
 if not "%SAC_STATE%"=="0x1" goto :flash_elig_ok
 set "FLASH_OK=0"
 set "FLASH_NOTE=Smart App Control, le Controle intelligent des applications de Windows, est actif et bloque les DLL non signees, dont celle de flash-attn"
