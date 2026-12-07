@@ -246,6 +246,9 @@ export EXTRA_ALLOWED_PATHS="${EXTRA_ALLOWED_PATHS:-$HOME/Musique}"
 mkdir -p "$PREPROCESSED_TENSORS_DIR" "$DATASETS_UPLOADS_DIR"
 
 
+# Le mode du profil (install.sh ou --mode), pour le remettre si le .env du moteur le change (voir hw_profile_mode_wins).
+HW_PROFILE_MODE="${HW_MODE:-}"
+
 # === 6. Fichier .env du moteur ===============================================
 # Chargé AVANT les options de ligne de commande : celles-ci doivent gagner. Une variable deja presente dans
 # l'environnement au lancement (VAR=valeur ./run.sh) gagne aussi : sa valeur est gardee, le .env ne l'ecrase pas.
@@ -265,6 +268,11 @@ if [ -f "$SCRIPT_DIR/ACE-Step-1.5/.env" ]; then
         echo "  (valeurs de l'environnement gardees : $(printf '%s' "$STUDIO_KEEP_ENV" | sed -nE 's/^declare -[^ ]* ([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' | tr '\n' ' '))"
     fi
     unset STUDIO_KEEP_ENV _name
+fi
+if [ -f "$SCRIPT_DIR/hardware-mode.sh" ]; then
+    # shellcheck disable=SC1091
+    source "$SCRIPT_DIR/hardware-mode.sh"
+    hw_profile_mode_wins "$HW_PROFILE_MODE"
 fi
 
 # Mode flux choisi a l'installation (ou par --mode) : reglages du moteur pour une carte de 4 a 8 Go. Une valeur deja definie

@@ -46,6 +46,18 @@ hw_write_mode_pref() {
     mv "$file.tmp" "$file"
 }
 
+# hw_profile_mode_wins <mode du profil> : apres la lecture de ACE-Step-1.5/.env, remet le mode du profil si une ligne HW_MODE du .env
+# l'a change. Le mode se regle par install.sh ou ./run.sh --mode (ecrit dans le profil) : une vieille ligne du .env l'annulait sans
+# rien dire (le mode normal choisi restait en flux). Sans profil (argument vide), la ligne du .env garde son effet.
+hw_profile_mode_wins() {
+    local profile_mode="$1"
+    [ -n "$profile_mode" ] || return 0
+    [ "${HW_MODE:-}" = "$profile_mode" ] && return 0
+    echo "Attention : ACE-Step-1.5/.env contient HW_MODE=${HW_MODE:-} ; ignoré, le mode reste celui du profil (${profile_mode/stream/flux})."
+    echo "  Le mode se change par ./run.sh --mode normal ou --mode flux : retirez cette ligne du .env."
+    HW_MODE="$profile_mode"
+}
+
 # Le texte qui presente les deux modes.
 hw_mode_choice_text() {
     cat <<'TXT'

@@ -235,6 +235,8 @@ for /f "usebackq tokens=1,* delims==" %%a in ("%SCRIPT_DIR%hardware_profile.env"
     if "!line:~0,3!"=="HW_" set "%%a=%%b"
 )
 :hw_profile_done
+REM The profile's mode ^(install.bat or --mode^), put back below if an HW_MODE line of ACE-Step-1.5\.env changes it.
+set "HW_PROFILE_MODE=!HW_MODE!"
 if not defined DEFAULT_MODEL if defined HW_DEFAULT_MODEL set "DEFAULT_MODEL=!HW_DEFAULT_MODEL!"
 if not defined DEFAULT_MODEL set "DEFAULT_MODEL=marcorez8/acestep-v15-xl-turbo-bf16"
 REM Aucun modele de langage aux paliers 1 et 2 ^(4 Go de VRAM ou moins, et mode processeur^).
@@ -266,6 +268,14 @@ if exist "%SCRIPT_DIR%ACE-Step-1.5\.env" (
     )
 )
 if exist "%STUDIO_LAUNCH_ENV%" del "%STUDIO_LAUNCH_ENV%" >nul 2>&1
+REM The mode is set by install.bat or run.bat --mode ^(written in the profile^): an old HW_MODE line in the .env used to
+REM override it without a word ^(normal mode chosen, flux mode run^). Without a profile, the .env line keeps its effect.
+if not defined HW_PROFILE_MODE goto :hw_mode_kept
+if /i "!HW_MODE!"=="!HW_PROFILE_MODE!" goto :hw_mode_kept
+echo Attention : ACE-Step-1.5\.env contient HW_MODE=!HW_MODE! ; ignore, le mode reste celui du profil : !HW_PROFILE_MODE!.
+echo   Le mode se change par run.bat --mode normal ou --mode flux : retirez cette ligne du .env.
+set "HW_MODE=!HW_PROFILE_MODE!"
+:hw_mode_kept
 
 REM Flux mode chosen at install time ^(or by --mode^): engine settings for a 4 to 8GB card. A value already set
 REM ^(environment or ACE-Step-1.5\.env^) wins.

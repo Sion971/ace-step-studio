@@ -78,7 +78,7 @@ jobs:
           python -c "import torch; print('torch', torch.__version__); assert torch.__version__.startswith('2.11.0'), 'torch was replaced'"
       # pytest also runs the unittest classes; the MLX tests skip themselves off Apple Silicon.
       - name: Installer helper tests
-        run: python -m pytest -q -p no:cacheprovider check_flash_attn_test.py
+        run: python -m pytest -q -p no:cacheprovider check_flash_attn_test.py hardware_mode_test.py
       - name: Engine tests
         working-directory: ACE-Step-1.5
         env:
