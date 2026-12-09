@@ -197,9 +197,9 @@ describe('the model menu and the memory of the card', () => {
     expect(calls.some((c) => c.url.startsWith('/api/generate/switch-model'))).toBe(true);
   });
 
-  it('while a model downloads or loads, the header says so beside the menu, and the menu stays closed', async () => {
+  it('while a model downloads or loads, the menu stays closed (the status shows on the row of the Simple / Custom switch)', async () => {
     await mount(served(['acestep-v15-xl-turbo-bf16'], 'acestep-v15-xl-turbo-bf16'), 'acestep-v15-xl-sft', 'tok', 'Downloading XL SFT... 12%');
-    expect(q('model-switch-status')!.textContent).toBe('Downloading XL SFT... 12%');
+    expect(q('model-switch-status')).toBeNull(); // no box over the switch any more
     expect(trigger().disabled).toBe(true);
     await click(trigger());
     expect(options()).toEqual([]);

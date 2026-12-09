@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { ChevronDown, Loader2 } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
 import { getModelDisplayName, MODEL_INFO } from '../utils/modelNames';
 import { fillTemplate } from '../utils/fillTemplate';
@@ -32,7 +32,7 @@ interface ModelMenuProps {
   /** Le parent la remplit aussi au démarrage — le setter reste partagé. */
   setFetchedModels: (models: FetchedModel[]) => void;
   /** Affiché par le panneau LM du parent pendant un téléchargement ou une bascule. */
-  /** What is under way (a download or a load), shown beside the menu; null when nothing is. */
+  /** What is under way (a download or a load): the menu stays closed meanwhile. CreatePanel shows it beside the Simple / Custom switch. */
   modelSwitchStatus: string | null;
   setModelSwitchStatus: (status: string | null) => void;
   token: string | null;
@@ -272,16 +272,6 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
           )}
           <ChevronDown size={10} className="text-zinc-600 dark:text-zinc-400" />
         </button>
-        {modelSwitchStatus && !switchError && (
-          <p
-            role="status"
-            data-testid="model-switch-status"
-            className="absolute right-0 top-full mt-1 z-40 w-72 flex items-center gap-2 rounded-md border border-zinc-300 bg-white p-2 text-[11px] text-zinc-700 shadow-lg dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300"
-          >
-            <Loader2 size={12} className="shrink-0 animate-spin text-pink-500" aria-hidden="true" />
-            <span>{modelSwitchStatus}</span>
-          </p>
-        )}
         {switchError && (
           <p
             role="alert"

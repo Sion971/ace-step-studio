@@ -1,4 +1,5 @@
 import React from 'react';
+import { Loader2 } from 'lucide-react';
 
 export type CreateView = 'simple' | 'custom';
 
@@ -41,6 +42,8 @@ interface Props {
   hidden: HiddenInUse;
   instrumental: boolean;
   onInstrumentalChange: (value: boolean) => void;
+  /** A model download or load under way (from the model menu), shown on the switch's row; null when nothing is. */
+  status: string | null;
   t: (key: any) => string;
   tf: (key: string, fallback: string) => string;
 }
@@ -51,7 +54,7 @@ interface Props {
  * style, lyrics and title it hides: it works from the description, which the pre-flight develops. The hidden audio
  * stays in use, and says so.
  */
-export const CreateModeSwitch: React.FC<Props> = ({ view, onChange, hidden, instrumental, onInstrumentalChange, t, tf }) => {
+export const CreateModeSwitch: React.FC<Props> = ({ view, onChange, hidden, instrumental, onInstrumentalChange, status, t, tf }) => {
   const used = [
     hidden.audio && tf('createHiddenAudio', 'audio'),
   ].filter(Boolean) as string[];
@@ -69,9 +72,22 @@ export const CreateModeSwitch: React.FC<Props> = ({ view, onChange, hidden, inst
   );
   return (
     <div className="space-y-4">
-      <div role="tablist" className="flex gap-1 p-1 rounded-[14px] bg-zinc-100 dark:bg-white/5">
-        {btn('simple', t('simple'))}
-        {btn('custom', t('custom'))}
+      {/* The switch keeps a fixed width, so a download or load under way fits beside it instead of covering it. */}
+      <div className="flex items-center gap-2">
+        <div role="tablist" className="flex w-56 shrink-0 gap-1 p-1 rounded-[14px] bg-zinc-100 dark:bg-white/5">
+          {btn('simple', t('simple'))}
+          {btn('custom', t('custom'))}
+        </div>
+        {status && (
+          <p
+            role="status"
+            data-testid="model-switch-status"
+            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-zinc-200 px-2 py-1 text-[11px] leading-tight text-zinc-600 dark:border-white/10 dark:text-zinc-300"
+          >
+            <Loader2 size={12} className="shrink-0 animate-spin text-pink-500" aria-hidden="true" />
+            <span className="min-w-0 break-words">{status}</span>
+          </p>
+        )}
       </div>
       {view === 'simple' && (
         <div className="space-y-1.5">

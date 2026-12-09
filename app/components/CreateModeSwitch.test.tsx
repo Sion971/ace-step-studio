@@ -13,7 +13,7 @@ function render(props: Partial<React.ComponentProps<typeof CreateModeSwitch>> = 
   document.body.appendChild(host);
   const root = createRoot(host);
   const onChange = vi.fn(); const onInstrumentalChange = vi.fn();
-  act(() => root.render(<CreateModeSwitch view="custom" onChange={onChange} hidden={{ audio: false }} instrumental={false} onInstrumentalChange={onInstrumentalChange} t={t} tf={tf} {...props} />));
+  act(() => root.render(<CreateModeSwitch view="custom" onChange={onChange} hidden={{ audio: false }} instrumental={false} onInstrumentalChange={onInstrumentalChange} status={null} t={t} tf={tf} {...props} />));
   return { host, onChange, onInstrumentalChange, done: () => { act(() => root.unmount()); host.remove(); } };
 }
 
@@ -41,6 +41,23 @@ describe('CreateModeSwitch', () => {
   it('stays quiet in the simple view when nothing hidden is filled', () => {
     const r = render({ view: 'simple' });
     expect(r.host.querySelector('[data-testid="create-simple-hidden"]')).toBeNull();
+    r.done();
+  });
+
+  it('a model download or load shows on the row of the switch, which does not take the whole width', () => {
+    const r = render({ status: 'Téléchargement de Turbo... 45%' });
+    const status = r.host.querySelector('[data-testid="model-switch-status"]') as HTMLElement;
+    expect(status.textContent).toBe('Téléchargement de Turbo... 45%');
+    const tabs = r.host.querySelector('[role="tablist"]') as HTMLElement;
+    expect(status.parentElement).toBe(tabs.parentElement);
+    expect(tabs.className).not.toMatch(/(^|\s)w-full(\s|$)/);
+    expect(tabs.className).toMatch(/(^|\s)shrink-0(\s|$)/);
+    r.done();
+  });
+
+  it('shows no status when nothing is under way', () => {
+    const r = render({ status: null });
+    expect(r.host.querySelector('[data-testid="model-switch-status"]')).toBeNull();
     r.done();
   });
 

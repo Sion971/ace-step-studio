@@ -768,6 +768,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
               hidden={{ audio: Boolean(referenceAudioUrl.trim() || sourceAudioUrl.trim()) }}
               instrumental={instrumental}
               onInstrumentalChange={setInstrumental}
+              status={modelSwitchStatus}
               t={t}
               tf={tf}
             />
