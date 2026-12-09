@@ -43,6 +43,13 @@ class _RecognitionHost(_BASIC.InitServiceMemoryBasicMixin):
     """Minimal host exposing the recognition helpers."""
 
 
+_TRANSFER = importlib.import_module(f"{_PKG}.init_service_memory_transfer")
+
+
+class _MoveHost(_BASIC.InitServiceMemoryBasicMixin, _TRANSFER.InitServiceMemoryTransferMixin):
+    """Minimal host exposing the recognition and move helpers."""
+
+
 class QuantizedTensorRecognitionTests(unittest.TestCase):
     """``_is_quantized_tensor`` must recognise both torchao quantized tensor types."""
 
@@ -88,6 +95,58 @@ class QuantizedTensorRecognitionTests(unittest.TestCase):
         host = self._host(affine=None, wrapper=None)
         self.assertFalse(host._is_quantized_tensor(_FakeAffine()))
         self.assertFalse(host._is_quantized_tensor(_FakeWrapper()))
+
+
+try:
+    from torchao.quantization import quantize_ as _quantize  # noqa: F401
+
+    _HAS_ANY_TORCHAO = True
+except Exception:  # pragma: no cover - depends on the environment
+    _HAS_ANY_TORCHAO = False
+
+
+@unittest.skipUnless(_HAS_ANY_TORCHAO, "torchao is not installed")
+class CurrentTorchaoRecognitionTests(unittest.TestCase):
+    """Whatever the torchao version, its quantized weights must be recognised.
+
+    torchao 0.18 removed AffineQuantizedTensor and LinearActivationQuantizedTensor: int8_weight_only now gives an
+    ``Int8Tensor``. ``_is_quantized_tensor`` knew only the old classes, so the weight was taken for a plain one and
+    converted to bf16 on its way to the card, which torchao refuses ("Int8Tensor dispatch: ... aten.to.dtype"):
+    every generation in normal mode failed (user's RTX 5060, torch 2.14.1, torchao 0.18.0, 2026-12-07).
+    """
+
+    def test_int8_weight_only_weight_is_recognised(self):
+        """The int8_weight_only weight of the installed torchao is recognised."""
+        from torchao.quantization import Int8WeightOnlyConfig, quantize_
+
+        layer = torch.nn.Linear(64, 64).to(torch.bfloat16)
+        quantize_(layer, Int8WeightOnlyConfig())
+        self.assertTrue(_RecognitionHost()._is_quantized_tensor(layer.weight))
+
+    def test_quantized_weight_keeps_its_type_through_the_move(self):
+        """The recursive move keeps it quantized: no bf16 conversion is attempted on it."""
+        from torchao.quantization import Int8WeightOnlyConfig, quantize_
+
+        model = torch.nn.Sequential(torch.nn.Linear(64, 64), torch.nn.LayerNorm(64)).to(torch.bfloat16)
+        quantize_(model, Int8WeightOnlyConfig(), filter_fn=lambda m, fqn: isinstance(m, torch.nn.Linear))
+        quantized_type = type(model[0].weight)
+        host = _MoveHost()
+        conversions = []
+        real_to = torch.Tensor.to
+
+        def spy_to(t, *args, **kwargs):
+            if type(t) is quantized_type and any(isinstance(a, torch.dtype) for a in (*args, *kwargs.values())):
+                conversions.append(type(t).__name__)
+            return real_to(t, *args, **kwargs)
+
+        # The card is played by the CPU: every parameter is taken for one to move, as on the way to the GPU.
+        with patch.object(_MoveHost, "_is_on_target_device", lambda self, t, d: False), \
+                patch.object(torch.Tensor, "to", spy_to):
+            host._move_module_recursive(model, torch.device("cpu"), torch.bfloat16)
+        self.assertIs(type(model[0].weight), quantized_type)
+        self.assertEqual(conversions, [])
+        self.assertEqual(model[1].weight.dtype, torch.bfloat16)  # plain weights are still converted
+        self.assertEqual(model(torch.ones(2, 64, dtype=torch.bfloat16)).shape, (2, 64))
 
 
 @unittest.skipUnless(_HAS_TORCHAO, "torchao is not installed")

@@ -57,8 +57,9 @@ class InitServiceMemoryTransferMixin:
                 self._move_module_recursive(attr, target_device, dtype, visited)
 
     def _move_quantized_param(self, param, target_device):
-        """Move a torchao quantized tensor (AffineQuantizedTensor or LinearActivationQuantizedTensor) to the target
-        device using ``_apply_fn_to_data`` when available."""
+        """Move a torchao quantized tensor (AffineQuantizedTensor, LinearActivationQuantizedTensor, or any
+        TorchAOBaseTensor such as torchao 0.18's Int8Tensor) to the target device using ``_apply_fn_to_data``
+        when available. Its dtype is left alone: it already presents itself in the compute dtype."""
         if hasattr(param, "_apply_fn_to_data"):
             return torch.nn.Parameter(
                 param._apply_fn_to_data(lambda x: x.to(target_device)),
@@ -90,7 +91,7 @@ class InitServiceMemoryTransferMixin:
             fast_path_ok = False
             logger.info(
                 "[_recursive_to_device] model.to() raised NotImplementedError "
-                "(AffineQuantizedTensor on older torch). Moving parameters individually."
+                "(torchao quantized weights). Moving parameters individually."
             )
 
         # Always run recursive sweep as a safety net.  This catches PEFT/LoRA
@@ -100,8 +101,9 @@ class InitServiceMemoryTransferMixin:
         # NotImplementedError path this is the only device-transfer mechanism.
         try:
             self._move_module_recursive(model, target_device, dtype)
-        except NotImplementedError:
-            pass
+        except NotImplementedError as exc:
+            # Said, not swallowed: the parameters it left behind show up just below as "on wrong device".
+            logger.warning(f"[_recursive_to_device] recursive sweep stopped by NotImplementedError: {exc}")
 
         if device != "cpu":
             wrong_device_params = []

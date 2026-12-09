@@ -141,6 +141,16 @@ class InitServiceMemoryBasicMixin:
         return None
 
     @staticmethod
+    def _get_torchao_base_tensor_class():
+        """Return torchao's TorchAOBaseTensor (the base of its current quantized tensors), or None if unavailable."""
+        try:
+            from torchao.utils import TorchAOBaseTensor
+            return TorchAOBaseTensor
+        except Exception as exc:
+            logger.debug("[_get_torchao_base_tensor_class] failed to import TorchAOBaseTensor from torchao.utils: {}", exc)
+        return None
+
+    @staticmethod
     def _get_linear_activation_quantized_tensor_class():
         """Return torchao's LinearActivationQuantizedTensor, or None if unavailable.
 
@@ -162,7 +172,9 @@ class InitServiceMemoryBasicMixin:
         """True if ``t`` is a torchao tensor that must be moved with ``_apply_fn_to_data``.
 
         That covers AffineQuantizedTensor (``int8_weight_only``) and LinearActivationQuantizedTensor
-        (``w8a8_dynamic``). The latter used to fall into the generic ``param.data.to(device)`` branch, which
+        (``w8a8_dynamic``), and every tensor built on ``TorchAOBaseTensor``: torchao 0.18 removed the two former
+        classes, its ``int8_weight_only`` gives an ``Int8Tensor``. Unrecognised, that weight was converted to bf16
+        on its way to the card, which torchao refuses ("Int8Tensor dispatch: ... aten.to.dtype"). The latter used to fall into the generic ``param.data.to(device)`` branch, which
         raises "Cannot set version_counter for inference tensor" when the DiT is moved to the GPU inside
         ``torch.inference_mode()`` (Pascal GPUs).
         """
@@ -171,6 +183,7 @@ class InitServiceMemoryBasicMixin:
         for cls in (
             self._get_affine_quantized_tensor_class(),
             self._get_linear_activation_quantized_tensor_class(),
+            self._get_torchao_base_tensor_class(),
         ):
             if cls is not None and isinstance(t, cls):
                 return True
