@@ -737,6 +737,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
           modelLoadingState={modelLoadingState}
           fetchedModels={fetchedModels}
           setFetchedModels={setFetchedModels}
+          modelSwitchStatus={modelSwitchStatus}
           setModelSwitchStatus={setModelSwitchStatus}
           token={token}
           lmModel={lmModel}

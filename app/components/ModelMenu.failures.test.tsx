@@ -56,6 +56,7 @@ describe('the model menu says when a download or a switch fails', () => {
             modelLoadingState={{ state: 'ready', model: 'acestep-v15-xl-turbo-bf16', connected: true }}
             fetchedModels={[model('acestep-v15-xl-turbo-bf16', true), model('acestep-v15-turbo', turboOnDisk)]}
             setFetchedModels={vi.fn()}
+            modelSwitchStatus={null}
             setModelSwitchStatus={vi.fn()}
             token="tok"
             lmModel="acestep-5Hz-lm-0.6B"

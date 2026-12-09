@@ -60,7 +60,7 @@ describe('the model menu and the memory of the card', () => {
   const options = () => [...document.body.querySelectorAll('[data-testid^="model-option-"]')].map((el) => (el as HTMLElement).dataset.testid!.replace('model-option-', ''));
   const trigger = () => container.querySelector('button') as HTMLButtonElement;
 
-  async function mount(fetchedModels: FetchedModel[], selectedModel = 'acestep-v15-xl-turbo-bf16', token: string | null = null) {
+  async function mount(fetchedModels: FetchedModel[], selectedModel = 'acestep-v15-xl-turbo-bf16', token: string | null = null, modelSwitchStatus: string | null = null) {
     await act(async () => {
       root.render(
         <I18nProvider>
@@ -70,6 +70,7 @@ describe('the model menu and the memory of the card', () => {
             modelLoadingState={{ state: 'ready', model: selectedModel, connected: true }}
             fetchedModels={fetchedModels}
             setFetchedModels={setFetchedModels}
+            modelSwitchStatus={modelSwitchStatus}
             setModelSwitchStatus={setModelSwitchStatus}
             token={token}
             lmModel="acestep-5Hz-lm-0.6B"
@@ -194,6 +195,39 @@ describe('the model menu and the memory of the card', () => {
     await settle(60);
     expect(calls.some((c) => c.url.startsWith('/api/generate/download-model'))).toBe(false);
     expect(calls.some((c) => c.url.startsWith('/api/generate/switch-model'))).toBe(true);
+  });
+
+  it('while a model downloads or loads, the header says so beside the menu, and the menu stays closed', async () => {
+    await mount(served(['acestep-v15-xl-turbo-bf16'], 'acestep-v15-xl-turbo-bf16'), 'acestep-v15-xl-sft', 'tok', 'Downloading XL SFT... 12%');
+    expect(q('model-switch-status')!.textContent).toBe('Downloading XL SFT... 12%');
+    expect(trigger().disabled).toBe(true);
+    await click(trigger());
+    expect(options()).toEqual([]);
+  });
+
+  it('shows nothing when no download or load is under way', async () => {
+    await mount(served(['acestep-v15-xl-turbo-bf16'], 'acestep-v15-xl-turbo-bf16'));
+    expect(q('model-switch-status')).toBeNull();
+    expect(trigger().disabled).toBe(false);
+  });
+
+  it('the download progress keeps the name of the model it is about', async () => {
+    const chunks = ['data: {"status":"progress","message":"Fetching 4 files:  45%|####      | 2/4"}\n\n', 'data: {"status":"done"}\n\n'];
+    const base = (globalThis.fetch as unknown as (input: string, init?: RequestInit) => Promise<Response>);
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      if (String(input).startsWith('/api/generate/download-model')) {
+        calls.push({ url: String(input), init });
+        const encoder = new TextEncoder();
+        return new Response(new ReadableStream({ start(c) { for (const chunk of chunks) c.enqueue(encoder.encode(chunk)); c.close(); } }), { status: 200 });
+      }
+      return base(input, init);
+    }));
+    await mount(served(['acestep-v15-xl-turbo-bf16'], 'acestep-v15-xl-turbo-bf16'), 'acestep-v15-xl-turbo-bf16', 'tok');
+    await click(trigger());
+    await click(q('model-option-acestep-v15-turbo'));
+    await settle(60);
+    const shown = setModelSwitchStatus.mock.calls.map(([status]) => status).filter((status): status is string => typeof status === 'string');
+    expect(shown).toContain('Downloading Turbo... 45%');
   });
 
   it('speaks the user\'s language: French, with "vous"', async () => {

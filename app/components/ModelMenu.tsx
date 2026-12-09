@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Loader2 } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
 import { getModelDisplayName, MODEL_INFO } from '../utils/modelNames';
 import { fillTemplate } from '../utils/fillTemplate';
@@ -32,6 +32,8 @@ interface ModelMenuProps {
   /** Le parent la remplit aussi au démarrage — le setter reste partagé. */
   setFetchedModels: (models: FetchedModel[]) => void;
   /** Affiché par le panneau LM du parent pendant un téléchargement ou une bascule. */
+  /** What is under way (a download or a load), shown beside the menu; null when nothing is. */
+  modelSwitchStatus: string | null;
   setModelSwitchStatus: (status: string | null) => void;
   token: string | null;
   lmModel: string;
@@ -78,6 +80,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
   modelLoadingState,
   fetchedModels,
   setFetchedModels,
+  modelSwitchStatus,
   setModelSwitchStatus,
   token,
   lmModel,
@@ -166,7 +169,8 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
 
     // Téléchargement si le modèle n'est pas sur le disque
     if (modelInfo && !modelInfo.is_preloaded) {
-      setModelSwitchStatus(t('downloadingModelNamed').replace('{{name}}', () => getModelDisplayName(modelId)));
+      const downloading = t('downloadingModelNamed').replace('{{name}}', () => getModelDisplayName(modelId));
+      setModelSwitchStatus(downloading);
       try {
         const dlRes = await fetch(`/api/generate/download-model?model=${encodeURIComponent(modelId)}`, {
           headers: { Authorization: `Bearer ${token}` },
@@ -184,7 +188,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
               return;
             }
             const pctMatch = text.match(/(\d+)%/);
-            if (pctMatch) setModelSwitchStatus(`⬇ ${pctMatch[1]}%`);
+            if (pctMatch) setModelSwitchStatus(`${downloading} ${pctMatch[1]}%`);
           }
         }
         setModelSwitchStatus(null);
@@ -254,7 +258,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
         <button
           onClick={() => setShowModelMenu(!showModelMenu)}
           className="bg-zinc-200 dark:bg-black/40 border border-zinc-300 dark:border-white/5 rounded-md px-3 py-1.5 text-[11px] font-medium text-zinc-900 dark:text-white hover:bg-zinc-300 dark:hover:bg-black/50 transition-colors flex items-center gap-2 whitespace-nowrap"
-          disabled={availableModels.length === 0}
+          disabled={availableModels.length === 0 || !!modelSwitchStatus}
         >
           {modelLoadingState.state === 'loading' ? (
             <><span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse"></span> {getModelDisplayName(modelLoadingState.model)}...</>
@@ -265,6 +269,16 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
           )}
           <ChevronDown size={10} className="text-zinc-600 dark:text-zinc-400" />
         </button>
+        {modelSwitchStatus && !switchError && (
+          <p
+            role="status"
+            data-testid="model-switch-status"
+            className="absolute right-0 top-full mt-1 z-40 w-72 flex items-center gap-2 rounded-md border border-zinc-300 bg-white p-2 text-[11px] text-zinc-700 shadow-lg dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300"
+          >
+            <Loader2 size={12} className="shrink-0 animate-spin text-pink-500" aria-hidden="true" />
+            <span>{modelSwitchStatus}</span>
+          </p>
+        )}
         {switchError && (
           <p
             role="alert"
