@@ -63,6 +63,8 @@ export interface ModelInfoEntry {
   size: string;
   /** Nombre de steps de diffusion recommandé (source : Model Zoo amont). */
   steps: number;
+  /** Guidance the Create tab starts from for this model (non-Turbo only), when it is known by ear; else the usual default. */
+  guidance?: number;
   /** VRAM minimale annoncée, en Go. Sert à signaler les modèles trop lourds. */
   vramMin: number;
   /** Clé i18n de la description ; `descFallback` sert si la clé n'existe pas. */
@@ -122,14 +124,16 @@ export const MODEL_INFO: Record<string, ModelInfoEntry> = {
     descKey: 'modelDescXlBaseBf16', descFallback: '4B BF16 base, compact',
   },
   // XL SFT + XL Turbo half and half, made by merge-dit.py (no download: see services/model-downloads.ts), saved in bf16.
+  // RTX 5060 8 GB in flux mode, 144 s, 2026-12-09: DiT 37 s at 24 steps with CFG (8 steps: 9 s, words skipped, some artefacts).
+  // 24 steps clearly better on lyrics and pronunciation; guidance 5 preferred to 3; shift 1, ADG.
   'acestep-v15-xl-merge-sft-turbo': {
-    size: '10 GB', steps: 50, vramMin: 12,
+    size: '10 GB', steps: 24, guidance: 5, vramMin: 8,
     descKey: 'modelDescMerge', descFallback: '4B SFT+Turbo merge',
   },
   // Community merge 70 % Base + 30 % Turbo (Astral01): 4 shards in bf16. Tested on an RTX 5060 8 GB in small-card mode; 24 steps,
   // guidance 3, shift 1 was judged the best compromise (fuller than the Turbo, lyrics followed, unlike the XL Base bf16).
   'acestep-v15-xl-merge-base-turbo30': {
-    size: '10 GB', steps: 24, vramMin: 8,
+    size: '10 GB', steps: 24, guidance: 3, vramMin: 8,
     descKey: 'modelDescMergeBaseTurbo', descFallback: '4B Base 70% + Turbo 30% merge, community',
   },
 };

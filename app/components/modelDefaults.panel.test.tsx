@@ -56,4 +56,21 @@ describe('model settings follow the model chosen', () => {
     await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
     expect(await generate(onGenerate)).toMatchObject({ ditModel: 'acestep-v15-xl-base-bf16', inferenceSteps: 50, shift: 1, useAdg: true });
   });
+
+  it('a merge starts from the steps and guidance judged best by ear, not from the Base defaults', async () => {
+    const onGenerate = vi.fn();
+    await act(async () => {
+      root.render(<I18nProvider><CreatePanel onGenerate={onGenerate} isGenerating={false} /></I18nProvider>);
+    });
+    // XL SFT+Turbo, 2026-12-09: 24 steps clearly above 8 (lyrics and pronunciation), guidance 5 preferred to 3.
+    active = 'acestep-v15-xl-merge-sft-turbo';
+    await act(async () => { vi.advanceTimersByTime(2100); });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+    expect(await generate(onGenerate)).toMatchObject({ ditModel: 'acestep-v15-xl-merge-sft-turbo', inferenceSteps: 24, guidanceScale: 5, shift: 1, useAdg: true });
+    // XL Base+Turbo 30 %, 2026-11: 24 steps, guidance 3.
+    active = 'acestep-v15-xl-merge-base-turbo30';
+    await act(async () => { vi.advanceTimersByTime(2100); });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+    expect(await generate(onGenerate)).toMatchObject({ ditModel: 'acestep-v15-xl-merge-base-turbo30', inferenceSteps: 24, guidanceScale: 3, shift: 1, useAdg: true });
+  });
 });

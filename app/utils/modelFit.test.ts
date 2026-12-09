@@ -22,7 +22,7 @@ describe('which models a card can run', () => {
   });
 
   it('on an 8 GB card: the 2B models and the compact XL stay, the big XL go behind the link', () => {
-    expect(hiddenAt(8)).toEqual(['acestep-v15-xl-base', 'acestep-v15-xl-merge-sft-turbo', 'acestep-v15-xl-sft', 'acestep-v15-xl-turbo']);
+    expect(hiddenAt(8)).toEqual(['acestep-v15-xl-base', 'acestep-v15-xl-sft', 'acestep-v15-xl-turbo']);
   });
 
   it('on a 6 GB card the compact XL goes too, on 12 GB nothing does', () => {
@@ -58,7 +58,7 @@ describe('which models a card can run', () => {
 
   it('keeps what must stay listed (chosen, loaded, on the disk), and the order', () => {
     const { fitting, tooBig } = splitByVram(ALL, 8, (id) => id === 'acestep-v15-xl-turbo');
-    expect(ids(tooBig).sort()).toEqual(['acestep-v15-xl-base', 'acestep-v15-xl-merge-sft-turbo', 'acestep-v15-xl-sft']);
+    expect(ids(tooBig).sort()).toEqual(['acestep-v15-xl-base', 'acestep-v15-xl-sft']);
     expect(ids(fitting)).toEqual(ids(ALL).filter((id) => !ids(tooBig).includes(id)));
   });
 

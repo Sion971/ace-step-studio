@@ -106,8 +106,12 @@ class MergeTests(unittest.TestCase):
 
     def test_support_files_come_from_a_and_the_config_records_the_merge(self):
         _write_model(self.a, _tensors(1), sharded=True)
+        (self.a / "README.md").write_text("# ACE-Step XL SFT\n")  # Hugging Face's card and git file describe A, not the merge
+        (self.a / ".gitattributes").write_text("*.safetensors filter=lfs\n")
         _write_model(self.b, _tensors(2))
         self.merge(weight_b=0.5)
+        self.assertFalse((self.out / "README.md").exists())
+        self.assertFalse((self.out / ".gitattributes").exists())
         self.assertEqual((self.out / "modeling_acestep_v15_xl_base.py").read_text(), "# model code of A\n")
         self.assertEqual((self.out / "silence_latent.pt").read_bytes(), b"latent of A")
         config = json.loads((self.out / "config.json").read_text())

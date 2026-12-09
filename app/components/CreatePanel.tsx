@@ -7,7 +7,7 @@ import { useFavoriteStyle } from './SavedStylesButtons';
 import { emptyStyleUse } from '../utils/emptyStyle';
 import { VoiceRecorder } from './VoiceRecorder';
 import { ModelMenu } from './ModelMenu';
-import { getModelDisplayName, isTurboModel, isPureBaseModel } from '../utils/modelNames';
+import { getModelDisplayName, isTurboModel, isPureBaseModel, MODEL_INFO } from '../utils/modelNames';
 import { withoutModelSettings } from '../utils/modelSettings';
 import { settingsForServer, settingsFromFile, settingsFromServer, settingsFromSong, splitModelSettings, type GenerationSettings, type SettingValues } from '../utils/generationSettings';
 import { useGenerationSettings } from './useGenerationSettings';
@@ -339,11 +339,12 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       setSamplerMode('euler');
       setSchedulerType('linear');
     } else {
-      setInferenceSteps(50);
+      // A merge starts from the steps and guidance judged best for it (MODEL_INFO); other models from the Base/SFT defaults.
+      setInferenceSteps(MODEL_INFO[model]?.steps ?? 50);
       // A per-track task (Lego...) on a base model starts lower, whichever came first: the mode or the model.
       const trackStart = isTrackAudioMode(audioMode) && isPureBaseModel(model);
       guidanceAutoRef.current = trackStart;
-      setGuidanceScale(defaultGuidance(false, trackStart));
+      setGuidanceScale(trackStart ? defaultGuidance(false, true) : MODEL_INFO[model]?.guidance ?? defaultGuidance(false, false));
       setUseAdg(true);
       setShift(1.0); // base and SFT: even schedule (about 50 steps)
     }

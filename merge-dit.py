@@ -25,6 +25,8 @@ from pathlib import Path
 INDEX = "model.safetensors.index.json"
 DEFAULT_SHARD_BYTES = int(2.5 * 1024**3)
 DISK_MARGIN_BYTES = 1024**3
+# A's index names A's shards; its Hugging Face card and git file describe A, not the merge.
+NOT_COPIED = {INDEX, "README.md", ".gitattributes"}
 
 
 class MergeError(Exception):
@@ -153,7 +155,7 @@ def merge(a, b, out, weight_b: float, shard_bytes: int = DEFAULT_SHARD_BYTES, lo
 
     (partial / INDEX).write_text(json.dumps({"metadata": {"total_size": total}, "weight_map": weight_map}, indent=2), encoding="utf-8")
     for item in a.iterdir():
-        if item.is_file() and item.suffix != ".safetensors" and item.name != INDEX:
+        if item.is_file() and item.suffix != ".safetensors" and item.name not in NOT_COPIED:
             shutil.copy2(item, partial / item.name)
     config_path = partial / "config.json"
     config = json.loads(config_path.read_text(encoding="utf-8")) if config_path.is_file() else {}

@@ -70,6 +70,9 @@ const FIXED_ORDER = [
   'acestep-v15-merge-base-turbo30',
 ];
 
+/** Models made on the disk (merge-dit.py), never downloaded: ordered above when the server lists them, but not offered without it. */
+const MADE_ON_DISK = new Set(['acestep-v15-xl-merge-sft-turbo']);
+
 /**
  * En-tête du panneau Créer : voyant d'état du pipeline et menu de sélection
  * du modèle DiT (téléchargement à la demande, bascule côté Gradio).
@@ -114,7 +117,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
       }
       return ordered.map(id => ({ id, name: id }));
     }
-    return FIXED_ORDER.map(id => ({ id, name: id }));
+    return FIXED_ORDER.filter(id => !MADE_ON_DISK.has(id)).map(id => ({ id, name: id }));
   }, [fetchedModels]);
 
   // Lue au montage, puis à chaque ouverture du menu tant qu'elle manque (le serveur peut démarrer après la page).
