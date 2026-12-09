@@ -40,7 +40,8 @@ export const MODEL_DOWNLOADS: Record<string, ModelDownload> = {
   // The "marcorez8/" prefix belongs to the VALUE (the real repository), never to the key (the folder name on disk).
   'acestep-v15-xl-turbo-bf16': { repo: 'marcorez8/acestep-v15-xl-turbo-bf16' },
   'acestep-v15-xl-base-bf16': { repo: 'marcorez8/acestep-v15-xl-base-bf16' },
-  'acestep-v15-xl-merge-sft-turbo': { repo: 'jeankassio/acestep_v1.5_merge_sft_turbo_xl' },
+  // No acestep-v15-xl-merge-sft-turbo: its only published copy (jeankassio/acestep_v1.5_merge_sft_turbo_xl) is one ComfyUI
+  // file of 19.9 GB, without config or model code; the engine could not load it. Made on the disk by merge-dit.py instead.
   'acestep-v15-xl-merge-base-turbo30': { repo: 'Astral01/Ace-Step_v1.5_XL_Base_Turbo_0.3_Merge', folder: 'safetensors/acestep-v15-merge-base-turbo-xl-ta-0.3' },
   // 2B
   'acestep-v15-turbo': { repo: 'ACE-Step/Ace-Step1.5', include: 'acestep-v15-turbo/*' },
@@ -70,7 +71,6 @@ export const LISTED_DIT_MODELS: readonly string[] = [
   'acestep-v15-xl-sft',
   'acestep-v15-xl-turbo-bf16',
   'acestep-v15-xl-base-bf16',
-  'acestep-v15-xl-merge-sft-turbo',
   'acestep-v15-xl-merge-base-turbo30',
   'acestep-v15-turbo',
   'acestep-v15-sft',

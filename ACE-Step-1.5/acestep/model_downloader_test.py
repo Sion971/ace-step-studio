@@ -376,6 +376,10 @@ class TestModelCodeSync(unittest.TestCase):
     def test_the_base_turbo_merge_uses_the_xl_base_code(self):
         self.assertEqual(self.mod._CHECKPOINT_TO_VARIANT["acestep-v15-xl-merge-base-turbo30"], "xl_base")
 
+    def test_the_sft_turbo_merge_uses_the_xl_sft_code(self):
+        # Made by merge-dit.py from the XL SFT folder (its config, is_turbo false): the SFT code, with CFG and any step count.
+        self.assertEqual(self.mod._CHECKPOINT_TO_VARIANT["acestep-v15-xl-merge-sft-turbo"], "xl_sft")
+
     def test_every_variant_has_its_code(self):
         models = Path(os.path.dirname(__file__)) / "models"
         for name, variant in self.mod._CHECKPOINT_TO_VARIANT.items():

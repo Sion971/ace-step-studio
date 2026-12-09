@@ -18,6 +18,11 @@ describe('the models the Studio offers and where they come from', () => {
     for (const id of ['acestep-v15-turbo', 'acestep-v15-sft', 'acestep-v15-base', 'acestep-v15-xl-turbo-bf16', 'acestep-v15-xl-turbo']) expect(LISTED_DIT_MODELS, id).toContain(id);
   });
 
+  it('offers no download for the XL SFT+Turbo merge: its only published copy (jeankassio) is one ComfyUI file without config or model code, which the engine cannot load; the merge is made with merge-dit.py', () => {
+    expect(isDownloadableModel('acestep-v15-xl-merge-sft-turbo')).toBe(false);
+    expect(LISTED_DIT_MODELS).not.toContain('acestep-v15-xl-merge-sft-turbo');
+  });
+
   it('lists no model twice', () => {
     expect(new Set(LISTED_DIT_MODELS).size).toBe(LISTED_DIT_MODELS.length);
   });

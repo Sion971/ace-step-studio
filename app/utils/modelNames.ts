@@ -121,8 +121,9 @@ export const MODEL_INFO: Record<string, ModelInfoEntry> = {
     size: '10 GB', steps: 50, vramMin: 8,
     descKey: 'modelDescXlBaseBf16', descFallback: '4B BF16 base, compact',
   },
+  // XL SFT + XL Turbo half and half, made by merge-dit.py (no download: see services/model-downloads.ts), saved in bf16.
   'acestep-v15-xl-merge-sft-turbo': {
-    size: '19.9 GB', steps: 50, vramMin: 12,
+    size: '10 GB', steps: 50, vramMin: 12,
     descKey: 'modelDescMerge', descFallback: '4B SFT+Turbo merge',
   },
   // Community merge 70 % Base + 30 % Turbo (Astral01): 4 shards in bf16. Tested on an RTX 5060 8 GB in small-card mode; 24 steps,

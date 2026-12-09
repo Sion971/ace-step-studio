@@ -63,7 +63,7 @@ describe('GET /api/generate/models', () => {
   it('offers the three 2B models next to the XL ones (they used to be missing: the list was XL only)', async () => {
     expect(names(await list())).toEqual([
       'acestep-v15-base', 'acestep-v15-merge-base-turbo30', 'acestep-v15-sft', 'acestep-v15-turbo',
-      'acestep-v15-xl-base', 'acestep-v15-xl-base-bf16', 'acestep-v15-xl-merge-base-turbo30', 'acestep-v15-xl-merge-sft-turbo', 'acestep-v15-xl-sft', 'acestep-v15-xl-turbo', 'acestep-v15-xl-turbo-bf16',
+      'acestep-v15-xl-base', 'acestep-v15-xl-base-bf16', 'acestep-v15-xl-merge-base-turbo30', 'acestep-v15-xl-sft', 'acestep-v15-xl-turbo', 'acestep-v15-xl-turbo-bf16',
     ]);
   });
 
@@ -89,16 +89,21 @@ describe('GET /api/generate/models', () => {
     expect(models.slice(2).every((m) => !m.is_preloaded)).toBe(true);
   });
 
+  it('the XL SFT+Turbo merge, made on the disk by merge-dit.py, is listed as downloaded and not as custom', async () => {
+    install('acestep-v15-xl-merge-sft-turbo');
+    expect((await list()).find((m) => m.name === 'acestep-v15-xl-merge-sft-turbo')).toMatchObject({ is_preloaded: true, is_custom: false });
+  });
+
   it('still finds what the user put on the disk, and calls it custom', async () => {
     install('my-finetune');
     const models = await list();
     expect(models.find((m) => m.name === 'my-finetune')).toMatchObject({ is_preloaded: true, is_custom: true });
-    expect(models).toHaveLength(12);
+    expect(models).toHaveLength(11);
   });
 
   it('does not take the language models, the VAE and the text encoder for DiT models', async () => {
     install('acestep-5Hz-lm-0.6B', 'vae', 'Qwen3-Embedding-0.6B');
-    expect(names(await list())).toHaveLength(11);
+    expect(names(await list())).toHaveLength(10);
   });
 });
 
