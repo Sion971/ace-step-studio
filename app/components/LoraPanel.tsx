@@ -283,11 +283,15 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
   );
 
   const selectedInfo = installedInfo.find((i) => i.path === loraPath) ?? null;
+  // The "Copied" mark goes away after 1.5 s; stopped if the panel closes first.
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current); }, []);
   const copyTrigger = useCallback(async (word: string) => {
     try {
       await navigator.clipboard.writeText(word);
       setTriggerCopied(true);
-      setTimeout(() => setTriggerCopied(false), 1500);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => setTriggerCopied(false), 1500);
     } catch {
       /* pas de presse-papiers (contexte non securise) : le mot est affiche et peut etre selectionne */
     }

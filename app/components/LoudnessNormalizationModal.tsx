@@ -7,7 +7,7 @@
  * cote serveur, pas un limiteur).
  * ==========================================================================*/
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Gauge, Loader2, Download } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
 import { fillTemplate } from '../utils/fillTemplate';
@@ -60,6 +60,9 @@ export const LoudnessNormalizationModal: React.FC<LoudnessNormalizationModalProp
   const [resultUrl, setResultUrl] = useState<string | null>(null);
   const [levels, setLevels] = useState<{ original: number | null; result: number | null }>({ original: null, result: null });
   const [mastering, setMastering] = useState<MasteringSettings>(NO_MASTERING);
+  // Each result is a blob URL: it is let go when a new result replaces it and when the window closes. It used to stay,
+  // keeping every normalized audio in memory until the page was reloaded.
+  useEffect(() => () => { if (resultUrl) URL.revokeObjectURL(resultUrl); }, [resultUrl]);
 
 
   const handleNormalize = async () => {

@@ -13,19 +13,22 @@ interface DataframeRow {
   [key: string]: unknown;
 }
 
-const LANGUAGES = [
-  { value: 'instrumental', label: 'Instrumental' },
-  { value: 'en', label: 'English' },
-  { value: 'zh', label: 'Chinese' },
-  { value: 'ja', label: 'Japanese' },
-  { value: 'ko', label: 'Korean' },
-  { value: 'es', label: 'Spanish' },
-  { value: 'fr', label: 'French' },
-  { value: 'de', label: 'German' },
-  { value: 'pt', label: 'Portuguese' },
-  { value: 'ru', label: 'Russian' },
-  { value: 'unknown', label: 'Unknown' },
+const LANGUAGES: Array<{ value: string; labelKey: TranslationKey }> = [
+  { value: 'instrumental', labelKey: 'instrumental' },
+  { value: 'en', labelKey: 'english' },
+  { value: 'zh', labelKey: 'chinese' },
+  { value: 'ja', labelKey: 'japanese' },
+  { value: 'ko', labelKey: 'korean' },
+  { value: 'es', labelKey: 'spanish' },
+  { value: 'fr', labelKey: 'french' },
+  { value: 'de', labelKey: 'german' },
+  { value: 'pt', labelKey: 'portuguese' },
+  { value: 'ru', labelKey: 'russian' },
+  { value: 'unknown', labelKey: 'unknown' },
 ];
+
+/** The editable fields of a sample as one string, to tell whether they were changed since loading or saving. */
+const fieldsKey = (f: { caption: string; genre: string; promptOverride: string; lyrics: string; bpm: number; key: string; timeSig: string; language: string; instrumental: boolean }) => JSON.stringify(f);
 
 const TIME_SIGS = ['', '2', '3', '4', '6', 'N/A'];
 
@@ -79,6 +82,10 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
   const [datasetLoaded, setDatasetLoaded] = useState(false);
   const [datasetLoading, setDatasetLoading] = useState(false);
   const [sampleCount, setSampleCount] = useState(0);
+  // Each move to a sample is numbered: an answer that comes back after a later move (two quick clicks on Next, answers in
+  // the other order) is dropped. It used to fill the fields of the sample shown with another one's, and Save wrote them.
+  // A newly loaded dataset counts as a move too.
+  const sampleRequestRef = useRef(0);
   const [currentSampleIdx, setCurrentSampleIdx] = useState(0);
   const [currentSample, setCurrentSample] = useState<TrainingSample | null>(null);
   const [datasetSettings, setDatasetSettings] = useState<DatasetSettings>({
@@ -135,8 +142,22 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     return getTrainingAudioUrl(currentSample.audio, token ?? undefined);
   }, [currentSample?.audio, token]);
 
+  // The fields as the sample was loaded or last saved: leaving a sample whose fields differ asks first (they were lost
+  // without a word).
+  const savedFieldsRef = useRef('');
   const populateSampleFields = (sample?: TrainingSample | null) => {
     if (!sample) return;
+    savedFieldsRef.current = fieldsKey({
+      caption: safeString(sample.caption),
+      genre: safeString(sample.genre),
+      promptOverride: safeString(sample.promptOverride || 'Use Global Ratio'),
+      lyrics: safeString(sample.lyrics),
+      bpm: typeof sample.bpm === 'number' ? sample.bpm : (parseInt(safeString(sample.bpm)) || 120),
+      key: safeString(sample.key),
+      timeSig: safeString(sample.timeSignature),
+      language: safeString(sample.language || 'instrumental'),
+      instrumental: Boolean(sample.instrumental),
+    });
     setEditCaption(safeString(sample.caption));
     setEditGenre(safeString(sample.genre));
     setEditPromptOverride(safeString(sample.promptOverride || 'Use Global Ratio'));
@@ -262,7 +283,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
   const handleScanDirectory = useCallback(async () => {
     if (!token || !scanDir) return;
     setScanning(true);
-    setScanStatus('Scanning...');
+    setScanStatus(t('scanning'));
     try {
       const result = await trainingApi.scanDirectory({
         audioDir: scanDir,
@@ -303,7 +324,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     } finally {
       setScanning(false);
     }
-  }, [token, scanDir, datasetSettings, markStep]);
+  }, [token, scanDir, datasetSettings, markStep, t]);
 
   const handleLoadDataset = useCallback(async () => {
     if (!token || !datasetPath) return;
@@ -311,6 +332,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     setDatasetStatus(t('loadingDataset'));
     try {
       const result = await trainingApi.loadDataset(datasetPath, token);
+      sampleRequestRef.current++;
       setDatasetLoaded(true);
       setSampleCount(result.sampleCount || 0);
       setCurrentSampleIdx(0);
@@ -341,29 +363,34 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
       const result = await trainingApi.autoLabel({ skipMetas, formatLyrics, transcribeLyrics, onlyUnlabeled }, token);
       if (result.dataframe) parseDataframe(result.dataframe);
       
-      const statusMsg = safeString(result.status) || safeString(result.hint) || 'Auto-label completed';
+      const statusMsg = safeString(result.status) || safeString(result.hint) || t('autoLabelCompleted');
       setAutoLabelStatus(statusMsg);
 
       if (sampleCount > 0) {
+        const request = ++sampleRequestRef.current;
         const sample = await trainingApi.getSamplePreview(currentSampleIdx, token);
-        if (sample) {
+        if (sample && request === sampleRequestRef.current) {
           setCurrentSample(sample);
           populateSampleFields(sample);
         }
       }
     } catch (error) {
       const msg = error instanceof Error ? error.message : safeString(error);
-      setAutoLabelStatus(msg.includes('501') ? 'Auto-label requires model loaded in Gradio UI' : msg);
+      setAutoLabelStatus(msg.includes('501') ? t('autoLabelNeedsModel') : msg);
     } finally {
       setAutoLabeling(false);
     }
   }, [token, skipMetas, formatLyrics, transcribeLyrics, onlyUnlabeled, sampleCount, currentSampleIdx, t]);
 
+  const currentFieldsKey = fieldsKey({ caption: editCaption, genre: editGenre, promptOverride: editPromptOverride, lyrics: editLyrics, bpm: editBpm, key: editKey, timeSig: editTimeSig, language: editLanguage, instrumental: editInstrumental });
   const handleSampleNavigate = useCallback(async (idx: number) => {
     if (!token || idx < 0 || idx >= sampleCount) return;
+    if (savedFieldsRef.current && currentFieldsKey !== savedFieldsRef.current && !window.confirm(t('unsavedSampleConfirm'))) return;
+    const request = ++sampleRequestRef.current;
     setCurrentSampleIdx(idx);
     try {
       const sample = await trainingApi.getSamplePreview(idx, token);
+      if (request !== sampleRequestRef.current) return;
       if (sample) {
         setCurrentSample(sample);
         populateSampleFields(sample);
@@ -371,7 +398,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     } catch (error) {
       console.error('Failed to load sample:', error);
     }
-  }, [token, sampleCount]);
+  }, [token, sampleCount, currentFieldsKey, t]);
 
   const handleSaveSample = useCallback(async () => {
     if (!token) return;
@@ -390,6 +417,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
         instrumental: editInstrumental,
       }, token);
       if (result.dataframe) parseDataframe(result.dataframe);
+      savedFieldsRef.current = currentFieldsKey;
       setEditSaveStatus(safeString(result.status));
       markStep('edit');
     } catch (error) {
@@ -397,7 +425,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     } finally {
       setSaving(false);
     }
-  }, [token, currentSampleIdx, editCaption, editGenre, editPromptOverride, editLyrics, editBpm, editKey, editTimeSig, editLanguage, editInstrumental, t, markStep]);
+  }, [token, currentSampleIdx, editCaption, editGenre, editPromptOverride, editLyrics, editBpm, editKey, editTimeSig, editLanguage, editInstrumental, currentFieldsKey, t, markStep]);
 
   const handleUpdateSettings = useCallback(async () => {
     if (!token) return;
@@ -670,9 +698,9 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
 
           <Section title={`${t('editSample')} (${currentSampleIdx + 1}/${sampleCount})`}>
             <div className="flex items-center gap-2 mb-2">
-              <button onClick={() => handleSampleNavigate(currentSampleIdx - 1)} disabled={currentSampleIdx <= 0} className="px-2 py-1 bg-white/5 hover:bg-white/10 text-zinc-300 rounded text-xs disabled:opacity-30">Prev</button>
+              <button onClick={() => handleSampleNavigate(currentSampleIdx - 1)} disabled={currentSampleIdx <= 0} className="px-2 py-1 bg-white/5 hover:bg-white/10 text-zinc-300 rounded text-xs disabled:opacity-30">{t('previous')}</button>
               <input type="number" min={1} max={sampleCount} value={currentSampleIdx + 1} onChange={e => { const v = parseInt(e.target.value) - 1; if (v >= 0 && v < sampleCount) handleSampleNavigate(v); }} className="w-16 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded px-2 py-1 text-xs text-center text-zinc-900 dark:text-zinc-200" />
-              <button onClick={() => handleSampleNavigate(currentSampleIdx + 1)} disabled={currentSampleIdx >= sampleCount - 1} className="px-2 py-1 bg-white/5 hover:bg-white/10 text-zinc-300 rounded text-xs disabled:opacity-30">Next</button>
+              <button onClick={() => handleSampleNavigate(currentSampleIdx + 1)} disabled={currentSampleIdx >= sampleCount - 1} className="px-2 py-1 bg-white/5 hover:bg-white/10 text-zinc-300 rounded text-xs disabled:opacity-30">{t('next')}</button>
               <span className="text-[10px] text-zinc-500 ml-auto truncate max-w-[100px]">{currentSample?.filename || ''}</span>
             </div>
 
@@ -727,7 +755,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
                 <div>
                   <label className="text-[11px] text-zinc-500 mb-0.5 block">Time Sig</label>
                   <select value={editTimeSig} onChange={e => setEditTimeSig(e.target.value)} className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200">
-                    {TIME_SIGS.map(ts => <option key={ts} value={ts}>{ts ? formatTimeSignature(ts) : 'Auto'}</option>)}
+                    {TIME_SIGS.map(ts => <option key={ts} value={ts}>{ts ? formatTimeSignature(ts) : t('auto')}</option>)}
                   </select>
                 </div>
                 <div>
@@ -737,7 +765,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
                 <div>
                   <label className="text-[11px] text-zinc-500 mb-0.5 block">Language</label>
                   <select value={editLanguage} onChange={e => setEditLanguage(e.target.value)} className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200">
-                    {LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
+                    {LANGUAGES.map(l => <option key={l.value} value={l.value}>{t(l.labelKey)}</option>)}
                   </select>
                 </div>
               </div>

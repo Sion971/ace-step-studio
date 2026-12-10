@@ -264,6 +264,27 @@ describe('the model menu and the memory of the card', () => {
     expect(calls.some(c => c.url.includes('/switch-model'))).toBe(true);
   });
 
+  it('a models list that cannot be read after a download or a load leaves no unhandled error', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    process.on('unhandledRejection', onUnhandled);
+    const base = (globalThis.fetch as unknown as (input: string, init?: RequestInit) => Promise<Response>);
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      if (String(input).startsWith('/api/generate/models')) throw new TypeError('Failed to fetch');
+      return base(input, init);
+    }));
+    try {
+      await mount(served(['acestep-v15-xl-turbo-bf16'], 'acestep-v15-xl-turbo-bf16'), 'acestep-v15-xl-turbo-bf16', 'tok');
+      await click(trigger());
+      await click(q('model-option-acestep-v15-turbo'));
+      await settle(80);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
   it('speaks the user\'s language: French, with "vous"', async () => {
     localStorage.setItem('language', 'fr');
     await mount(served(['acestep-v15-xl-turbo-bf16'], 'acestep-v15-xl-turbo-bf16'));

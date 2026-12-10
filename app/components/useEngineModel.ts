@@ -143,7 +143,7 @@ export function useEngineModel({ lm, selectModel, isGenerating }: Options) {
     }
   }, []);
 
-  useEffect(() => { void refreshModels(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void refreshModels(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the list is read once at start; later reads are asked for
 
   // A download from the model menu runs on the server, past this panel (left for another tab, or the page reloaded): when
   // the panel opens, it asks whether one is under way, shows it with how far it is (the menu stays closed meanwhile),
@@ -191,7 +191,7 @@ export function useEngineModel({ lm, selectModel, isGenerating }: Options) {
       stopped = true;
       if (timer) clearInterval(timer);
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- one download watch per page; it reads the changing values through refs
 
   // Re-fetch models after generation completes to update active model
   const prevIsGeneratingRef = useRef(isGenerating);

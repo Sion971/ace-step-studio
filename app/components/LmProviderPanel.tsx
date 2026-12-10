@@ -38,7 +38,7 @@ export const LmProviderPanel: React.FC = () => {
   };
   useEffect(() => {
     reloadModels(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the key changes; reloadModels is new each render
   }, [cfg.apiKey]);
 
   // Click-outside to close picker

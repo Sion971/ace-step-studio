@@ -920,6 +920,9 @@ export const en = {
     // Training Status Messages
     scanning: 'Scanning...',
     autoLabeling: 'Auto-labeling...',
+    autoLabelCompleted: 'Auto-label completed',
+    autoLabelNeedsModel: 'Auto-label needs the model loaded in the engine',
+    unsavedSampleConfirm: 'This sample has changes that are not saved. Leave it anyway?',
     savingDataset: 'Saving...',
     preprocessing: 'Preprocessing...',
     loadingDataset: 'Loading...',

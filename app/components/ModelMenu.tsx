@@ -153,6 +153,15 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
     }
   }, [showModelMenu]);
 
+  // The list read again after a download or a load. An unreadable answer (server restarting) is left to the engine poll,
+  // which reads the list again; it used to end as an unhandled error.
+  const refreshModelList = () => {
+    fetch('/api/generate/models')
+      .then(r => r.json())
+      .then(d => { if (d.models) setFetchedModels(d.models); })
+      .catch(() => { /* read again by the engine poll */ });
+  };
+
   const handleSelect = async (modelId: string, keepSettings = false) => {
     if (modelId === selectedModel) {
       setShowModelMenu(false);
@@ -194,9 +203,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
           }
         }
         setModelSwitchStatus(null);
-        fetch('/api/generate/models').then(r => r.json()).then(d => {
-          if (d.models) setFetchedModels(d.models);
-        });
+        refreshModelList();
         // Another model picked meanwhile (in a Create panel opened again): this one stays on the disk, not loaded.
         if (!isStillChosen(modelId)) return;
       } catch {
@@ -218,9 +225,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
         const switchData = await switchRes.json().catch(() => ({} as { success?: boolean; error?: string }));
         if (switchData.success) {
           lmEditingRef.current = false;
-          fetch('/api/generate/models').then(r => r.json()).then(d => {
-            if (d.models) setFetchedModels(d.models);
-          });
+          refreshModelList();
         } else {
           // Le serveur répond 500 « Model switch failed: … » quand le moteur refuse : l'échec était ignoré, et rien n'expliquait pourquoi le modèle ne se chargeait pas.
           reportFailure(fillTemplate(t('modelSwitchFailed'), { name: getModelDisplayName(modelId), reason: switchData.error || `HTTP ${switchRes.status}` }));
@@ -237,7 +242,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
     if (!requestedModel) return;
     onRequestHandled?.();
     void handleSelect(requestedModel.model, requestedModel.keepSettings);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request; handleSelect and onRequestHandled are new each render and would run it again
   }, [requestedModel]);
 
   return (

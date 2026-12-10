@@ -912,6 +912,9 @@ export const ja = {
   // Training Status Messages
   scanning: 'スキャン中...',
   autoLabeling: '自動ラベル付け中...',
+  autoLabelCompleted: '自動ラベル付けが完了しました',
+  autoLabelNeedsModel: '自動ラベル付けにはエンジンにモデルを読み込む必要があります',
+  unsavedSampleConfirm: 'このサンプルには保存されていない変更があります。それでも移動しますか？',
   savingDataset: '保存中...',
   loadingDataset: '読み込み中...',
   startingTraining: '開始中...',

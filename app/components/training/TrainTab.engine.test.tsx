@@ -38,6 +38,18 @@ describe('training tab and the engine', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(1700); });
   };
 
+  it('reads the training state as soon as the tab opens, not 1.5 s later', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string) => {
+      calls.push(String(url));
+      return { ok: true, json: async () => (String(url).includes('/api/training/status') ? idleStatus : { state: 'stopped', download: {} }) };
+    }));
+    await act(async () => { root.render(<TrainTab token="tok" t={(k: string) => k} markStep={() => {}} />); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(calls.some((u) => u.includes('/api/training/status'))).toBe(true);
+    expect(container.textContent).toContain('restartPipeline');
+  });
+
   it('offers to restart the engine when it is stopped', async () => {
     await show('stopped');
     expect(container.textContent).toContain('restartPipeline');

@@ -915,6 +915,9 @@ export const ru = {
     // Training Status Messages
     scanning: 'Сканирование...',
     autoLabeling: 'Автоматическая разметка...',
+    autoLabelCompleted: 'Автоматическая разметка завершена',
+    autoLabelNeedsModel: 'Для автоматической разметки модель должна быть загружена в движок',
+    unsavedSampleConfirm: 'В этом образце есть несохранённые изменения. Всё равно перейти?',
     savingDataset: 'Сохранение...',
     loadingDataset: 'Загрузка...',
     startingTraining: 'Запуск...',

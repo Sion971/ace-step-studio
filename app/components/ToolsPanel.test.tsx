@@ -79,3 +79,31 @@ describe('the merge tool', () => {
     expect(JSON.parse(start[1].body).method).toBe('add_difference');
   });
 });
+
+describe('the progress of a tool', () => {
+  // A status request slower than the 500 ms between polls: the next one could come back first with "done" and stop the
+  // polling, then the slow one arrived with "running" and the tool stayed "running" for good.
+  it('a slow "running" answer does not come back over a "done" one', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const answers: Array<(r: Response) => void> = [];
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+      if (url === '/api/tools/models') return Promise.resolve(json({ models: [{ name: 'turbo', path: '/m/turbo', sizeMb: 1, safetensorCount: 1, isBf16: false }], checkpointsDir: '/m' }));
+      if (url.endsWith('/status')) return new Promise<Response>((resolve) => answers.push(resolve));
+      return Promise.resolve(json({}));
+    });
+    await act(async () => { root.render(<I18nProvider><ToolsPanel /></I18nProvider>); });
+    const select = container.querySelector('select')!;
+    await act(async () => { select.value = 'turbo'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+    const button = (label: string) => [...container.querySelectorAll('button')].find(b => b.textContent?.trim() === label)!;
+    await act(async () => { button('Start Conversion').click(); });
+    await act(async () => { vi.advanceTimersByTime(510); });   // first status request: slow
+    await act(async () => { vi.advanceTimersByTime(510); });   // the next poll
+    if (answers.length === 2) await act(async () => { answers[1](json({ status: 'done', events: [] })); }); // overtakes it
+    await act(async () => { answers[0](json({ status: 'running', events: [] })); }); // the slow one, late
+    await act(async () => { vi.advanceTimersByTime(510); });
+    await act(async () => { answers[answers.length - 1](json({ status: 'done', events: [] })); });
+    await act(async () => { await Promise.resolve(); });
+    expect(container.textContent).toContain(en.bf16Done);
+    vi.useRealTimers();
+  });
+});

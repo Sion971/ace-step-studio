@@ -911,6 +911,9 @@ export const ko = {
     // Training Status Messages
     scanning: '스캔 중...',
     autoLabeling: '자동 라벨링 중...',
+    autoLabelCompleted: '자동 라벨링 완료',
+    autoLabelNeedsModel: '자동 라벨링에는 엔진에 모델이 로드되어 있어야 합니다',
+    unsavedSampleConfirm: '이 샘플에 저장되지 않은 변경 사항이 있습니다. 그래도 이동할까요?',
     savingDataset: '저장 중...',
     loadingDataset: '로드 중...',
     startingTraining: '시작 중...',

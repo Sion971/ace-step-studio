@@ -43,6 +43,20 @@ describe('the mastering part of the loudness window', () => {
     await act(async () => { await Promise.resolve(); });
   };
 
+  it('lets go of the result\'s audio when the window closes (one result per opening)', async () => {
+    let n = 0;
+    (URL as any).createObjectURL = vi.fn(() => `blob:result-${++n}`);
+    const revoke = vi.fn();
+    (URL as any).revokeObjectURL = revoke;
+    await normalize();
+    for (let i = 0; i < 100 && n < 1; i++) await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+    expect(n).toBe(1);
+    expect(revoke).not.toHaveBeenCalled();
+    act(() => root.unmount());
+    expect(revoke).toHaveBeenCalledWith('blob:result-1');
+    root = createRoot(container); // afterEach unmounts again
+  });
+
   it('starts with everything at 0, so a plain normalization stays as it was', async () => {
     for (const k of ['harmonics', 'warmth', 'tone', 'glue', 'width']) expect(slider(k).value).toBe('0');
     await normalize();

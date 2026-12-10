@@ -911,6 +911,9 @@ export const zh = {
     // Training Status Messages
     scanning: '扫描中...',
     autoLabeling: '自动标注中...',
+    autoLabelCompleted: '自动标注完成',
+    autoLabelNeedsModel: '自动标注需要在引擎中加载模型',
+    unsavedSampleConfirm: '此样本有未保存的更改。仍要离开吗？',
     savingDataset: '保存中...',
     loadingDataset: '加载中...',
     startingTraining: '启动中...',

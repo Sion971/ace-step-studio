@@ -1001,6 +1001,9 @@ export const fr = {
     // Training Status Messages
     scanning: 'Analyse en cours...',
     autoLabeling: 'Auto-étiquetage...',
+    autoLabelCompleted: 'Étiquetage automatique terminé',
+    autoLabelNeedsModel: 'L’étiquetage automatique demande le modèle chargé dans le moteur',
+    unsavedSampleConfirm: 'Cet échantillon a des modifications non enregistrées. Le quitter quand même ?',
     savingDataset: 'Enregistrement...',
     preprocessing: 'Prétraitement...',
     loadingDataset: 'Chargement...',

@@ -303,8 +303,12 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
+    let busy = false;
 
-    const timer = setInterval(async () => {
+    // Read at once when the tab opens (it waited a first 1.5 s), then every POLL_INTERVAL_MS, one request at a time.
+    const read = async () => {
+      if (busy) return;
+      busy = true;
       try {
         const s = await trainingApi.trainingStatus(token);
         if (cancelled) return;
@@ -330,8 +334,12 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
         if (ACTIVE_STATES.includes(s.state)) markedRef.current = false;
       } catch {
         /* erreur réseau ponctuelle : on retentera au prochain tick */
+      } finally {
+        busy = false;
       }
-    }, POLL_INTERVAL_MS);
+    };
+    void read();
+    const timer = setInterval(() => { void read(); }, POLL_INTERVAL_MS);
 
     return () => { cancelled = true; clearInterval(timer); };
   }, [token, markStep]);

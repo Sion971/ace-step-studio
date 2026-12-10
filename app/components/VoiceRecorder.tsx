@@ -51,6 +51,10 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ token, onSongCreat
   const recordedBlobRef = useRef<Blob | null>(null);
   const previewUrlRef = useRef<string | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  // Changes each time the window is closed (or the component leaves): a microphone granted after that is let go at once.
+  // The browser's permission prompt can stay open while the user closes the window; the recording used to start anyway,
+  // window closed, and the microphone stayed on until the Create page was left.
+  const sessionRef = useRef(0);
 
   const stopStream = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -75,6 +79,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ token, onSongCreat
   // arrete, URL d'apercu revoquee. Sans ca, le micro resterait actif meme
   // apres avoir ferme la fenetre sans enregistrer.
   const resetAll = useCallback(() => {
+    sessionRef.current++;
     stopStream();
     clearTimer();
     revokePreviewUrl();
@@ -94,7 +99,12 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ token, onSongCreat
   const startRecording = useCallback(async () => {
     setError(null);
     try {
+      const session = sessionRef.current;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (session !== sessionRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
 
       const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')

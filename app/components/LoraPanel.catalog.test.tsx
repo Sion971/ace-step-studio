@@ -166,6 +166,30 @@ describe('LoraPanel and the catalog', () => {
     expect(info?.textContent).toContain('Scale: 0.8 · Steps: 8 · Guidance: 7 (ignored by turbo models) · Shift: 3');
   });
 
+  it('stops the "Copied" timer when the panel closes, so nothing fires after it is gone', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn(async () => undefined) } });
+    await mount();
+    await act(async () => { select().value = './lora_output/lofi'; select().dispatchEvent(new Event('change', { bubbles: true })); });
+    await settle(10);
+    const realSetTimeout = globalThis.setTimeout;
+    const copiedTimers: unknown[] = [];
+    const setSpy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      const id = realSetTimeout(fn, ms, ...rest);
+      if (ms === 1500) copiedTimers.push(id);
+      return id;
+    }) as typeof setTimeout);
+    const clearSpy = vi.spyOn(globalThis, 'clearTimeout');
+    const copy = [...q('lora-selected-info')!.querySelectorAll('button')].find((b) => b.textContent?.includes('Copy'));
+    await click(copy ?? null);
+    expect(q('lora-selected-info')?.textContent).toContain('Copied');
+    setSpy.mockRestore();
+    expect(copiedTimers).toHaveLength(1);
+    act(() => root.unmount());
+    expect(clearSpy).toHaveBeenCalledWith(copiedTimers[0]);
+    clearSpy.mockRestore();
+    root = createRoot(container); // afterEach unmounts again
+  });
+
   it('shows nothing of the kind for a LoRA that was trained here: it has no such file', async () => {
     await mount();
     await act(async () => { select().value = './lora_output/final'; select().dispatchEvent(new Event('change', { bubbles: true })); });

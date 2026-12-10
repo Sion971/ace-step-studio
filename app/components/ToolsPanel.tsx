@@ -89,13 +89,20 @@ function useToolPolling(endpoint: string) {
   const [status, setStatus] = useState<ToolStatus>({ status: 'idle' });
   const [log, setLog] = useState<string[]>([]);
   const logEndRef = useRef<HTMLSpanElement>(null);
+  // One status request at a time, and an answer is kept only while its polling is still the current one. A request slower
+  // than the 500 ms between polls used to be overtaken: the next one came back "done" and stopped the polling, then the slow
+  // one arrived "running" and the tool stayed "running" for good.
   const startPolling = useCallback(() => {
     if (pollRef.current) clearInterval(pollRef.current);
-    pollRef.current = setInterval(async () => {
+    let busy = false;
+    const id: ReturnType<typeof setInterval> = setInterval(async () => {
+      if (busy) return;
+      busy = true;
       try {
         const res = await fetch(endpoint, { headers: headersRef.current });
-        if (!res.ok) return;
+        if (!res.ok || pollRef.current !== id) return;
         const data: ToolStatus = await res.json();
+        if (pollRef.current !== id) return;
         setStatus(data);
 
         if (data.events && data.events.length > 0) {
@@ -112,8 +119,11 @@ function useToolPolling(endpoint: string) {
         }
       } catch {
         // Connection lost — will retry on next interval
+      } finally {
+        busy = false;
       }
     }, 500);
+    pollRef.current = id;
   }, [endpoint, headersRef]);
 
   const stopPolling = useCallback(() => {
