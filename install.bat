@@ -834,15 +834,14 @@ if /i "%HW_PREV%"=="stream" set "HW_CHOICE_DEFAULT=2"
 echo.
 echo Mode de generation pour cette carte ^(4 a 8 Go^) :
 echo   1. Normal
-echo        Le modele est comprime ^(int8^) et charge sur la carte a chaque generation, puis decharge.
-echo        Mesure sur une RTX 5060 8 Go, modele XL Turbo, morceau de 3 minutes : environ 3 a 7 s de calcul du DiT, plus
-echo        4 a 6 s de chargement / dechargement. Aucun reglage. Les morceaux longs peuvent manquer de memoire carte
-echo        pendant le LRC.
+echo        Le modele est comprime ^(int8^) et charge sur la carte a chaque generation, puis decharge ; le VAE et
+echo        l'encodeur de texte aussi. Aucun reglage. Les morceaux longs peuvent manquer de memoire carte pendant le LRC.
 echo   2. Flux
 echo        Le moteur reste sur le processeur et fait passer le modele par la carte, bloc par bloc ; les blocs qui tiennent
-echo        restent sur la carte. Pas de compression : calcul en bf16, comme le modele publie. Mesure sur la meme carte,
-echo        meme duree : environ 9 s pour le DiT XL. Demande environ 10 Go de RAM libre en plus ^(32 Go de RAM conseilles^).
-echo        LoRA possible. Les pochettes IA exigent 6 Go de carte ou plus.
+echo        restent sur la carte. Pas de compression : calcul en bf16, comme le modele publie. Demande environ 10 Go de RAM
+echo        libre en plus ^(32 Go de RAM conseilles^). LoRA possible. Les pochettes IA exigent 6 Go de carte ou plus.
+echo   Mesure sur une RTX 5060 8 Go ^(modele XL Turbo, morceau de 4 minutes, 8 etapes, 10 generations par mode^) :
+echo   environ 40 s par morceau en mode normal, 28 s en mode flux, soit environ 30 %% de moins en flux.
 echo   Les deux modes se changent plus tard sans reinstaller : run.bat --mode normal  ou  run.bat --mode flux
 set "HW_CHOICE="
 set /p "HW_CHOICE=Votre choix [%HW_CHOICE_DEFAULT%] : "

@@ -64,14 +64,14 @@ hw_mode_choice_text() {
 
 Mode de génération pour cette carte (4 à 8 Go) :
   1. Normal
-       Le modèle est compressé (int8) et chargé sur la carte à chaque génération, puis déchargé.
-       Mesuré sur une RTX 5060 8 Go, modèle XL Turbo, morceau de 3 minutes : environ 3 à 7 s de calcul du DiT, plus 4 à 6 s
-       de chargement / déchargement. Aucun réglage. Les morceaux longs peuvent manquer de mémoire carte pendant le LRC.
+       Le modèle est compressé (int8) et chargé sur la carte à chaque génération, puis déchargé ; le VAE et l'encodeur de
+       texte aussi. Aucun réglage. Les morceaux longs peuvent manquer de mémoire carte pendant le LRC.
   2. Flux
        Le moteur reste sur le processeur et fait passer le modèle par la carte, bloc par bloc ; les blocs qui tiennent restent
-       sur la carte. Pas de compression : calcul en bf16, comme le modèle publié. Mesuré sur la même carte, même durée : environ
-       9 s pour le DiT XL. Demande environ 10 Go de RAM libre en plus (32 Go de RAM conseillés). LoRA possible. Les pochettes IA
-       exigent 6 Go de carte ou plus.
+       sur la carte. Pas de compression : calcul en bf16, comme le modèle publié. Demande environ 10 Go de RAM libre en plus
+       (32 Go de RAM conseillés). LoRA possible. Les pochettes IA exigent 6 Go de carte ou plus.
+  Mesuré sur une RTX 5060 8 Go (modèle XL Turbo, morceau de 4 minutes, 8 étapes, 10 générations par mode) : environ 40 s
+  par morceau en mode normal, 28 s en mode flux, soit environ 30 % de moins en flux.
   Les deux modes se changent plus tard sans réinstaller : ./run.sh --mode normal  ou  ./run.sh --mode flux
 TXT
 }

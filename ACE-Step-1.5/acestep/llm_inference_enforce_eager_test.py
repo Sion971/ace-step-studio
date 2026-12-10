@@ -118,5 +118,33 @@ class TestEnforceEagerWhenFlashAttnMissing(unittest.TestCase):
         )
 
 
+try:
+    from acestep.llm_inference import _vllm_graph_notes
+except ImportError:  # before the helper exists, or without the engine's dependencies
+    _vllm_graph_notes = None
+
+
+@unittest.skipIf(LLMHandler is None, f"llm_inference import unavailable: {_IMPORT_ERROR}")
+class TestVllmGraphNotes(unittest.TestCase):
+    """The lines saying why nano-vllm runs without CUDA graphs are about nano-vllm only.
+
+    They used to be logged for every backend: with the PyTorch backend (the Studio's default), "flash_attn not installed:
+    disabling CUDA graph capture" read as a fault, a few lines before "[lm_graph] CUDA graph active".
+    """
+
+    def test_the_pytorch_backend_says_nothing_about_nano_vllm(self):
+        self.assertIsNotNone(_vllm_graph_notes, "acestep.llm_inference._vllm_graph_notes is missing")
+        self.assertEqual(_vllm_graph_notes("pt", has_flash_attn=False, has_triton=False), [])
+
+    def test_nano_vllm_says_why_it_runs_without_cuda_graphs(self):
+        self.assertIsNotNone(_vllm_graph_notes, "acestep.llm_inference._vllm_graph_notes is missing")
+        notes = _vllm_graph_notes("vllm", has_flash_attn=False, has_triton=False)
+        self.assertEqual(len(notes), 2)
+        self.assertIn("flash_attn", notes[0])
+        self.assertIn("nano-vllm", notes[0])
+        self.assertIn("Triton", notes[1])
+        self.assertEqual(_vllm_graph_notes("vllm", has_flash_attn=True, has_triton=True), [])
+
+
 if __name__ == "__main__":
     unittest.main()

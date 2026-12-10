@@ -61,9 +61,16 @@ la pile CUDA 13.0 demande 580 ou plus. Sous 570, aucune pile ne fonctionne : l'i
 dit avant d'installer et demande confirmation pour continuer (voir aussi les planchers du [§33](installation.md#s33)).
 
 **Limites.**
-- `LM_MODEL` et `LM_BACKEND` ne sont **pas** pilotés : le Studio les fixe à `0.6B` / `pt`, et
-  `routes/generate.ts` les code en dur pour l'état affiché. La taille de LM recommandée par
-  ACE-Step pour le palier est notée dans le profil (`HW_ACE_RECOMMENDED_LM`) à titre informatif.
+- **Le modèle de langage (LM) n'est pas choisi par le profil.** Le Studio démarre avec le 0.6B,
+  sauf si `ACE-Step-1.5/.env` en demande un autre : `LM_MODEL=acestep-5Hz-lm-1.7B` (ou
+  `ACESTEP_LM_MODEL_PATH`, celui que documente `.env.example` ; `LM_MODEL` l'emporte si les deux
+  sont là), et `LM_BACKEND` pour le moteur (`pt` par défaut). Voir `services/lm-startup.ts` et
+  `services/pipeline-manager.ts`. Le menu du LM de l'interface change de modèle sans redémarrer,
+  mais ce choix ne survit pas au prochain lancement : pour un choix durable, c'est le `.env`.
+  `HW_DEFAULT_MODEL` choisit le DiT, pas le LM ; la taille de LM recommandée par ACE-Step pour le
+  palier est notée dans le profil (`HW_ACE_RECOMMENDED_LM`) à titre informatif seulement, rien ne
+  la lit au démarrage. Le moteur liste moins de LM que la carte n'en supporte en pratique (palier 3,
+  8 Go : 0.6B seul ; le 1.7B y tourne pourtant) : il avertit, mais charge le modèle demandé.
 - Pour les paliers 3 et 4, garder `xl-turbo-bf16` s'écarte du tableau amont (XL non pris en
   charge sous 12 Go) : c'est le choix du Studio, validé en pratique sur 8 Go.
 - **Téléchargement des modèles.** Il se déclenche au premier lancement, dans ACE-Step

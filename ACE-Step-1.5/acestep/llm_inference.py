@@ -38,6 +38,28 @@ VRAM_SAFE_FREE_GB = 2.0
 OFFLOAD_LEFTOVER_BYTES = 256 * 1024 ** 2  # below this on the card after an LM phase, no garbage collection is needed
 
 
+def _vllm_graph_notes(backend: str, has_flash_attn: bool, has_triton: bool) -> List[str]:
+    """Why nano-vllm will run without CUDA graph capture, for the log; nothing when another backend was asked for.
+
+    Logged for every backend, "flash_attn not installed: disabling CUDA graph capture" read as a fault with the PyTorch
+    backend, which has its own CUDA graph for the language model (lm_cuda_graph) and does not need flash_attn.
+    """
+    if backend != "vllm":
+        return []
+    notes = []
+    if not has_flash_attn:
+        notes.append(
+            "nano-vllm: flash_attn is not installed, so nano-vllm runs without CUDA graph capture "
+            "(its SDPA fallback calls .item() in the paged-cache decode, which graph capture forbids)"
+        )
+    if not has_triton:
+        notes.append(
+            "nano-vllm: Triton is not available, so nano-vllm runs without CUDA graph capture "
+            "(CUDA graphs need torch.compile, which depends on Triton)"
+        )
+    return notes
+
+
 def _warn_if_prerelease_python():
     v = sys.version_info
     if getattr(v, "releaselevel", "final") != "final" and sys.platform.startswith("linux"):
@@ -751,23 +773,14 @@ class LLMHandler:
                 _has_flash_attn = importlib.util.find_spec("flash_attn") is not None
             except Exception:
                 pass
-            if not _has_flash_attn:
-                logger.info(
-                    "flash_attn not installed: disabling CUDA graph capture for nano-vllm "
-                    "(SDPA fallback uses .item() calls in paged-cache decode that are "
-                    "incompatible with CUDA graph capture)"
-                )
             _has_triton = False
             try:
                 import triton  # noqa: F401
                 _has_triton = True
             except ImportError:
                 pass
-            if not _has_triton:
-                logger.info(
-                    "Triton not available: disabling CUDA graph capture for nano-vllm "
-                    "(CUDA graphs require torch.compile which depends on Triton)"
-                )
+            for note in _vllm_graph_notes(backend, has_flash_attn=_has_flash_attn, has_triton=_has_triton):
+                logger.info(note)
             enforce_eager_for_vllm = bool(is_rocm or is_jetson or not _has_flash_attn or not _has_triton)
 
             # Auto-detect best backend on Apple Silicon
