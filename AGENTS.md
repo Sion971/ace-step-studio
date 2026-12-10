@@ -217,3 +217,7 @@ into an MP4 by ffmpeg on the server (no effect, no frame drawn in the browser).
 - [ ] Progress bar for generation (predict() is blocking in Gradio)
 - [ ] torchao INT8 quantization crashes after 7-8 GPU↔CPU offload cycles (AffineQuantizedTensor memory corruption)
 - [ ] macOS support (Windows and Linux are supported)
+
+## Commits
+
+Do not add `Co-Authored-By`, `Claude-Session` or "Generated with Claude Code" lines to commit messages or pull request descriptions.
