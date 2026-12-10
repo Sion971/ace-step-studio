@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { ShareModal, ModalSlot } from './lazyModals';
 import { getModelDisplayName } from '../utils/modelNames';
 import { Song } from '../types';
 import type { TranslationKey } from '../i18n/translations';
@@ -6,7 +7,6 @@ import { Play, MoreHorizontal, ListPlus, Pause, Search, Filter, Check, Globe, Lo
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { SongDropdownMenu } from './SongDropdownMenu';
-import { ShareModal } from './ShareModal';
 import { AlbumCover } from './AlbumCover';
 import { songsApi } from '../services/api';
 
@@ -988,11 +988,15 @@ const SongItem: React.FC<SongItemProps> = ({
             </div>
         </div>
 
-        <ShareModal
-            isOpen={shareModalOpen}
-            onClose={() => setShareModalOpen(false)}
-            song={song}
-        />
+        {shareModalOpen && (
+            <ModalSlot>
+                <ShareModal
+                    isOpen={shareModalOpen}
+                    onClose={() => setShareModalOpen(false)}
+                    song={song}
+                />
+            </ModalSlot>
+        )}
         </>
     );
 };

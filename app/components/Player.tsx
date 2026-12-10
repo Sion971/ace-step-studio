@@ -1,11 +1,11 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { ShareModal, ModalSlot } from './lazyModals';
 import { Song } from '../types';
 import { Play, Pause, SkipBack, SkipForward, Repeat, Shuffle, Download, Heart, MoreVertical, Volume2, VolumeX, Maximize2, Repeat1, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useResponsive } from '../context/ResponsiveContext';
 import { useI18n } from '../context/I18nContext';
 import { SongDropdownMenu } from './SongDropdownMenu';
-import { ShareModal } from './ShareModal';
 import { downloadSongAudio } from '../utils/downloadSong';
 import { AlbumCover } from './AlbumCover';
 
@@ -308,11 +308,15 @@ export const Player: React.FC<PlayerProps> = ({
                         </div>
                     )}
 
-                    <ShareModal
-                        isOpen={shareModalOpen}
-                        onClose={() => setShareModalOpen(false)}
-                        song={currentSong}
-                    />
+                    {shareModalOpen && (
+                        <ModalSlot>
+                            <ShareModal
+                                isOpen={shareModalOpen}
+                                onClose={() => setShareModalOpen(false)}
+                                song={currentSong}
+                            />
+                        </ModalSlot>
+                    )}
                 </div>
             );
         }
@@ -607,11 +611,15 @@ export const Player: React.FC<PlayerProps> = ({
                     </div>
                 </div>
 
-                <ShareModal
-                    isOpen={shareModalOpen}
-                    onClose={() => setShareModalOpen(false)}
-                    song={currentSong}
-                />
+                {shareModalOpen && (
+                    <ModalSlot>
+                        <ShareModal
+                            isOpen={shareModalOpen}
+                            onClose={() => setShareModalOpen(false)}
+                            song={currentSong}
+                        />
+                    </ModalSlot>
+                )}
             </div>
         );
     }
@@ -815,11 +823,15 @@ export const Player: React.FC<PlayerProps> = ({
                 </div>
             </div>
 
-            <ShareModal
-                isOpen={shareModalOpen}
-                onClose={() => setShareModalOpen(false)}
-                song={currentSong}
-            />
+            {shareModalOpen && (
+                <ModalSlot>
+                    <ShareModal
+                        isOpen={shareModalOpen}
+                        onClose={() => setShareModalOpen(false)}
+                        song={currentSong}
+                    />
+                </ModalSlot>
+            )}
         </div>
     );
 };

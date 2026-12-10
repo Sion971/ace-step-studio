@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { LoudnessNormalizationModal, StemSeparationModal, ModalSlot } from './lazyModals';
 import { Song } from '../types';
 import { useI18n } from '../context/I18nContext';
-import { StemSeparationModal } from './StemSeparationModal';
-import { LoudnessNormalizationModal } from './LoudnessNormalizationModal';
 import {
     Video,
     Edit3,
@@ -278,18 +277,22 @@ export const SongDropdownMenu: React.FC<SongDropdownMenuProps> = ({
         </div>
         )}
         {showStemModal && song.audioUrl && (
-            <StemSeparationModal
-                audioUrl={song.audioUrl}
-                songTitle={song.title}
-                onClose={() => setShowStemModal(false)}
-            />
+            <ModalSlot>
+                <StemSeparationModal
+                    audioUrl={song.audioUrl}
+                    songTitle={song.title}
+                    onClose={() => setShowStemModal(false)}
+                />
+            </ModalSlot>
         )}
         {showLoudnormModal && song.audioUrl && (
-            <LoudnessNormalizationModal
-                audioUrl={song.audioUrl}
-                songTitle={song.title}
-                onClose={() => setShowLoudnormModal(false)}
-            />
+            <ModalSlot>
+                <LoudnessNormalizationModal
+                    audioUrl={song.audioUrl}
+                    songTitle={song.title}
+                    onClose={() => setShowLoudnormModal(false)}
+                />
+            </ModalSlot>
         )}
         </>
     );

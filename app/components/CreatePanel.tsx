@@ -1,8 +1,8 @@
 import { CreateModeSwitch, hasNothingToSend, readCreateView, saveCreateView, type CreateView } from './CreateModeSwitch';
+import { AudioAnalysisDialog, AudioLibraryModal, ModalSlot } from './lazyModals';
 import { LoraPanel } from './LoraPanel';
 import { VocalSettings } from './VocalSettings';
 import type { CotDebugTogglesValues } from './CotDebugToggles';
-import { AudioLibraryModal } from './AudioLibraryModal';
 import { useFavoriteStyle } from './SavedStylesButtons';
 import { emptyStyleUse } from '../utils/emptyStyle';
 import { VoiceRecorder } from './VoiceRecorder';
@@ -28,7 +28,6 @@ import type { SongDraft } from '../services/llm/types';
 import { aiCoverStorage } from '../services/cover/settings';
 import { formatTimeSignature } from '../services/timeSignature';
 import { cleanText } from '../utils/cleanText';
-import { AudioAnalysisDialog } from './AudioAnalysisDialog';
 import { isDurationLockedBySource, type CoverMeta } from './coverPrefill';
 import { type AudioModeId } from './audioModes';
 import { buildGenerationPayload, songFields, type JobSlot, type PayloadState } from './generationPayload';
@@ -1130,37 +1129,41 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       </div>
 
       {analysisTarget && token && (
-        <AudioAnalysisDialog
-          audioUrl={analysisTarget.url}
-          title={analysisTarget.title}
-          token={token}
-          filled={{ caption: Boolean(style.trim()), lyrics: Boolean(cleanText(lyrics)), bpm: bpm > 0, keyScale: Boolean(keyScale), timeSignature: Boolean(timeSignature), duration: duration > 0 }}
-          setters={{ setStyle, setLyrics, setBpm, setKeyScale, setTimeSignature, setDuration, setVocalLanguage }}
-          onSaved={() => { onReferenceTracksChanged?.(); void fetchReferenceTracks(); }}
-          autoOpen={analysisAuto}
-          onAutoOpenChange={changeAnalysisAuto}
-          onClose={() => setAnalysisTarget(null)}
-        />
+        <ModalSlot>
+          <AudioAnalysisDialog
+            audioUrl={analysisTarget.url}
+            title={analysisTarget.title}
+            token={token}
+            filled={{ caption: Boolean(style.trim()), lyrics: Boolean(cleanText(lyrics)), bpm: bpm > 0, keyScale: Boolean(keyScale), timeSignature: Boolean(timeSignature), duration: duration > 0 }}
+            setters={{ setStyle, setLyrics, setBpm, setKeyScale, setTimeSignature, setDuration, setVocalLanguage }}
+            onSaved={() => { onReferenceTracksChanged?.(); void fetchReferenceTracks(); }}
+            autoOpen={analysisAuto}
+            onAutoOpenChange={changeAnalysisAuto}
+            onClose={() => setAnalysisTarget(null)}
+          />
+        </ModalSlot>
       )}
 
       {showAudioModal && (
-        <AudioLibraryModal
-          target={audioModalTarget}
-          initialTab={audioModalTab}
-          tracks={referenceTracks}
-          isLoading={isLoadingTracks}
-          createdSongs={createdSongs}
-          userId={user?.id}
-          isUploading={isUploadingModalTarget}
-          isTranscribing={isTranscribingReference}
-          uploadError={uploadError}
-          onUpload={(file) => void uploadReferenceTrack(file)}
-          onCancelTranscription={cancelTranscription}
-          onDelete={deleteReferenceTrack}
-          onUse={useReferenceTrack}
-          onDurationKnown={recordTrackDuration}
-          onClose={() => setShowAudioModal(false)}
-        />
+        <ModalSlot>
+          <AudioLibraryModal
+            target={audioModalTarget}
+            initialTab={audioModalTab}
+            tracks={referenceTracks}
+            isLoading={isLoadingTracks}
+            createdSongs={createdSongs}
+            userId={user?.id}
+            isUploading={isUploadingModalTarget}
+            isTranscribing={isTranscribingReference}
+            uploadError={uploadError}
+            onUpload={(file) => void uploadReferenceTrack(file)}
+            onCancelTranscription={cancelTranscription}
+            onDelete={deleteReferenceTrack}
+            onUse={useReferenceTrack}
+            onDurationKnown={recordTrackDuration}
+            onClose={() => setShowAudioModal(false)}
+          />
+        </ModalSlot>
       )}
 
       {/* Footer Create Button */}

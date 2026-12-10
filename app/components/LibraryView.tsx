@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
+import { ShareModal, ModalSlot } from './lazyModals';
 import { Song, Playlist } from '../types';
 import { Heart, Plus, Music, Play, MoreHorizontal, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { SongDropdownMenu } from './SongDropdownMenu';
-import { ShareModal } from './ShareModal';
 import { AlbumCover } from './AlbumCover';
 import { useI18n } from '../context/I18nContext';
 
@@ -358,12 +358,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                  </div>
              )}
         </div>
-        {shareSong && (
-            <ShareModal
-                isOpen={shareModalOpen}
-                onClose={() => { setShareModalOpen(false); setShareSong(null); }}
-                song={shareSong}
-            />
+        {shareSong && shareModalOpen && (
+            <ModalSlot>
+                <ShareModal
+                    isOpen={shareModalOpen}
+                    onClose={() => { setShareModalOpen(false); setShareSong(null); }}
+                    song={shareSong}
+                />
+            </ModalSlot>
         )}
         </>
     );

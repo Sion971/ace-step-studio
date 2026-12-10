@@ -12,10 +12,10 @@
  * ==========================================================================*/
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { LoraCatalogModal, ModalSlot } from './lazyModals';
 import { Sliders, ChevronDown, Library, Check, Copy } from 'lucide-react';
 import { generateApi } from '../services/api';
 import { EditableSlider } from './EditableSlider';
-import { LoraCatalogModal } from './LoraCatalogModal';
 import { isTurboModel } from '../utils/modelNames';
 import { loraHubApi, recommendedParts, scaleFor, trainedParts, type InstalledLoraDto } from '../services/loraHub';
 import type { TranslationKey } from '../i18n/translations';
@@ -470,15 +470,17 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
       )}
 
       {showCatalog && (
-        <LoraCatalogModal
-          token={token}
-          onClose={() => setShowCatalog(false)}
-          onUse={handleUseInstalled}
-          onInstalled={() => {
-            refreshAvailableLoras();
-            refreshInstalledInfo();
-          }}
-        />
+        <ModalSlot>
+          <LoraCatalogModal
+            token={token}
+            onClose={() => setShowCatalog(false)}
+            onUse={handleUseInstalled}
+            onInstalled={() => {
+              refreshAvailableLoras();
+              refreshInstalledInfo();
+            }}
+          />
+        </ModalSlot>
       )}
     </>
   );

@@ -2,6 +2,8 @@ import { totalGenerationSlots } from './services/jobCount';
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 // Pages not shown at start load when first opened (components/lazyPages.ts).
 import { LibraryView, UserProfile, PlaylistDetail, SongProfile, SearchPage, TrainingPanel, ToolsPanel, NewsPage, StudioPage } from './components/lazyPages';
+// Windows opened on demand load when first opened too (components/lazyModals.tsx).
+import { VideoGeneratorModal, CoverRegenModal, SettingsModal, ModalSlot, useOpenedOnce } from './components/lazyModals';
 
 import { Sidebar } from './components/Sidebar';
 import { CreatePanel } from './components/CreatePanel';
@@ -17,10 +19,7 @@ import { useStudioLinks } from './components/useStudioLinks';
 import { usePlaylistModals } from './components/usePlaylistModals';
 import { Player } from './components/Player';
 import { CreatePlaylistModal, AddToPlaylistModal } from './components/PlaylistModals';
-import { VideoGeneratorModal } from './components/VideoGeneratorModal';
-import { CoverRegenModal } from './components/CoverRegenModal';
 import { UsernameModal } from './components/UsernameModal';
-import { SettingsModal } from './components/SettingsModal';
 import { Song } from './types';
 // Resizable panel hook
 function useResizablePanel(key: string, defaultWidth: number, min: number, max: number, direction: 'left' | 'right' = 'left') {
@@ -138,6 +137,7 @@ function AppContent() {
 
   // Video Modal
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
+  const videoModalOpened = useOpenedOnce(isVideoModalOpen);
   const [songForVideo, setSongForVideo] = useState<Song | null>(null);
 
   // Cover regen modal — manual AI / upload entry from SongList row
@@ -146,6 +146,7 @@ function AppContent() {
 
   // Settings Modal
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const settingsModalOpened = useOpenedOnce(showSettingsModal);
 
 
   // Reuse State
@@ -744,34 +745,45 @@ function AppContent() {
         onClose={closeToast}
         duration={toast.type === 'error' ? 8000 : 3000}
       />
-      <VideoGeneratorModal
-        isOpen={isVideoModalOpen}
-        onClose={() => setIsVideoModalOpen(false)}
-        song={songForVideo}
-        onGenerateCover={openCoverRegen}
-      />
+      {/* Mounted at its first opening, then kept: it remembers its settings from one opening to the next. */}
+      {videoModalOpened && (
+        <ModalSlot>
+          <VideoGeneratorModal
+            isOpen={isVideoModalOpen}
+            onClose={() => setIsVideoModalOpen(false)}
+            song={songForVideo}
+            onGenerateCover={openCoverRegen}
+          />
+        </ModalSlot>
+      )}
       {/* Cover regen modal — only mounted while a song is selected for regen.
           Unmounting on close revokes blob URLs (see CoverRegenModal cleanup
           effect) so generated previews don't leak across modal opens. */}
       {songForCoverRegen && token && (
-        <CoverRegenModal
-          song={songForCoverRegen}
-          token={token}
-          onClose={() => setSongForCoverRegen(null)}
-          onCoverSaved={applyCoverUpdate}
-        />
+        <ModalSlot>
+          <CoverRegenModal
+            song={songForCoverRegen}
+            token={token}
+            onClose={() => setSongForCoverRegen(null)}
+            onCoverSaved={applyCoverUpdate}
+          />
+        </ModalSlot>
       )}
       <UsernameModal
         isOpen={showUsernameModal}
         onSubmit={handleUsernameSubmit}
       />
-      <SettingsModal
-        isOpen={showSettingsModal}
-        onClose={() => setShowSettingsModal(false)}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onNavigateToProfile={handleNavigateToProfile}
-      />
+      {settingsModalOpened && (
+        <ModalSlot>
+          <SettingsModal
+            isOpen={showSettingsModal}
+            onClose={() => setShowSettingsModal(false)}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onNavigateToProfile={handleNavigateToProfile}
+          />
+        </ModalSlot>
+      )}
 
       {/* Mobile Details Modal */}
       {showMobileDetails && selectedSong && (

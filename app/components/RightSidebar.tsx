@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ShareModal, StemSeparationModal, ModalSlot } from './lazyModals';
 import { Song } from '../types';
 import { Heart, Share2, Play, Pause, X, Copy, MoreVertical, Download, Repeat, Video, Music, Link as LinkIcon, Edit3, Layers, ChevronDown, ClipboardCopy, ImagePlus, AudioLines, Bookmark, BookmarkCheck } from 'lucide-react';
 import { songsApi, savedStylesApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { SongDropdownMenu } from './SongDropdownMenu';
-import { ShareModal } from './ShareModal';
 import { downloadSongAudio } from '../utils/downloadSong';
-import { StemSeparationModal } from './StemSeparationModal';
 import { AlbumCover } from './AlbumCover';
 import { formatTimeSignature } from '../services/timeSignature';
 import { openInStudio, songItem } from './openInStudio';
@@ -722,19 +721,23 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                 </div>
             </div>
 
-            {song && (
-                <ShareModal
-                    isOpen={shareModalOpen}
-                    onClose={() => setShareModalOpen(false)}
-                    song={song}
-                />
+            {song && shareModalOpen && (
+                <ModalSlot>
+                    <ShareModal
+                        isOpen={shareModalOpen}
+                        onClose={() => setShareModalOpen(false)}
+                        song={song}
+                    />
+                </ModalSlot>
             )}
             {showStemModal && song?.audioUrl && (
-                <StemSeparationModal
-                    audioUrl={song.audioUrl}
-                    songTitle={song.title}
-                    onClose={() => setShowStemModal(false)}
-                />
+                <ModalSlot>
+                    <StemSeparationModal
+                        audioUrl={song.audioUrl}
+                        songTitle={song.title}
+                        onClose={() => setShowStemModal(false)}
+                    />
+                </ModalSlot>
             )}
         </div>
     );
