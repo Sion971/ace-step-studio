@@ -268,6 +268,9 @@ describe('the model menu and the memory of the card', () => {
     localStorage.setItem('language', 'fr');
     await mount(served(['acestep-v15-xl-turbo-bf16'], 'acestep-v15-xl-turbo-bf16'));
     await click(trigger());
+    // French is loaded on demand (i18n/translations.ts): on a busy machine it came after the fixed wait, and the test read
+    // the English text. It waits for the language instead (up to 5 s).
+    for (let waited = 0; waited < 5000 && !q('model-menu-toggle-more')?.textContent?.startsWith('Afficher'); waited += 20) await settle(16);
     expect(q('model-menu-toggle-more')!.textContent).toBe('Afficher les modèles qui demandent plus de VRAM (3)');
     await click(q('model-menu-toggle-more'));
     expect(q('model-vram-note-acestep-v15-xl-turbo')!.textContent).toBe('Demande 12 Go de VRAM (vous en avez 8 Go)');
