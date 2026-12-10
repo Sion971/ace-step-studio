@@ -10,6 +10,9 @@ import { lmOnDiskFrom } from '../services/lmSwitch';
 import { watchEngineLimits, pickMaxDuration } from '../services/engineLimits';
 import type { FetchedModel, ModelLoadingState } from './ModelMenu';
 import type { LmState } from './useLmState';
+import { useI18n } from '../context/I18nContext';
+import { getModelDisplayName } from '../utils/modelNames';
+import { isStillChosen } from '../services/modelChoice';
 
 /** A poll request without an answer after this long is given up (the engine counts as unreachable). */
 const POLL_TIMEOUT_MS = 8000;
@@ -127,9 +130,9 @@ export function useEngineModel({ lm, selectModel, isGenerating }: Options) {
         { const onDisk = lmOnDiskFrom(data.lm_models); if (onDisk) lmRef.current.setLmOnDisk(onDisk); }
         if (models.length > 0) {
           setFetchedModels(models);
-          // Always sync to the backend's active model
+          // Sync to the backend's active model, unless a download or a switch is under way (its model is the one shown)
           const active = models.find((m: any) => m.is_active);
-          if (active && active.name !== selectedModelRef.current) {
+          if (active && active.name !== selectedModelRef.current && !modelSwitchStatusRef.current) {
             localStorage.setItem('ace-model', active.name);
             selectModelRef.current(active.name);
           }
@@ -141,6 +144,54 @@ export function useEngineModel({ lm, selectModel, isGenerating }: Options) {
   }, []);
 
   useEffect(() => { void refreshModels(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A download from the model menu runs on the server, past this panel (left for another tab, or the page reloaded): when
+  // the panel opens, it asks whether one is under way, shows it with how far it is (the menu stays closed meanwhile),
+  // and asks again every 2 s until it ends. The model being downloaded stays the one shown if this page picked it.
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
+  useEffect(() => {
+    let showing = false;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    let stopped = false;
+    const check = async () => {
+      try {
+        const res = await fetch('/api/generate/download-status');
+        if (!res.ok || stopped) return;
+        const { downloads } = await res.json() as { downloads?: Array<{ model: string; percent: number | null }> };
+        const job = downloads?.[0];
+        if (job) {
+          const text = tRef.current('downloadingModelNamed').replace('{{name}}', () => getModelDisplayName(job.model));
+          const status = job.percent === null ? text : `${text} ${job.percent}%`;
+          modelSwitchStatusRef.current = status;
+          setModelSwitchStatus(status);
+          if (!showing && isStillChosen(job.model) && selectedModelRef.current !== job.model) {
+            localStorage.setItem('ace-model', job.model);
+            selectModelRef.current(job.model);
+          }
+          showing = true;
+          if (!timer) timer = setInterval(() => { void check(); }, 2000);
+        } else {
+          if (timer) clearInterval(timer);
+          timer = null;
+          if (showing) {
+            showing = false;
+            modelSwitchStatusRef.current = null;
+            setModelSwitchStatus(null);
+            void refreshModels();
+          }
+        }
+      } catch {
+        // Server unreachable: the engine poll says so; asked again at the next check, if one is set
+      }
+    };
+    void check();
+    return () => {
+      stopped = true;
+      if (timer) clearInterval(timer);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Re-fetch models after generation completes to update active model
   const prevIsGeneratingRef = useRef(isGenerating);

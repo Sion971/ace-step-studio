@@ -13,6 +13,7 @@ import { blockWhileTraining } from '../middleware/training-busy.js';
 import { wantsFavoriteStyle } from '../services/empty-style.js';
 import { favoriteStyleText } from './saved-styles.js';
 import { LISTED_DIT_MODELS, LISTED_LM_MODELS, downloadPlan, isDownloadableModel, isLmModel } from '../services/model-downloads.js';
+import { modelDownloads, type DownloadEvent } from '../services/model-download-jobs.js';
 import {
   generateMusicViaAPI,
   getJobStatus,
@@ -1266,7 +1267,14 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
   }
 });
 
-// Download model with SSE progress
+// The downloads under way (model menu), with the last percentage seen: a page that comes back shows them again.
+router.get('/download-status', (_req, res: Response) => {
+  res.json({ downloads: modelDownloads.running() });
+});
+
+// Download model with SSE progress. The download belongs to the server (services/model-download-jobs.ts): one per model,
+// a second request follows the one under way, and a request that ends (tab change, reload, closed page) no longer
+// stops it.
 router.get('/download-model', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   const model = req.query.model as string;
   if (!model) {
@@ -1279,19 +1287,25 @@ router.get('/download-model', authMiddleware, async (req: AuthenticatedRequest, 
     return;
   }
 
-  const ACESTEP_DIR = process.env.ACESTEP_PATH || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../ACE-Step-1.5');
-  const modelDir = path.join(ACESTEP_DIR, 'checkpoints', model);
-  const plan = downloadPlan(model, path.join(ACESTEP_DIR, 'checkpoints'))!;
-
   // SSE headers
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders();
 
-  const send = (data: any) => res.write(`data: ${JSON.stringify(data)}\n\n`);
+  const stopFollowing = modelDownloads.follow(model, runModelDownload, (event) => {
+    if (res.writableEnded) return;
+    res.write(`data: ${JSON.stringify(event)}\n\n`);
+    if (event.status === 'done' || event.status === 'error') res.end();
+  });
+  req.on('close', stopFollowing);
+});
 
-  send({ status: 'downloading', model, message: `Downloading ${model}...` });
+/** Downloads a model of the menu with huggingface-cli, then puts its files in place; reports through `send`. */
+async function runModelDownload(model: string, send: (event: DownloadEvent) => void): Promise<void> {
+  const ACESTEP_DIR = process.env.ACESTEP_PATH || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../ACE-Step-1.5');
+  const modelDir = path.join(ACESTEP_DIR, 'checkpoints', model);
+  const plan = downloadPlan(model, path.join(ACESTEP_DIR, 'checkpoints'))!;
 
   // Download via huggingface-cli (same as all other models, with progress bar)
   const { spawn } = await import('child_process');
@@ -1304,17 +1318,17 @@ router.get('/download-model', authMiddleware, async (req: AuthenticatedRequest, 
 
   proc.stdout?.on('data', (chunk: Buffer) => {
     const line = chunk.toString().trim();
-    if (line) send({ status: 'progress', message: line });
+    if (line) send({ status: 'progress', model, message: line });
   });
   proc.stderr?.on('data', (chunk: Buffer) => {
     const line = chunk.toString().trim();
-    if (line && !line.includes('Warning')) send({ status: 'progress', message: line });
+    if (line && !line.includes('Warning')) send({ status: 'progress', model, message: line });
   });
+  proc.on('error', (err) => send({ status: 'error', model, message: `Download failed: ${err.message}` }));
   proc.on('close', async (code) => {
     // A language model needs none of the post-processing below, which is made for DiT models (it would copy the config of the XL SFT into a folder that lacks one).
     if (code === 0 && isLmModel(model)) {
       send({ status: 'done', model, message: 'Download complete' });
-      res.end();
       return;
     }
     if (code === 0) {
@@ -1326,7 +1340,7 @@ router.get('/download-model', authMiddleware, async (req: AuthenticatedRequest, 
           mkdirSync(modelDir, { recursive: true });
           for (const f of readdirSync(plan.moveFrom)) renameSync(path.join(plan.moveFrom, f), path.join(modelDir, f));
           rmSync(plan.staging, { recursive: true, force: true });
-          send({ status: 'progress', message: `Moved to checkpoints/${model}` });
+          send({ status: 'progress', model, message: `Moved to checkpoints/${model}` });
         }
         // Rename a single .safetensors to model.safetensors if needed. Never a shard of a sharded model: its index names every
         // shard, and renaming the first one would break the model.
@@ -1334,7 +1348,7 @@ router.get('/download-model', authMiddleware, async (req: AuthenticatedRequest, 
           const files = readdirSync(modelDir).filter(f => f.endsWith('.safetensors'));
           if (files.length > 0) {
             renameSync(path.join(modelDir, files[0]), path.join(modelDir, 'model.safetensors'));
-            send({ status: 'progress', message: `Renamed ${files[0]} → model.safetensors` });
+            send({ status: 'progress', model, message: `Renamed ${files[0]} → model.safetensors` });
           }
         }
         // Copy config.json from xl-sft if missing
@@ -1344,22 +1358,19 @@ router.get('/download-model', authMiddleware, async (req: AuthenticatedRequest, 
             const src = path.join(refDir, fname);
             if (existsSync(src)) {
               copyFileSync(src, path.join(modelDir, fname));
-              send({ status: 'progress', message: `Copied ${fname} from xl-sft` });
+              send({ status: 'progress', model, message: `Copied ${fname} from xl-sft` });
             }
           }
         }
       } catch (e) {
-        send({ status: 'progress', message: `Post-process warning: ${e}` });
+        send({ status: 'progress', model, message: `Post-process warning: ${e}` });
       }
       send({ status: 'done', model, message: 'Download complete' });
     } else {
       send({ status: 'error', model, message: `Download failed (exit ${code})` });
     }
-    res.end();
   });
-
-  req.on('close', () => proc.kill());
-});
+}
 
 router.get('/models', async (_req, res: Response) => {
   try {

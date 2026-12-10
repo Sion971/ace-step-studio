@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { isStillChosen, noteModelChoice } from '../services/modelChoice';
 import { useI18n } from '../context/I18nContext';
 import { getModelDisplayName, MODEL_INFO } from '../utils/modelNames';
 import { fillTemplate } from '../utils/fillTemplate';
@@ -158,6 +159,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
       return;
     }
     const prevModel = selectedModel;
+    noteModelChoice(modelId);
     setSwitchError(null);
     selectModel(modelId, { keepSettings });
     localStorage.setItem('ace-model', modelId);
@@ -195,6 +197,8 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
         fetch('/api/generate/models').then(r => r.json()).then(d => {
           if (d.models) setFetchedModels(d.models);
         });
+        // Another model picked meanwhile (in a Create panel opened again): this one stays on the disk, not loaded.
+        if (!isStillChosen(modelId)) return;
       } catch {
         setModelSwitchStatus(null);
         reportFailure(fillTemplate(t('modelDownloadFailed'), { name: getModelDisplayName(modelId) }));

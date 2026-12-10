@@ -18,6 +18,7 @@ vi.mock('../services/lmSwitch', async (importOriginal) => ({
 }));
 
 import { CreatePanel } from './CreatePanel';
+import { noteModelChoice } from '../services/modelChoice';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -32,6 +33,8 @@ let server: {
   status: Record<string, unknown>;
   models: Record<string, unknown>;
   limits: Record<string, unknown>;
+  /** Downloads under way on the server (GET /download-status). */
+  downloads: Array<{ model: string; percent: number | null }>;
 };
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -40,12 +43,16 @@ let hang = false;
 /** The models list does not answer (the server scanning a slow disk), while the state does. */
 let hangModels = false;
 let releaseHang: () => void = () => {};
+/** The models list answers only when released (a list slower than the download status). */
+let slowModels: Array<() => void> | null = null;
 const calls = (part: string) => (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(([u]) => String(u).includes(part)).length;
 
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  noteModelChoice(null);
+  slowModels = null;
   localStorage.clear();
   localStorage.setItem('ace-style', 'piano ballad');
   server = {
@@ -53,6 +60,7 @@ beforeEach(() => {
     status: { state: 'ready', activeModel: TURBO, connected: true, activeLmModel: '', activeLmBackend: 'pt' },
     models: { models: [{ name: TURBO, is_active: true, is_preloaded: true }], lm_models: [{ name: LM17, downloaded: true }, { name: LM06, downloaded: true }] },
     limits: { max_duration_with_lm: 600, max_duration_without_lm: 300 },
+    downloads: [],
   };
   applyLmSettings.mockReset();
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
@@ -72,6 +80,7 @@ beforeEach(() => {
       return json(server.status);
     }
     if (u.includes('/api/generate/models')) {
+      if (slowModels) return new Promise<Response>((resolve) => slowModels!.push(() => resolve(json(server.models))));
       if (hangModels) {
         return new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
@@ -80,6 +89,7 @@ beforeEach(() => {
       return json(server.models);
     }
     if (u.includes('/api/generate/limits')) return json(server.limits);
+    if (u.includes('/api/generate/download-status')) return json({ downloads: server.downloads });
     return json({});
   }));
   container = document.createElement('div');
@@ -294,3 +304,50 @@ describe('OpenRouter', () => {
   });
 });
 
+
+describe('a model download under way when the panel opens (the user left the Create tab and came back, or reloaded)', () => {
+  const XLSFT = 'acestep-v15-xl-sft';
+  const shown = () => container.querySelector('[data-testid="model-switch-status"]')?.textContent ?? null;
+
+  it('shows again, with how far it is, then goes when the download ends', async () => {
+    server.downloads = [{ model: XLSFT, percent: 45 }];
+    await render();
+    expect(shown()).toBe('Downloading XL SFT... 45%');
+    server.downloads = [{ model: XLSFT, percent: 80 }];
+    await poll();
+    expect(shown()).toBe('Downloading XL SFT... 80%');
+    server.downloads = [];
+    await poll();
+    expect(shown()).toBeNull();
+  });
+
+  it('keeps the model being downloaded as the chosen one when this page chose it, though the engine still runs another', async () => {
+    noteModelChoice(XLSFT);
+    server.downloads = [{ model: XLSFT, percent: null }];
+    const onGenerate = await render();
+    await poll();
+    expect(shown()).toBe('Downloading XL SFT...');
+    expect(await generate(onGenerate)).toMatchObject({ ditModel: XLSFT });
+  });
+
+  it('a models list answering after the download status does not take the chosen model back to the engine\'s', async () => {
+    noteModelChoice(XLSFT);
+    server.downloads = [{ model: XLSFT, percent: 5 }];
+    slowModels = [];
+    const onGenerate = await render();
+    expect(shown()).toBe('Downloading XL SFT... 5%');
+    const pending = slowModels;
+    slowModels = null;
+    await act(async () => { pending.forEach((release) => release()); });
+    await flush();
+    expect(await generate(onGenerate)).toMatchObject({ ditModel: XLSFT });
+  });
+
+  it('after a reload (no choice known in the page), shows the download but keeps the model the engine runs', async () => {
+    server.downloads = [{ model: XLSFT, percent: 10 }];
+    const onGenerate = await render();
+    await poll();
+    expect(shown()).toBe('Downloading XL SFT... 10%');
+    expect(await generate(onGenerate)).toMatchObject({ ditModel: TURBO });
+  });
+});

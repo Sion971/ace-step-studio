@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../context/I18nContext';
 import { ModelMenu, type FetchedModel } from './ModelMenu';
+import { noteModelChoice } from '../services/modelChoice';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -30,6 +31,7 @@ describe('the model menu and the memory of the card', () => {
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem('language', 'en');
+    noteModelChoice(null);
     calls = [];
     selectModel.mockReset();
     setFetchedModels.mockReset();
@@ -227,6 +229,39 @@ describe('the model menu and the memory of the card', () => {
     await settle(60);
     const shown = setModelSwitchStatus.mock.calls.map(([status]) => status).filter((status): status is string => typeof status === 'string');
     expect(shown).toContain('Downloading Turbo... 45%');
+  });
+
+  it('a download that ends after another model was chosen (in a Create panel opened again) is not loaded', async () => {
+    let finish: () => void = () => {};
+    const base = (globalThis.fetch as unknown as (input: string, init?: RequestInit) => Promise<Response>);
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      if (String(input).startsWith('/api/generate/download-model')) {
+        calls.push({ url: String(input), init });
+        const encoder = new TextEncoder();
+        return new Response(new ReadableStream({ start(c) {
+          c.enqueue(encoder.encode('data: {"status":"downloading"}\n\n'));
+          finish = () => { c.enqueue(encoder.encode('data: {"status":"done"}\n\n')); c.close(); };
+        } }), { status: 200 });
+      }
+      return base(input, init);
+    }));
+    await mount(served(['acestep-v15-xl-turbo-bf16'], 'acestep-v15-xl-turbo-bf16'), 'acestep-v15-xl-turbo-bf16', 'tok');
+    await click(trigger());
+    await click(q('model-option-acestep-v15-turbo'));
+    await settle(20);
+    noteModelChoice('acestep-v15-xl-base-bf16'); // chosen meanwhile, elsewhere
+    finish();
+    await settle(60);
+    expect(calls.some(c => c.url.includes('/switch-model'))).toBe(false);
+    expect(setModelSwitchStatus).toHaveBeenLastCalledWith(null);
+  });
+
+  it('a download that ends while its model is still the chosen one is loaded', async () => {
+    await mount(served(['acestep-v15-xl-turbo-bf16'], 'acestep-v15-xl-turbo-bf16'), 'acestep-v15-xl-turbo-bf16', 'tok');
+    await click(trigger());
+    await click(q('model-option-acestep-v15-turbo'));
+    await settle(60);
+    expect(calls.some(c => c.url.includes('/switch-model'))).toBe(true);
   });
 
   it('speaks the user\'s language: French, with "vous"', async () => {
