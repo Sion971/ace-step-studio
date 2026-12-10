@@ -24,6 +24,12 @@ describe('texts of the model menu', () => {
       }
     });
 
+    it(`${name} says BF16 for every merge, like the other BF16 models (the merges are all saved in bf16)`, () => {
+      for (const key of ['modelDescMerge', 'modelDescMergeBaseTurbo', 'modelDescMergeBaseTurbo2B']) {
+        expect(table[key], `${name}: ${key}`).toContain('BF16');
+      }
+    });
+
     it(`${name} keeps the same {{markers}} as English`, () => {
       for (const key of KEYS) expect(markers(table[key]), `${name}: ${key}`).toBe(markers(en[key]));
     });
