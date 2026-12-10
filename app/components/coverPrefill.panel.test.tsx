@@ -100,6 +100,10 @@ describe('Cover source loaded from the library or by drag', () => {
     await act(async () => { buttons().find(b => b.textContent?.startsWith(en.audioModeCover))!.click(); });
     await act(async () => { buttons().find(b => b.textContent?.trim() === en.addAudio)!.click(); });
     await act(async () => { buttons().find(b => b.textContent?.trim() === en.fromLibrary)!.click(); });
+    // The library window loads its file when first opened (lazyModals): wait for it (up to 5 s), not a fixed time.
+    for (let waited = 0; waited < 5000 && !buttons().some(b => b.textContent?.trim() === en.createdTab); waited += 20) {
+      await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    }
     await act(async () => { buttons().find(b => b.textContent?.trim() === en.createdTab)!.click(); });
     expect(container.querySelector('.fixed.inset-0.z-\\[120\\]')).not.toBeNull();
     await act(async () => { buttons().find(b => b.textContent?.trim() === en.useTrack)!.click(); });

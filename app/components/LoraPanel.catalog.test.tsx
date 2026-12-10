@@ -59,6 +59,10 @@ describe('LoraPanel and the catalog', () => {
     for (let waited = 0; waited <= ms; waited += 4) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 4)); });
   };
   const q = (id: string) => document.body.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+  /** The catalog window loads its file when first opened (lazyModals): wait for its entries (up to 5 s), not a fixed time. */
+  const catalogShown = async () => {
+    for (let waited = 0; waited < 5000 && !q('hub-entry-lofi'); waited += 20) await settle(16);
+  };
   const click = async (el: Element | null) => { await act(async () => { (el as HTMLElement).click(); }); };
   const select = () => document.body.querySelector('select') as HTMLSelectElement;
   const range = () => document.body.querySelector('input[type="range"]') as HTMLInputElement;
@@ -112,7 +116,7 @@ describe('LoraPanel and the catalog', () => {
     expect(open?.textContent).toBe('Browse the catalog');
     expect(q('lora-catalog')).toBeNull();
     await click(open);
-    await settle(20);
+    await catalogShown();
     expect(q('lora-catalog')).not.toBeNull();
     expect(q('hub-entry-lofi')?.textContent).toContain('Lo-Fi');
   });
@@ -142,7 +146,7 @@ describe('LoraPanel and the catalog', () => {
     await mount();
     expect(select().value).toBe('./lora_output/final'); // the placeholder: no LoRA exists yet
     await click(q('lora-open-catalog'));
-    await settle(20);
+    await catalogShown();
     await click(q('hub-install-lofi'));
     await settle(1800); // the install is followed by polling
     // No click on "Use": a <select> shows its first option even when the state holds another path, so only what "Load" sends tells.
@@ -174,7 +178,7 @@ describe('LoraPanel and the catalog', () => {
     expect(select().value).toBe('./lora_output/final'); // the first of the list, before anything is chosen
     expect(range().value).toBe('1');
     await click(q('lora-open-catalog'));
-    await settle(20);
+    await catalogShown();
     await click(q('hub-use-lofi'));
     await settle(20);
     expect(q('lora-catalog')).toBeNull();
@@ -190,7 +194,7 @@ describe('LoraPanel and the catalog', () => {
     await mount(true);
     expect(range().value).toBe('1');
     await click(q('lora-open-catalog'));
-    await settle(20);
+    await catalogShown();
     await click(q('hub-use-lofi'));
     await settle(20);
     expect(select().value).toBe('./lora_output/lofi'); // selected, to be loaded after unloading the current one
