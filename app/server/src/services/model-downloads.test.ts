@@ -18,9 +18,10 @@ describe('the models the Studio offers and where they come from', () => {
     for (const id of ['acestep-v15-turbo', 'acestep-v15-sft', 'acestep-v15-base', 'acestep-v15-xl-turbo-bf16', 'acestep-v15-xl-turbo']) expect(LISTED_DIT_MODELS, id).toContain(id);
   });
 
-  it('offers no download for the XL SFT+Turbo merge: its only published copy (jeankassio) is one ComfyUI file without config or model code, which the engine cannot load; the merge is made with merge-dit.py', () => {
-    expect(isDownloadableModel('acestep-v15-xl-merge-sft-turbo')).toBe(false);
-    expect(LISTED_DIT_MODELS).not.toContain('acestep-v15-xl-merge-sft-turbo');
+  it('the XL SFT+Turbo merge comes from its own published repository (merge-dit.py output, with config and code), into checkpoints/<model>', () => {
+    expect(MODEL_DOWNLOADS['acestep-v15-xl-merge-sft-turbo']).toEqual({ repo: 'Sion971/ACE-Step-v1.5-XL-SFT-Turbo-0.5-Merge' });
+    expect(LISTED_DIT_MODELS).toContain('acestep-v15-xl-merge-sft-turbo');
+    expect(downloadArgs('acestep-v15-xl-merge-sft-turbo', CHECKPOINTS)).toEqual(['download', 'Sion971/ACE-Step-v1.5-XL-SFT-Turbo-0.5-Merge', '--local-dir', path.join(CHECKPOINTS, 'acestep-v15-xl-merge-sft-turbo')]);
   });
 
   it('lists no model twice', () => {
