@@ -6,6 +6,7 @@ import { toSong } from '../services/songMapper';
 import { useI18n } from '../context/I18nContext';
 import { GENRE_KEYS } from '../data/genres';
 import type { TranslationKey } from '../i18n/translations';
+import { copyText } from '../utils/copyText';
 
 interface SearchPageProps {
   onPlaySong?: (song: Song, list?: Song[]) => void;
@@ -45,7 +46,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
-    loadFeaturedContent();
+    void loadFeaturedContent();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the featured lists load once, when the page opens
   }, []);
 
@@ -142,17 +143,17 @@ export const SearchPage: React.FC<SearchPageProps> = ({
     }
 
     searchTimeoutRef.current = setTimeout(() => {
-      performSearch(value);
+      void performSearch(value);
     }, 300);
   };
 
   const handleGenreClick = (genre: string) => {
     setSearchQuery(genre);
-    performSearch(genre);
+    void performSearch(genre);
   };
 
-  const handleCopyTag = (tag: string) => {
-    navigator.clipboard.writeText(tag);
+  const handleCopyTag = async (tag: string) => {
+    if (!(await copyText(tag))) return;
     setCopiedTag(tag);
     setTimeout(() => setCopiedTag(null), 2000);
   };
@@ -404,7 +405,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                   <Copy
                     size={12}
                     className={`opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer ${searchQuery === genreLabel ? 'text-white/70' : ''}`}
-                    onClick={(e) => { e.stopPropagation(); handleCopyTag(genreLabel); }}
+                    onClick={(e) => { e.stopPropagation(); void handleCopyTag(genreLabel); }}
                   />
                   {copiedTag === genreLabel && <Check size={12} className="text-green-500" />}
                 </button>
@@ -422,7 +423,7 @@ interface FeaturedSongCardProps {
   isPlaying?: boolean;
   onPlay: () => void;
   onNavigateToProfile?: (username: string) => void;
-  onCopyTag: (tag: string) => void;
+  onCopyTag: (tag: string) => Promise<void>;
   copiedTag: string | null;
   formatNumber: (n: number | undefined) => string;
 }
@@ -473,7 +474,7 @@ const FeaturedSongCard: React.FC<FeaturedSongCardProps> = ({
           {tags.map((tag, i) => (
             <button
               key={i}
-              onClick={(e) => { e.stopPropagation(); onCopyTag(tag); }}
+              onClick={(e) => { e.stopPropagation(); void onCopyTag(tag); }}
               className="hover:text-pink-500 dark:hover:text-pink-400 transition-colors"
             >
               {tag}{i < tags.length - 1 ? ', ' : ''}

@@ -64,7 +64,7 @@ function useModelList() {
     }
   }, [headersRef]);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => { void refresh(); }, [refresh]);
 
   return { models, checkpointsDir, loading, refresh };
 }
@@ -258,7 +258,7 @@ const BF16Tool: React.FC = () => {
 
   // Refresh model list when conversion finishes
   useEffect(() => {
-    if (status.status === 'done') refreshModels();
+    if (status.status === 'done') void refreshModels();
   }, [status.status, refreshModels]);
 
   const isRunning = status.status === 'running';
@@ -374,7 +374,7 @@ const MergeTool: React.FC = () => {
   }, [stopPolling, setStatus, setLog, headersRef, t]);
 
   useEffect(() => {
-    if (status.status === 'done') refreshModels();
+    if (status.status === 'done') void refreshModels();
   }, [status.status, refreshModels]);
 
   const isRunning = status.status === 'running';
@@ -527,7 +527,7 @@ const BakeLoRATool: React.FC = () => {
   }, [stopPolling, setStatus, setLog, headersRef, t]);
 
   useEffect(() => {
-    if (status.status === 'done') refreshModels();
+    if (status.status === 'done') void refreshModels();
   }, [status.status, refreshModels]);
 
   const isRunning = status.status === 'running';

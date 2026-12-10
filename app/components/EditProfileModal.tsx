@@ -33,7 +33,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
 
     useEffect(() => {
         if (isOpen && user && token) {
-            loadProfile();
+            void loadProfile();
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadProfile is redefined on each render; it reads only user and token, listed here
     }, [isOpen, user, token]);

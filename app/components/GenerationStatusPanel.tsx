@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Loader2, Check, X, Copy, RefreshCw } from 'lucide-react';
 import type { GenStage, ErrorCode } from '../services/llm/types';
 import { useI18n } from '../context/I18nContext';
+import { copyText } from '../utils/copyText';
 import type { TranslationKey } from '../i18n/translations';
 
 /** Typed map from ErrorCode → TranslationKey so template-literal lookup stays type-safe. */
@@ -147,7 +148,7 @@ export const GenerationStatusPanel: React.FC<Props> = ({ state, onCancel, onRetr
   if (state.kind === 'error') {
     const copyDetails = () => {
       const payload = `OpenRouter error\ncode: ${state.code}\nmessage: ${state.message}\nfinishedAt: ${new Date(state.finishedAt).toISOString()}`;
-      try { navigator.clipboard.writeText(payload); } catch { /* no-op */ }
+      void copyText(payload);
     };
     const errorMessage = t(ERROR_KEYS[state.code]) || state.message || 'Generation failed';
     return (

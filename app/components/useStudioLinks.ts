@@ -146,7 +146,7 @@ export function useStudioLinks({ token, refreshSongsList, setCurrentView }: Stud
             stop();
             const urls = st.result.audioUrls || [];
             const stems = Math.max(1, Number((st.result as any).stemCount) || 1);
-            refreshSongsList();
+            void refreshSongsList();
             resolve(urls.slice(0, stems));
           } else if (st.status === 'failed') {
             abandon(new Error(st.error || 'generation failed'), false);

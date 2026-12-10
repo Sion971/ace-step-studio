@@ -87,7 +87,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
       }
     };
 
-    convert();
+    void convert();
     return () => { cancelled = true; };
   }, [audioUrl]);
 

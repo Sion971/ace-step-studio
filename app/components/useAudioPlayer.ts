@@ -66,7 +66,11 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
     if (repeatMode === 'one') {
       if (audioRef.current) {
         audioRef.current.currentTime = 0;
-        audioRef.current.play();
+        // A refused replay shows the player stopped (it was an unhandled error, with the play button still on pause).
+        audioRef.current.play().catch((err: unknown) => {
+          if (err instanceof Error && err.name === 'AbortError') return;
+          setIsPlaying(false);
+        });
       }
       return;
     }
@@ -241,9 +245,9 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
       currentSongIdRef.current = currentSong.id;
       audio.src = currentSong.audioUrl;
       audio.load();
-      if (isPlaying) playAudio();
+      if (isPlaying) void playAudio();
     } else {
-      if (isPlaying) playAudio();
+      if (isPlaying) void playAudio();
       else audio.pause();
     }
   }, [currentSong, isPlaying]);

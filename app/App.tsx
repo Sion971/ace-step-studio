@@ -507,7 +507,7 @@ function AppContent() {
                   // absents ici : une chanson enregistree au micro n'en a
                   // jamais.
                   setSongs(prev => [toSong(song), ...prev]);
-                  refreshWorkspaceSongIds();
+                  void refreshWorkspaceSongIds();
                 }}
                 waitForJobsToDrain={waitForJobsToDrain}
                 incrementPendingClicks={incrementPendingClicks}

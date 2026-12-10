@@ -105,7 +105,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({ songs, workspaces = [], 
   useEffect(() => {
     if (!draftApi) return undefined;
     let cancelled = false;
-    (async () => {
+    void (async () => {
       const api = await waitForEditor(frameRef.current);
       if (!api || cancelled) return;
       const found = await draftApi.get().catch(() => null);
@@ -380,7 +380,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({ songs, workspaces = [], 
   useEffect(() => {
     if (!incoming || handledIncoming.current === incoming.id) return;
     handledIncoming.current = incoming.id;
-    (async () => {
+    void (async () => {
       setError(null);
       try {
         const api = await waitForEditor(frameRef.current);

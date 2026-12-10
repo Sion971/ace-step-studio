@@ -33,7 +33,7 @@ export const PlaylistDetail: React.FC<PlaylistDetailProps> = ({ playlistId, onBa
     const totalSeconds = songs.reduce((acc, s) => acc + (s.durationSeconds || 0), 0);
 
     useEffect(() => {
-        loadPlaylist();
+        void loadPlaylist();
     // Again once signing in ends: opened by a reload, the page asks before the token is there, and a private one is refused.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadPlaylist is redefined on each render; it reads only playlistId and token, listed here
     }, [playlistId, token]);
@@ -256,7 +256,7 @@ export const PlaylistDetail: React.FC<PlaylistDetailProps> = ({ playlistId, onBa
                                         <button
                                             onClick={(e) => {
                                                 e.stopPropagation();
-                                                handleRemoveSong(song.id);
+                                                void handleRemoveSong(song.id);
                                             }}
                                             className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-white transition-opacity"
                                         >
@@ -270,7 +270,7 @@ export const PlaylistDetail: React.FC<PlaylistDetailProps> = ({ playlistId, onBa
                                     <button
                                         onClick={(e) => {
                                             e.stopPropagation();
-                                            handleRemoveSong(song.id);
+                                            void handleRemoveSong(song.id);
                                         }}
                                         className="md:hidden text-zinc-500 hover:text-white p-2"
                                     >

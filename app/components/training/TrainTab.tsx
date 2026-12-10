@@ -22,6 +22,7 @@ import {
   ATTENTION_TYPES, DEFAULT_PRESET_VALUES, SCHEDULER_TYPES, TRAINING_PRESETS, findPreset, presetForVram, smallCardByDefault, type PresetValues,
 } from '../../services/training-presets';
 import type { TranslationKey } from '../../i18n/translations';
+import { copyText } from '../../utils/copyText';
 
 /* ----------------------------------------------------------------------------
  * 1. TYPES
@@ -227,7 +228,7 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const response = await fetch('/api/pipeline/status');
         if (!response.ok) return;
@@ -265,7 +266,7 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
         /* moteur indisponible : on garde le dernier modele connu */
       }
     };
-    read();
+    void read();
     const timer = setInterval(read, 5000);
     return () => { cancelled = true; clearInterval(timer); };
   }, []);
@@ -410,7 +411,8 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
 
   const handleCopyPath = useCallback(() => {
     if (!status?.outputPath) return;
-    navigator.clipboard.writeText(status.outputPath).then(() => {
+    void copyText(status.outputPath).then((ok) => {
+      if (!ok) return;
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });

@@ -244,7 +244,7 @@ export function useLibraryActions({
     setActiveWorkspaceSongIds(null); // vide pendant le chargement
     setCurrentView('create');
     setMobileShowList(false);
-    refreshActiveWorkspaceSongIds(workspace.id);
+    void refreshActiveWorkspaceSongIds(workspace.id);
   };
 
   // Retour vers la bibliotheque pour choisir un AUTRE espace — avant ce
@@ -294,7 +294,7 @@ export function useLibraryActions({
     // Si l'espace supprime contenait des chansons, elles doivent redevenir
     // visibles dans "Mon espace de travail" — meme logique que le retrait
     // d'une chanson unique (voir onSongRemovedFromPlaylist).
-    refreshWorkspaceSongIds();
+    void refreshWorkspaceSongIds();
   };
 
   // Apply the new cover URL to local state without a full /api/songs reload

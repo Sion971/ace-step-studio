@@ -55,7 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
       }
     }
 
-    initAuth();
+    void initAuth();
   }, []);
 
   const setupUser = useCallback(async (username: string): Promise<void> => {

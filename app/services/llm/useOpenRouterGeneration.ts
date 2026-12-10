@@ -227,7 +227,7 @@ export function useOpenRouterGeneration(opts: UseOpenRouterGenerationOptions = {
 
   const retry = useCallback(() => {
     if (!s.lastInput) return;
-    run(s.lastInput.op, s.lastInput.input);
+    void run(s.lastInput.op, s.lastInput.input);
   }, [s.lastInput, run]);
 
   return {

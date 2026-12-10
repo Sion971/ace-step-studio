@@ -45,7 +45,7 @@ export const AudioWaveform: React.FC<AudioWaveformProps> = ({
         const buf = await res.arrayBuffer();
         const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
         const audio = await ctx.decodeAudioData(buf);
-        ctx.close();
+        void ctx.close();
         if (cancelled) return;
 
         const raw = audio.getChannelData(0);
@@ -68,7 +68,7 @@ export const AudioWaveform: React.FC<AudioWaveformProps> = ({
       }
     };
 
-    decode();
+    void decode();
     return () => { cancelled = true; };
   }, [url]);
 

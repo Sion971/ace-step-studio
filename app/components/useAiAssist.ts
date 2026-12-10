@@ -104,7 +104,7 @@ export function useAiAssist(options: AiAssistOptions) {
       const primary = target === 'style' ? 'caption' : 'lyrics';
       orActiveOpRef.current = 'generate';
       orActivePrimaryRef.current = primary;
-      orHook.runGenerate({
+      void orHook.runGenerate({
         topic: style,
         primary,
         language: vocalLanguage || 'en',
@@ -154,7 +154,7 @@ export function useAiAssist(options: AiAssistOptions) {
       const primary = target === 'style' ? 'caption' : 'lyrics';
       orActiveOpRef.current = 'format';
       orActivePrimaryRef.current = primary;
-      orHook.runFormat({
+      void orHook.runFormat({
         caption: style,
         lyrics,
         bpm: bpm > 0 ? bpm : undefined,

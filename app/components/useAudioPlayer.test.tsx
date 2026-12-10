@@ -39,3 +39,32 @@ describe('player messages', () => {
     expect(toasts).toEqual(['fr:songNotAvailable']);
   });
 });
+
+describe('repeat one', () => {
+  it('a replay the browser refuses shows the player stopped and leaves no unhandled error', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    process.on('unhandledRejection', onUnhandled);
+    let player: ReturnType<typeof useAudioPlayer> | null = null;
+    const song = { id: 's1', title: 'One', audioUrl: '/audio/s1.mp3' } as never;
+    const RepeatHost = () => {
+      player = useAudioPlayer({
+        songs: [song], setSongs: () => {}, selectedSong: null, setSelectedSong: () => {}, setShowRightSidebar: () => {},
+        token: 'tok', showToast: () => {}, t: (k) => k,
+      });
+      return null;
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+    root = createRoot(document.createElement('div'));
+    await act(async () => { root.render(<RepeatHost />); });
+    await act(async () => { player!.setRepeatMode('one'); player!.playSong(song); });
+    const audio = FakeAudio.last!;
+    expect(player!.isPlaying).toBe(true);
+    audio.play = () => Promise.reject(Object.assign(new Error('refused'), { name: 'NotAllowedError' }));
+    await act(async () => { audio.dispatchEvent(new Event('ended')); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    process.off('unhandledRejection', onUnhandled);
+    expect(unhandled).toEqual([]);
+    expect(player!.isPlaying).toBe(false);
+  });
+});

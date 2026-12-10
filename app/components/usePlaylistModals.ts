@@ -53,9 +53,9 @@ export function usePlaylistModals({
         // jamais refreshWorkspaceSongIds — la chanson restait visible a
         // tort dans "Mon espace de travail" jusqu'a rechargement complet.
         if (creatingPlaylistKind === 'workspace') {
-          refreshWorkspaceSongIds();
+          void refreshWorkspaceSongIds();
           if (activeWorkspaceFilter) {
-            refreshActiveWorkspaceSongIds(activeWorkspaceFilter.id);
+            void refreshActiveWorkspaceSongIds(activeWorkspaceFilter.id);
           }
         }
       }
@@ -98,13 +98,13 @@ export function usePlaylistModals({
       // chanson qu'on vient de ranger dans un espace resterait visible
       // dans "Mon espace de travail" jusqu'au prochain rechargement complet.
       if (addingToKind === 'workspace') {
-        refreshWorkspaceSongIds();
+        void refreshWorkspaceSongIds();
         // Si on est DEJA a l'interieur d'un espace au moment du
         // deplacement (activeWorkspaceFilter non nul), son contenu affiche
         // peut avoir change — soit le morceau vient d'en partir, soit (cas
         // rare) on l'a re-ajoute au meme espace. Toujours sur, jamais nuisible.
         if (activeWorkspaceFilter) {
-          refreshActiveWorkspaceSongIds(activeWorkspaceFilter.id);
+          void refreshActiveWorkspaceSongIds(activeWorkspaceFilter.id);
         }
       }
     } catch (error) {

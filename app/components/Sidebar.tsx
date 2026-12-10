@@ -91,7 +91,7 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
         setInfo(prev => ({ ...prev, backendDown: true, connected: false }));
       }
     };
-    poll();
+    void poll();
     const id = setInterval(poll, 3000);
     return () => clearInterval(id);
   }, []);

@@ -81,7 +81,7 @@ export function useLibraryData({ token, isAuthenticated, currentView }: LibraryD
 
   refreshWorkspaceSongIdsRef.current = refreshWorkspaceSongIds;
   useEffect(() => {
-    refreshWorkspaceSongIds();
+    void refreshWorkspaceSongIds();
   }, [refreshWorkspaceSongIds]);
 
   // Load Playlists
@@ -133,7 +133,7 @@ export function useLibraryData({ token, isAuthenticated, currentView }: LibraryD
       }
     };
 
-    loadSongs();
+    void loadSongs();
   }, [isAuthenticated, token]);
 
   const loadReferenceTracks = useCallback(async () => {
@@ -168,12 +168,12 @@ export function useLibraryData({ token, isAuthenticated, currentView }: LibraryD
 
   // Load reference tracks for Library
   useEffect(() => {
-    loadReferenceTracks();
+    void loadReferenceTracks();
   }, [loadReferenceTracks]);
 
   useEffect(() => {
     if (currentView === 'library') {
-      loadReferenceTracks();
+      void loadReferenceTracks();
     }
   }, [currentView, loadReferenceTracks]);
 

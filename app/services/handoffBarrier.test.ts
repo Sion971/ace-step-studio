@@ -8,7 +8,7 @@ describe('createHandoffBarrier', () => {
   it('lets the first click go at once', async () => {
     const b = createHandoffBarrier();
     let went = false;
-    b.enter().previous.then(() => { went = true; });
+    void b.enter().previous.then(() => { went = true; });
     await tick();
     expect(went).toBe(true);
   });
@@ -18,7 +18,7 @@ describe('createHandoffBarrier', () => {
     const first = b.enter();
     const second = b.enter();
     let secondWent = false;
-    second.previous.then(() => { secondWent = true; });
+    void second.previous.then(() => { secondWent = true; });
     await tick();
     expect(secondWent).toBe(false);
     first.done();
@@ -30,8 +30,8 @@ describe('createHandoffBarrier', () => {
     const b = createHandoffBarrier();
     const a = b.enter(); const c2 = b.enter(); const c3 = b.enter();
     const order: number[] = [];
-    c2.previous.then(() => order.push(2));
-    c3.previous.then(() => order.push(3));
+    void c2.previous.then(() => order.push(2));
+    void c3.previous.then(() => order.push(3));
     c3.done(); // finishing early (cancelled) must not release the second one
     await tick();
     expect(order).toEqual([]);
@@ -48,7 +48,7 @@ describe('createHandoffBarrier', () => {
     const first = b.enter();
     first.done(); first.done();
     let went = false;
-    b.enter().previous.then(() => { went = true; });
+    void b.enter().previous.then(() => { went = true; });
     await tick();
     expect(went).toBe(true);
   });

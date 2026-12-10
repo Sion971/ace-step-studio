@@ -690,7 +690,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       }
     };
 
-    resumeJobs();
+    void resumeJobs();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sign-in; buildTempSongFromParams is redefined on each render (its t only titles the card)
   }, [isAuthenticated, token, beginPollingJob, setSongs]);
 

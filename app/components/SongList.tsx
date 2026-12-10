@@ -661,7 +661,7 @@ const SongItem: React.FC<SongItemProps> = ({
 
     const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') {
-            handleSaveTitle();
+            void handleSaveTitle();
         } else if (e.key === 'Escape') {
             setEditedTitle(song.title);
             setIsEditingTitle(false);
