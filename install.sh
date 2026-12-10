@@ -360,6 +360,10 @@ fi
 
 uv venv --python 3.12.3 .venv
 source .venv/bin/activate
+# Les versions exactes d'une installation qui marche (python-constraints.txt) s'appliquent a chaque "uv pip install"
+# de l'environnement principal, jusqu'a l'etape 7. Sans elles, une installation neuve prenait la version du jour de
+# chaque paquet (PEFT 1.0, opentelemetry-api 1.46 ont casse des installations neuves).
+export UV_CONSTRAINT="$SCRIPT_DIR/python-constraints.txt"
 
 # === 4. Outils de build ======================================================
 echo "[4/14] Outils de build (hatchling, cmake, ninja)..."
@@ -694,6 +698,9 @@ fi
 
 # === 7. Vérification torchcodec ==============================================
 # Test précoce : mieux vaut échouer ici qu'au premier fichier audio généré.
+# Fin des versions imposees : les environnements basic-pitch et Demucs (etapes 13 et 14) fixent les leurs.
+unset UV_CONSTRAINT
+
 echo "[8/14] Vérification de torchcodec..."
 if [ "$CUDA_VERSION" != "cpu" ]; then
     if .venv/bin/python -c "import torchcodec" 2>/dev/null; then

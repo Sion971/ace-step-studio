@@ -64,10 +64,11 @@ jobs:
           python-version: "3.12"
       # The packages of install.sh (step 6), with PyTorch built for the CPU: the tests load no model and need no card.
       # opentelemetry-api < 1.46: same bound as install.sh (FastAPI 0.165 breaks with 1.46.0, TROUBLESHOOTING section 65).
+      # -c python-constraints.txt: the exact versions the installers use, so the CI tests what a fresh install gets.
       - name: PyTorch (CPU) and the engine's packages
         run: |
           pip install torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install "transformers>=4.51.0,<4.58.0" "huggingface-hub<1.0" gradio==6.2.0 matplotlib \
+          pip install -c python-constraints.txt "transformers>=4.51.0,<4.58.0" "huggingface-hub<1.0" gradio==6.2.0 matplotlib \
             scipy soundfile loguru einops accelerate fastapi "opentelemetry-api<1.46" diskcache "uvicorn[standard]" \
             numba vector-quantize-pytorch "torchao>=0.17.0,<0.18.0" toml "peft>=0.18.0,<1.0" modelscope \
             tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors \
@@ -78,7 +79,7 @@ jobs:
           python -c "import torch; print('torch', torch.__version__); assert torch.__version__.startswith('2.11.0'), 'torch was replaced'"
       # pytest also runs the unittest classes; the MLX tests skip themselves off Apple Silicon.
       - name: Installer helper tests
-        run: python -m pytest -q -p no:cacheprovider check_flash_attn_test.py hardware_mode_test.py merge_dit_test.py
+        run: python -m pytest -q -p no:cacheprovider check_flash_attn_test.py hardware_mode_test.py merge_dit_test.py python_constraints_test.py
       - name: Engine tests
         working-directory: ACE-Step-1.5
         env:

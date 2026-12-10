@@ -375,6 +375,11 @@ pause
 exit /b 1
 :python_ok
 
+REM Les versions exactes d'une installation qui marche ^(python-constraints.txt^) s'appliquent a chaque
+REM "uv pip install" de l'environnement principal, jusqu'a l'etape 7. Sans elles, une installation neuve
+REM prenait la version du jour de chaque paquet ^(PEFT 1.0, opentelemetry-api 1.46 ont casse des installations^).
+set "UV_CONSTRAINT=%~dp0python-constraints.txt"
+
 REM Outils de build ^(pas de cmake ni ninja : aucune compilation sous Windows, roues precompilees^).
 uv pip install hatchling editables setuptools wheel
 
@@ -576,6 +581,9 @@ goto :site_done
 :site_missing
 echo   ATTENTION : studio_log_filters.py introuvable, messages connus non filtres.
 :site_done
+
+REM Fin des versions imposees : les environnements basic-pitch et Demucs ^(etapes 13 et 14^) fixent les leurs.
+set "UV_CONSTRAINT="
 
 REM === 8. Node.js ===============================================================
 if exist "node\node.exe" (
