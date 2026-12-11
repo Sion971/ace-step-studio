@@ -64,6 +64,7 @@ function makeCoverGate(jobId: string): CoverGate {
 }
 
 import { readGpuStats } from '../services/gpu-stats.js';
+import { hardwareCard, type GpuBackend } from '../services/hardware-mode.js';
 
 // Le serveur tourne en ESM : `__dirname` n'existe pas. On le reconstruit
 // depuis l'URL du module courant.
@@ -1105,12 +1106,21 @@ router.get('/system-info', async (_req, res: Response) => {
   const os = await import('os');
 
   let gpu = 'N/A', vram_total = 0, vram_used = 0, gpu_util = 0, gpu_temp = 0;
+  let gpu_backend: GpuBackend | undefined;
 
   try {
     if (now < nvidiaSmiRetryAt) throw new Error('nvidia-smi indisponible');
     ({ gpu, vram_total, vram_used, gpu_util, gpu_temp } = await readGpuStats());
+    gpu_backend = 'cuda';
   } catch {
     if (now >= nvidiaSmiRetryAt) nvidiaSmiRetryAt = now + 60_000;
+    // AMD or Intel card: no live readings, but its name and memory from the install's profile.
+    const card = hardwareCard();
+    gpu_backend = card?.backend;
+    if (card && (card.backend === 'rocm' || card.backend === 'xpu')) {
+      if (card.name) gpu = card.name;
+      if (card.vramGb) vram_total = card.vramGb;
+    }
   }
 
   const totalMem = Math.round(os.totalmem() / 1024 / 1024 / 1024 * 10) / 10;
@@ -1124,7 +1134,7 @@ router.get('/system-info', async (_req, res: Response) => {
   }, 0) / cpuCount * 100;
 
   const data = {
-    gpu, vram_total, vram_used, gpu_util, gpu_temp,
+    gpu, vram_total, vram_used, gpu_util, gpu_temp, gpu_backend,
     ram_total: totalMem, ram_used: usedMem,
     cpu_cores: cpuCount, cpu_util: Math.round(cpuLoad),
   };

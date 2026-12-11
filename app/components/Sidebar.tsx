@@ -37,6 +37,8 @@ interface SystemInfo {
   cpu_util?: number;
   vram_used?: number;
   vram_total?: number;
+  /** cuda, rocm, xpu or cpu. AMD and Intel cards have no live readings (nvidia-smi only): name and memory from the profile. */
+  gpu_backend?: string;
   ram_used?: number;
   ram_total?: number;
   activeModel?: string;
@@ -96,7 +98,9 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
     return () => clearInterval(id);
   }, []);
 
-  const vramPct = info.vram_total ? Math.round(((info.vram_used ?? 0) / info.vram_total) * 100) : 0;
+  // AMD or Intel card: no live readings, so no use or load is shown (a dash, not 0).
+  const noLiveReadings = info.gpu_backend === 'rocm' || info.gpu_backend === 'xpu';
+  const vramPct = info.vram_total && !noLiveReadings ? Math.round(((info.vram_used ?? 0) / info.vram_total) * 100) : 0;
   const ramPct = info.ram_total ? Math.round(((info.ram_used ?? 0) / info.ram_total) * 100) : 0;
   const modelShort = (info.activeModel || '').replace('acestep-v15-', '').replace('marcorez8/', '');
   const lmShort = (info.activeLmModel || '').replace('acestep-5Hz-lm-', '');
@@ -154,7 +158,7 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
       <div className="flex items-center gap-2 text-zinc-600">
         <span className="w-8">VRAM</span>
         <Bar value={vramPct} />
-        <span className="tabular-nums text-zinc-500 w-14 text-right">{(info.vram_used || 0).toFixed(1)}/{(info.vram_total || 0).toFixed(0)}</span>
+        <span className="tabular-nums text-zinc-500 w-14 text-right">{noLiveReadings ? '—' : (info.vram_used || 0).toFixed(1)}/{(info.vram_total || 0).toFixed(0)}</span>
       </div>
 
       {/* RAM */}
@@ -168,7 +172,7 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
       <div className="flex items-center gap-2 text-zinc-600">
         <span className="w-8">GPU</span>
         <Bar value={info.gpu_util || 0} />
-        <span className="tabular-nums text-zinc-500 w-14 text-right">{info.gpu_util || 0}%</span>
+        <span className="tabular-nums text-zinc-500 w-14 text-right">{noLiveReadings ? '—' : `${info.gpu_util || 0}%`}</span>
       </div>
 
       {/* CPU Load */}

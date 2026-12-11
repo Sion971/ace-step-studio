@@ -855,12 +855,32 @@ echo "$CUDA_VERSION" > cuda_version.txt
 # PyTorch est installe a ce stade : on l'interroge ; nvidia-smi sert de repli. La CLASSE nominale
 # (qui choisit le modele par defaut) reste calculee d'apres nvidia-smi : un ecart de 4 % ne doit pas
 # faire passer une carte de 8 Go sous le seuil de 8 Go du Studio.
+# Type de carte (cuda, rocm, xpu, cpu) et mesure de PyTorch : write-hardware-profile.py, la meme regle que sous Windows.
+# shellcheck disable=SC1091
+[ -f "$SCRIPT_DIR/hardware-mode.sh" ] || { echo "hardware-mode.sh manquant : le dossier du Studio est incomplet."; exit 1; }
+. "$SCRIPT_DIR/hardware-mode.sh"
 HW_PROFILE_TORCH_MIB=""
+HW_PROFILE_BACKEND="cpu"
 if [ "$CUDA_VERSION" = "cpu" ]; then
     HW_PROFILE_VRAM_MIB=0
 else
     HW_PROFILE_VRAM_MIB="${HW_VRAM_MIB:-0}"
-    HW_PROFILE_TORCH_MIB=$(.venv/bin/python -c "import torch; print(int(torch.cuda.get_device_properties(0).total_memory // (1024 * 1024)))" 2>/dev/null || true)
+    HW_PROFILE_BACKEND=$(hw_gpu_backend .venv/bin/python)
+    # Installation pour carte que PyTorch ne voit pas : type d'apres l'installation (comme avant : pas de mode processeur).
+    if [ "$HW_PROFILE_BACKEND" = "cpu" ]; then
+        case "$CUDA_VERSION" in rocm|xpu) HW_PROFILE_BACKEND="$CUDA_VERSION" ;; *) HW_PROFILE_BACKEND="cuda" ;; esac
+    fi
+    HW_PROFILE_TORCH_GPU=$(.venv/bin/python "$SCRIPT_DIR/write-hardware-profile.py" --torch-gpu 2>/dev/null || true)
+    HW_PROFILE_TORCH_MIB=$(hw_torch_gpu_mib "$HW_PROFILE_TORCH_GPU")
+    # AMD, Intel (pas de nvidia-smi) : nom et memoire de la carte d'apres PyTorch. NVIDIA garde l'ancien comportement.
+    case "$HW_PROFILE_BACKEND" in
+        rocm|xpu)
+            [ -n "$HW_GPU_NAME" ] || HW_GPU_NAME=$(hw_torch_gpu_name "$HW_PROFILE_TORCH_GPU")
+            if [ "${HW_PROFILE_VRAM_MIB:-0}" = "0" ] && [ -n "$HW_PROFILE_TORCH_MIB" ]; then
+                HW_PROFILE_VRAM_MIB="$HW_PROFILE_TORCH_MIB"
+            fi
+            ;;
+    esac
 fi
 if [ -n "$HW_PROFILE_TORCH_MIB" ] && [ "$HW_PROFILE_TORCH_MIB" -gt 0 ] 2>/dev/null; then
     HW_PROFILE_TIER=$(hw_ace_tier "$HW_PROFILE_TORCH_MIB")
@@ -877,19 +897,15 @@ HW_PROFILE_CLASS=$(hw_vram_class "$HW_PROFILE_VRAM_MIB")
 # (int8 + deport CPU) ne fonctionne pas a 2 Gio. Mode « stream » : le moteur reste sur le processeur, la carte fait passer les
 # blocs du DiT un par un et decode l'audio (acestep/core/generation/handler/small_gpu_stream.py). Mesure sur une GTX 1050
 # de 2 Go : DiT x10, decodage audio x17 par rapport au processeur. STUDIO_SMALL_GPU=off le desactive.
-HW_STREAM_MAX_MIB=3072
+# Seuil du mode flux (3072 Mio) : hw_profile_mode, dans hardware-mode.sh.
 HW_STREAM_REF_MIB="${HW_PROFILE_TORCH_MIB:-$HW_PROFILE_VRAM_MIB}"
-if [ "$CUDA_VERSION" = "cpu" ]; then
-    HW_PROFILE_MODE="cpu"
-    HW_PROFILE_TIMEOUT=3600
-elif [ "${STUDIO_SMALL_GPU:-auto}" != "off" ] && [ "${HW_STREAM_REF_MIB:-0}" -gt 0 ] 2>/dev/null \
-     && [ "${HW_STREAM_REF_MIB:-0}" -le "$HW_STREAM_MAX_MIB" ]; then
-    HW_PROFILE_MODE="stream"
-    HW_PROFILE_TIMEOUT=1800
-else
-    HW_PROFILE_MODE="gpu"
-    HW_PROFILE_TIMEOUT=""
-fi
+# Mode flux : NVIDIA seulement (hw_profile_mode).
+HW_PROFILE_MODE=$(hw_profile_mode "$HW_PROFILE_BACKEND" "$CUDA_VERSION" "$HW_STREAM_REF_MIB")
+case "$HW_PROFILE_MODE" in
+    cpu) HW_PROFILE_TIMEOUT=3600 ;;
+    stream) HW_PROFILE_TIMEOUT=1800 ;;
+    *) HW_PROFILE_TIMEOUT="" ;;
+esac
 HW_PREVIOUS_PREF=""
 if [ -f hardware_profile.env ]; then
     HW_PREVIOUS_PREF=$(sed -n 's/^HW_MODE_PREF="\{0,1\}\([a-z]*\)"\{0,1\}$/\1/p' hardware_profile.env | head -n 1)
@@ -898,6 +914,7 @@ cat > hardware_profile.env <<EOF
 # Profil matériel — généré par install.sh le $(date +%Y-%m-%d). Ne pas éditer : relancer install.sh.
 # Pour imposer un autre modèle : définir DEFAULT_MODEL dans l'environnement ou dans ACE-Step-1.5/.env.
 HW_GPU_NAME="${HW_GPU_NAME:-aucun GPU NVIDIA}"
+HW_GPU_BACKEND="$HW_PROFILE_BACKEND"
 HW_MODE="$HW_PROFILE_MODE"
 HW_GENERATION_TIMEOUT="$HW_PROFILE_TIMEOUT"
 HW_VRAM_MIB="$HW_PROFILE_VRAM_MIB"

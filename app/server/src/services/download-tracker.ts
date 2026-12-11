@@ -182,6 +182,10 @@ export interface HardwareProfileSummary {
   initLlm?: boolean;
   computeCapability?: string;
   generationTimeoutSec?: number;
+  /** HW_GPU_BACKEND: cuda (NVIDIA), rocm (AMD), xpu (Intel) or cpu. Absent from profiles written before it existed. */
+  backend?: 'cuda' | 'rocm' | 'xpu' | 'cpu';
+  /** HW_VRAM_MIB: the card's nominal memory (nvidia-smi, else PyTorch), for display. */
+  nominalVramGiB?: number;
 }
 
 /** Reads the `KEY="value"` lines install.sh writes in hardware_profile.env. Never executes anything. */
@@ -212,6 +216,8 @@ export function readHardwareProfile(file: string): HardwareProfileSummary | unde
     initLlm: values.HW_INIT_LLM === undefined ? undefined : values.HW_INIT_LLM === 'true',
     computeCapability: values.HW_COMPUTE_CAP || undefined,
     generationTimeoutSec: number('HW_GENERATION_TIMEOUT'),
+    backend: (['cuda', 'rocm', 'xpu', 'cpu'] as const).find((b) => b === values.HW_GPU_BACKEND),
+    nominalVramGiB: (number('HW_VRAM_MIB') ?? 0) > 0 ? Math.round((number('HW_VRAM_MIB')! / 1024) * 10) / 10 : undefined,
   };
 }
 

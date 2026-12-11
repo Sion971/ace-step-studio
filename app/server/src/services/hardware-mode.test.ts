@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
-import { hardwareMode, isCpuMode, isStreamMode, coversBlockedBySmallCard, loraNeedsStreamMode } from './hardware-mode.js';
+import { hardwareMode, isCpuMode, isStreamMode, coversBlockedBySmallCard, loraNeedsStreamMode, xlLoraRefusalMessage, XL_LORA_NEEDS_STREAM_MESSAGE } from './hardware-mode.js';
 
 describe('hardware mode', () => {
   let dir: string;
@@ -109,6 +109,17 @@ describe('hardware mode', () => {
       expect(loraNeedsStreamMode(XL)).toBe(false);
       delete process.env.HW_VRAM_TORCH_MIB;
       expect(loraNeedsStreamMode(XL)).toBe(false);
+    });
+    it('on an AMD or Intel card: still refused, but the message does not point to the NVIDIA-only flux mode', () => {
+      for (const backend of ['rocm', 'xpu']) {
+        writeFileSync(path.join(dir, 'hardware_profile.env'), `HW_GPU_NAME="x"\nHW_GPU_BACKEND="${backend}"\nHW_MODE="gpu"\nHW_VRAM_TORCH_MIB="8176"\n`);
+        expect(loraNeedsStreamMode(XL)).toBe(true);
+        expect(xlLoraRefusalMessage()).not.toMatch(/flux/i);
+        expect(xlLoraRefusalMessage()).toMatch(/non-XL model/);
+      }
+      writeFileSync(path.join(dir, 'hardware_profile.env'), 'HW_GPU_NAME="x"\nHW_GPU_BACKEND="cuda"\nHW_MODE="gpu"\nHW_VRAM_TORCH_MIB="7791"\n');
+      expect(loraNeedsStreamMode(XL)).toBe(true);
+      expect(xlLoraRefusalMessage()).toBe(XL_LORA_NEEDS_STREAM_MESSAGE);
     });
   });
 });

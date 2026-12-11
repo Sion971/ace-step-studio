@@ -184,7 +184,7 @@ describe('readHardwareProfile', () => {
     ].join('\n'));
     expect(readHardwareProfile(file)).toEqual({
       gpuName: 'NVIDIA GeForce GTX 1050', vramGiB: 1.95, tier: 1, mode: 'gpu', defaultModel: 'acestep-v15-turbo',
-      initLlm: false, computeCapability: '6.1', generationTimeoutSec: undefined,
+      initLlm: false, computeCapability: '6.1', generationTimeoutSec: undefined, backend: undefined, nominalVramGiB: 2,
     });
   });
 

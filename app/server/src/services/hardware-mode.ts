@@ -64,6 +64,16 @@ export const XL_LORA_NEEDS_STREAM_MESSAGE =
   'A LoRA cannot be loaded on an XL model in normal mode on a card of 8 GB or less: loading it puts the whole model on the card, which is full. ' +
   'Switch to flux mode (./run.sh --mode flux, or run.bat --mode flux) to use this LoRA with the XL model, or pick a non-XL model.';
 
+export const XL_LORA_CARD_FULL_MESSAGE =
+  'A LoRA cannot be loaded on an XL model on a card of 8 GB or less: loading it puts the whole model on the card, which is full. ' +
+  'Pick a non-XL model to use this LoRA.';
+
+/** The refusal for an XL model with a LoRA: the flux mode it suggests exists on NVIDIA only, so AMD and Intel cards get the other way. */
+export function xlLoraRefusalMessage(): string {
+  const backend = hardwareCard()?.backend;
+  return backend === 'rocm' || backend === 'xpu' ? XL_LORA_CARD_FULL_MESSAGE : XL_LORA_NEEDS_STREAM_MESSAGE;
+}
+
 /**
  * True when loading a LoRA would fill the card: normal mode (not the processor, not stream), an XL model and a card of 10 GiB or less.
  * An unknown card size is not blamed (nothing is refused on a guess).
@@ -74,4 +84,24 @@ export function loraNeedsStreamMode(model: string | undefined): boolean {
   if (mode === 'cpu' || mode === 'stream') return false;
   const vram = cardVramGiB();
   return vram !== undefined && vram <= XL_LORA_MAX_VRAM_GIB;
+}
+
+export type GpuBackend = 'cuda' | 'rocm' | 'xpu' | 'cpu';
+
+/**
+ * The card the install found (hardware_profile.env, HW_GPU_BACKEND in the environment first): its kind, and for an AMD or
+ * Intel card its name and nominal memory, which nvidia-smi cannot give. A profile written before HW_GPU_BACKEND is an
+ * NVIDIA one (or the processor in cpu mode). Undefined without a profile.
+ */
+export function hardwareCard(): { backend: GpuBackend; name?: string; vramGb?: number } | undefined {
+  const file = process.env.HARDWARE_PROFILE_PATH || path.join(config.pipeline.aceStepDir, '..', 'hardware_profile.env');
+  const profile = readHardwareProfile(file);
+  const fromEnv = (['cuda', 'rocm', 'xpu', 'cpu'] as const).find((b) => b === process.env.HW_GPU_BACKEND);
+  if (!profile && !fromEnv) return undefined;
+  const mode = process.env.HW_MODE || profile?.mode;
+  const backend: GpuBackend = fromEnv ?? profile?.backend ?? (mode === 'cpu' ? 'cpu' : 'cuda');
+  if (backend === 'cpu') return { backend };
+  // install.sh / install.bat write this placeholder when no name was read: not a card name.
+  const name = profile?.gpuName && profile.gpuName !== 'aucun GPU NVIDIA' ? profile.gpuName : undefined;
+  return { backend, name, vramGb: profile?.nominalVramGiB };
 }

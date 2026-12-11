@@ -3,7 +3,12 @@
 
 Lu par run.bat (variables HW_*) et par le serveur (download-tracker). Fichier propre a la machine,
 ignore par git. Sans argument. Detecte tout seul : nvidia-smi (GPU 0), cuda_version.txt (ecrit par
-install.bat : "cpu" = mode processeur), PyTorch (VRAM telle que la voit le moteur).
+install.bat : "cpu" = mode processeur), PyTorch (VRAM telle que la voit le moteur, nom de la carte sans nvidia-smi).
+
+Type de carte (HW_GPU_BACKEND) : cuda (NVIDIA), rocm (AMD : PyTorch ROCm repond a torch.cuda et donne
+torch.version.hip), xpu (Intel, torch.xpu) ou cpu. NVIDIA passe en premier. Le mode flux et le choix normal / flux
+restent reserves a NVIDIA. --backend affiche le type et n'ecrit rien ; --torch-gpu affiche la VRAM (Mio) et le nom
+vus par PyTorch (pour install.sh), code 1 sans carte.
 
 Memes regles que install.sh :
   - palier ACE-Step : seuils exacts de acestep/gpu_config.py::get_gpu_tier ;
@@ -87,14 +92,50 @@ def read_cuda_version():
         return ""
 
 
-def torch_vram_mib():
+def _torch_device():
+    """(kind, torch device module) of the card PyTorch sees: NVIDIA first, then AMD (a ROCm build answers torch.cuda and
+    sets torch.version.hip), then Intel (torch.xpu). ('cpu', None) without a card or without PyTorch."""
     try:
         import torch
         if torch.cuda.is_available():
-            return int(torch.cuda.get_device_properties(0).total_memory // (1024 * 1024))
+            return ("rocm" if getattr(torch.version, "hip", None) else "cuda"), torch.cuda
+        xpu = getattr(torch, "xpu", None)
+        if xpu is not None and xpu.is_available():
+            return "xpu", xpu
     except Exception:
         pass
-    return None
+    return "cpu", None
+
+
+def gpu_backend():
+    """cuda, rocm, xpu or cpu."""
+    return _torch_device()[0]
+
+
+def torch_gpu():
+    """(name, total memory in MiB) of the card as PyTorch sees it, or None."""
+    _, dev = _torch_device()
+    if dev is None:
+        return None
+    try:
+        mib = int(dev.get_device_properties(0).total_memory // (1024 * 1024))
+    except Exception:
+        return None
+    try:
+        name = str(dev.get_device_name(0))
+    except Exception:
+        name = ""
+    return name, mib
+
+
+def torch_vram_mib():
+    gpu = torch_gpu()
+    return gpu[1] if gpu else None
+
+
+def clean_name(name):
+    # Le profil est lu par run.bat : jeu de caracteres restreint, aucune metacaractere cmd.
+    return re.sub(r"[^A-Za-z0-9 ._+-]", "", name).strip()
 
 
 def saved_pref():
@@ -136,24 +177,48 @@ def main(argv=None):
     elif "--get-mode" in argv:
         print(saved_pref())
         return 0
+    elif "--backend" in argv:
+        print(gpu_backend())
+        return 0
+    elif "--torch-gpu" in argv:
+        gpu = torch_gpu()
+        if not gpu:
+            return 1
+        print("%d %s" % (gpu[1], clean_name(gpu[0])))
+        return 0
     cuda = read_cuda_version()
     info = smi("name,memory.total,compute_cap")
     name = ""
     smi_mib = 0
     cc = ""
     if info and len(info) >= 2:
-        # Le profil est lu par run.bat : jeu de caracteres restreint, aucune metacaractere cmd.
-        name = re.sub(r"[^A-Za-z0-9 ._+-]", "", info[0]).strip()
+        name = clean_name(info[0])
         try:
             smi_mib = int(float(info[1]))
         except ValueError:
             smi_mib = 0
         cc = info[2] if len(info) > 2 else ""
 
+    torch_backend = gpu_backend()
+    # Mode processeur : meme regle qu'avant (cuda_version.txt, sinon PyTorch ne voit aucune carte), quoi que dise nvidia-smi.
     if cuda:
         cpu_mode = cuda == "cpu"
     else:
-        cpu_mode = torch_vram_mib() is None
+        cpu_mode = torch_backend == "cpu"
+    if cpu_mode:
+        backend = "cpu"
+    elif info:
+        backend = "cuda"
+    elif torch_backend != "cpu":
+        backend = torch_backend
+    else:
+        # Installation pour carte que PyTorch ne voit pas : le type vient de l'installation.
+        backend = cuda if cuda in ("rocm", "xpu") else "cuda"
+    if backend in ("rocm", "xpu"):
+        # Sans nvidia-smi : le nom de la carte AMD ou Intel vient de PyTorch (NVIDIA garde l'ancien comportement).
+        gpu = torch_gpu()
+        if gpu:
+            name = clean_name(gpu[0])
 
     torch_mib = None
     if cpu_mode:
@@ -168,11 +233,12 @@ def main(argv=None):
     model = XL_MODEL if cls >= 8 else SMALL_MODEL
     init_llm = "false" if tier in ("1", "2") else "true"
     stream_ref = torch_mib if torch_mib else vram_mib
-    stream_mode = (not cpu_mode and os.environ.get("STUDIO_SMALL_GPU", "auto").lower() != "off"
+    stream_mode = (not cpu_mode and backend == "cuda" and os.environ.get("STUDIO_SMALL_GPU", "auto").lower() != "off"
                    and 0 < stream_ref <= STREAM_MAX_MIB)
     mode = "cpu" if cpu_mode else ("stream" if stream_mode else "gpu")
     timeout = "3600" if cpu_mode else ("1800" if stream_mode else "")
-    can_choose = choice_possible(cpu_mode, stream_ref, cls, cc)
+    # Flux et choix normal / flux : NVIDIA seulement (jamais essayes sur AMD ni Intel).
+    can_choose = backend == "cuda" and choice_possible(cpu_mode, stream_ref, cls, cc)
     if query == "can":
         return 0 if can_choose else 1
     pref = ""
@@ -187,6 +253,7 @@ def main(argv=None):
         "# Profil materiel - genere par install.bat ou run.bat. Ne pas editer : relancer install.bat.",
         "# Pour imposer un autre modele : definir DEFAULT_MODEL dans l'environnement ou dans ACE-Step-1.5\\.env.",
         "HW_GPU_NAME=" + (name or "aucun GPU NVIDIA"),
+        "HW_GPU_BACKEND=" + backend,
         "HW_MODE=" + mode,
         "HW_GENERATION_TIMEOUT=" + timeout,
         "HW_VRAM_MIB=" + str(vram_mib),

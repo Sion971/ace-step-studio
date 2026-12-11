@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Choix « normal » ou « flux » pour une carte NVIDIA de 4 a 8 Go (Linux).
+#  Choix « normal » ou « flux » pour une carte NVIDIA de 4 a 8 Go (Linux), et type de carte (NVIDIA, AMD, Intel).
 #
 #  Source par install.sh et run.sh. Les cartes de 3 Go ou moins passent toutes seules en mode flux et les cartes de plus de 8 Go
 #  restent en mode normal : seul l'entre-deux (plus de 3 Go, 8 Go au plus, Turing ou plus recente pour le calcul bf16) a le choix.
@@ -11,10 +11,55 @@
 # =============================================================================
 
 HW_MODE_KEYS='HW_MODE|HW_MODE_PREF|HW_STREAM_COMPUTE|HW_STREAM_RESIDENT|HW_STREAM_RESERVE_GB|HW_LM_CUDA_GRAPH'
+HW_MODE_SH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# hw_gpu_backend <python du moteur> : cuda (NVIDIA), rocm (AMD), xpu (Intel) ou cpu, d'apres le PyTorch installe
+# (write-hardware-profile.py --backend, la meme regle que sous Windows). cpu si Python ou PyTorch manque.
+hw_gpu_backend() {
+    local out
+    out=$("$1" "$HW_MODE_SH_DIR/write-hardware-profile.py" --backend 2>/dev/null | tail -n 1) || out=""
+    case "$out" in
+        cuda|rocm|xpu) echo "$out" ;;
+        *) echo "cpu" ;;
+    esac
+}
+
+# Sortie de write-hardware-profile.py --torch-gpu ("<Mio> <nom>") : derniere ligne seulement (une bibliotheque peut ecrire avant),
+# memoire en chiffres seulement, nom dans le jeu de caracteres du profil (que run.sh EXECUTE) ; vide sinon.
+hw_torch_gpu_mib() {
+    local last mib
+    last=$(printf '%s\n' "$1" | tail -n 1)
+    mib="${last%% *}"
+    case "$mib" in ''|*[!0-9]*) echo "" ;; *) echo "$mib" ;; esac
+}
+hw_torch_gpu_name() {
+    local last
+    last=$(printf '%s\n' "$1" | tail -n 1)
+    [ -n "$(hw_torch_gpu_mib "$1")" ] || { echo ""; return 0; }
+    case "$last" in *" "*) ;; *) echo ""; return 0 ;; esac
+    printf '%s' "${last#* }" | tr -cd 'A-Za-z0-9 ._+-' | sed 's/^ *//;s/ *$//'
+    echo
+}
+
+# hw_profile_mode <type de carte> <contenu de cuda_version.txt> <Mio vus par PyTorch, ou nvidia-smi> : cpu, stream ou gpu.
+# Le mode flux (petite carte de 3 Gio ou moins) est reserve a NVIDIA : il n'a jamais tourne sur AMD ni Intel.
+hw_profile_mode() {
+    local backend="$1" cuda="$2" ref="${3:-0}"
+    if [ "$cuda" = "cpu" ]; then
+        echo "cpu"
+    elif [ "$backend" = "cuda" ] && [ "${STUDIO_SMALL_GPU:-auto}" != "off" ] && [ "$ref" -gt 0 ] 2>/dev/null \
+         && [ "$ref" -le 3072 ]; then
+        echo "stream"
+    else
+        echo "gpu"
+    fi
+}
 
 # 0 si la carte decrite par les variables HW_* (profil deja lu) a le choix, 1 sinon.
 hw_mode_choice_possible() {
     [ "${HW_MODE:-}" = "cpu" ] && return 1
+    # NVIDIA seulement ; un profil ecrit avant HW_GPU_BACKEND est un profil NVIDIA.
+    [ "${HW_GPU_BACKEND:-cuda}" = "cuda" ] || return 1
     local ref="${HW_VRAM_TORCH_MIB:-}"
     [ -n "$ref" ] || ref="${HW_VRAM_MIB:-0}"
     [ "$ref" -gt 3072 ] 2>/dev/null || return 1
