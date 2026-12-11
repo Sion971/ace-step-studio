@@ -92,6 +92,9 @@ if %HW_CC_INT% GEQ 75 set "HW_SUGGESTED=1"
 REM Sans NVIDIA : carte AMD ^(option 4^) ou carte Intel Arc dediee ^(option 5^) d'apres le nom de l'adaptateur.
 REM Une puce integree seule ^(AMD ou Intel^) ne suggere rien : la plupart des PC en ont une.
 set "HW_OTHER_GPU="
+set "HW_AMD_CARD="
+set "HW_AMD_AI_CHIP="
+set "HW_AMD_CHIP="
 if defined HW_GPU_NAME goto :hw_other_done
 for /f "usebackq delims=" %%n in (`powershell -NoProfile -Command "(Get-CimInstance Win32_VideoController).Name" 2^>nul`) do call :hw_other "%%n"
 :hw_other_done
@@ -143,8 +146,30 @@ echo   - Pris en charge par AMD : Radeon RX 9000 et une partie des RX 7000, proc
 echo   - Reserve a NVIDIA : le mode flux, flash-attn, les statistiques de la carte ^(temperature, charge^).
 echo   - En cas d'echec : ACE-Step-1.5\start_gradio_ui_rocm.bat ^(interface du moteur seul^), et signalez-le
 echo     ^(https://github.com/Sion971/ace-step-studio/issues, formulaire "AMD / Intel card report"^).
+REM Avant plusieurs Go de telechargement : ce que Windows a trouve. Une puce non prise en charge ou aucun adaptateur AMD :
+REM PyTorch ne verrait rien et le Studio tournerait sur le processeur ; l'option 3 fait la meme chose sans les paquets AMD.
+if defined HW_AMD_CARD goto :amd_seen
+if defined HW_AMD_AI_CHIP goto :amd_seen
+echo.
+if defined HW_AMD_CHIP (
+    echo   ATTENTION : seule la puce integree "!HW_AMD_CHIP!" a ete trouvee. AMD ne la prend pas en charge sous Windows :
+) else (
+    echo   ATTENTION : aucun adaptateur graphique AMD n'a ete trouve par Windows :
+)
+echo   PyTorch ne la verrait pas et le Studio tournerait sur le processeur, apres plusieurs Go de telechargement.
+echo   L'option 3 ^(processeur seul^) donne le meme resultat sans ces paquets.
+echo.
+REM Entree ou 3 : option 3 tout de suite, sans relancer le script ; o : AMD quand meme ; autre chose : quitter.
+set "AMD_NEXT="
+set /p "AMD_NEXT=Entree ou 3 = processeur seul (conseille), o = AMD quand meme, n = quitter : "
+if "!AMD_NEXT!"=="" goto :opt_cpu
+if "!AMD_NEXT!"=="3" goto :opt_cpu
+if /i "!AMD_NEXT!"=="o" goto :amd_go
+exit /b 1
+:amd_seen
 call :ask_continue
 if errorlevel 1 exit /b 1
+:amd_go
 set "CUDA_VERSION=rocm"
 set "CUDA_NAME=AMD ROCm 7.2 ^(experimental^)"
 set "TORCH_VERSION=2.9.1"
@@ -957,7 +982,20 @@ REM puce d'un Ryzen, presente sur la plupart des PC AMD : rien n'est suggere pou
 echo !HW_N! | findstr /i /r /c:"Radeon.* RX " /c:"Radeon.* Pro W" >nul
 if not errorlevel 1 (
     if not defined HW_OTHER_GPU set "HW_OTHER_GPU=!HW_N!"
+    set "HW_AMD_CARD=!HW_N!"
     set "HW_SUGGESTED=4"
+    exit /b 0
+)
+REM Puce AMD d'un Ryzen : celles des Ryzen AI ^("Radeon 890M", "Radeon 8060S"^) sont prises en charge par ROCm sous
+REM Windows ; les autres ^(Vega des Ryzen 5000G, 680M, 780M...^) ne le sont pas. Sert a l'avertissement de l'option 4.
+echo !HW_N! | findstr /i /r /c:"Radeon.* 8[0-9]0M" /c:"Radeon.* 8[0-9][0-9]0S" >nul
+if not errorlevel 1 (
+    set "HW_AMD_AI_CHIP=!HW_N!"
+    exit /b 0
+)
+echo !HW_N! | findstr /i "Radeon" >nul
+if not errorlevel 1 (
+    set "HW_AMD_CHIP=!HW_N!"
     exit /b 0
 )
 REM "Arc B370" / "Arc B390" : puces des Core Ultra serie 3, pas des cartes.

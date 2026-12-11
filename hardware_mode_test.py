@@ -186,3 +186,47 @@ def test_amd_suggested_only_for_a_real_amd_card(tmp_path):
     assert ask(_drm(tmp_path / "d", [("0x1002", 16 * gib), ("0x10de", None)])) == "no\n"     # NVIDIA present: never
     assert ask(tmp_path / "empty") == "no\n"
     assert 'hw_amd_card /sys' in (HERE / "install.sh").read_text()
+
+
+def test_install_bat_warns_before_the_amd_download_when_only_an_unsupported_chip_is_there():
+    # A Ryzen 5 5600G (Radeon Vega chip, not supported by ROCm on Windows) chose option 4: several GB were to be
+    # downloaded for PyTorch to see nothing. The adapters found by Windows now give a warning first, with option 3.
+    bat = (HERE / "install.bat").read_text()
+    sub = bat[bat.index("\n:hw_other\n"):bat.index("\n:ask_continue\n")]
+    assert 'set "HW_AMD_CARD=!HW_N!"' in sub
+    assert 'set "HW_AMD_AI_CHIP=!HW_N!"' in sub          # Ryzen AI chips (Radeon 8x0M, 8x00S): supported
+    assert 'set "HW_AMD_CHIP=!HW_N!"' in sub             # other Ryzen chips (Vega, 680M, 780M...): not supported
+    assert '/c:"Radeon.* 8[0-9]0M" /c:"Radeon.* 8[0-9][0-9]0S"' in sub
+    amd = bat[bat.index("\n:opt_amd\n"):bat.index("\n:opt_intel\n")]
+    warn = amd.index("if defined HW_AMD_CARD goto :amd_seen")
+    assert warn < amd.index("call :ask_continue")
+    assert "option 3" in amd[warn:amd.index("call :ask_continue")]
+    # Never asked when an NVIDIA card was found (the detection loop does not run then).
+    assert "if defined HW_GPU_NAME goto :hw_other_done" in bat
+
+
+def test_install_sh_warns_before_the_amd_download_without_an_amd_card():
+    install = (HERE / "install.sh").read_text()
+    option = install[install.index("  4)\n    # AMD (ROCm)"):]
+    option = option[:option.index("    ;;")]
+    assert "hw_amd_card /sys" in option and "option 3" in option
+    assert option.index("hw_amd_card /sys") < option.index('read -p "Continuer')
+
+
+def test_amd_warning_offers_the_processor_option_without_restarting():
+    # After the warning (unsupported chip or no AMD adapter), the default answer switches to option 3 in place.
+    bat = (HERE / "install.bat").read_text()
+    amd = bat[bat.index("\n:opt_amd\n"):bat.index("\n:opt_intel\n")]
+    warn = amd[amd.index("if defined HW_AMD_CARD goto :amd_seen"):amd.index("\n:amd_seen")]
+    assert 'set /p "AMD_NEXT=' in warn
+    assert 'if "!AMD_NEXT!"=="" goto :opt_cpu' in warn and 'if "!AMD_NEXT!"=="3" goto :opt_cpu' in warn
+    assert 'if /i "!AMD_NEXT!"=="o" goto :amd_go' in warn
+    assert "exit /b 1" in warn
+    assert "relancez install.bat" not in warn
+    go = amd[amd.index(":amd_go"):]
+    assert go.index(":amd_go") < go.index('set "CUDA_VERSION=rocm"')
+    install = (HERE / "install.sh").read_text()
+    option = install[install.index("  4)\n    # AMD (ROCm)"):]
+    option = option[:option.index("\n    ;;")]
+    assert 'CUDA_VERSION="cpu"; CUDA_NAME="CPU only"' in option
+    assert "relancez ./install.sh" not in option

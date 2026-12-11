@@ -298,10 +298,28 @@ case "$GPU_CHOICE" in
     # Personne n'a pu le verifier ici faute de materiel AMD : d'ou l'avertissement et l'appel a testeurs (README).
     # Le lanceur du moteur (ACE-Step-1.5/start_gradio_ui_rocm.sh, son propre venv) reste la solution de repli.
     hw_rocm_warning
-    read -p "Continuer avec l'installation AMD expérimentale ? [o/N] " -n 1 -r
-    echo
-    [[ $REPLY =~ ^[Oo]$ ]] || exit 1
-    CUDA_VERSION="rocm"; CUDA_NAME="AMD ROCm 7.2 (expérimental)"
+    # Avant le gros telechargement : sans carte AMD a memoire dediee, PyTorch ne verra probablement rien (puce integree
+    # hors Ryzen AI) et le Studio tournera sur le processeur ; l'option 3 fait la meme chose sans les paquets ROCm.
+    # shellcheck disable=SC1091
+    if ! ( . "$SCRIPT_DIR/hardware-mode.sh"; hw_amd_card /sys ); then
+        echo "  ATTENTION : aucune carte AMD avec mémoire dédiée trouvée. Une puce intégrée (hors Ryzen AI) n'est"
+        echo "  probablement pas prise en charge : le Studio tournerait sur le processeur après un gros téléchargement."
+        echo "  L'option 3 (processeur seul) donne alors le même résultat."
+        echo
+        # Entree ou 3 : option 3 tout de suite, sans relancer le script ; o : AMD quand meme ; autre chose : quitter.
+        read -p "Entrée ou 3 = processeur seul (conseillé), o = AMD quand même, n = quitter : " -n 1 -r
+        echo
+        case "$REPLY" in
+            ""|3) CUDA_VERSION="cpu"; CUDA_NAME="CPU only" ;;
+            [Oo]) CUDA_VERSION="rocm"; CUDA_NAME="AMD ROCm 7.2 (expérimental)" ;;
+            *) exit 1 ;;
+        esac
+    else
+        read -p "Continuer avec l'installation AMD expérimentale ? [o/N] " -n 1 -r
+        echo
+        [[ $REPLY =~ ^[Oo]$ ]] || exit 1
+        CUDA_VERSION="rocm"; CUDA_NAME="AMD ROCm 7.2 (expérimental)"
+    fi
     ;;
   *) echo "Choix invalide !"; exit 1 ;;
 esac
