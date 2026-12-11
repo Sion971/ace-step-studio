@@ -41,11 +41,48 @@ hw_torch_gpu_name() {
     echo
 }
 
+# hw_backend_env <type de carte> : variables d'environnement du moteur pour une carte AMD (rocm) ou Intel (xpu), reprises des
+# lanceurs du moteur (ACE-Step-1.5/start_gradio_ui_rocm.sh, start_gradio_ui_xpu.bat). Une valeur deja definie l'emporte.
+# MIOPEN_FIND_MODE=FAST : sans lui, le premier decodage audio reste bloque plusieurs minutes sur chaque couche.
+hw_backend_env() {
+    case "$1" in
+        rocm)
+            export MIOPEN_FIND_MODE="${MIOPEN_FIND_MODE:-FAST}"
+            export TOKENIZERS_PARALLELISM="${TOKENIZERS_PARALLELISM:-false}"
+            ;;
+        xpu)
+            export SYCL_CACHE_PERSISTENT="${SYCL_CACHE_PERSISTENT:-1}"
+            export TOKENIZERS_PARALLELISM="${TOKENIZERS_PARALLELISM:-false}"
+            ;;
+    esac
+}
+
+# hw_amd_card [racine de /sys] : 0 si une carte AMD (fabricant 0x1002) d'au moins 2 Gio de memoire dediee est la, et aucune
+# NVIDIA (0x10de). Une puce Ryzen integree (quelques centaines de Mo reserves) ou un PC avec une carte NVIDIA : 1. Sert
+# seulement a suggerer l'option AMD de install.sh.
+hw_amd_card() {
+    local root="${1:-/sys}" dev vendor vram found=1
+    for dev in "$root"/class/drm/card*/device; do
+        [ -f "$dev/vendor" ] || continue
+        vendor=$(cat "$dev/vendor" 2>/dev/null)
+        [ "$vendor" = "0x10de" ] && return 1
+        if [ "$vendor" = "0x1002" ]; then
+            vram=$(cat "$dev/mem_info_vram_total" 2>/dev/null || echo 0)
+            case "$vram" in ''|*[!0-9]*) vram=0 ;; esac
+            [ "$vram" -ge 2147483648 ] && found=0
+        fi
+    done
+    return $found
+}
+
 # hw_profile_mode <type de carte> <contenu de cuda_version.txt> <Mio vus par PyTorch, ou nvidia-smi> : cpu, stream ou gpu.
 # Le mode flux (petite carte de 3 Gio ou moins) est reserve a NVIDIA : il n'a jamais tourne sur AMD ni Intel.
+# 4e argument (facultatif) : ce que PyTorch a vu. Installation AMD ou Intel dont PyTorch ne voit pas la carte : processeur.
 hw_profile_mode() {
-    local backend="$1" cuda="$2" ref="${3:-0}"
+    local backend="$1" cuda="$2" ref="${3:-0}" seen="${4:-$1}"
     if [ "$cuda" = "cpu" ]; then
+        echo "cpu"
+    elif { [ "$cuda" = "rocm" ] || [ "$cuda" = "xpu" ]; } && [ "$seen" = "cpu" ]; then
         echo "cpu"
     elif [ "$backend" = "cuda" ] && [ "${STUDIO_SMALL_GPU:-auto}" != "off" ] && [ "$ref" -gt 0 ] 2>/dev/null \
          && [ "$ref" -le 3072 ]; then

@@ -174,6 +174,7 @@ Both platforms here share the same setup: one [`uv`](https://github.com/astral-s
 | **Node.js** | 22 LTS |
 | **Python** | Managed automatically by `uv` — 3.12 on both platforms for the main environment; a separate isolated 3.11 environment on both platforms for MIDI conversion (and, on Linux, another for stem separation) |
 | **NVIDIA GPU** | **From 2 GB of VRAM** (a GTX 1050 2 GB works: small-card *stream* mode, no language model). 4 GB and up: the 2B Turbo model. **8 GB** runs the XL Turbo model with the 0.6B language model (measured on an RTX 5060 8 GB). More VRAM leaves room for larger language models and longer tracks. See [Which graphics card?](#-which-graphics-card) below. No NVIDIA card at all: a CPU-only mode exists, but it is about 15 times slower than the length of the audio produced |
+| **AMD or Intel GPU** | **Experimental, untested by the maintainer.** AMD through ROCm: Linux (PyTorch for ROCm 7.2) and Windows 11 (AMD's own packages). Intel Arc and Core Ultra chips through XPU: Windows. See [AMD and Intel cards](#-amd-and-intel-cards-experimental-testers-wanted) |
 | **NVIDIA driver (Linux)** | **580 or newer** for the CUDA 13.0 stack (the default for RTX 20-series and newer); **525 or newer** for the older CUDA 12.x stacks; **570 or newer** for any RTX 50-series card. The installer reads `nvidia-smi`, suggests the newest stack your driver allows, and warns before installing if the driver is too old |
 | **CUDA compiler (`nvcc`)** | Linux only, and only when `flash-attn` has to be compiled: on the CUDA 12.x stacks for RTX 30/40-series cards, or if a prebuilt wheel cannot be downloaded — `nvcc` must then support your card (the installer checks and falls back to SDPA if not). The CUDA 13.0 stack and RTX 50-series installs use a prebuilt wheel that is tested on your GPU after installation. Windows uses a prebuilt wheel too, no local compiler needed |
 | **FFmpeg, libsndfile** | Installed automatically by the installer if missing |
@@ -189,7 +190,8 @@ The installer reads your card (`nvidia-smi`, then what PyTorch really sees) and 
 | **Over 3 GB, up to 6 GB** | 2B Turbo, no language model | Normal mode by default. On RTX 20-series and newer the installer also offers the stream mode (see below) |
 | **Over 6 GB, up to 8 GB** (e.g. RTX 5060 8 GB) | XL Turbo BF16 on a card of 8 GB, 2B Turbo under that; 0.6B language model | **You choose, at install time, between the normal mode and the stream mode** (RTX 20-series and newer). Normal: the model is compressed to int8 and loaded on the card for each generation. Stream: no compression (bfloat16), blocks that fit stay on the card, about 10 GB of free RAM more (32 GB of RAM advised). Measured on an RTX 5060 8 GB, a 3-minute track: about 3 to 7 s of DiT in normal mode (plus 4 to 6 s to load and unload it), about 9 s in stream mode |
 | **More than 8 GB** | XL Turbo BF16, language model on | Normal mode. ACE-Step recommends language models of 1.7B from 12 GB and 4B beyond 24 GB (the Studio does not change the language model by itself) |
-| **No NVIDIA card** | CPU-only mode | Works, slowly (about 15 times the length of the audio) |
+| **AMD or Intel card** (experimental) | By memory, as above, in normal mode | Installer option 4 (AMD) or 5 (Intel, Windows). No stream mode, no flash-attn. A chip integrated in the processor shares the PC's RAM: never the XL model by default. See [AMD and Intel cards](#-amd-and-intel-cards-experimental-testers-wanted) |
+| **No graphics card** | CPU-only mode | Works, slowly (about 15 times the length of the audio) |
 
 You can change the mode later without reinstalling: `./run.sh --mode normal` or `./run.sh --mode flux` (Windows: `run.bat --mode flux`). Details and measurements: `TROUBLESHOOTING.md` (sections 60 to 62).
 
@@ -437,6 +439,28 @@ These are single runs on one machine each, not benchmarks. The XL path needs abo
 - Open a [small-card report](https://github.com/Sion971/ace-step-studio/issues/new?template=small-card-report.yml): your card, RAM, what you ran and what happened, even if it simply worked.
 - Failures are as useful as successes. Attach the log lines around the error.
 - Cards of 4 to 6 GB, Windows, and 16 GB of RAM are the combinations least tested.
+
+## 🧪 AMD and Intel cards: experimental, testers wanted
+
+The Studio was built and tested on NVIDIA cards only. The installers now also offer AMD and Intel, **without the maintainer having been able to test them**: they follow the ACE-Step engine's own AMD and Intel setup, and need reports from people who have the hardware.
+
+| | Linux | Windows |
+|---|---|---|
+| **AMD** (option 4) | PyTorch 2.11 for ROCm 7.2. Supported by AMD: Radeon RX 9000 and some RX 7000, Ryzen AI 300 / 400 / Max | AMD's own packages (ROCm 7.2, PyTorch 2.9.1). Windows 11, AMD driver 26.1.1 or newer |
+| **Intel** (option 5) | — | PyTorch 2.11 for XPU: Arc A and B cards, Core Ultra chips |
+
+**What changes compared with NVIDIA**
+- Generation, the language model, LoRA and training should run on the card through PyTorch, as on NVIDIA (not yet confirmed by a report).
+- NVIDIA-only: the stream mode, flash-attn, nano-vllm, live card readings (temperature, load) in the side panel. On Windows with AMD, the model is not compressed to int8 either (torchao does not work with AMD's Windows PyTorch).
+- If PyTorch cannot see the card after the install, the Studio runs on the processor, and the installer says so.
+- A chip integrated in the processor (Ryzen with Radeon graphics, Core Ultra) takes its memory from the PC's RAM, in an amount set by the BIOS and the driver: the installer never picks the XL model for it by default.
+- If something fails, the engine's own launchers still work on their own (`ACE-Step-1.5/start_gradio_ui_rocm.sh`, `start_gradio_ui_rocm.bat`, `setup_xpu.bat` then `start_gradio_ui_xpu.bat`), with the engine's interface instead of the Studio.
+
+**How to help**
+- Open an [AMD / Intel report](https://github.com/Sion971/ace-step-studio/issues/new?template=amd-intel-report.yml): your card or chip, how far it got, and the log lines. "It worked" is as useful as "it crashed".
+- Troubleshooting (in French): `docs/troubleshooting/materiel.md`, section 66.
+
+---
 
 ## 🤝 Contributing
 

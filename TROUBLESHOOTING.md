@@ -13,7 +13,7 @@ Chaque section garde son numéro : un renvoi « §46 » ou « section 46 » dans
 le README ou le CHANGELOG se retrouve dans le tableau ci-dessous.
 
 - [Installation, Linux et Windows](docs/troubleshooting/installation.md) : §1, §2, §9, §33, §37, §45, §46, §47, §48, §55, §64, §65
-- [Petites cartes, processeur et VRAM](docs/troubleshooting/materiel.md) : §34, §35, §36, §50, §60, §61, §62
+- [Petites cartes, processeur et VRAM](docs/troubleshooting/materiel.md) : §34, §35, §36, §50, §60, §61, §62, §66
 - [Moteur de génération et paramètres](docs/troubleshooting/generation.md) : §11, §12, §13, §15, §16, §17, §19, §20, §21, §22, §23, §24, §31, §54
 - [Entraînement LoRA et datasets](docs/troubleshooting/entrainement.md) : §3, §4, §5, §7, §10, §30, §32, §49, §51, §52, §56, §57, §63
 - [Modèles et catalogue de LoRA](docs/troubleshooting/modeles.md) : §40, §41, §42, §43, §44, §53
@@ -89,3 +89,4 @@ le README ou le CHANGELOG se retrouve dans le tableau ci-dessous.
 | 63 | [Entraînement LoRA et LoKr par blocs : tenir sur 2 Go de VRAM (2026-10-31)](docs/troubleshooting/entrainement.md#s63) | Entraînement LoRA et datasets |
 | 64 | [Windows : `[Server] Pipeline start error: spawn UNKNOWN` (Smart App Control, 2026-11-07)](docs/troubleshooting/installation.md#s64) | Installation, Linux et Windows |
 | 65 | [Moteur : chaque requête échoue avec `get_logger() takes 1 positional argument` (opentelemetry-api 1.46, 2026-12-04)](docs/troubleshooting/installation.md#s65) | Installation, Linux et Windows |
+| 66 | [Cartes AMD et Intel : installation expérimentale (2026-12-11)](docs/troubleshooting/materiel.md#s66) | Petites cartes, processeur et VRAM |

@@ -156,6 +156,20 @@ if command -v nvidia-smi &> /dev/null; then
     HW_COMPUTE_CAP=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 | tr -d '[:space:]')
 fi
 
+# Avertissement de l'option AMD (ROCm), experimentale.
+hw_rocm_warning() {
+    cat <<'TXT'
+
+AMD (ROCm) — EXPÉRIMENTAL, non vérifié faute de matériel AMD :
+  - Pris en charge par AMD : Radeon RX 9000 et une partie des RX 7000, processeurs Ryzen AI 300 / 400 / Max.
+    Les autres cartes (RX 6000 par exemple) peuvent demander HSA_OVERRIDE_GFX_VERSION (voir docs/troubleshooting/materiel.md).
+  - Il faut le pilote amdgpu du noyau, et votre compte dans les groupes « render » et « video ».
+  - Réservé à NVIDIA : le mode flux, flash-attn, nano-vllm, les statistiques de la carte (température, charge).
+  - Si l'installation ou la génération échoue : ACE-Step-1.5/start_gradio_ui_rocm.sh (interface du moteur seul),
+    et signalez-le : https://github.com/Sion971/ace-step-studio/issues (formulaire « AMD / Intel card report »).
+TXT
+}
+
 # Famille du menu : CUDA 13.x couvre toutes les cartes a partir de Turing (capacite 7.5) ;
 # en dessous (Pascal 6.x, Volta 7.0, Maxwell 5.x) : pile CUDA 12.6, derniere a les couvrir.
 hw_suggest_option() {
@@ -191,8 +205,9 @@ hw_vram_class() { awk -v m="$1" 'BEGIN { printf "%d", m / 1024 + 0.5 }'; }
 
 # Modele DiT par defaut. XL BF16 : VRAM min annoncee par le Studio = 8 Go. En dessous,
 # le DiT 2B turbo (min annoncee 6 Go ; pris en charge des 4 Go par ACE-Step, INT8 + deport CPU).
+# Second argument 1 : puce AMD ou Intel integree au processeur (memoire partagee) : jamais le XL par defaut.
 hw_default_model() {
-    if [ "${1:-0}" -ge 8 ]; then echo "acestep-v15-xl-turbo-bf16"; else echo "acestep-v15-turbo"; fi
+    if [ "${1:-0}" -ge 8 ] && [ "${2:-0}" != "1" ]; then echo "acestep-v15-xl-turbo-bf16"; else echo "acestep-v15-turbo"; fi
 }
 # ACE-Step ne propose aucun LM aux paliers 1 et 2 (<= 6 Gio).
 hw_init_llm() { case "$1" in 1|2) echo "false" ;; *) echo "true" ;; esac; }
@@ -213,13 +228,19 @@ if [ -n "$HW_GPU_NAME" ]; then
 else
     echo "Aucun GPU NVIDIA détecté (nvidia-smi absent ou muet)."
     echo "Si vous avez une carte NVIDIA, installez d'abord son pilote propriétaire, puis relancez ce script."
+    # Carte AMD (2 Gio de memoire dediee ou plus, pas de NVIDIA) : option 4 suggérée (hardware-mode.sh).
+    # shellcheck disable=SC1091
+    if [ -f "$SCRIPT_DIR/hardware-mode.sh" ] && ( . "$SCRIPT_DIR/hardware-mode.sh"; hw_amd_card /sys ); then
+        echo "Carte graphique AMD détectée : option 4 (expérimentale) possible."
+        HW_SUGGESTED_OPTION=4
+    fi
 fi
 echo ""
 echo "Sélectionnez votre GPU :"
 echo "  1. NVIDIA RTX 20xx ou plus récente (Turing, Ampere, Ada, Blackwell) -> CUDA 13.0 ou 12.8"
 echo "  2. NVIDIA GTX 10xx (Pascal) ou Volta                              -> CUDA 12.6 (anciennes cartes)"
 echo "  3. CPU uniquement (pas de GPU)"
-echo "  4. AMD GPU (ROCm)"
+echo "  4. AMD Radeon ou Ryzen AI (ROCm) — expérimental"
 echo ""
 read -p "Entrez votre choix (1-4)${HW_SUGGESTED_OPTION:+ [suggestion : $HW_SUGGESTED_OPTION]} : " GPU_CHOICE
 GPU_CHOICE="${GPU_CHOICE:-$HW_SUGGESTED_OPTION}"
@@ -273,19 +294,14 @@ case "$GPU_CHOICE" in
     CUDA_VERSION="cu126"; CUDA_NAME="CUDA 12.6 (anciennes cartes)" ;;
   3) CUDA_VERSION="cpu";   CUDA_NAME="CPU only" ;;
   4)
-    # ROCm : pas reimplemente ici, redirection vers le script dedie
-    # d'ACE-Step-1.5, deja autonome (son propre venv_rocm, son propre
-    # lancement direct du pipeline sans passer par notre serveur Node) —
-    # meme principe que install.bat sous Windows (redirection vers
-    # start_gradio_ui_rocm.bat plutot que reimplementation : l'architecture
-    # de roue est specifique a chaque GPU exact, et un bug du resolveur pip
-    # documente cote AMD rend une gestion generique peu fiable).
-    echo ""
-    echo "Le support AMD/ROCm n'est pas gere par ce script."
-    echo "Utilisez le lanceur dedie d'ACE-Step-1.5 a la place :"
-    echo "  cd ACE-Step-1.5 && ./start_gradio_ui_rocm.sh"
-    echo "Voir les instructions completes en tete de ce fichier."
-    exit 0
+    # AMD (ROCm), experimental : PyTorch 2.11.0 pour ROCm 7.2, depuis l'index de PyTorch (roues Linux, Python 3.12).
+    # Personne n'a pu le verifier ici faute de materiel AMD : d'ou l'avertissement et l'appel a testeurs (README).
+    # Le lanceur du moteur (ACE-Step-1.5/start_gradio_ui_rocm.sh, son propre venv) reste la solution de repli.
+    hw_rocm_warning
+    read -p "Continuer avec l'installation AMD expérimentale ? [o/N] " -n 1 -r
+    echo
+    [[ $REPLY =~ ^[Oo]$ ]] || exit 1
+    CUDA_VERSION="rocm"; CUDA_NAME="AMD ROCm 7.2 (expérimental)"
     ;;
   *) echo "Choix invalide !"; exit 1 ;;
 esac
@@ -329,7 +345,7 @@ fi
 # correct) — voir requirements.txt d'ACE-Step-1.5, qui liste flash-attn sans
 # aucune condition de generation.
 FLASH_ATTN_OK=false
-if [ "$CUDA_VERSION" != "cpu" ] && command -v nvidia-smi &> /dev/null; then
+if [ "$CUDA_VERSION" != "cpu" ] && [ "$CUDA_VERSION" != "rocm" ] && command -v nvidia-smi &> /dev/null; then
     COMPUTE_CAP=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 | tr -d '[:space:]')
     if [ -n "$COMPUTE_CAP" ] && awk "BEGIN {exit !($COMPUTE_CAP >= 8.0)}" 2>/dev/null; then
         FLASH_ATTN_OK=true
@@ -377,6 +393,9 @@ uv pip install hatchling editables cmake "ninja>=1.13.0" setuptools wheel
 # Cover, DCW ; entrainement complet non valide). Sur cu130, torchaudio reste epingle a
 # 2.11.0 (sa derniere version ; la roue +cu130 existe), comme sur les autres piles.
 if [ "$CUDA_VERSION" = "cu130" ]; then PYTORCH_VERSION="2.14.1"; else PYTORCH_VERSION="2.11.0"; fi
+# Sous-dossier de l'index PyTorch : la pile CUDA, ou rocm7.2 pour AMD (torch 2.11.0 y est publie pour Python 3.12).
+PT_STACK="$CUDA_VERSION"
+[ "$CUDA_VERSION" = "rocm" ] && PT_STACK="rocm7.2"
 echo "[5/14] PyTorch $PYTORCH_VERSION ($CUDA_NAME)..."
 # Base unique Linux : torch 2.11.0. L'ancienne base torch 2.10.0 +
 # torchao 0.16 a ete retiree : sa roue flash-attn precompilee
@@ -406,10 +425,10 @@ echo "[5/14] PyTorch $PYTORCH_VERSION ($CUDA_NAME)..."
 # 2.7.1) echoue au milieu d'un resolveur pip cryptique. Silencieuse si curl est absent ou
 # si l'index est injoignable : pip dira alors lui-meme ce qui ne va pas.
 if [ "$CUDA_VERSION" != "cpu" ] && command -v curl &> /dev/null; then
-    PT_INDEX_HTML=$(curl -s --max-time 25 "https://download.pytorch.org/whl/$CUDA_VERSION/torch/" 2>/dev/null || true)
-    if [ -n "$PT_INDEX_HTML" ] && ! echo "$PT_INDEX_HTML" | grep -Eq "torch-${PYTORCH_VERSION}(\+|%2[Bb])${CUDA_VERSION}-cp312-cp312-manylinux[^\"< ]*x86_64\.whl"; then
-        PT_LATEST=$(echo "$PT_INDEX_HTML" | grep -Eo "torch-[0-9.]+(\+|%2[Bb])${CUDA_VERSION}-cp312-cp312-manylinux[^\"< ]*x86_64\.whl" | sed -E 's/^torch-([0-9.]+)(\+|%2[Bb]).*/\1/' | sort -uV | tail -1)
-        echo "ERREUR : l'index PyTorch ne propose pas torch $PYTORCH_VERSION pour $CUDA_VERSION (Python 3.12, Linux x86_64)."
+    PT_INDEX_HTML=$(curl -s --max-time 25 "https://download.pytorch.org/whl/$PT_STACK/torch/" 2>/dev/null || true)
+    if [ -n "$PT_INDEX_HTML" ] && ! echo "$PT_INDEX_HTML" | grep -Eq "torch-${PYTORCH_VERSION}(\+|%2[Bb])${PT_STACK}-cp312-cp312-manylinux[^\"< ]*x86_64\.whl"; then
+        PT_LATEST=$(echo "$PT_INDEX_HTML" | grep -Eo "torch-[0-9.]+(\+|%2[Bb])${PT_STACK}-cp312-cp312-manylinux[^\"< ]*x86_64\.whl" | sed -E 's/^torch-([0-9.]+)(\+|%2[Bb]).*/\1/' | sort -uV | tail -1)
+        echo "ERREUR : l'index PyTorch ne propose pas torch $PYTORCH_VERSION pour $PT_STACK (Python 3.12, Linux x86_64)."
         echo "  Dernière version disponible pour cette pile : ${PT_LATEST:-aucune}."
         echo "  Choisissez une autre pile, ou ouvrez un ticket : cette pile n'est plus installable telle quelle."
         exit 1
@@ -423,6 +442,14 @@ if [ "$CUDA_VERSION" = "cpu" ]; then
         torchaudio==2.11.0 \
         torchcodec \
         --index-url https://download.pytorch.org/whl/cpu
+elif [ "$CUDA_VERSION" = "rocm" ]; then
+    # Pas de torchcodec : il n'existe pas pour ROCm ; le moteur lit et ecrit l'audio avec soundfile.
+    # PyTorch pour ROCm apporte son propre Triton (pytorch-triton-rocm) : le Triton CUDA n'est pas installe plus bas.
+    .venv/bin/python -m pip install \
+        torch==2.11.0 \
+        torchvision \
+        torchaudio==2.11.0 \
+        --index-url https://download.pytorch.org/whl/$PT_STACK
 elif [ "$CUDA_VERSION" = "cu130" ]; then
     .venv/bin/python -m pip install \
         torch==2.14.1 \
@@ -452,7 +479,7 @@ fi
 # paquet (verifie sur RTX 5060, nvidia-npp-cu12 desinstalle : torchaudio.load d'un MP3 stereo
 # 48 kHz, puis torchaudio.save en wav, flac et mp3). C'est de plus un paquet CUDA 12,
 # depareille avec la pile 13.0. Les autres piles le gardent : voir TROUBLESHOOTING.md §1.
-if [ "$CUDA_VERSION" != "cpu" ] && [ "$CUDA_VERSION" != "cu130" ]; then
+if [ "$CUDA_VERSION" != "cpu" ] && [ "$CUDA_VERSION" != "cu130" ] && [ "$CUDA_VERSION" != "rocm" ]; then
     echo "[5b/14] NVIDIA NPP (requis par torchcodec)..."
     uv pip install nvidia-npp-cu12
 fi
@@ -464,7 +491,7 @@ if [ -d "ACE-Step-1.5/acestep/third_parts/nano-vllm" ]; then
     uv pip install -e ACE-Step-1.5/acestep/third_parts/nano-vllm/
 fi
 
-if [ "$CUDA_VERSION" != "cpu" ]; then
+if [ "$CUDA_VERSION" != "cpu" ] && [ "$CUDA_VERSION" != "rocm" ]; then
     uv pip install "triton>=3.0.0"
 fi
 
@@ -702,7 +729,15 @@ fi
 unset UV_CONSTRAINT
 
 echo "[8/14] Vérification de torchcodec..."
-if [ "$CUDA_VERSION" != "cpu" ]; then
+if [ "$CUDA_VERSION" = "rocm" ]; then
+    # Controle AMD : PyTorch doit voir la carte (sinon : pilote, groupes render / video, ou HSA_OVERRIDE_GFX_VERSION).
+    if .venv/bin/python -c "import sys, torch; sys.exit(0 if torch.cuda.is_available() and torch.version.hip else 1)" 2>/dev/null; then
+        echo "  OK — PyTorch voit la carte AMD : $(.venv/bin/python -c 'import torch; print(torch.cuda.get_device_name(0))' 2>/dev/null)"
+    else
+        echo "  ATTENTION : PyTorch (ROCm) ne voit pas de carte AMD. Le Studio tournera sur le processeur."
+        echo "  Vérifiez le pilote amdgpu, vos groupes (render, video) et docs/troubleshooting/materiel.md."
+    fi
+elif [ "$CUDA_VERSION" != "cpu" ]; then
     if .venv/bin/python -c "import torchcodec" 2>/dev/null; then
         echo "  OK — torchcodec se charge correctement."
     else
@@ -861,11 +896,14 @@ echo "$CUDA_VERSION" > cuda_version.txt
 . "$SCRIPT_DIR/hardware-mode.sh"
 HW_PROFILE_TORCH_MIB=""
 HW_PROFILE_BACKEND="cpu"
+HW_PROFILE_SEEN="cpu"
+HW_PROFILE_INTEGRATED=""
 if [ "$CUDA_VERSION" = "cpu" ]; then
     HW_PROFILE_VRAM_MIB=0
 else
     HW_PROFILE_VRAM_MIB="${HW_VRAM_MIB:-0}"
     HW_PROFILE_BACKEND=$(hw_gpu_backend .venv/bin/python)
+    HW_PROFILE_SEEN="$HW_PROFILE_BACKEND"
     # Installation pour carte que PyTorch ne voit pas : type d'apres l'installation (comme avant : pas de mode processeur).
     if [ "$HW_PROFILE_BACKEND" = "cpu" ]; then
         case "$CUDA_VERSION" in rocm|xpu) HW_PROFILE_BACKEND="$CUDA_VERSION" ;; *) HW_PROFILE_BACKEND="cuda" ;; esac
@@ -876,6 +914,8 @@ else
     case "$HW_PROFILE_BACKEND" in
         rocm|xpu)
             [ -n "$HW_GPU_NAME" ] || HW_GPU_NAME=$(hw_torch_gpu_name "$HW_PROFILE_TORCH_GPU")
+            HW_PROFILE_INTEGRATED=$(.venv/bin/python "$SCRIPT_DIR/write-hardware-profile.py" --integrated 2>/dev/null | tail -n 1 || true)
+            [ "$HW_PROFILE_INTEGRATED" = "1" ] || HW_PROFILE_INTEGRATED=""
             if [ "${HW_PROFILE_VRAM_MIB:-0}" = "0" ] && [ -n "$HW_PROFILE_TORCH_MIB" ]; then
                 HW_PROFILE_VRAM_MIB="$HW_PROFILE_TORCH_MIB"
             fi
@@ -900,7 +940,7 @@ HW_PROFILE_CLASS=$(hw_vram_class "$HW_PROFILE_VRAM_MIB")
 # Seuil du mode flux (3072 Mio) : hw_profile_mode, dans hardware-mode.sh.
 HW_STREAM_REF_MIB="${HW_PROFILE_TORCH_MIB:-$HW_PROFILE_VRAM_MIB}"
 # Mode flux : NVIDIA seulement (hw_profile_mode).
-HW_PROFILE_MODE=$(hw_profile_mode "$HW_PROFILE_BACKEND" "$CUDA_VERSION" "$HW_STREAM_REF_MIB")
+HW_PROFILE_MODE=$(hw_profile_mode "$HW_PROFILE_BACKEND" "$CUDA_VERSION" "$HW_STREAM_REF_MIB" "$HW_PROFILE_SEEN")
 case "$HW_PROFILE_MODE" in
     cpu) HW_PROFILE_TIMEOUT=3600 ;;
     stream) HW_PROFILE_TIMEOUT=1800 ;;
@@ -923,12 +963,19 @@ HW_VRAM_CLASS_GB="$HW_PROFILE_CLASS"
 HW_COMPUTE_CAP="${HW_COMPUTE_CAP:-}"
 HW_DRIVER_CUDA="${DRIVER_CUDA:-}"
 HW_ACE_TIER="$HW_PROFILE_TIER"
-HW_DEFAULT_MODEL="$(hw_default_model "$HW_PROFILE_CLASS")"
+HW_DEFAULT_MODEL="$(hw_default_model "$HW_PROFILE_CLASS" "$HW_PROFILE_INTEGRATED")"
 HW_INIT_LLM="$(hw_init_llm "$HW_PROFILE_TIER")"
 # Informatif : taille de LM recommandée par ACE-Step pour ce palier. LM_MODEL n'est pas piloté ici.
 HW_ACE_RECOMMENDED_LM="$(hw_recommended_lm "$HW_PROFILE_TIER")"
 EOF
-echo "Profil matériel : palier ACE-Step $HW_PROFILE_TIER — modèle par défaut : $(hw_default_model "$HW_PROFILE_CLASS")"
+# Puce integree seulement : la ligne n'est pas ecrite sinon (profils NVIDIA et processeur inchanges).
+if [ "$HW_PROFILE_INTEGRATED" = "1" ]; then
+    echo 'HW_GPU_INTEGRATED="1"' >> hardware_profile.env
+fi
+echo "Profil matériel : palier ACE-Step $HW_PROFILE_TIER — modèle par défaut : $(hw_default_model "$HW_PROFILE_CLASS" "$HW_PROFILE_INTEGRATED")"
+if [ "$HW_PROFILE_INTEGRATED" = "1" ]; then
+    echo "  Puce graphique intégrée au processeur : sa mémoire est prise sur la RAM ; le modèle XL n'est pas choisi par défaut."
+fi
 if [ "$HW_PROFILE_MODE" = "cpu" ]; then
     echo "  Mode processeur : délai de génération porté à ${HW_PROFILE_TIMEOUT} s (ACESTEP_GENERATION_TIMEOUT)."
 fi

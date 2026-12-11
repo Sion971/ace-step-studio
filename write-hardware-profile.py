@@ -8,7 +8,8 @@ install.bat : "cpu" = mode processeur), PyTorch (VRAM telle que la voit le moteu
 Type de carte (HW_GPU_BACKEND) : cuda (NVIDIA), rocm (AMD : PyTorch ROCm repond a torch.cuda et donne
 torch.version.hip), xpu (Intel, torch.xpu) ou cpu. NVIDIA passe en premier. Le mode flux et le choix normal / flux
 restent reserves a NVIDIA. --backend affiche le type et n'ecrit rien ; --torch-gpu affiche la VRAM (Mio) et le nom
-vus par PyTorch (pour install.sh), code 1 sans carte.
+vus par PyTorch (pour install.sh), code 1 sans carte ; --integrated affiche 1 pour une puce AMD ou Intel integree
+au processeur (HW_GPU_INTEGRATED=1 : memoire partagee, jamais le modele XL par defaut), 0 sinon.
 
 Memes regles que install.sh :
   - palier ACE-Step : seuils exacts de acestep/gpu_config.py::get_gpu_tier ;
@@ -128,6 +129,48 @@ def torch_gpu():
     return name, mib
 
 
+# Puce graphique integree au processeur, d'apres son nom quand PyTorch ne le dit pas :
+#   AMD : « AMD Radeon Graphics », « Radeon 780M », « Radeon 8060S » (les cartes s'appellent « Radeon RX ... ») ;
+#   Intel : tout sauf une carte dediee (« Arc A770 », « Arc A370M », « Arc B580 », « Arc Pro B60 », « Data Center GPU ») ;
+#   « Arc Graphics », « Arc 140V » et « Arc B390 » (Core Ultra serie 3) sont les puces des processeurs Core Ultra.
+_AMD_INTEGRATED = re.compile(r"Radeon(\(TM\))?( Graphics|\s+\d{3,4}[MS]\b)", re.I)
+_INTEL_DISCRETE = re.compile(r"Arc(\(TM\))?\s+(Pro\s+)?[AB]\d{2,3}M?\b|Data Center GPU", re.I)
+_INTEL_INTEGRATED_B = re.compile(r"Arc(\(TM\))?\s+B3\d0\b", re.I)
+
+
+def is_integrated(backend, name, props=None):
+    """Puce integree (memoire prise sur la RAM) : jamais pour NVIDIA ; sinon ce que dit PyTorch (torch.xpu :
+    is_integrated_gpu, un booleen ; torch.cuda sous ROCm : is_integrated, un entier), a defaut le nom."""
+    if backend not in ("rocm", "xpu"):
+        return False
+    for attr in ("is_integrated_gpu", "is_integrated"):
+        flag = getattr(props, attr, None) if props is not None else None
+        if isinstance(flag, (bool, int)):
+            return bool(flag)
+    name = name or ""
+    if backend == "rocm":
+        return bool(_AMD_INTEGRATED.search(name)) and "RX" not in name
+    if _INTEL_INTEGRATED_B.search(name):
+        return True
+    return not _INTEL_DISCRETE.search(name)
+
+
+def torch_integrated():
+    """True si PyTorch voit une puce AMD ou Intel integree au processeur."""
+    backend, dev = _torch_device()
+    if dev is None:
+        return False
+    try:
+        props = dev.get_device_properties(0)
+    except Exception:
+        props = None
+    try:
+        name = str(dev.get_device_name(0))
+    except Exception:
+        name = ""
+    return is_integrated(backend, name, props)
+
+
 def torch_vram_mib():
     gpu = torch_gpu()
     return gpu[1] if gpu else None
@@ -180,6 +223,9 @@ def main(argv=None):
     elif "--backend" in argv:
         print(gpu_backend())
         return 0
+    elif "--integrated" in argv:
+        print("1" if torch_integrated() else "0")
+        return 0
     elif "--torch-gpu" in argv:
         gpu = torch_gpu()
         if not gpu:
@@ -205,7 +251,13 @@ def main(argv=None):
         cpu_mode = cuda == "cpu"
     else:
         cpu_mode = torch_backend == "cpu"
-    if cpu_mode:
+    # Installation AMD ou Intel dont PyTorch ne voit pas la carte : le moteur tournera sur le processeur. Mode processeur
+    # (delai de 3600 s, sans quoi tout morceau de plus de 40 s environ depasse le delai d'une carte), type garde.
+    stack_without_card = cuda in ("rocm", "xpu") and torch_backend == "cpu" and not info
+    if stack_without_card:
+        cpu_mode = True
+        backend = cuda
+    elif cpu_mode:
         backend = "cpu"
     elif info:
         backend = "cuda"
@@ -230,7 +282,9 @@ def main(argv=None):
             vram_mib = torch_mib
     tier = ace_tier(torch_mib if torch_mib else vram_mib)
     cls = vram_class(vram_mib)
-    model = XL_MODEL if cls >= 8 else SMALL_MODEL
+    # Puce integree : sa « memoire » est de la RAM partagee (taille selon le BIOS et le pilote), jamais le XL par defaut.
+    integrated = not cpu_mode and torch_integrated()
+    model = XL_MODEL if cls >= 8 and not integrated else SMALL_MODEL
     init_llm = "false" if tier in ("1", "2") else "true"
     stream_ref = torch_mib if torch_mib else vram_mib
     stream_mode = (not cpu_mode and backend == "cuda" and os.environ.get("STUDIO_SMALL_GPU", "auto").lower() != "off"
@@ -254,6 +308,7 @@ def main(argv=None):
         "# Pour imposer un autre modele : definir DEFAULT_MODEL dans l'environnement ou dans ACE-Step-1.5\\.env.",
         "HW_GPU_NAME=" + (name or "aucun GPU NVIDIA"),
         "HW_GPU_BACKEND=" + backend,
+        "HW_GPU_INTEGRATED=" + ("1" if integrated else ""),
         "HW_MODE=" + mode,
         "HW_GENERATION_TIMEOUT=" + timeout,
         "HW_VRAM_MIB=" + str(vram_mib),
@@ -282,6 +337,8 @@ def main(argv=None):
     elif stream_mode:
         print("  Profil materiel : %s, petite carte (%d Mio) : mode flux (DiT bloc par bloc, audio decode par la carte)." % (name or "GPU", stream_ref))
         print("  Les LoRA ne sont pas pris en charge dans ce mode. STUDIO_SMALL_GPU=off pour le desactiver.")
+    elif integrated:
+        print("  Profil materiel : %s, puce integree au processeur (%d Go de memoire partagee) : modele XL non choisi par defaut." % (name or "GPU", cls))
     else:
         print("  Profil materiel : %s, %d Go de VRAM, palier ACE-Step %s." % (name or "GPU", cls, tier))
     print("  Modele par defaut : %s, modele de langage : %s." % (model, "active" if init_llm == "true" else "desactive"))

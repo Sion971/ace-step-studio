@@ -30,9 +30,15 @@ def load(tmp_path, monkeypatch, *, smi=None, cuda_version=None, torch=None):
     return mod
 
 
-def fake_torch(*, cuda_mib=None, hip=None, xpu_mib=None, name="GPU"):
-    def device(mib):
+def fake_torch(*, cuda_mib=None, hip=None, xpu_mib=None, name="GPU", integrated=None):
+    # As real PyTorch: torch.cuda (CUDA and ROCm) has is_integrated as an int; torch.xpu has is_integrated_gpu, a bool.
+    def device(mib, kind="cuda"):
         props = types.SimpleNamespace(total_memory=mib * 1024 * 1024)
+        if integrated is not None:
+            if kind == "xpu":
+                props.is_integrated_gpu = bool(integrated)
+            else:
+                props.is_integrated = int(integrated)
         return types.SimpleNamespace(
             is_available=lambda: True, get_device_properties=lambda i: props, get_device_name=lambda i: name)
     absent = types.SimpleNamespace(is_available=lambda: False)
@@ -41,7 +47,7 @@ def fake_torch(*, cuda_mib=None, hip=None, xpu_mib=None, name="GPU"):
         version=types.SimpleNamespace(hip=hip),
     )
     if xpu_mib:
-        t.xpu = device(xpu_mib)
+        t.xpu = device(xpu_mib, "xpu")
     return t
 
 
@@ -160,12 +166,15 @@ def test_backend_flag_prints_only(tmp_path, monkeypatch, capsys, torch_kw, expec
     assert not (tmp_path / "hardware_profile.env").exists()
 
 
-def test_rocm_install_whose_card_torch_cannot_see_stays_a_card_install(tmp_path, monkeypatch):
-    mod = load(tmp_path, monkeypatch, cuda_version="rocm", torch=fake_torch())
+@pytest.mark.parametrize("stack", ["rocm", "xpu"])
+def test_amd_or_intel_install_whose_card_torch_cannot_see_runs_as_the_processor(tmp_path, monkeypatch, stack):
+    # The installer says the Studio will run on the processor: the profile must agree (one hour of timeout, not 600 s).
+    mod = load(tmp_path, monkeypatch, cuda_version=stack, torch=fake_torch())
     mod.main([])
     p = profile(tmp_path)
-    assert p["HW_MODE"] == "gpu"
-    assert p["HW_GPU_BACKEND"] == "rocm"
+    assert p["HW_MODE"] == "cpu"
+    assert p["HW_GENERATION_TIMEOUT"] == "3600"
+    assert p["HW_GPU_BACKEND"] == stack
 
 
 def test_torch_gpu_flag_prints_memory_and_name(tmp_path, monkeypatch, capsys):
@@ -203,3 +212,81 @@ def test_nvidia_without_nvidia_smi_keeps_its_old_name(tmp_path, monkeypatch):
     p = profile(tmp_path)
     assert p["HW_GPU_NAME"] == "aucun GPU NVIDIA"
     assert p["HW_GPU_BACKEND"] == "cuda"
+
+
+# --- Integrated graphics (AMD Ryzen APU, Intel): the memory is shared RAM, not video memory ----------------------------
+# The memory PyTorch reports for such a chip depends on the BIOS and on the share of RAM the driver allows (about half by
+# default with ROCm): a 32 GB PC could look like a 16 GB card and get the XL model. Integrated: never the XL model by
+# default, and the profile says so (HW_GPU_INTEGRATED=1).
+
+@pytest.mark.parametrize("torch_kw", [
+    dict(cuda_mib=16384, hip="7.2", name="AMD Radeon Graphics", integrated=True),
+    dict(cuda_mib=16384, hip="7.2", name="AMD Radeon 780M Graphics"),             # no attribute: the name tells
+    dict(cuda_mib=65536, hip="7.2", name="AMD Radeon 8060S Graphics"),
+    dict(xpu_mib=16384, name="Intel(R) Arc(TM) Graphics"),                         # Meteor Lake chip
+    dict(xpu_mib=16384, name="Intel(R) Arc(TM) 140V GPU (16GB)"),                  # Lunar Lake chip
+    dict(xpu_mib=8192, name="Intel(R) Iris(R) Xe Graphics"),
+])
+def test_integrated_chip_never_gets_the_xl_model(tmp_path, monkeypatch, torch_kw):
+    mod = load(tmp_path, monkeypatch, torch=fake_torch(**torch_kw))
+    mod.main([])
+    p = profile(tmp_path)
+    assert p["HW_GPU_INTEGRATED"] == "1"
+    assert p["HW_DEFAULT_MODEL"] == "acestep-v15-turbo"
+    assert p["HW_MODE"] == "gpu"
+
+
+@pytest.mark.parametrize("torch_kw", [
+    dict(cuda_mib=16368, hip="7.2", name="AMD Radeon RX 7800 XT"),
+    dict(cuda_mib=16368, hip="7.2", name="AMD Radeon RX 7800 XT", integrated=False),
+    dict(xpu_mib=16256, name="Intel(R) Arc(TM) A770 Graphics"),
+    dict(xpu_mib=12288, name="Intel(R) Arc(TM) B580 Graphics"),
+])
+def test_discrete_card_is_not_integrated(tmp_path, monkeypatch, torch_kw):
+    mod = load(tmp_path, monkeypatch, torch=fake_torch(**torch_kw))
+    mod.main([])
+    p = profile(tmp_path)
+    assert "HW_GPU_INTEGRATED" not in p
+    assert p["HW_DEFAULT_MODEL"] == "marcorez8/acestep-v15-xl-turbo-bf16"
+
+
+def test_the_attribute_wins_over_the_name(tmp_path, monkeypatch):
+    mod = load(tmp_path, monkeypatch, torch=fake_torch(cuda_mib=16384, hip="7.2", name="AMD Radeon 780M Graphics", integrated=False))
+    mod.main([])
+    assert "HW_GPU_INTEGRATED" not in profile(tmp_path)
+
+
+def test_nvidia_is_never_marked_integrated(tmp_path, monkeypatch):
+    mod = load(tmp_path, monkeypatch, smi=["NVIDIA GeForce RTX 5060", "8151", "12.0"], cuda_version="cu130",
+               torch=fake_torch(cuda_mib=7791, integrated=True))
+    mod.main([])
+    assert "HW_GPU_INTEGRATED" not in profile(tmp_path)
+
+
+def test_integrated_flag_for_install_sh(tmp_path, monkeypatch, capsys):
+    mod = load(tmp_path, monkeypatch, torch=fake_torch(cuda_mib=16384, hip="7.2", name="AMD Radeon 780M Graphics"))
+    assert mod.main(["--integrated"]) == 0
+    assert capsys.readouterr().out == "1\n"
+    mod = load(tmp_path, monkeypatch, torch=fake_torch(cuda_mib=16368, hip="7.2", name="AMD Radeon RX 7800 XT"))
+    assert mod.main(["--integrated"]) == 0
+    assert capsys.readouterr().out == "0\n"
+
+
+def test_intel_attribute_wins_over_the_name(tmp_path, monkeypatch):
+    mod = load(tmp_path, monkeypatch, torch=fake_torch(xpu_mib=16384, name="Intel(R) Arc(TM) Graphics", integrated=False))
+    mod.main([])
+    assert "HW_GPU_INTEGRATED" not in profile(tmp_path)
+
+
+@pytest.mark.parametrize("name,integrated", [
+    ("Intel(R) Arc(TM) B390 GPU", True),          # Core Ultra series 3 (Panther Lake) chip
+    ("Intel(R) Arc(TM) A370M Graphics", False),   # laptop card
+    ("Intel(R) Arc(TM) A770M Graphics", False),
+    ("Intel(R) Arc(TM) Pro A60M Graphics", False),
+    ("Intel(R) Data Center GPU Max 1550", False),
+    ("Intel(R) Arc(TM) Pro B60 Graphics", False),
+])
+def test_intel_names_without_the_attribute(tmp_path, monkeypatch, name, integrated):
+    mod = load(tmp_path, monkeypatch, torch=fake_torch(xpu_mib=12288, name=name))
+    mod.main([])
+    assert ("HW_GPU_INTEGRATED" in profile(tmp_path)) is integrated

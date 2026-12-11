@@ -301,3 +301,31 @@ chemin, d'après le code, et n'ont pas été testés.
 - Sur un morceau long, les deux modes sont donc du même ordre de grandeur de bout en bout ; le flux évite la compression int8, le mode normal ne demande pas la RAM supplémentaire. Ces chiffres viennent de séries différentes (morceaux et réglages pas identiques) : ils donnent un ordre de grandeur, pas une comparaison à seed égal.
 
 **À savoir en mode normal sur 8 Go.** Pendant le LRC automatique d'un morceau de 3 minutes, une carte de 8 Go peut manquer de mémoire (`torch.OutOfMemoryError … Tried to allocate 172 MiB` dans `get_lyric_timestamp`, le moteur tenait 6,5 Go) : un cas sur les six LRC du journal du 2026-10-22. Le morceau est produit ; seules les paroles synchronisées manquent. Corrigé le 2026-10-22 : l'attention croisée de l'alignement est calculée 4 têtes à la fois (`ACESTEP_ALIGN_HEAD_CHUNK`, 4 par défaut ; 1 pour le pic le plus bas) et seules les têtes lues par l'alignement sont gardées, au lieu des poids des 32 têtes d'une couche d'un coup (le `172 MiB` du message était le softmax en float32 de ces 32 têtes). Les valeurs sont celles d'avant. Si l'erreur revient sur un morceau très long, mettre `ACESTEP_ALIGN_HEAD_CHUNK=1` dans `ACE-Step-1.5/.env`. Le moteur exécute la copie du code du modèle livrée avec le point de contrôle (`models/modules/transformers_modules/<modèle>/modeling_*.py`), pas celle du dépôt : la fonction d'attention de cette copie est remplacée au lancement du LRC, sans toucher au fichier. Le journal d'erreur montre quelle copie tourne (chemin du fichier `modeling_…py` dans la trace).
+
+---
+
+<a id="s66"></a>
+
+## 66. Cartes AMD et Intel : installation expérimentale (2026-12-11)
+
+**Statut.** Expérimental, non vérifié : personne n'a pu l'essayer ici faute de matériel AMD ou Intel. Les retours (ticket « amd-intel-report ») décideront de la suite. Le lanceur du moteur reste la solution de repli : `ACE-Step-1.5/start_gradio_ui_rocm.sh` (Linux), `start_gradio_ui_rocm.bat` (Windows, AMD), `setup_xpu.bat` puis `start_gradio_ui_xpu.bat` (Windows, Intel). Il n'utilise que l'interface du moteur, pas le Studio.
+
+**Ce que fait l'installateur.**
+- Linux, option 4 (AMD) : PyTorch 2.11.0 pour ROCm 7.2, depuis l'index de PyTorch (`download.pytorch.org/whl/rocm7.2`). Une carte ou une puce AMD détectée (`/sys/class/drm/card*/device/vendor` = `0x1002`) fait suggérer l'option 4.
+- Windows, option 4 (AMD) : les paquets d'AMD (`repo.radeon.com`, ROCm 7.2, PyTorch 2.9.1), les mêmes que `ACE-Step-1.5/requirements-rocm.txt`. Windows 11, pilote AMD 26.1.1 ou plus récent, Python 3.12 (celui du Studio).
+- Windows, option 5 (Intel) : PyTorch 2.11.0 de l'index XPU de PyTorch (`download.pytorch.org/whl/xpu`).
+- Pas de torchcodec pour AMD (il n'existe pas pour ROCm) : le moteur lit et écrit l'audio avec soundfile. Pas de Triton CUDA, de flash-attn, de NVIDIA NPP.
+- Windows, AMD : pas de torchao, qui importe `torch.distributed`, absent des paquets PyTorch d'AMD pour Windows (le moteur le laisse aussi de côté). `run.bat` demande donc au moteur de ne pas compresser le modèle (`ACESTEP_QUANTIZATION=none`), sauf valeur déjà définie.
+- Suggestion de l'option : seulement pour une vraie carte (Linux : 2 Gio de mémoire dédiée ou plus, et aucune carte NVIDIA ; Windows : « Radeon RX » ou « Radeon Pro », « Arc A… » ou « Arc B… »). Une puce intégrée seule ne déclenche rien : la plupart des PC en ont une.
+- Si PyTorch ne voit pas la carte après l'installation, le profil passe en mode processeur (délai de génération d'une heure) en gardant le type de carte, et l'installateur le dit.
+- Le profil matériel écrit `HW_GPU_BACKEND=rocm` ou `xpu`. Les lanceurs passent au moteur les réglages de ses propres lanceurs : `MIOPEN_FIND_MODE=FAST` pour AMD (sans lui, le premier décodage audio reste bloqué plusieurs minutes), `SYCL_CACHE_PERSISTENT=1` pour Intel, `TOKENIZERS_PARALLELISM=false`. Une valeur déjà définie l'emporte.
+
+**Réservé à NVIDIA.** Le mode flux et le choix normal / flux, flash-attn, nano-vllm (le modèle de langage tourne avec PyTorch), les statistiques de la carte dans le panneau système (nom et mémoire viennent du profil ; mémoire utilisée et charge affichent un tiret). Les pochettes IA refusent Intel ; elles devraient marcher sur AMD.
+
+**Puces intégrées au processeur (Ryzen avec Radeon intégrée, Core Ultra).** Leur « mémoire vidéo » est prise sur la RAM ; sa taille dépend du BIOS et du pilote (sous ROCm, la documentation d'AMD indique environ la moitié de la RAM par défaut). Le profil les marque `HW_GPU_INTEGRATED=1` et ne choisit jamais le modèle XL par défaut. Reconnaissance : ce que dit PyTorch (`is_integrated_gpu` pour Intel, `is_integrated` pour AMD), sinon le nom (« AMD Radeon Graphics », « Radeon 780M », « Radeon 8060S » ; côté Intel, tout sauf une Arc dédiée comme « Arc A770 », « Arc A370M » ou « Arc B580 » ; « Arc B390 » est une puce). AMD ne prend officiellement en charge que les puces des Ryzen AI 300, 400 et Max ; les Radeon 680M / 780M plus anciennes ne sont pas dans sa liste.
+
+**PyTorch ne voit pas la carte AMD (Linux).** L'installateur l'écrit à l'étape 8 ; le Studio tourne alors sur le processeur. À vérifier :
+- le pilote `amdgpu` du noyau est chargé (`lsmod | grep amdgpu`) ;
+- votre compte est dans les groupes `render` et `video` (`groups`), puis fermer la session ;
+- pour une carte hors de la liste d'AMD, la variable `HSA_OVERRIDE_GFX_VERSION` (dans `ACE-Step-1.5/.env`), qui fait passer la carte pour une architecture voisine. Valeurs données par le guide du moteur pour les RX 7000 : `11.0.0` (RX 7900), `11.0.1` (RX 7800, 7700), `11.0.2` (RX 7600) ; la communauté utilise `10.3.0` pour les RX 6000. Non vérifié ici, et sans garantie : une mauvaise valeur peut donner des résultats faux.
+

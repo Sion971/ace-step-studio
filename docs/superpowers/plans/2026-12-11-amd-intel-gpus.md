@@ -145,6 +145,12 @@
 
 ## Part B: experimental installers (cannot be run here)
 
+**Done 2026-12-11, scope (c)** (Linux AMD, Windows Intel, Windows AMD), plus a rule for integrated chips (`HW_GPU_INTEGRATED=1`, never the XL model by default), asked by the user. As built:
+- Linux AMD: PyTorch 2.11.0 from `download.pytorch.org/whl/rocm7.2` (published there for 2.11, per the PyTorch 2.11 release candidate notes).
+- Windows AMD: AMD's wheels from `requirements-rocm.txt`.
+- Windows Intel: PyTorch 2.11.0 from `download.pytorch.org/whl/xpu`.
+- No filtering of `python-constraints.txt` was needed, because it pins no torch package. Its `torchao==0.17.0` pin is kept for Intel, even though the engine's file asks for `<0.16`. Untested: watch the first reports.
+
 Before starting, ask the user which scope he wants:
 - **(a)** Linux AMD only: the simplest, since the engine has a ready-made `requirements-rocm-linux.txt`;
 - **(b)** (a) plus Windows Intel XPU, which has the Python 3.11 and torchao clashes;

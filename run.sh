@@ -229,6 +229,12 @@ fi
 if [ -n "${HW_GENERATION_TIMEOUT:-}" ]; then
     export ACESTEP_GENERATION_TIMEOUT="${ACESTEP_GENERATION_TIMEOUT:-$HW_GENERATION_TIMEOUT}"
 fi
+# Carte AMD ou Intel : reglages du moteur repris de ses propres lanceurs (hardware-mode.sh).
+if [ -n "${HW_GPU_BACKEND:-}" ] && [ -f "$SCRIPT_DIR/hardware-mode.sh" ]; then
+    # shellcheck disable=SC1091
+    . "$SCRIPT_DIR/hardware-mode.sh"
+    hw_backend_env "$HW_GPU_BACKEND"
+fi
 export MANAGE_PIPELINE="true"
 export PORT="$WEB_PORT"
 

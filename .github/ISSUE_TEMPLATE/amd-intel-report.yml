@@ -1,0 +1,88 @@
+name: AMD / Intel card report
+description: Tell us how the experimental AMD (ROCm) or Intel (XPU) install behaved on your hardware (working or not).
+title: "[amd-intel] <GPU>, <what you ran>"
+labels: ["amd-intel-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. AMD and Intel support could not be checked by the maintainer (NVIDIA only), so a report that says "it worked" is as useful as one that says "it crashed".
+  - type: input
+    id: gpu
+    attributes:
+      label: Graphics card or chip, and its memory
+      placeholder: "Radeon RX 7800 XT, 16 GB / Ryzen AI 9 HX 370 (Radeon 890M) / Arc B580, 12 GB"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Card or integrated chip?
+      options:
+        - Graphics card
+        - Chip integrated in the processor
+    validations:
+      required: true
+  - type: input
+    id: ram
+    attributes:
+      label: System RAM
+      placeholder: "32 GB"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux
+        - Windows 11
+        - Windows 10
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: driver
+    attributes:
+      label: Driver version
+      placeholder: "Adrenalin 26.1.1 / amdgpu (kernel 6.14) / Intel 32.0.101.6xxx"
+  - type: dropdown
+    id: step
+    attributes:
+      label: How far did it get?
+      options:
+        - The installer failed
+        - Installed, but PyTorch did not see the card (the Studio ran on the processor)
+        - Generation failed
+        - Generation worked
+        - Generation worked, but slowly
+        - Ran, but the output sounds wrong
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      placeholder: "acestep-v15-turbo"
+  - type: textarea
+    id: numbers
+    attributes:
+      label: Numbers, if you have them
+      description: Track length, steps, time per generation.
+      placeholder: "3-minute track, 8 steps, about 40 s"
+  - type: textarea
+    id: profile
+    attributes:
+      label: hardware_profile.env
+      description: The file at the root of the Studio, written by the installer.
+      render: shell
+  - type: textarea
+    id: log
+    attributes:
+      label: Log lines
+      description: The lines around the error (installer, or the server and engine log).
+      render: shell
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else

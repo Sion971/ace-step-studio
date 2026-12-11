@@ -85,3 +85,104 @@ def test_backend_reads_the_last_line(tmp_path):
     py.write_text("#!/bin/sh\necho 'a library says hello'\necho xpu\n")
     py.chmod(0o755)
     assert bash(f'hw_gpu_backend "{py}"') == "xpu\n"
+
+
+def test_install_sh_never_picks_xl_for_an_integrated_chip():
+    install = (HERE / "install.sh").read_text()
+    start = install.index("hw_default_model() {")
+    func = install[start:install.index("\n}\n", start) + 3]
+    run = lambda args: subprocess.run(["bash", "-c", func + f"hw_default_model {args}"], capture_output=True, text=True, check=True).stdout
+    assert run("16") == "acestep-v15-xl-turbo-bf16\n"
+    assert run("16 1") == "acestep-v15-turbo\n"
+    assert run("16 ''") == "acestep-v15-xl-turbo-bf16\n"
+    assert run("6") == "acestep-v15-turbo\n"
+    assert "echo 'HW_GPU_INTEGRATED=\"1\"' >> hardware_profile.env" in install
+
+
+def test_amd_engine_settings_from_its_own_launcher():
+    out = bash('hw_backend_env rocm; echo "$MIOPEN_FIND_MODE $TOKENIZERS_PARALLELISM"')
+    assert out == "FAST false\n"
+    assert bash('MIOPEN_FIND_MODE=NORMAL; hw_backend_env rocm; echo "$MIOPEN_FIND_MODE"') == "NORMAL\n"  # a set value wins
+    assert bash('hw_backend_env xpu; echo "$SYCL_CACHE_PERSISTENT"') == "1\n"
+    assert bash('unset MIOPEN_FIND_MODE; hw_backend_env cuda; echo "[${MIOPEN_FIND_MODE:-}]"') == "[]\n"
+
+
+def test_install_sh_amd_option():
+    install = (HERE / "install.sh").read_text()
+    start = install.index("  4)\n    # AMD (ROCm)")
+    option = install[start:install.index('  *) echo "Choix invalide !"', start)]
+    assert 'CUDA_VERSION="rocm"' in option and "exit 0" not in option
+    assert 'PT_STACK="rocm7.2"' in install
+    # Nothing NVIDIA-only for AMD: no CUDA Triton, no NPP, no torchcodec, no flash-attn detection.
+    assert '[ "$CUDA_VERSION" != "rocm" ]; then\n    uv pip install "triton' in install
+    assert '"$CUDA_VERSION" != "rocm" ]; then\n    echo "[5b/14] NVIDIA NPP' in install
+    rocm_torch = install[install.index('elif [ "$CUDA_VERSION" = "rocm" ]; then\n    # Pas de torchcodec'):]
+    rocm_torch = rocm_torch[:rocm_torch.index("\nelif")]
+    command = rocm_torch[rocm_torch.index(".venv/bin/python -m pip install"):]
+    assert "torchcodec" not in command and "whl/$PT_STACK" in command
+    run = (HERE / "run.sh").read_text()
+    assert 'hw_backend_env "$HW_GPU_BACKEND"' in run
+
+
+def test_install_bat_amd_and_intel_options():
+    bat = (HERE / "install.bat").read_text()
+    assert 'if "%GPU_CHOICE%"=="4" goto :opt_amd' in bat and 'if "%GPU_CHOICE%"=="5" goto :opt_intel' in bat
+    amd = bat[bat.index("\n:opt_amd\n"):bat.index("\n:opt_intel\n")]
+    intel = bat[bat.index("\n:opt_intel\n"):bat.index("\n:opt_cpu\n")]
+    assert 'set "CUDA_VERSION=rocm"' in amd and "exit /b 0" not in amd
+    assert 'set "CUDA_VERSION=xpu"' in intel and 'set "TORCH_VERSION=2.11.0"' in intel
+    # The AMD wheels are the engine's own (ACE-Step-1.5/requirements-rocm.txt).
+    engine = (HERE / "ACE-Step-1.5" / "requirements-rocm.txt").read_text()
+    for wheel in ["torch-2.9.1+rocmsdk20260116-cp312-cp312-win_amd64.whl", "rocm_sdk_core-7.2.0.dev0-py3-none-win_amd64.whl"]:
+        assert wheel in engine and wheel in bat
+    assert '"%CUDA_VERSION%"=="rocm" goto :driver_ok' in bat and '"%CUDA_VERSION%"=="xpu" goto :driver_ok' in bat
+    assert '"%CUDA_VERSION%"=="rocm" goto :triton_done' in bat and '"%CUDA_VERSION%"=="xpu" goto :triton_done' in bat
+    assert 'if "%CUDA_VERSION%"=="xpu" set "TORCH_TAG=+xpu"' in bat
+    # Batch files: plain ASCII (cmd's code page), as before.
+    bat.encode("ascii")
+    run = (HERE / "run.bat").read_text()
+    assert 'if /i "!HW_GPU_BACKEND!"=="rocm" (' in run and 'set "MIOPEN_FIND_MODE=FAST"' in run
+
+
+def test_batch_labels_are_defined_once_and_every_jump_lands():
+    # cmd's goto searches forward from the current line: a second label with the same name silently takes the jump
+    # (a stray :opt_cpu once made the CPU option end on "Choix invalide").
+    import collections
+    import re
+    for name in ("install.bat", "run.bat"):
+        text = (HERE / name).read_text(errors="replace").replace("\r\n", "\n")
+        labels = collections.Counter(m.lower() for m in re.findall(r"^:([A-Za-z_]\w*)\s*$", text, re.M))
+        assert [l for l, n in labels.items() if n > 1] == [], name
+        targets = {t.lower() for t in re.findall(r"\b(?:goto|call)\s+:([A-Za-z_]\w*)", text, re.I)} - {"eof"}
+        assert targets - set(labels) == set(), name
+
+
+def test_amd_or_intel_install_without_a_visible_card_is_the_processor():
+    # 4th argument: what PyTorch saw. The installer says the Studio will run on the processor; the profile must agree.
+    assert bash('hw_profile_mode rocm rocm 0 cpu') == "cpu\n"
+    assert bash('hw_profile_mode xpu xpu 0 cpu') == "cpu\n"
+    assert bash('hw_profile_mode rocm rocm 16384 rocm') == "gpu\n"
+    assert bash('hw_profile_mode cuda cu130 2048 cpu') == "stream\n"  # NVIDIA: as before
+    install = (HERE / "install.sh").read_text()
+    assert 'HW_PROFILE_MODE=$(hw_profile_mode "$HW_PROFILE_BACKEND" "$CUDA_VERSION" "$HW_STREAM_REF_MIB" "$HW_PROFILE_SEEN")' in install
+
+
+def _drm(tmp_path, cards):
+    for i, (vendor, vram) in enumerate(cards):
+        d = tmp_path / "class" / "drm" / f"card{i}" / "device"
+        d.mkdir(parents=True)
+        (d / "vendor").write_text(vendor + "\n")
+        if vram is not None:
+            (d / "mem_info_vram_total").write_text(str(vram) + "\n")
+    return tmp_path
+
+
+def test_amd_suggested_only_for_a_real_amd_card(tmp_path):
+    gib = 1024 ** 3
+    ask = lambda root: bash(f'hw_amd_card "{root}" && echo yes || echo no')
+    assert ask(_drm(tmp_path / "a", [("0x1002", 16 * gib)])) == "yes\n"                      # Radeon RX card
+    assert ask(_drm(tmp_path / "b", [("0x1002", 512 * 1024 ** 2)])) == "no\n"                # Ryzen chip, 512 MB carve-out
+    assert ask(_drm(tmp_path / "c", [("0x1002", 512 * 1024 ** 2), ("0x10de", None)])) == "no\n"  # Ryzen + NVIDIA card
+    assert ask(_drm(tmp_path / "d", [("0x1002", 16 * gib), ("0x10de", None)])) == "no\n"     # NVIDIA present: never
+    assert ask(tmp_path / "empty") == "no\n"
+    assert 'hw_amd_card /sys' in (HERE / "install.sh").read_text()

@@ -89,6 +89,12 @@ set "HW_SUGGESTED=2"
 if %HW_CC_INT% GEQ 75 set "HW_SUGGESTED=1"
 
 :hw_done
+REM Sans NVIDIA : carte AMD ^(option 4^) ou carte Intel Arc dediee ^(option 5^) d'apres le nom de l'adaptateur.
+REM Une puce integree seule ^(AMD ou Intel^) ne suggere rien : la plupart des PC en ont une.
+set "HW_OTHER_GPU="
+if defined HW_GPU_NAME goto :hw_other_done
+for /f "usebackq delims=" %%n in (`powershell -NoProfile -Command "(Get-CimInstance Win32_VideoController).Name" 2^>nul`) do call :hw_other "%%n"
+:hw_other_done
 echo [2/14] Materiel
 if defined HW_GPU_NAME (
     set /a HW_VRAM_GB=^(HW_VRAM_MIB+512^)/1024
@@ -97,6 +103,7 @@ if defined HW_GPU_NAME (
 ) else (
     echo   Aucun GPU NVIDIA detecte ^(nvidia-smi absent ou muet^).
     echo   Si vous avez une carte NVIDIA, installez d'abord son pilote, puis relancez ce script.
+    if defined HW_OTHER_GPU echo   Carte detectee : !HW_OTHER_GPU! - option !HW_SUGGESTED! ^(experimentale^) possible.
 )
 
 echo.
@@ -105,49 +112,71 @@ echo.
 echo   1. NVIDIA RTX 20xx ou plus recente ^(Turing, Ampere, Ada, Blackwell^) - CUDA 13.0 ou 12.8
 echo   2. NVIDIA GTX 10xx ^(Pascal^) ou Volta                              - CUDA 12.6
 echo   3. CPU uniquement ^(pas de GPU^)
-echo   4. AMD ou Intel ^(non gere par ce script, voir le message^)
+echo   4. AMD Radeon ou Ryzen AI ^(ROCm^) - experimental
+echo   5. Intel Arc ou puce Intel ^(XPU^) - experimental
 echo.
 set "GPU_CHOICE="
 if defined HW_SUGGESTED (
-    set /p "GPU_CHOICE=Entrez votre choix 1-4 [suggestion : !HW_SUGGESTED!] : "
+    set /p "GPU_CHOICE=Entrez votre choix 1-5 [suggestion : !HW_SUGGESTED!] : "
 ) else (
-    set /p "GPU_CHOICE=Entrez votre choix 1-4 : "
+    set /p "GPU_CHOICE=Entrez votre choix 1-5 : "
 )
 if "%GPU_CHOICE%"=="" set "GPU_CHOICE=%HW_SUGGESTED%"
 
 if "%GPU_CHOICE%"=="1" goto :opt_nvidia
 if "%GPU_CHOICE%"=="2" goto :opt_legacy
 if "%GPU_CHOICE%"=="3" goto :opt_cpu
-if "%GPU_CHOICE%"=="4" goto :opt_other
+if "%GPU_CHOICE%"=="4" goto :opt_amd
+if "%GPU_CHOICE%"=="5" goto :opt_intel
 echo Choix invalide.
 pause
 exit /b 1
 
-:opt_other
-REM AMD ^(ROCm^) et Intel ^(XPU^) ne sont PAS geres par cet installateur - non par choix,
-REM mais par honnetete : personne n'a de materiel AMD ou Intel pour verifier quoi que ce
-REM soit ici. ROCm sous Windows n'utilise pas un simple --index-url comme CUDA, mais des
-REM roues specifiques a CHAQUE architecture GPU exacte, avec un bug documente cote AMD.
-REM Le projet ACE-Step-1.5 maintient ses propres scripts dedies, testes par une equipe
-REM qui a reellement ce materiel : s'appuyer dessus plutot que de reimplementer a l'aveugle.
+:opt_amd
+REM AMD ^(ROCm^), experimental : les roues d'AMD pour Windows ^(ROCm 7.2, PyTorch 2.9.1, Python 3.12 seulement^),
+REM les memes que ACE-Step-1.5\requirements-rocm.txt. Personne n'a pu le verifier ici faute de materiel AMD :
+REM d'ou l'avertissement et l'appel a testeurs ^(README^). Repli : ACE-Step-1.5\start_gradio_ui_rocm.bat.
 echo.
-echo ========================================
-echo   Support AMD / Intel
-echo ========================================
+echo AMD ^(ROCm^) - EXPERIMENTAL, non verifie faute de materiel AMD :
+echo   - Windows 11 et le pilote AMD 26.1.1 ou plus recent.
+echo   - Pris en charge par AMD : Radeon RX 9000 et une partie des RX 7000, processeurs Ryzen AI 300 / 400 / Max.
+echo   - Reserve a NVIDIA : le mode flux, flash-attn, les statistiques de la carte ^(temperature, charge^).
+echo   - En cas d'echec : ACE-Step-1.5\start_gradio_ui_rocm.bat ^(interface du moteur seul^), et signalez-le
+echo     ^(https://github.com/Sion971/ace-step-studio/issues, formulaire "AMD / Intel card report"^).
+call :ask_continue
+if errorlevel 1 exit /b 1
+set "CUDA_VERSION=rocm"
+set "CUDA_NAME=AMD ROCm 7.2 ^(experimental^)"
+set "TORCH_VERSION=2.9.1"
+set "TORCHAUDIO_VERSION=2.9.1"
+set "TRITON_SPEC="
+set "FLASH_URL="
+set "FLASH_NOTE=reserve a NVIDIA"
+set "DRIVER_NEEDED=0"
+goto :stack_done
+
+:opt_intel
+REM Intel ^(XPU^), experimental : PyTorch 2.11.0 de l'index XPU de PyTorch ^(Windows, Python 3.12^).
+REM Repli : ACE-Step-1.5\setup_xpu.bat puis start_gradio_ui_xpu.bat.
 echo.
-echo Ce Studio est construit et teste specifiquement pour NVIDIA/CUDA. AMD ^(ROCm^) et
-echo Intel ^(XPU^) ne sont pas verifies avec cet installateur.
-echo.
-echo Pour utiliser ACE-Step 1.5 sur GPU AMD ou Intel, suivez le guide officiel du projet
-echo directement dans le dossier ACE-Step-1.5 :
-echo.
-echo   AMD ^(ROCm^)   : start_gradio_ui_rocm.bat
-echo   Intel ^(XPU^)  : setup_xpu.bat, puis start_gradio_ui_xpu.bat
-echo.
-echo Guide complet : https://github.com/ace-step/ACE-Step-1.5/blob/main/docs/en/INSTALL.md
-echo.
-pause
-exit /b 0
+echo Intel ^(XPU^) - EXPERIMENTAL, non verifie faute de materiel Intel :
+echo   - Le pilote graphique Intel le plus recent.
+echo   - Cartes Arc A et B, et puces des processeurs Core Ultra. Une puce integree partage la memoire du PC :
+echo     le modele XL n'y est pas choisi par defaut.
+echo   - Reserve a NVIDIA : le mode flux, flash-attn, les statistiques de la carte ^(temperature, charge^).
+echo   - En cas d'echec : ACE-Step-1.5\setup_xpu.bat puis start_gradio_ui_xpu.bat ^(interface du moteur seul^),
+echo     et signalez-le ^(https://github.com/Sion971/ace-step-studio/issues, formulaire "AMD / Intel card report"^).
+call :ask_continue
+if errorlevel 1 exit /b 1
+set "CUDA_VERSION=xpu"
+set "CUDA_NAME=Intel XPU ^(experimental^)"
+set "TORCH_VERSION=2.11.0"
+set "TORCHAUDIO_VERSION=2.11.0"
+set "TRITON_SPEC="
+set "FLASH_URL="
+set "FLASH_NOTE=reserve a NVIDIA"
+set "DRIVER_NEEDED=0"
+goto :stack_done
 
 :opt_cpu
 set "CUDA_VERSION=cpu"
@@ -257,6 +286,8 @@ echo.
 REM === 2a. Pilote NVIDIA : plancher de chaque pile ==============================
 REM PyTorch ne voit pas le GPU si le pilote est plus ancien que la pile : autant le dire avant.
 if "%CUDA_VERSION%"=="cpu" goto :driver_ok
+if "%CUDA_VERSION%"=="rocm" goto :driver_ok
+if "%CUDA_VERSION%"=="xpu" goto :driver_ok
 if "%DRIVER_CUDA10%"=="0" goto :driver_unknown
 if %DRIVER_CUDA10% GEQ %DRIVER_NEEDED% goto :driver_fine
 echo ERREUR : votre pilote NVIDIA ne gere que CUDA !DRIVER_CUDA10:~0,2!.!DRIVER_CUDA10:~2!.
@@ -386,6 +417,7 @@ uv pip install hatchling editables setuptools wheel
 REM === 5. PyTorch ===============================================================
 echo [5/14] PyTorch %TORCH_VERSION% ^(%CUDA_NAME%^)...
 if "%CUDA_VERSION%"=="cpu" goto :torch_cpu
+if "%CUDA_VERSION%"=="rocm" goto :torch_rocm
 
 REM Garde AVANT telechargement : l'index PyTorch propose-t-il torch %TORCH_VERSION% pour cette
 REM pile ET pour Windows / Python 3.12 ? Silencieuse si curl est absent ou l'index injoignable :
@@ -425,6 +457,7 @@ REM Controle 1 : torch et torchaudio doivent pouvoir s'importer. Un echec ici n'
 REM Windows a bloque ces fichiers de facon INTERMITTENTE ^("strategie de controle d'application"^) :
 REM refuse a un essai, accepte quelques instants plus tard ^(constate sur torchaudio, puis sur torch._C
 REM juste apres la creation du venv^). On reessaie donc quelques fois avant de conclure a un echec.
+:torch_check
 set "TORCH_TRY=0"
 :torch_try
 .venv\Scripts\python.exe -c "import torch, torchaudio" >nul 2>"%TEMP%\torch_check.txt"
@@ -442,14 +475,38 @@ echo   Redistributable manquant sont les causes habituelles. Voir TROUBLESHOOTIN
 pause
 exit /b 1
 :torch_import_ok
-REM Controle 2 : torch doit etre la version CUDA, pas la roue CPU de PyPI.
-.venv\Scripts\python.exe -c "import sys, torch; print('torch', torch.__version__); sys.exit(0 if '+cu' in torch.__version__ else 1)"
+REM Controle 2 : torch doit etre la version de la pile ^(+cuXXX, +xpu^), pas la roue CPU de PyPI.
+set "TORCH_TAG=+cu"
+if "%CUDA_VERSION%"=="xpu" set "TORCH_TAG=+xpu"
+if "%CUDA_VERSION%"=="rocm" set "TORCH_TAG=+rocm"
+.venv\Scripts\python.exe -c "import sys, torch; print('torch', torch.__version__); sys.exit(0 if '%TORCH_TAG%' in torch.__version__ else 1)"
 if errorlevel 1 (
     echo ERREUR : PyTorch installe est la version CPU, pas %CUDA_VERSION%. Le GPU ne serait pas utilise.
     pause
     exit /b 1
 )
+REM AMD ou Intel : PyTorch voit-il la carte ? Sinon le Studio tournera sur le processeur ^(le profil le dira^).
+if "%CUDA_VERSION%"=="rocm" .venv\Scripts\python.exe -c "import sys, torch; sys.exit(0 if torch.cuda.is_available() else 1)"
+if "%CUDA_VERSION%"=="rocm" if errorlevel 1 echo   ATTENTION : PyTorch ^(ROCm^) ne voit pas de carte AMD. Le Studio tournera sur le processeur. Voir docs\troubleshooting\materiel.md, section 66.
+if "%CUDA_VERSION%"=="xpu" .venv\Scripts\python.exe -c "import sys, torch; sys.exit(0 if torch.xpu.is_available() else 1)"
+if "%CUDA_VERSION%"=="xpu" if errorlevel 1 echo   ATTENTION : PyTorch ^(XPU^) ne voit pas de carte Intel. Le Studio tournera sur le processeur. Voir docs\troubleshooting\materiel.md, section 66.
 goto :torch_done
+
+:torch_rocm
+REM Les roues d'AMD ^(repo.radeon.com^), dans l'ordre de ACE-Step-1.5\requirements-rocm.txt : le SDK ROCm, puis PyTorch.
+REM Pas de torchcodec : il n'existe pas pour ROCm ; le moteur lit et ecrit l'audio avec soundfile.
+set "ROCM_REPO=https://repo.radeon.com/rocm/windows/rocm-rel-7.2"
+uv pip install "%ROCM_REPO%/rocm_sdk_core-7.2.0.dev0-py3-none-win_amd64.whl" "%ROCM_REPO%/rocm_sdk_devel-7.2.0.dev0-py3-none-win_amd64.whl" "%ROCM_REPO%/rocm_sdk_libraries_custom-7.2.0.dev0-py3-none-win_amd64.whl" "%ROCM_REPO%/rocm-7.2.0.dev0.tar.gz"
+if errorlevel 1 goto :torch_rocm_failed
+uv pip install "%ROCM_REPO%/torch-2.9.1+rocmsdk20260116-cp312-cp312-win_amd64.whl" "%ROCM_REPO%/torchaudio-2.9.1+rocmsdk20260116-cp312-cp312-win_amd64.whl" "%ROCM_REPO%/torchvision-0.24.1+rocmsdk20260116-cp312-cp312-win_amd64.whl"
+if errorlevel 1 goto :torch_rocm_failed
+REM Puis les memes controles que les autres piles ^(import reessaye : Smart App Control^).
+goto :torch_check
+:torch_rocm_failed
+echo ERREUR : l'installation de PyTorch pour AMD a echoue.
+echo   Repli : ACE-Step-1.5\start_gradio_ui_rocm.bat ^(voir ACE-Step-1.5\requirements-rocm.txt^).
+pause
+exit /b 1
 
 :torch_cpu
 uv pip install torch==%TORCH_VERSION% torchvision torchaudio==%TORCHAUDIO_VERSION% torchcodec --index-url https://download.pytorch.org/whl/cpu
@@ -469,6 +526,9 @@ uv pip install -e ACE-Step-1.5/acestep/third_parts/nano-vllm/ --no-deps
 
 REM Triton pour torch.compile + graphes CUDA ^(inutile sur CPU^).
 if "%CUDA_VERSION%"=="cpu" goto :triton_done
+REM PyTorch pour AMD ou Intel apporte son propre Triton : triton-windows ^(CUDA^) n'est pas installe.
+if "%CUDA_VERSION%"=="rocm" goto :triton_done
+if "%CUDA_VERSION%"=="xpu" goto :triton_done
 echo Installation de Triton pour torch.compile...
 uv pip install "triton-windows%TRITON_SPEC%"
 REM Les distributions Python de uv incluent deja les en-tetes de developpement ; cette etape
@@ -535,7 +595,7 @@ REM peft inferieur a 1.0 : PEFT 1.0 retire la prise en charge de Transformers av
 REM borne sous 4.58 ci-dessous. Sans cette borne, une installation neuve prendrait PEFT 1.0 et les LoRA ne marcheraient plus.
 REM opentelemetry-api inferieur a 1.46 : FastAPI 0.165 appelle get_logger avec des arguments positionnels, que
 REM opentelemetry-api 1.46.0 ^(2026-12-04^) n'accepte plus : chaque requete au moteur echouerait. Voir TROUBLESHOOTING.md, section 65.
-uv pip install "transformers>=4.51.0,<4.58.0" "huggingface-hub<1.0" gradio==6.2.0 matplotlib scipy soundfile loguru einops accelerate fastapi "opentelemetry-api<1.46" diskcache "uvicorn[standard]" numba vector-quantize-pytorch "torchao>=0.17.0,<0.18.0" toml "peft>=0.18.0,<1.0" modelscope tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors xxhash "pytorch-wavelets>=1.3.0" "pywavelets>=1.9.0" "bitsandbytes>=0.50.0"
+uv pip install "transformers>=4.51.0,<4.58.0" "huggingface-hub<1.0" gradio==6.2.0 matplotlib scipy soundfile loguru einops accelerate fastapi "opentelemetry-api<1.46" diskcache "uvicorn[standard]" numba vector-quantize-pytorch toml "peft>=0.18.0,<1.0" modelscope tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors xxhash "pytorch-wavelets>=1.3.0" "pywavelets>=1.9.0" "bitsandbytes>=0.50.0"
 
 REM diffusers==0.40.0 en --no-deps, DELIBEREMENT ^(voir install.sh^) : ses metadonnees exigent
 REM huggingface-hub 1.23.0 ou plus, incompatible avec huggingface-hub inferieur a 1.0 ci-dessus selon le resolveur.
@@ -543,6 +603,11 @@ REM En pratique diffusers 0.40.0 fonctionne avec huggingface-hub 0.36.x pour l'u
 REM ^(seul AutoencoderOobleck est utilise^) ; confirme sous Linux. diffusers 0.41.0 NE doit PAS
 REM etre utilise ici : il echoue a l'import avec huggingface-hub 0.36.x. Ses autres dependances
 REM ^(Pillow, safetensors, filelock, numpy, regex...^) sont deja couvertes par les lignes ci-dessus.
+REM torchao ^(compression int8 du modele^) : pas pour AMD sous Windows. Il importe torch.distributed, absent des paquets
+REM PyTorch d'AMD pour Windows ^(ACE-Step-1.5\requirements-rocm.txt le laisse de cote pour cette raison^). run.bat demande
+REM alors au moteur de ne pas compresser le modele ^(ACESTEP_QUANTIZATION=none^).
+if not "%CUDA_VERSION%"=="rocm" uv pip install "torchao>=0.17.0,<0.18.0"
+
 uv pip install "diffusers==0.40.0" --no-deps
 
 REM Installer ace-step en dernier ^(toutes ses dependances sont deja satisfaites^).
@@ -881,6 +946,28 @@ echo   Demarrage : run.bat ^(ou le raccourci "ACE-Step Studio" du Bureau et du m
 echo   Les modeles se telechargent au premier lancement.
 echo ========================================
 pause
+exit /b 0
+
+REM === Sous-programme : carte AMD ou Intel sans NVIDIA ==============================
+:hw_other
+REM Nom d'un adaptateur graphique ^(sans NVIDIA^) : carte AMD -^> option 4 ; carte Intel Arc dediee -^> option 5.
+set "HW_N=%~1"
+REM Une carte AMD s'appelle "Radeon RX ..." ou "Radeon Pro W..." ; "Radeon(TM) Graphics" ou "Radeon 780M" est la
+REM puce d'un Ryzen, presente sur la plupart des PC AMD : rien n'est suggere pour elle, comme pour les puces Intel.
+echo !HW_N! | findstr /i /r /c:"Radeon.* RX " /c:"Radeon.* Pro W" >nul
+if not errorlevel 1 (
+    if not defined HW_OTHER_GPU set "HW_OTHER_GPU=!HW_N!"
+    set "HW_SUGGESTED=4"
+    exit /b 0
+)
+REM "Arc B370" / "Arc B390" : puces des Core Ultra serie 3, pas des cartes.
+echo !HW_N! | findstr /i /r /c:"Arc.* B3[0-9]0" >nul
+if not errorlevel 1 exit /b 0
+echo !HW_N! | findstr /i /r "Arc.*[AB][0-9][0-9]" >nul
+if not errorlevel 1 (
+    if not defined HW_OTHER_GPU set "HW_OTHER_GPU=!HW_N!"
+    if not "!HW_SUGGESTED!"=="4" set "HW_SUGGESTED=5"
+)
 exit /b 0
 
 REM === Sous-programme : confirmer une poursuite malgre un avertissement ==========

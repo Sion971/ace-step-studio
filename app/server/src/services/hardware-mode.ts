@@ -99,7 +99,8 @@ export function hardwareCard(): { backend: GpuBackend; name?: string; vramGb?: n
   const fromEnv = (['cuda', 'rocm', 'xpu', 'cpu'] as const).find((b) => b === process.env.HW_GPU_BACKEND);
   if (!profile && !fromEnv) return undefined;
   const mode = process.env.HW_MODE || profile?.mode;
-  const backend: GpuBackend = fromEnv ?? profile?.backend ?? (mode === 'cpu' ? 'cpu' : 'cuda');
+  // Processor mode wins: an AMD or Intel install whose card PyTorch could not see runs on the processor.
+  const backend: GpuBackend = mode === 'cpu' ? 'cpu' : (fromEnv ?? profile?.backend ?? 'cuda');
   if (backend === 'cpu') return { backend };
   // install.sh / install.bat write this placeholder when no name was read: not a card name.
   const name = profile?.gpuName && profile.gpuName !== 'aucun GPU NVIDIA' ? profile.gpuName : undefined;

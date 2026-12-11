@@ -117,4 +117,12 @@ describe('GET /api/generate/system-info', () => {
     expect(data.gpu).toBe('N/A');
     expect(data.vram_total).toBe(8);
   });
+
+  it('an AMD install whose card PyTorch could not see runs on the processor: N/A, kind cpu', async () => {
+    readGpuStats.mockRejectedValue(new Error('spawn nvidia-smi ENOENT'));
+    writeFileSync(process.env.HARDWARE_PROFILE_PATH!, 'HW_GPU_NAME="aucun GPU NVIDIA"\nHW_GPU_BACKEND="rocm"\nHW_MODE="cpu"\nHW_VRAM_MIB="0"\n');
+    const data = await info();
+    expect(data.gpu).toBe('N/A');
+    expect(data.gpu_backend).toBe('cpu');
+  });
 });
