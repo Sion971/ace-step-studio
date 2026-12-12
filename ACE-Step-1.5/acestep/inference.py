@@ -330,6 +330,16 @@ class UnderstandResult:
         return asdict(self)
 
 
+def _bpm_is_unset(bpm: Any) -> bool:
+    """True when the caller left the tempo to the model: None, 0 or less ("auto"), or empty text."""
+    if bpm is None:
+        return True
+    try:
+        return float(bpm) <= 0
+    except (TypeError, ValueError):
+        return not str(bpm).strip()
+
+
 def _update_metadata_from_lm(
     metadata: Dict[str, Any],
     bpm: Optional[int],
@@ -342,7 +352,8 @@ def _update_metadata_from_lm(
 ) -> Tuple[Optional[int], str, str, Optional[float], str, str, str]:
     """Update metadata fields from LM output if not provided by user."""
 
-    if bpm is None and metadata.get('bpm'):
+    # 0 means "auto" like None (ACE-Step Studio sends 0): the LM's tempo fills it.
+    if _bpm_is_unset(bpm) and metadata.get('bpm'):
         bpm_value = metadata.get('bpm')
         if bpm_value not in ["N/A", ""]:
             try:
