@@ -60,8 +60,6 @@ export interface UseAudioSourceOptions {
   melodySuffix: string;
   /** Why a MIDI file could not become a melody, in the user's language. */
   melodyMessages: Record<MelodyErrorCode, string>;
-  /** The DiT model loaded: the Melody mode's cover strength depends on it (audioModeDefaults). */
-  ditModel: string;
   /** The fields a cover fills from its source (and gives back when the source is removed). */
   title: string;
   setTitle: Setter<string>;
@@ -84,7 +82,7 @@ export interface UseAudioSourceOptions {
 export function useAudioSource({
   token, createdSongs, importedSongs, onReferenceTracksChanged, onImportCreated, pendingAudioSelection, onAudioSelectionApplied,
   setAudioCoverStrength, setCoverNoiseStrength, offerAnalysis, analysisAuto, reversedSuffix, speedLabel, extendedSuffix,
-  melodySuffix, melodyMessages, ditModel,
+  melodySuffix, melodyMessages,
   title, setTitle, style, setStyle, lyrics, setLyrics, bpm, setBpm, keyScale, setKeyScale, timeSignature, setTimeSignature,
   vocalLanguage, setVocalLanguage, instrumental, setInstrumental,
 }: UseAudioSourceOptions) {
@@ -465,7 +463,7 @@ export function useAudioSource({
     // song is looked up by its audio when the caller did not pass its details.
     // Melody: the guide has no words or style of its own, so the fields typed stay; it starts at the low settings.
     if (target === 'source' && keepsCreateFields(effectiveAudioMode)) {
-      const defaults = audioModeDefaults(effectiveAudioMode, ditModel);
+      const defaults = audioModeDefaults(effectiveAudioMode);
       if (defaults) {
         setAudioCoverStrength(defaults.strength);
         setCoverNoiseStrength(defaults.noise);
@@ -653,7 +651,7 @@ export function useAudioSource({
     // Crop chosen again with a part already cut: that part is shown to be cut in turn.
     if (id === 'crop') setCropDone(false);
 
-    const modeDefaults = audioModeDefaults(id, ditModel);
+    const modeDefaults = audioModeDefaults(id);
     if (modeDefaults) {
       setAudioCoverStrength(modeDefaults.strength);
       setCoverNoiseStrength(modeDefaults.noise);

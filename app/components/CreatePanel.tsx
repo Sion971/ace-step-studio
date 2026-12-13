@@ -297,7 +297,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     extendedSuffix: t('extendedSuffix'),
     melodySuffix: t('melodySuffix'),
     melodyMessages: { NO_NOTES: t('melodyNoNotes'), TOO_LONG: t('melodyTooLong'), BAD_MIDI: t('melodyBadMidi') },
-    ditModel: selectedModel,
     title, setTitle, style, setStyle, lyrics, setLyrics, bpm, setBpm, keyScale, setKeyScale, timeSignature, setTimeSignature,
     vocalLanguage, setVocalLanguage, instrumental, setInstrumental,
   });

@@ -22,7 +22,6 @@ function options(over: Partial<UseAudioSourceOptions> = {}): UseAudioSourceOptio
     offerAnalysis: vi.fn(), analysisAuto: true, reversedSuffix: 'reversed', speedLabel: f => `×${f}`, extendedSuffix: 'extended',
     melodySuffix: 'melody',
     melodyMessages: { NO_NOTES: en.melodyNoNotes, TOO_LONG: en.melodyTooLong, BAD_MIDI: en.melodyBadMidi },
-    ditModel: 'acestep-v15-xl-merge-sft-turbo',
     title: 'Mon titre', setTitle: vi.fn(), style: 'ballad', setStyle: vi.fn(), lyrics: 'la la', setLyrics: vi.fn(),
     bpm: 0, setBpm: vi.fn(), keyScale: '', setKeyScale: vi.fn(), timeSignature: '', setTimeSignature: vi.fn(),
     vocalLanguage: 'fr', setVocalLanguage: vi.fn(), instrumental: false, setInstrumental: vi.fn(),

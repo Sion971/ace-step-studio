@@ -7,11 +7,11 @@ describe('the Melody audio mode', () => {
   });
 
   it('starts at the settings that keep the lyrics', () => {
-    // Listening test, December 2026: a merge model sings every line at 5 %, a turbo model at 15 %, both with fidelity 0.
-    expect(audioModeDefaults('melody', 'acestep-v15-xl-merge-sft-turbo')).toEqual({ strength: 0.05, noise: 0 });
-    expect(audioModeDefaults('melody', 'acestep-v15-xl-turbo-bf16')).toEqual({ strength: 0.15, noise: 0 });
-    expect(audioModeDefaults('cover', 'x')).toEqual({ strength: 0.15, noise: 0.12 });
-    expect(audioModeDefaults('repaint', 'x')).toBeNull();
+    // Listening tests, December 2026, with the Studio's own synth guide: every line was sung at 5 % on both the XL Merge
+    // and the XL Turbo; at 10-15 % the Turbo repeated the bridge or lost the final chorus.
+    expect(audioModeDefaults('melody')).toEqual({ strength: 0.05, noise: 0 });
+    expect(audioModeDefaults('cover')).toEqual({ strength: 0.15, noise: 0.12 });
+    expect(audioModeDefaults('repaint')).toBeNull();
   });
 
   it('is the only mode that keeps the fields typed', () => {

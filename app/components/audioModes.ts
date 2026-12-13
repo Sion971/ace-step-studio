@@ -91,15 +91,14 @@ const MODE_DEFAULTS: Partial<Record<AudioModeId, { strength: number; noise: numb
   speed: { strength: 0.15, noise: 0.12 },
   crop: { strength: 0.15, noise: 0.12 },
   inspiration: { strength: 0.40, noise: 0 },
+  // A guide without a voice says nothing of where the words go: above 5 % lines were dropped. Listening tests with the
+  // Studio's synth guide, December 2026: every line sung at 5 % on the XL Merge and the XL Turbo; at 10-15 % the Turbo
+  // repeated the bridge or lost the final chorus.
+  melody: { strength: 0.05, noise: 0 },
 };
 
-/**
- * The cover strength and fidelity a mode starts with, or null when it has none. Melody depends on the model: a guide
- * without a voice says nothing of where the words go, and above these values lines were dropped (December 2026 test:
- * a merge model sang every line at 5 %, the final chorus was lost at 10 %; a turbo model sang them all at 15 %).
- */
-export function audioModeDefaults(mode: AudioModeId, ditModel: string): { strength: number; noise: number } | null {
-  if (mode === 'melody') return { strength: /merge/i.test(ditModel) ? 0.05 : 0.15, noise: 0 };
+/** The cover strength and fidelity a mode starts with, or null when it has none. */
+export function audioModeDefaults(mode: AudioModeId): { strength: number; noise: number } | null {
   return MODE_DEFAULTS[mode] ?? null;
 }
 
