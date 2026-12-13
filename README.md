@@ -40,6 +40,36 @@ Both platforms here share the same setup: one [`uv`](https://github.com/astral-s
 
 ---
 
+## 🧭 Which local music tool should you choose?
+
+Several open-source projects generate music locally, each for different hardware and ways of working. I maintain ACE-Step Studio, so read this table with that in mind; corrections are welcome.
+
+| | **ACE-Step Studio** (this project) | **[ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash)** | **[YuE2 Studio](https://github.com/timoncool/YuE2-Studio)** |
+|---|---|---|---|
+| **Focus** | All-in-one production studio, small cards, training | The official new model: fast, plays the song while it is written | Native desktop app for YuE2, without Python |
+| **Model** | ACE-Step 1.5: 2B and XL 4B (Turbo, Base, SFT, merges) | ACE Music v1 Flash: a looped 2B language model writes a plan, an optional ABC score and the music; a 2B DiT renders it | YuE2 (writes an ABC score, then sings it) |
+| **Minimum GPU** | **2 GB** (GTX 1050, 2B model, no language model); **XL 4B on an 8 GB card** thanks to block streaming | About 8 GB (INT4 language model for 8 GB cards); larger cards for the bigger formats | 6 GB of VRAM; LoRA training: RTX 30-series or newer with 11 GB |
+| **Systems** | Linux and Windows 10/11 | macOS (Apple silicon), Windows, Linux | Windows 10/11; Linux experimental; macOS built from source |
+| **GPU vendors** | NVIDIA (CUDA); AMD (ROCm) and Intel (XPU) experimental | Apple silicon (MLX), NVIDIA (vLLM); AMD and Vulkan per its README | NVIDIA (CUDA); AMD and Intel (Vulkan) experimental |
+| **Tools in the app** | Multitrack editor, 4- or 6-stem separation, editable MIDI piano roll whose melody can be sung with your lyrics, LUFS mastering, lyrics realigned with Whisper, karaoke video, local AI covers, accounts and LAN mode | Plays while generating, editable ABC score, covers, retake from a point in the song | Sheet music and multitrack MIDI editor, covers, 6-stem separation, VST3 plugin chain, mastering to a reference track, karaoke, MP4 video, MCP server |
+| **Training** | **LoRA and LoKr in the interface**, from 2 GB of VRAM | None (inference only) | LoRA (NVIDIA RTX 30+, 11 GB) |
+| **Stack** | Python engine (uv) + React / Express, about 2,700 automated tests in CI | Local service and HTTP API (vLLM / MLX); desktop app, CLI, agent skill | Rust + React in Tauri, yue2.cpp (C++/CUDA) engine |
+| **Licenses** | MIT (code); ACE-Step 1.5 weights | Apache 2.0 (code); ACE Music v1 Flash Community License (weights) | MIT (code); YuE2 weights CC BY-NC 4.0 with a permission for individual creators |
+
+Covers of imported audio in ACE Music v1 Flash and YuE2 Studio go through **SheetSage2**, whose weights are CC BY-NC 4.0 (non-commercial).
+
+### Choose ACE-Step Studio if:
+- **You have a modest card** (2 to 8 GB) or want to run the **XL 4B model on an 8 GB card**.
+- **You are on Linux** and want an installer that detects your hardware (`install.sh`).
+- **You want everything in one browser tab**: generate, separate stems, edit a melody in the piano roll and have it sung, master to a LUFS target, make a karaoke video.
+- **You want to train LoRA or LoKr adapters** from the interface, without a large card.
+
+### Consider the others if:
+- **[ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash):** you are on a Mac (Apple silicon) or have an NVIDIA card of 8 GB or more, and you want the newest model and to hear the song while it is being written.
+- **[YuE2 Studio](https://github.com/timoncool/YuE2-Studio):** you are on Windows with an NVIDIA card of 6 GB or more and want a native app without Python, sheet music, VST3 plugins and an MCP server. It is by timoncool, the author of the ACE-Step Studio this project started from.
+
+---
+
 ## 🎬 Screenshots
 
 <p align="center">
