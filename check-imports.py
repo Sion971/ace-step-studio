@@ -23,7 +23,7 @@ MODULES = {
     # Leur installation est facultative : seul un refus de Smart App Control fait attendre (voir TOLERANT).
     "tools": [
         ("lameenc", False), ("sphn", False), ("demucs.api", False),
-        ("onnxruntime", False), ("sklearn", False), ("soxr", False), ("resampy", False),
+        ("onnxruntime", False), ("soxr", False), ("resampy", False),
         ("basic_pitch.inference", False),
     ],
     # Anciens environnements (.venv-basicpitch, .venv-demucs), tant qu'ils existent (mise a jour sans reinstallation).

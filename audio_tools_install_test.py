@@ -43,6 +43,13 @@ class RequirementsTests(unittest.TestCase):
         self.assertEqual(p["onnxruntime"], "onnxruntime==1.32.0")
         self.assertEqual(p["resampy"], "resampy==0.4.2")
 
+    def test_no_scikit_learn(self):
+        # basic-pitch converts without it (only librosa.segment / decompose and mir_eval.segment use it). Installed,
+        # peft and lightning load it when the engine starts, and Smart App Control then refused its DLLs
+        # (_pairwise_fast, _radius_neighbors_classmode) on 13 Dec 2026: the engine's own check waited for it.
+        self.assertNotIn("scikit-learn", pins(read(REQS)))
+        self.assertNotIn("sklearn", CheckImportsTests().groups()["tools"])
+
     def test_nothing_the_engine_already_pins_and_never_tensorflow_or_torch(self):
         p = pins(read(REQS))
         self.assertEqual(set(p) & constraint_names(), set())
@@ -108,7 +115,7 @@ class InstallerTests(unittest.TestCase):
 
 
 class CheckImportsTests(unittest.TestCase):
-    TOOLS = ("demucs.api", "lameenc", "sphn", "onnxruntime", "sklearn", "soxr", "resampy", "basic_pitch.inference")
+    TOOLS = ("demucs.api", "lameenc", "sphn", "onnxruntime", "soxr", "resampy", "basic_pitch.inference")
 
     def groups(self):
         spec = importlib.util.spec_from_file_location("check_imports", ROOT / "check-imports.py")

@@ -7,6 +7,9 @@
 # basic-pitch declares tensorflow<2.15.1 (no Python 3.12 build), but its code imports TensorFlow only if it is
 # present and runs the same model through ONNX Runtime. resampy imports pkg_resources (gone since setuptools 82):
 # patch-resampy.py fixes it at step 7.
+#
+# scikit-learn is left out on purpose: librosa declares it, but basic-pitch converts without it. Installed in the
+# engine, it is loaded by peft and lightning at start-up, and Smart App Control refused its DLLs (13 Dec 2026).
 basic-pitch==0.4.0
 cloudpickle==3.1.3
 decorator==5.3.2
@@ -27,7 +30,6 @@ platformdirs==4.14.10
 pooch==1.9.0
 pretty-midi==0.2.11.post0
 resampy==0.4.2
-scikit-learn==1.10.0
 soxr==1.2.0
 sphn==0.2.1
 threadpoolctl==3.8.0
