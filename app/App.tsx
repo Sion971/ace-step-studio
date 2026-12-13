@@ -77,6 +77,7 @@ import { PageErrorBoundary } from './components/PageErrorBoundary';
 
 import { coverMetaFromSong, coverSongFromImport, type CoverMeta } from './components/coverPrefill';
 import type { UploadTrackLike } from './services/uploadSong';
+import { melodySelection, SING_MELODY_EVENT, type MelodyTrack } from './components/singMelody';
 function AppContent() {
   // i18n
   const { t } = useI18n();
@@ -328,6 +329,21 @@ function AppContent() {
     setMobileShowList(false);
   };
 
+
+  // "Sing this melody" in the piano roll: the guide it imported is listed (filed in the workspace open) and opened in
+  // Create as the source of a melody cover. The listener reads the latest functions through a ref, so it is added once.
+  const singMelodyRef = useRef<(track: MelodyTrack) => void>(() => {});
+  singMelodyRef.current = (track: MelodyTrack) => {
+    void handleImportCreated(track.id);
+    setPendingAudioSelection(melodySelection(track));
+    setCurrentView('create');
+    setMobileShowList(false);
+  };
+  useEffect(() => {
+    const onSing = (e: Event) => singMelodyRef.current((e as CustomEvent<MelodyTrack>).detail);
+    window.addEventListener(SING_MELODY_EVENT, onSing);
+    return () => window.removeEventListener(SING_MELODY_EVENT, onSing);
+  }, []);
 
   const openVideoGenerator = (song: Song) => {
     if (isPlaying) {

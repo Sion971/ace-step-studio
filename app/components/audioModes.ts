@@ -1,6 +1,6 @@
 // The audio modes of the Create panel (one audio field, one mode menu). Taken out of CreatePanel.tsx as is.
 import type React from 'react';
-import { Sparkles, RefreshCw, Wand2, Scissors, Repeat, Gauge, ArrowRightToLine, Blocks, Split, Puzzle } from 'lucide-react';
+import { Sparkles, RefreshCw, Wand2, Scissors, Repeat, Gauge, ArrowRightToLine, Blocks, Split, Puzzle, Music } from 'lucide-react';
 import type { TranslationKey } from '../i18n/translations';
 
 // ---------------------------------------------------------------------------
@@ -14,7 +14,7 @@ import type { TranslationKey } from '../i18n/translations';
 // `taskType`, qui est unique. Le menu rend cette exclusivite explicite.
 // ---------------------------------------------------------------------------
 export type AudioModeId =
-  | 'cover' | 'inspiration'
+  | 'cover' | 'inspiration' | 'melody'
   | 'extend' | 'repaint' | 'crop' | 'reverse' | 'speed'
   | 'lego' | 'extract' | 'complete';
 
@@ -42,6 +42,10 @@ export const AUDIO_MODES: AudioModeDef[] = [
   { id: 'inspiration', group: 'remix', field: 'reference', taskType: 'text2music',
     labelKey: 'audioModeInspiration', shortKey: 'audioModeInspiration', descKey: 'audioModeInspirationDesc',
     icon: Sparkles, available: true },
+  // A cover of MIDI notes played on a synth (a .mid, or the piano roll's "Sing this melody"): services/melodyRender.ts.
+  { id: 'melody',      group: 'remix', field: 'source',    taskType: 'cover',
+    labelKey: 'audioModeMelody', shortKey: 'audioModeMelody', descKey: 'audioModeMelodyDesc',
+    icon: Music, available: true },
   // --- MODIFICATION ------------------------------------------------------
   { id: 'repaint',     group: 'edit',  field: 'source',    taskType: 'repaint',
     labelKey: 'audioModeRepaint', shortKey: 'audioModeRepaintShort', descKey: 'audioModeRepaintDesc',
@@ -76,3 +80,35 @@ export const AUDIO_MODE_MAP = AUDIO_MODES.reduce((acc, m) => {
   acc[m.id] = m;
   return acc;
 }, {} as Record<AudioModeId, AudioModeDef>);
+
+// The cover settings each mode starts with, applied every time the mode is chosen (over a manual setting of the mode
+// before, on purpose). Empirical values of one user's listening tests, not a controlled measurement.
+const MODE_DEFAULTS: Partial<Record<AudioModeId, { strength: number; noise: number }>> = {
+  cover: { strength: 0.15, noise: 0.12 },
+  // A cover of the audio played backwards: at 0.15 the lyrics are sung, at 0.4 three quarters of them were lost (one listening test).
+  reverse: { strength: 0.15, noise: 0.12 },
+  // A cover of the audio sped up or slowed down: 0.15 was the best in a listening test, 0.4 gave artefacts.
+  speed: { strength: 0.15, noise: 0.12 },
+  crop: { strength: 0.15, noise: 0.12 },
+  inspiration: { strength: 0.40, noise: 0 },
+};
+
+/**
+ * The cover strength and fidelity a mode starts with, or null when it has none. Melody depends on the model: a guide
+ * without a voice says nothing of where the words go, and above these values lines were dropped (December 2026 test:
+ * a merge model sang every line at 5 %, the final chorus was lost at 10 %; a turbo model sang them all at 15 %).
+ */
+export function audioModeDefaults(mode: AudioModeId, ditModel: string): { strength: number; noise: number } | null {
+  if (mode === 'melody') return { strength: /merge/i.test(ditModel) ? 0.05 : 0.15, noise: 0 };
+  return MODE_DEFAULTS[mode] ?? null;
+}
+
+/** Modes that make no sense without a source audio: Create says it is missing (and what is made otherwise). */
+export function needsSource(mode: AudioModeId): boolean {
+  return mode === 'cover' || mode === 'reverse' || mode === 'speed' || mode === 'crop' || mode === 'extend' || mode === 'melody';
+}
+
+/** Modes whose source must not change the title, lyrics, style, language, tempo or key typed (a melody has none of its own). */
+export function keepsCreateFields(mode: AudioModeId): boolean {
+  return mode === 'melody';
+}

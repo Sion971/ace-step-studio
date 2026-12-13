@@ -8,6 +8,7 @@ import { MidiPianoRoll } from './MidiPianoRoll';
 
 vi.mock('tone', () => ({ Transport: { stop: () => {}, cancel: () => {}, seconds: 0 }, start: async () => {}, PolySynth: class {}, Synth: class {}, Part: class {} }));
 vi.mock('@tonejs/midi', () => ({ Midi: class {} }));
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: null, token: null }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

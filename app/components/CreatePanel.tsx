@@ -29,7 +29,7 @@ import { aiCoverStorage } from '../services/cover/settings';
 import { formatTimeSignature } from '../services/timeSignature';
 import { cleanText } from '../utils/cleanText';
 import { isDurationLockedBySource, type CoverMeta } from './coverPrefill';
-import { type AudioModeId } from './audioModes';
+import { needsSource, type AudioModeId } from './audioModes';
 import { buildGenerationPayload, songFields, type JobSlot, type PayloadState } from './generationPayload';
 import { useGenerateClick } from './useGenerateClick';
 import { useAiAssist } from './useAiAssist';
@@ -295,6 +295,9 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     reversedSuffix: t('reversedSuffix'),
     speedLabel: (factor: number) => `×${factor.toLocaleString(language)}`,
     extendedSuffix: t('extendedSuffix'),
+    melodySuffix: t('melodySuffix'),
+    melodyMessages: { NO_NOTES: t('melodyNoNotes'), TOO_LONG: t('melodyTooLong'), BAD_MIDI: t('melodyBadMidi') },
+    ditModel: selectedModel,
     title, setTitle, style, setStyle, lyrics, setLyrics, bpm, setBpm, keyScale, setKeyScale, timeSignature, setTimeSignature,
     vocalLanguage, setVocalLanguage, instrumental, setInstrumental,
   });
@@ -586,8 +589,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // rapport avec ce qu'elles controlent. Observe empiriquement comme du
   // gresillement. Le mode reste utilisable, mais l'utilisateur doit savoir
   // qu'il ne fait pas un cover.
-  const coverModeMissingSource =
-    (audioMode === 'cover' || audioMode === 'reverse' || audioMode === 'speed' || audioMode === 'crop' || audioMode === 'extend') && !sourceAudioUrl.trim();
+  const coverModeMissingSource = needsSource(audioMode) && !sourceAudioUrl.trim();
 
   // Regroupe les deux raisons qui doivent griser le bouton Creer. Les
   // messages restent distincts (l'un est une erreur bloquante de charge
@@ -697,14 +699,14 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
         <input
           ref={referenceInputRef}
           type="file"
-          accept="audio/*"
+          accept="audio/*,.mid,.midi"
           onChange={(e) => handleFileSelect(e, 'reference')}
           className="hidden"
         />
         <input
           ref={sourceInputRef}
           type="file"
-          accept="audio/*"
+          accept="audio/*,.mid,.midi"
           onChange={(e) => handleFileSelect(e, 'source')}
           className="hidden"
         />

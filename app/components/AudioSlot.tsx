@@ -55,7 +55,7 @@ export const AudioSlot: React.FC<Props> = ({
     changeAudioMode, clearActiveAudio, getAudioLabel, handleDrop, isDraggingFile, isReferenceTarget,
     openAudioModal, setShowAudioAddMenu, setShowAudioMenu, showAudioAddMenu, showAudioMenu, sourceAudioUrl,
     toggleAudio, processingKind, processError, speedFactor, speedKeepPitch, chooseSpeed, extendSeconds,
-    setExtendSeconds,
+    setExtendSeconds, melodyError, isRenderingMelody,
   } = audio;
   // One slot rather than the old REFERENCE and COVER windows: the pipeline decides on `taskType`, which is single,
   // so two slots at once always left one of them inert.
@@ -187,6 +187,15 @@ export const AudioSlot: React.FC<Props> = ({
           <Loader2 size={12} className="animate-spin" />
           {t(processingKind === 'speed' ? 'changingSpeed' : processingKind === 'crop' ? 'croppingAudio' : 'reversingAudio')}
         </div>
+      )}
+      {isRenderingMelody && (
+        <div className="px-2 flex items-center gap-2 text-[11px] text-zinc-500">
+          <Loader2 size={12} className="animate-spin" />
+          {t('melodyRendering')}
+        </div>
+      )}
+      {melodyError && (
+        <div className="px-2 text-[11px] text-rose-500">{melodyError}</div>
       )}
       {processError && !processingKind && (
         <div className="px-2 text-[11px] text-rose-500">

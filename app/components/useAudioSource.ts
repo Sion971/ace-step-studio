@@ -3,7 +3,8 @@
 // generation settings and passes in what this needs from them.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Song } from '../types';
-import { AUDIO_MODE_MAP, type AudioModeId } from './audioModes';
+import { AUDIO_MODE_MAP, audioModeDefaults, keepsCreateFields, type AudioModeId } from './audioModes';
+import { isMidiFile, melodyFile, MelodyError, type MelodyErrorCode } from '../services/melodyRender';
 import type { LibraryTab, ReferenceTrack } from './AudioLibraryModal';
 import { coverMetaFromSong, type CoverMeta } from './coverPrefill';
 import { KEY_SIGNATURES, TIME_SIGNATURES } from './musicalOptions';
@@ -55,6 +56,12 @@ export interface UseAudioSourceOptions {
   speedLabel: (factor: number) => string;
   /** The word added to the title of an extended song: "Title (extended)". */
   extendedSuffix: string;
+  /** The word added to the title of a melody made from MIDI notes: "Title (melody)". */
+  melodySuffix: string;
+  /** Why a MIDI file could not become a melody, in the user's language. */
+  melodyMessages: Record<MelodyErrorCode, string>;
+  /** The DiT model loaded: the Melody mode's cover strength depends on it (audioModeDefaults). */
+  ditModel: string;
   /** The fields a cover fills from its source (and gives back when the source is removed). */
   title: string;
   setTitle: Setter<string>;
@@ -77,6 +84,7 @@ export interface UseAudioSourceOptions {
 export function useAudioSource({
   token, createdSongs, importedSongs, onReferenceTracksChanged, onImportCreated, pendingAudioSelection, onAudioSelectionApplied,
   setAudioCoverStrength, setCoverNoiseStrength, offerAnalysis, analysisAuto, reversedSuffix, speedLabel, extendedSuffix,
+  melodySuffix, melodyMessages, ditModel,
   title, setTitle, style, setStyle, lyrics, setLyrics, bpm, setBpm, keyScale, setKeyScale, timeSignature, setTimeSignature,
   vocalLanguage, setVocalLanguage, instrumental, setInstrumental,
 }: UseAudioSourceOptions) {
@@ -97,6 +105,8 @@ export function useAudioSource({
   const [isTranscribingReference, setIsTranscribingReference] = useState(false);
   const transcribeAbortRef = useRef<AbortController | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [melodyError, setMelodyError] = useState<string | null>(null);
+  const [isRenderingMelody, setIsRenderingMelody] = useState(false);
 
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
@@ -252,6 +262,24 @@ export function useAudioSource({
       setUploadError('Please sign in to upload audio.');
       return;
     }
+    setMelodyError(null);
+    // A MIDI file, or any audio while the Melody mode is chosen, is the guide of a melody cover: notes are first made
+    // into audio here, and the import is not analysed (it has no words, language or style to give).
+    // The mode becomes Melody only once the guide is loaded (applyAudioTargetUrl below): a file that cannot be sung
+    // leaves the mode, the audio loaded and the task as they were.
+    const isMelody = isMidiFile(file) || audioMode === 'melody';
+    if (isMelody) target = 'source';
+    if (isMidiFile(file)) {
+      setIsRenderingMelody(true);
+      try {
+        file = await melodyFile(await file.arrayBuffer(), file.name.replace(/\.[^/.]+$/, ''), melodySuffix);
+      } catch (err) {
+        setMelodyError(err instanceof MelodyError ? melodyMessages[err.code] : (err instanceof Error ? err.message : String(err)));
+        return;
+      } finally {
+        setIsRenderingMelody(false);
+      }
+    }
     // Resolve the target up front so the correct loading flag is used
     // throughout (previously this always flipped isUploadingReference,
     // even for source/cover uploads, leaving isUploadingSource dead).
@@ -279,6 +307,11 @@ export function useAudioSource({
       announceNewImport(data.track.id);
 
       // Also set as current reference/source
+      if (isMelody) {
+        applyAudioTargetUrl('source', data.track.audio_url, data.track.filename, 'melody');
+        setShowAudioModal(false);
+        return;
+      }
       applyAudioTargetUrl(selectedTarget, data.track.audio_url, data.track.filename);
       offerAnalysis(data.track.audio_url, data.track.filename);
       // The analysis window transcribes the lyrics itself: doing it here too ran Whisper twice at once.
@@ -430,7 +463,14 @@ export function useAudioSource({
     // A cover starts from the source's words and musical facts; the style stays the user's. Every way of loading the
     // source comes through here (the song's Cover action, the library window, a song dropped on the field), so the
     // song is looked up by its audio when the caller did not pass its details.
-    if (target === 'source' && activeMode.field === 'source' && activeMode.taskType === 'cover') {
+    // Melody: the guide has no words or style of its own, so the fields typed stay; it starts at the low settings.
+    if (target === 'source' && keepsCreateFields(effectiveAudioMode)) {
+      const defaults = audioModeDefaults(effectiveAudioMode, ditModel);
+      if (defaults) {
+        setAudioCoverStrength(defaults.strength);
+        setCoverNoiseStrength(defaults.noise);
+      }
+    } else if (target === 'source' && activeMode.field === 'source' && activeMode.taskType === 'cover') {
       if (meta) applyCoverMeta(meta);
       else prefillCoverFromSong(url);
     }
@@ -602,16 +642,7 @@ export function useAudioSource({
   // reglage manuel du mode precedent, sur demande explicite (pas de
   // detection de "l'utilisateur a-t-il deja touche ces curseurs").
   // Non revalide par une mesure controlee comme en TROUBLESHOOTING #22 :
-  // valeurs empiriques d'un seul utilisateur, a affiner si besoin.
-  const AUDIO_MODE_DEFAULTS: Partial<Record<AudioModeId, { strength: number; noise: number }>> = {
-    cover: { strength: 0.15, noise: 0.12 },
-    // A cover of the audio played backwards: at 0.15 the lyrics are sung, at 0.4 three quarters of them were lost (one listening test).
-    reverse: { strength: 0.15, noise: 0.12 },
-    // A cover of the audio sped up or slowed down: 0.15 was the best in a listening test, 0.4 gave artefacts.
-    speed: { strength: 0.15, noise: 0.12 },
-    crop: { strength: 0.15, noise: 0.12 },
-    inspiration: { strength: 0.40, noise: 0 },
-  };
+  // valeurs empiriques d'un seul utilisateur, a affiner si besoin. Table : audioModeDefaults (audioModes.ts).
 
   const changeAudioMode = (id: AudioModeId) => {
     const next = AUDIO_MODE_MAP[id];
@@ -622,7 +653,7 @@ export function useAudioSource({
     // Crop chosen again with a part already cut: that part is shown to be cut in turn.
     if (id === 'crop') setCropDone(false);
 
-    const modeDefaults = AUDIO_MODE_DEFAULTS[id];
+    const modeDefaults = audioModeDefaults(id, ditModel);
     if (modeDefaults) {
       setAudioCoverStrength(modeDefaults.strength);
       setCoverNoiseStrength(modeDefaults.noise);
@@ -650,7 +681,8 @@ export function useAudioSource({
     // Switching to Cover with an audio already loaded (e.g. in Inspiration): the audio moves to the source field, and
     // the cover takes the song's words as if it had been loaded there. Moving between two cover modes keeps the
     // lyrics as the user left them.
-    if (currentUrl && next.field === 'source' && next.taskType === 'cover' && prev.taskType !== 'cover') {
+    // Melody keeps the fields typed: its source is a guide without words, and a song loaded before is no guide either.
+    if (currentUrl && next.field === 'source' && next.taskType === 'cover' && prev.taskType !== 'cover' && !keepsCreateFields(id)) {
       prefillCoverFromSong(currentUrl);
     }
     if (currentUrl && isSameSongMode(id) && prev.id !== id) prefillSameSongFromSong(id, currentUrl, currentTitle);
@@ -769,7 +801,7 @@ export function useAudioSource({
     setReferenceDuration, setReferencePlaying, setReferenceTime, setShowAudioAddMenu, setShowAudioMenu,
     setShowAudioModal, setSourceDuration, setSourcePlaying, setSourceTime, showAudioAddMenu, showAudioMenu,
     showAudioModal, sourceAudioRef, sourceAudioTitle, sourceAudioUrl, sourceDuration, sourceInputRef, toggleAudio,
-    uploadError, uploadReferenceTrack, useReferenceTrack, processingKind, processError,
+    uploadError, uploadReferenceTrack, useReferenceTrack, processingKind, processError, melodyError, isRenderingMelody, applyAudioTargetUrl,
     speedFactor, speedKeepPitch, chooseSpeed, cropDone, cropSource, extendSeconds, setExtendSeconds,
   };
 }

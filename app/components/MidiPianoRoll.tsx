@@ -10,11 +10,14 @@
  * ==========================================================================*/
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { X, Music, Loader2, Play, Pause, Download } from 'lucide-react';
+import { X, Music, Loader2, Play, Pause, Download, Mic } from 'lucide-react';
 import * as Tone from 'tone';
 import { Midi } from '@tonejs/midi';
 import { useI18n } from '../context/I18nContext';
 import { fillTemplate } from '../utils/fillTemplate';
+import { useAuth } from '../context/AuthContext';
+import { melodyFile, MelodyError } from '../services/melodyRender';
+import { sendMelodyToCreate, uploadMelody } from './singMelody';
 
 interface MidiPianoRollProps {
   audioUrl: string;
@@ -28,6 +31,9 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   onClose,
 }) => {
   const { t } = useI18n();
+  const { token } = useAuth();
+  const [isSinging, setIsSinging] = useState(false);
+  const [singError, setSingError] = useState<string | null>(null);
   const [isConverting, setIsConverting] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [midi, setMidi] = useState<Midi | null>(null);
@@ -101,7 +107,8 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
     const h = canvas.clientHeight;
     canvas.width = w * dpr;
     canvas.height = h * dpr;
-    const ctx = canvas.getContext('2d')!;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return; // no 2D canvas (tests): nothing to draw
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, w, h);
 
@@ -223,6 +230,26 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   // Transport actifs une fois le modal ferme.
   useEffect(() => () => stopPlayback(), [stopPlayback]);
 
+  // "Sing this melody": the notes become an audio guide, imported, and opened in Create as a melody cover.
+  const handleSing = async () => {
+    if (!midi || !token || isSinging) return;
+    stopPlayback();
+    setIsSinging(true);
+    setSingError(null);
+    try {
+      const file = await melodyFile(midi, stemName, t('melodySuffix'));
+      const track = await uploadMelody(file, token);
+      sendMelodyToCreate(track);
+      onClose();
+    } catch (err) {
+      setSingError(err instanceof MelodyError
+        ? t(err.code === 'NO_NOTES' ? 'melodyNoNotes' : err.code === 'TOO_LONG' ? 'melodyTooLong' : 'melodyBadMidi')
+        : err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsSinging(false);
+    }
+  };
+
   const handleDownloadMidi = () => {
     if (!midiBlob) return;
     const url = URL.createObjectURL(midiBlob);
@@ -303,6 +330,14 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
                 </span>
                 <div className="flex-1" />
                 <button
+                  onClick={() => void handleSing()}
+                  disabled={isSinging || !token}
+                  className="flex items-center gap-1.5 text-[11px] font-medium text-pink-600 dark:text-pink-400 hover:text-pink-700 dark:hover:text-pink-300 disabled:opacity-50 transition-colors"
+                >
+                  {isSinging ? <Loader2 size={13} className="animate-spin" /> : <Mic size={13} />}
+                  {isSinging ? t('melodyRendering') : t('singThisMelody')}
+                </button>
+                <button
                   onClick={handleDownloadMidi}
                   className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
                 >
@@ -310,6 +345,11 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
                   {t('midiDownload')}
                 </button>
               </div>
+              {singError && (
+                <div className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 px-3 py-2 rounded-lg">
+                  {singError}
+                </div>
+              )}
             </>
           )}
         </div>

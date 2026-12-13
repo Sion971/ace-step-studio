@@ -18,6 +18,7 @@ import { AudioWaveform } from './AudioWaveform';
 // Asked once more if its file fails (retryOnce); a failure stays inside this window (PageErrorBoundary).
 const MidiPianoRoll = lazy(retryOnce(() => import('./MidiPianoRoll').then(m => ({ default: m.MidiPianoRoll }))));
 import { openInStudio } from './openInStudio';
+import { SING_MELODY_EVENT } from './singMelody';
 
 interface StemSeparationModalProps {
   audioUrl: string;
@@ -63,6 +64,14 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [midiStemName, setMidiStemName] = useState<string | null>(null);
+  // "Sing this melody" in the piano roll opens the Create panel with the guide: this window closes too, not only the roll.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    const close = () => onCloseRef.current();
+    window.addEventListener(SING_MELODY_EVENT, close);
+    return () => window.removeEventListener(SING_MELODY_EVENT, close);
+  }, []);
   const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
   const stemOrder = useRef<string[]>([]);
 
