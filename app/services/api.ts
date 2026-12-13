@@ -1,5 +1,6 @@
 // Use relative URLs so Vite proxy handles them (enables LAN access)
-import { parseServerDate } from '../utils/serverDate';
+import type { Song as AppSong } from '../types';
+import { toSong } from './songMapper';
 
 const API_BASE = '';
 
@@ -307,50 +308,11 @@ export const songsApi = {
   createSong: (song: Partial<Song>, token: string): Promise<{ song: Song }> =>
     api('/api/songs', { method: 'POST', body: song, token }),
 
-  updateSong: async (id: string, updates: Partial<Song>, token: string): Promise<{ song: any }> => {
-    const result = await api(`/api/songs/${id}`, { method: 'PATCH', body: updates, token }) as { song: any };
-    const s = result.song;
-    const rawUrl = s.audio_url || s.audioUrl;
-    const resolvedUrl = getAudioUrl(rawUrl);
-
-    return {
-      song: {
-        id: s.id,
-        title: s.title,
-        lyrics: s.lyrics,
-        style: s.style,
-        caption: s.caption,
-        cover_url: s.cover_url,
-        coverUrl: s.cover_url || s.coverUrl || getCoverUrl(s.id),
-        duration: s.duration && s.duration > 0 ? `${Math.floor(s.duration / 60)}:${String(Math.floor(s.duration % 60)).padStart(2, '0')}` : '0:00',
-        createdAt: parseServerDate(s.created_at || s.createdAt),
-        created_at: s.created_at,
-        tags: s.tags || [],
-        audioUrl: resolvedUrl,
-        audio_url: resolvedUrl,
-        isPublic: s.is_public ?? s.isPublic,
-        is_public: s.is_public ?? s.isPublic,
-        likeCount: s.like_count || s.likeCount || 0,
-        like_count: s.like_count || s.likeCount || 0,
-        viewCount: s.view_count || s.viewCount || 0,
-        view_count: s.view_count || s.viewCount || 0,
-        userId: s.user_id || s.userId,
-        user_id: s.user_id || s.userId,
-        creator: s.creator,
-        creator_avatar: s.creator_avatar,
-        ditModel: s.dit_model || s.ditModel,
-        lmModel: s.lm_model || s.lmModel,
-        lmBackend: s.lm_backend || s.lmBackend,
-        generationTime: s.generation_time || s.generationTime,
-        lrcContent: s.lrc_content || s.lrcContent,
-        openrouterModel: s.openrouter_model || s.openrouterModel,
-        isGenerating: s.isGenerating,
-        queuePosition: s.queuePosition,
-        bpm: s.bpm,
-        key_scale: s.key_scale,
-        time_signature: s.time_signature,
-      }
-    };
+  // The whole song back, through the one server-to-app conversion (services/songMapper.ts): a hand-written copy here
+  // dropped generationParams, so a renamed song lost most of its details (seed, steps, guidance...).
+  updateSong: async (id: string, updates: Partial<Song>, token: string): Promise<{ song: AppSong }> => {
+    const result = await api(`/api/songs/${id}`, { method: 'PATCH', body: updates, token }) as { song: unknown };
+    return { song: toSong(result.song) };
   },
 
   deleteSong: (id: string, token: string): Promise<{ success: boolean }> =>
