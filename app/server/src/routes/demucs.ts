@@ -22,6 +22,7 @@ import os from 'os';
 import { randomUUID } from 'crypto';
 import { config } from '../config/index.js';
 import { generationActive } from '../services/acestep.js';
+import { aiCover } from '../services/ai-cover.js';
 import { stemCard, demucsPythons, firstDevice, runDemucsScript, separateWithFallback } from '../services/stem-card.js';
 
 const router = Router();
@@ -89,7 +90,8 @@ router.post('/separate', upload.single('audio'), async (req: Request, res: Respo
       timeoutMs: config.demucs.timeoutMs,
       spawnFn: spawn,
       log: (text) => console.log(`[demucs] ${text}`),
-    }), firstDevice(generationActive(), process.env.DEMUCS_DEVICE));
+      // Une generation, ou une pochette IA en cours (elle prend aussi la carte) : processeur.
+    }), firstDevice(generationActive() || aiCover.busy(), process.env.DEMUCS_DEVICE));
     if (result.code === 'no-demucs') {
       result.error = `Demucs could not be loaded (${result.error ?? 'import failed'}). Run install.sh (or install.bat) again.`;
     }

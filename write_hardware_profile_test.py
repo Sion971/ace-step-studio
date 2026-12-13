@@ -92,7 +92,7 @@ def test_intel_card_is_not_the_processor(tmp_path, monkeypatch):
     assert p["HW_GPU_BACKEND"] == "xpu"
     assert p["HW_MODE"] == "gpu"
     assert "HW_GENERATION_TIMEOUT" not in p
-    assert p["HW_GPU_NAME"] == "IntelR ArcTM A770"  # same character set as the nvidia-smi name (read by run.bat)
+    assert p["HW_GPU_NAME"] == "Intel Arc A770"  # same character set as the nvidia-smi name (read by run.bat)
     assert p["HW_VRAM_TORCH_MIB"] == "16256"
 
 
@@ -180,7 +180,7 @@ def test_amd_or_intel_install_whose_card_torch_cannot_see_runs_as_the_processor(
 def test_torch_gpu_flag_prints_memory_and_name(tmp_path, monkeypatch, capsys):
     mod = load(tmp_path, monkeypatch, torch=fake_torch(xpu_mib=16256, name="Intel(R) Arc(TM) A770"))
     assert mod.main(["--torch-gpu"]) == 0
-    assert capsys.readouterr().out == "16256 IntelR ArcTM A770\n"
+    assert capsys.readouterr().out == "16256 Intel Arc A770\n"
     assert not (tmp_path / "hardware_profile.env").exists()
 
 
@@ -315,3 +315,11 @@ def test_amd_install_beside_an_nvidia_card_is_amd(tmp_path, monkeypatch):
     assert p["HW_GPU_BACKEND"] == "rocm"
     assert "Radeon RX 7800" in p["HW_GPU_NAME"]
     assert p["HW_VRAM_MIB"] == "16368"
+
+
+def test_trademark_marks_are_removed_whole_from_a_card_name(tmp_path, monkeypatch):
+    # PyTorch names Intel chips "Intel(R) Arc(TM) Graphics": dropping only the brackets gave "IntelR ArcTM Graphics".
+    clean = load(tmp_path, monkeypatch).clean_name
+    assert clean("Intel(R) Arc(TM) Graphics") == "Intel Arc Graphics"
+    assert clean("AMD Radeon(TM) 780M (c)") == "AMD Radeon 780M"
+    assert clean("NVIDIA GeForce RTX 5060") == "NVIDIA GeForce RTX 5060"

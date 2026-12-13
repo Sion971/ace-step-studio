@@ -423,7 +423,7 @@ Sous Windows : `uv pip install --python .venv\Scripts\python.exe "opentelemetry-
 
 **Limites connues.**
 - Une génération lancée hors de la file du Studio (la page Gradio du moteur) n'attend pas : la séparation se replie alors sur le processeur, mais cette génération peut manquer de mémoire.
-- Une pochette IA en cours ou un entraînement LoRA ne comptent pas comme une génération : une séparation peut prendre environ 0,8 Go sur la carte pendant ce temps, si au moins 1,5 Go y sont libres.
+- Une séparation demandée pendant une pochette IA reste sur le processeur, comme pendant une génération. À l'inverse, une pochette qui démarre pendant une séparation sur la carte ne l'attend pas (risque faible : la séparation prend environ 0,8 Go pendant une dizaine de secondes). Un entraînement LoRA ne compte pas non plus.
 
 <a id="s69"></a>
 ## 69. Un seul environnement Python : Demucs et basic-pitch dans le moteur (2026-12-13)

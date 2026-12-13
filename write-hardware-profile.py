@@ -177,7 +177,9 @@ def torch_vram_mib():
 
 
 def clean_name(name):
-    # Le profil est lu par run.bat : jeu de caracteres restreint, aucune metacaractere cmd.
+    # Le profil est lu par run.bat : jeu de caracteres restreint, aucune metacaractere cmd. Les marques "(R)", "(TM)"
+    # et "(C)" sont retirees en entier : PyTorch nomme les puces Intel "Intel(R) Arc(TM) Graphics".
+    name = re.sub(r"\s*\((?:R|TM|C)\)", "", name, flags=re.IGNORECASE)
     return re.sub(r"[^A-Za-z0-9 ._+-]", "", name).strip()
 
 

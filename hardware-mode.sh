@@ -37,7 +37,8 @@ hw_torch_gpu_name() {
     last=$(printf '%s\n' "$1" | tail -n 1)
     [ -n "$(hw_torch_gpu_mib "$1")" ] || { echo ""; return 0; }
     case "$last" in *" "*) ;; *) echo ""; return 0 ;; esac
-    printf '%s' "${last#* }" | tr -cd 'A-Za-z0-9 ._+-' | sed 's/^ *//;s/ *$//'
+    # Marques "(R)", "(TM)", "(C)" retirees en entier (PyTorch : "Intel(R) Arc(TM) Graphics").
+    printf '%s' "${last#* }" | sed -E 's/[[:space:]]*\((R|r|TM|tm|Tm|C|c)\)//g' | tr -cd 'A-Za-z0-9 ._+-' | sed 's/^ *//;s/ *$//'
     echo
 }
 

@@ -158,11 +158,12 @@ export function runDemucsScript(o: RunScriptOptions): Promise<SeparateResult> {
     if (o.holdCard) { holdsCard = true; o.card.begin(); }
 
     let stdout = '';
-    let stderr = ''; // cumule : une ligne peut arriver coupee en deux morceaux
+    // Seule la fin est gardee : assez pour une ligne "Appareil" coupee en deux morceaux, sans relire toute la sortie.
+    let stderr = '';
     proc.stdout?.on('data', (chunk) => { stdout += chunk.toString(); });
     proc.stderr?.on('data', (chunk) => {
       const text = chunk.toString();
-      stderr += text;
+      stderr = (stderr + text).slice(-512);
       if (holdsCard && deviceLine(stderr) === 'cpu') release();
       o.log(text.trim());
     });

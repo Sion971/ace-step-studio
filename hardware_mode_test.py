@@ -253,3 +253,8 @@ def test_install_sh_describes_the_amd_or_intel_card_even_beside_an_nvidia_one():
     assert 'HW_GPU_NAME=$(hw_torch_gpu_name "$HW_PROFILE_TORCH_GPU")' in branch
     assert 'HW_PROFILE_VRAM_MIB="$HW_PROFILE_TORCH_MIB"' in branch
     assert 'HW_COMPUTE_CAP=""' in branch
+
+
+def test_trademark_marks_are_removed_whole_from_the_torch_card_name():
+    out = bash("""hw_torch_gpu_name "$(printf '16368 Intel(R) Arc(TM) Graphics\\n')" """)
+    assert out == "Intel Arc Graphics\n"
