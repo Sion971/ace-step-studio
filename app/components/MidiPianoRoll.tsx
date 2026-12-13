@@ -21,7 +21,7 @@ import { Midi } from '@tonejs/midi';
 import { useI18n } from '../context/I18nContext';
 import { fillTemplate } from '../utils/fillTemplate';
 import { useAuth } from '../context/AuthContext';
-import { melodyFile, MelodyError } from '../services/melodyRender';
+import { melodyFile, MelodyError, notesEnd } from '../services/melodyRender';
 import { sendMelodyToCreate, uploadMelody } from './singMelody';
 import {
   addNote, cleanShortNotes, historyPush, historyRedo, historyStart, historyUndo, melodyTrackIndex, notesFromMidi,
@@ -85,7 +85,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   const [pitchRange, setPitchRange] = useState<[number, number]>([48, 72]);
 
   const notes = preview ?? history.present;
-  const songEnd = Math.max(midi?.duration ?? 0, ...notes.map(n => n.time + n.duration));
+  const songEnd = Math.max(midi?.duration ?? 0, notesEnd(notes));
 
   // --- Conversion audio -> MIDI, once when the window opens ---------------
   // The conversion runs once per audio; its error message reads the current t (the language may change meanwhile).
@@ -112,8 +112,10 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
         const parsed = new Midi(await blob.arrayBuffer());
         const loaded = notesFromMidi(parsed);
         if (loaded.length > 0) {
-          const pitches = loaded.map((n) => n.midi);
-          setPitchRange([Math.max(0, Math.min(...pitches) - 12), Math.min(127, Math.max(...pitches) + 12)]);
+          let low = 127;
+          let high = 0;
+          for (const n of loaded) { low = Math.min(low, n.midi); high = Math.max(high, n.midi); }
+          setPitchRange([Math.max(0, low - 12), Math.min(127, high + 12)]);
         }
         // A new song starts a new history: undo never brings back another song's notes.
         setHistory(historyStart(loaded));
@@ -235,7 +237,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
     Tone.Transport.start();
     setIsPlaying(true);
 
-    const end = Math.max(midi.duration || 0, ...played.map(n => n.time + n.duration));
+    const end = Math.max(midi.duration || 0, notesEnd(played));
     const tick = () => {
       const now = Tone.Transport.seconds;
       setCurrentTime(now);
@@ -409,6 +411,12 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  // The edits live only in this window: closing it with some loses them, so ask first (Download or Sing keep them).
+  const requestClose = () => {
+    if (history.past.length > 0 && !window.confirm(t('pianoRollUnsavedConfirm'))) return;
+    onClose();
+  };
+
   const formatTime = (seconds: number): string => {
     if (!Number.isFinite(seconds)) return '0:00';
     const m = Math.floor(seconds / 60);
@@ -423,7 +431,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   return (
     <div
       className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4"
-      onClick={onClose}
+      onClick={requestClose}
     >
       <div
         className="bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-white/10 w-full max-w-6xl"
@@ -437,7 +445,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
             </h2>
           </div>
           <button
-            onClick={onClose}
+            onClick={requestClose}
             className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-white rounded-lg hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
           >
             <X size={18} />

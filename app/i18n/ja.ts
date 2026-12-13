@@ -1185,6 +1185,7 @@ export const ja = {
     pianoRollZoomIn: "拡大",
     pianoRollZoomOut: "縮小",
     pianoRollEditHint: "音符を上下にドラッグして音の高さを変更 · ダブルクリックで追加 · Delete で削除 · Ctrl+Z で元に戻す",
+    pianoRollUnsavedConfirm: "音符への変更は失われます。閉じてもよろしいですか？",
     audioModeRepaintDesc: "選んだ部分を再生成します",
     audioModeLego: "トラックを追加 (Lego)",
     audioModeLegoDesc: "音源の上に楽器またはボーカルを1つ生成します",

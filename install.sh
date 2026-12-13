@@ -928,13 +928,15 @@ else
     fi
     HW_PROFILE_TORCH_GPU=$(.venv/bin/python "$SCRIPT_DIR/write-hardware-profile.py" --torch-gpu 2>/dev/null || true)
     HW_PROFILE_TORCH_MIB=$(hw_torch_gpu_mib "$HW_PROFILE_TORCH_GPU")
-    # AMD, Intel (pas de nvidia-smi) : nom et memoire de la carte d'apres PyTorch. NVIDIA garde l'ancien comportement.
+    # AMD, Intel : nom et memoire de la carte d'apres PyTorch, meme si nvidia-smi repond (un portable avec une puce Intel
+    # et une RTX, option Intel choisie : le moteur tourne sur la puce Intel). NVIDIA garde l'ancien comportement.
     case "$HW_PROFILE_BACKEND" in
         rocm|xpu)
-            [ -n "$HW_GPU_NAME" ] || HW_GPU_NAME=$(hw_torch_gpu_name "$HW_PROFILE_TORCH_GPU")
+            HW_GPU_NAME=$(hw_torch_gpu_name "$HW_PROFILE_TORCH_GPU")
+            HW_COMPUTE_CAP=""
             HW_PROFILE_INTEGRATED=$(.venv/bin/python "$SCRIPT_DIR/write-hardware-profile.py" --integrated 2>/dev/null | tail -n 1 || true)
             [ "$HW_PROFILE_INTEGRATED" = "1" ] || HW_PROFILE_INTEGRATED=""
-            if [ "${HW_PROFILE_VRAM_MIB:-0}" = "0" ] && [ -n "$HW_PROFILE_TORCH_MIB" ]; then
+            if [ -n "$HW_PROFILE_TORCH_MIB" ]; then
                 HW_PROFILE_VRAM_MIB="$HW_PROFILE_TORCH_MIB"
             fi
             ;;

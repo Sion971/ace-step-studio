@@ -1184,6 +1184,7 @@ export const zh = {
     pianoRollZoomIn: "放大",
     pianoRollZoomOut: "缩小",
     pianoRollEditHint: "上下拖动音符以改变音高 · 双击添加 · Delete 删除 · Ctrl+Z 撤销",
+    pianoRollUnsavedConfirm: "对音符的更改将会丢失。仍要关闭吗？",
     audioModeRepaintDesc: "重新生成所选部分",
     audioModeLego: "添加音轨 (Lego)",
     audioModeLegoDesc: "在你的音频上生成一个乐器或人声",

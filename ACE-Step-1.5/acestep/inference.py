@@ -331,13 +331,13 @@ class UnderstandResult:
 
 
 def _bpm_is_unset(bpm: Any) -> bool:
-    """True when the caller left the tempo to the model: None, 0 or less ("auto"), or empty text."""
+    """True when the caller left the tempo to the model: None, 0 or less ("auto"), or text that is no number ("", "N/A")."""
     if bpm is None:
         return True
     try:
         return float(bpm) <= 0
     except (TypeError, ValueError):
-        return not str(bpm).strip()
+        return True
 
 
 def _update_metadata_from_lm(

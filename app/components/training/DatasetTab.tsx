@@ -88,6 +88,9 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
   const sampleRequestRef = useRef(0);
   const [currentSampleIdx, setCurrentSampleIdx] = useState(0);
   const [currentSample, setCurrentSample] = useState<TrainingSample | null>(null);
+  // The sample whose fields are on screen: the number shown goes back to it if the next one fails to load.
+  const shownSampleIdxRef = useRef(0);
+  const [loadingSample, setLoadingSample] = useState(false);
   const [datasetSettings, setDatasetSettings] = useState<DatasetSettings>({
     datasetName: 'my_lora_dataset',
     customTag: '',
@@ -259,6 +262,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
       setDatasetLoaded(true);
       setSampleCount(result.sampleCount || 0);
       setCurrentSampleIdx(0);
+      shownSampleIdxRef.current = 0;
       if (result.sample) {
         setCurrentSample(result.sample);
         populateSampleFields(result.sample);
@@ -307,6 +311,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
       setDatasetLoaded(true);
       setSampleCount(built.sampleCount || 0);
       setCurrentSampleIdx(0);
+      shownSampleIdxRef.current = 0;
       if (built.sample) {
         setCurrentSample(built.sample);
         populateSampleFields(built.sample);
@@ -336,6 +341,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
       setDatasetLoaded(true);
       setSampleCount(result.sampleCount || 0);
       setCurrentSampleIdx(0);
+      shownSampleIdxRef.current = 0;
       if (result.sample) {
         setCurrentSample(result.sample);
         populateSampleFields(result.sample);
@@ -388,15 +394,25 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     if (savedFieldsRef.current && currentFieldsKey !== savedFieldsRef.current && !window.confirm(t('unsavedSampleConfirm'))) return;
     const request = ++sampleRequestRef.current;
     setCurrentSampleIdx(idx);
+    // Until the answer comes, the number is the new one and the fields the old ones: saving would mix them.
+    setLoadingSample(true);
+    let loaded = false;
     try {
       const sample = await trainingApi.getSamplePreview(idx, token);
       if (request !== sampleRequestRef.current) return;
       if (sample) {
         setCurrentSample(sample);
         populateSampleFields(sample);
+        shownSampleIdxRef.current = idx;
+        loaded = true;
       }
     } catch (error) {
       console.error('Failed to load sample:', error);
+    } finally {
+      if (request === sampleRequestRef.current) {
+        if (!loaded) setCurrentSampleIdx(shownSampleIdxRef.current);
+        setLoadingSample(false);
+      }
     }
   }, [token, sampleCount, currentFieldsKey, t]);
 
@@ -772,7 +788,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
               <FieldRow label={t('allInstrumental')}>
                 <input type="checkbox" checked={editInstrumental} onChange={e => setEditInstrumental(e.target.checked)} className="w-4 h-4 accent-pink-500" />
               </FieldRow>
-              <button onClick={handleSaveSample} disabled={saving} className="w-full py-1.5 bg-pink-500/20 hover:bg-pink-500/30 text-pink-400 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-50">
+              <button onClick={handleSaveSample} disabled={saving || loadingSample} className="w-full py-1.5 bg-pink-500/20 hover:bg-pink-500/30 text-pink-400 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-50">
                 {saving ? <Loader2 size={14} className="animate-spin" /> : <Edit3 size={14} />}
                 {t('saveSample')}
               </button>

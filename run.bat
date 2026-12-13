@@ -245,7 +245,8 @@ REM Mode processeur : la limite de 600 s d'ACE-Step est faite pour des GPU.
 if defined HW_GENERATION_TIMEOUT if not defined ACESTEP_GENERATION_TIMEOUT set "ACESTEP_GENERATION_TIMEOUT=!HW_GENERATION_TIMEOUT!"
 REM Carte AMD ou Intel : reglages du moteur repris de ses propres lanceurs ^(start_gradio_ui_rocm.bat, start_gradio_ui_xpu.bat^).
 REM MIOPEN_FIND_MODE=FAST : sans lui, le premier decodage audio reste bloque plusieurs minutes. Une valeur deja definie l'emporte.
-REM AMD sous Windows : pas de torchao ^(voir install.bat^), donc pas de compression int8 du modele.
+REM AMD et Intel : pas de compression int8 du modele ^(AMD sous Windows n'a pas torchao, voir install.bat ; ailleurs,
+REM elle n'a ete essayee que sur NVIDIA^). A retirer quand un testeur aura confirme qu'elle marche.
 if /i "!HW_GPU_BACKEND!"=="rocm" (
     if not defined MIOPEN_FIND_MODE set "MIOPEN_FIND_MODE=FAST"
     if not defined ACESTEP_QUANTIZATION set "ACESTEP_QUANTIZATION=none"
@@ -253,6 +254,7 @@ if /i "!HW_GPU_BACKEND!"=="rocm" (
 )
 if /i "!HW_GPU_BACKEND!"=="xpu" (
     if not defined SYCL_CACHE_PERSISTENT set "SYCL_CACHE_PERSISTENT=1"
+    if not defined ACESTEP_QUANTIZATION set "ACESTEP_QUANTIZATION=none"
     if not defined TOKENIZERS_PARALLELISM set "TOKENIZERS_PARALLELISM=false"
 )
 set "MANAGE_PIPELINE=true"

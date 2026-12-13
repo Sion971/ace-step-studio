@@ -66,6 +66,13 @@ export function encodeWavMono16(samples: Float32Array, sampleRate: number): Blob
   return new Blob([view.buffer], { type: 'audio/wav' });
 }
 
+/** When the last note ends (0 without notes). A loop, not Math.max(...list): a long transcription would overflow the stack. */
+export function notesEnd(notes: readonly { time: number; duration: number }[]): number {
+  let end = 0;
+  for (const n of notes) end = Math.max(end, n.time + n.duration);
+  return end;
+}
+
 export function isMidiFile(file: File): boolean {
   return /\.midi?$/i.test(file.name) || file.type === 'audio/midi' || file.type === 'audio/x-midi';
 }
@@ -103,7 +110,7 @@ export async function melodyFile(
   }
   const notes = melodyNotes(midi);
   if (notes.length === 0) throw new MelodyError('NO_NOTES');
-  const end = Math.max(...notes.map(n => n.time + n.duration));
+  const end = notesEnd(notes);
   if (end > MELODY_MAX_SECONDS) throw new MelodyError('TOO_LONG');
   const samples = await render(notes, end + 1);
   return new File([encodeWavMono16(samples, MELODY_SAMPLE_RATE)], `${name} (${suffix}).wav`, { type: 'audio/wav' });

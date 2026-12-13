@@ -1184,6 +1184,7 @@ export const ko = {
     pianoRollZoomIn: "확대",
     pianoRollZoomOut: "축소",
     pianoRollEditHint: "음표를 위아래로 끌어 음높이 변경 · 더블클릭으로 추가 · Delete로 삭제 · Ctrl+Z로 실행 취소",
+    pianoRollUnsavedConfirm: "음표 변경 내용이 사라집니다. 그래도 닫으시겠습니까?",
     audioModeRepaintDesc: "선택한 구간을 다시 생성합니다",
     audioModeLego: "트랙 추가 (Lego)",
     audioModeLegoDesc: "오디오 위에 악기 또는 보컬 하나를 생성합니다",

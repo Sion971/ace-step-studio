@@ -44,15 +44,19 @@ hw_torch_gpu_name() {
 # hw_backend_env <type de carte> : variables d'environnement du moteur pour une carte AMD (rocm) ou Intel (xpu), reprises des
 # lanceurs du moteur (ACE-Step-1.5/start_gradio_ui_rocm.sh, start_gradio_ui_xpu.bat). Une valeur deja definie l'emporte.
 # MIOPEN_FIND_MODE=FAST : sans lui, le premier decodage audio reste bloque plusieurs minutes sur chaque couche.
+# ACESTEP_QUANTIZATION=none : le moteur active la compression int8 par defaut jusqu'a 16 Go ; elle n'a ete essayee que sur
+# NVIDIA. A retirer quand un testeur AMD ou Intel aura confirme qu'elle marche.
 hw_backend_env() {
     case "$1" in
         rocm)
             export MIOPEN_FIND_MODE="${MIOPEN_FIND_MODE:-FAST}"
             export TOKENIZERS_PARALLELISM="${TOKENIZERS_PARALLELISM:-false}"
+            export ACESTEP_QUANTIZATION="${ACESTEP_QUANTIZATION:-none}"
             ;;
         xpu)
             export SYCL_CACHE_PERSISTENT="${SYCL_CACHE_PERSISTENT:-1}"
             export TOKENIZERS_PARALLELISM="${TOKENIZERS_PARALLELISM:-false}"
+            export ACESTEP_QUANTIZATION="${ACESTEP_QUANTIZATION:-none}"
             ;;
     esac
 }

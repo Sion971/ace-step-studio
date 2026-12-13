@@ -1201,6 +1201,7 @@ export const en = {
     pianoRollZoomIn: "Zoom in",
     pianoRollZoomOut: "Zoom out",
     pianoRollEditHint: "Drag a note up or down to change its pitch · double-click to add · Delete to remove · Ctrl+Z to undo",
+    pianoRollUnsavedConfirm: "Your changes to the notes will be lost. Close anyway?",
     audioModeRepaintDesc: "Regenerates a chosen portion",
     audioModeLego: "Add a track (Lego)",
     audioModeLegoDesc: "Generates one instrument or voice on top of your audio",

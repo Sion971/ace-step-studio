@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Midi } from '@tonejs/midi';
-import { encodeWavMono16, isMidiFile, melodyFile, melodyNotes, MelodyError, normalizePeak } from './melodyRender';
+import { encodeWavMono16, isMidiFile, melodyFile, melodyNotes, MelodyError, normalizePeak, notesEnd } from './melodyRender';
 
 function midiWith(notes: { midi: number; time: number; channel?: number }[]): Midi {
   const midi = new Midi();
@@ -78,5 +78,14 @@ describe('melodyFile', () => {
     await expect(melodyFile(new ArrayBuffer(4), 'B', 'm', render)).rejects.toBeInstanceOf(MelodyError);
     await expect(melodyFile(new ArrayBuffer(4), 'B', 'm', render)).rejects.toMatchObject({ code: 'BAD_MIDI' });
     expect(render).not.toHaveBeenCalled();
+  });
+});
+
+describe('notesEnd', () => {
+  it('finds the end of a very long transcription without running out of stack', () => {
+    // Math.max(...list) passes every value as an argument: a few hundred thousand of them overflow the stack.
+    const notes = Array.from({ length: 600_000 }, (_, i) => ({ time: i * 0.01, duration: 0.05 }));
+    expect(notesEnd(notes)).toBeCloseTo(599_999 * 0.01 + 0.05, 6);
+    expect(notesEnd([])).toBe(0);
   });
 });

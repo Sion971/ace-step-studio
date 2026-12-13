@@ -230,3 +230,26 @@ def test_amd_warning_offers_the_processor_option_without_restarting():
     option = option[:option.index("\n    ;;")]
     assert 'CUDA_VERSION="cpu"; CUDA_NAME="CPU only"' in option
     assert "relancez ./install.sh" not in option
+
+
+def test_amd_and_intel_run_without_int8_compression():
+    # The engine turns int8 weight compression on by default up to 16 GB; it was only ever run on NVIDIA.
+    assert bash('unset ACESTEP_QUANTIZATION; hw_backend_env rocm; echo "$ACESTEP_QUANTIZATION"') == "none\n"
+    assert bash('unset ACESTEP_QUANTIZATION; hw_backend_env xpu; echo "$ACESTEP_QUANTIZATION"') == "none\n"
+    assert bash('ACESTEP_QUANTIZATION=int8_weight_only; hw_backend_env rocm; echo "$ACESTEP_QUANTIZATION"') == "int8_weight_only\n"
+    assert bash('unset ACESTEP_QUANTIZATION; hw_backend_env cuda; echo "[${ACESTEP_QUANTIZATION:-}]"') == "[]\n"
+    run_bat = (HERE / "run.bat").read_text()
+    xpu = run_bat[run_bat.index('if /i "!HW_GPU_BACKEND!"=="xpu" ('):]
+    xpu = xpu[:xpu.index("\n)")]
+    assert 'if not defined ACESTEP_QUANTIZATION set "ACESTEP_QUANTIZATION=none"' in xpu
+
+
+def test_install_sh_describes_the_amd_or_intel_card_even_beside_an_nvidia_one():
+    # A laptop with an Intel chip and an RTX, Intel option chosen: nvidia-smi names the RTX, but the engine runs on Intel.
+    install = (HERE / "install.sh").read_text()
+    start = install.index("        rocm|xpu)\n            ")
+    branch = install[start:install.index("            ;;", start)]
+    assert '[ -n "$HW_GPU_NAME" ] ||' not in branch
+    assert 'HW_GPU_NAME=$(hw_torch_gpu_name "$HW_PROFILE_TORCH_GPU")' in branch
+    assert 'HW_PROFILE_VRAM_MIB="$HW_PROFILE_TORCH_MIB"' in branch
+    assert 'HW_COMPUTE_CAP=""' in branch

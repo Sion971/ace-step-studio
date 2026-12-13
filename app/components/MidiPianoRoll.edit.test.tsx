@@ -47,6 +47,7 @@ const centreOf = (midi: number, time: number, duration: number) => ({
 describe('editing in the piano roll', () => {
   let container: HTMLDivElement;
   let root: Root;
+  const onClose = vi.fn();
   const roll = () => container.querySelector('[data-testid="piano-roll"]') as HTMLElement;
   const text = () => container.textContent ?? '';
   const button = (label: string) => [...container.querySelectorAll('button')].find(b => b.textContent?.includes(label) || b.title === label)!;
@@ -64,7 +65,8 @@ describe('editing in the piano roll', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => { root.render(<I18nProvider><MidiPianoRoll audioUrl="/a.flac" stemName="vocals" onClose={() => {}} /></I18nProvider>); });
+    onClose.mockReset();
+    await act(async () => { root.render(<I18nProvider><MidiPianoRoll audioUrl="/a.flac" stemName="vocals" onClose={onClose} /></I18nProvider>); });
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -149,5 +151,22 @@ describe('editing in the piano roll', () => {
     await act(async () => { button(en.singThisMelody).click(); });
     expect(text()).toContain(en.melodyNoNotes);
     expect(renderSpy).not.toHaveBeenCalled();
+  });
+
+  it('asks before closing with edits that would be lost, and closes freely without any', () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    const backdrop = container.querySelector('.fixed') as HTMLElement;
+    act(() => { backdrop.click(); });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    act(() => { button(en.pianoRollClean).click(); });
+    act(() => { backdrop.click(); });
+    expect(confirm).toHaveBeenCalledWith(en.pianoRollUnsavedConfirm);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    confirm.mockReturnValue(true);
+    act(() => { backdrop.click(); });
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

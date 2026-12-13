@@ -96,8 +96,8 @@ class UpdateMetadataFromLmTests(unittest.TestCase):
             audio_duration=149, vocal_language="fr", caption="c", lyrics="l",
         )[0]
 
-    def test_zero_and_negative_values_are_unset(self) -> None:
-        for unset in (0, 0.0, -1, "0", ""):
+    def test_zero_negative_and_text_values_are_unset(self) -> None:
+        for unset in (0, 0.0, -1, "0", "", "N/A", "auto"):
             with self.subTest(bpm=unset):
                 self.assertEqual(self._bpm(unset), 100)
 

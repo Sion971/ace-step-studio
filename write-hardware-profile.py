@@ -246,6 +246,14 @@ def main(argv=None):
         cc = info[2] if len(info) > 2 else ""
 
     torch_backend = gpu_backend()
+    # AMD or Intel install on a PC that also has an NVIDIA card: the engine runs on the card the install was made for.
+    # nvidia-smi then describes the other card, so its name, memory and compute capability are left out.
+    other_card = cuda in ("rocm", "xpu") and torch_backend == cuda
+    if other_card:
+        info = None
+        name = ""
+        smi_mib = 0
+        cc = ""
     # Mode processeur : meme regle qu'avant (cuda_version.txt, sinon PyTorch ne voit aucune carte), quoi que dise nvidia-smi.
     if cuda:
         cpu_mode = cuda == "cpu"
@@ -259,6 +267,8 @@ def main(argv=None):
         backend = cuda
     elif cpu_mode:
         backend = "cpu"
+    elif other_card:
+        backend = cuda
     elif info:
         backend = "cuda"
     elif torch_backend != "cpu":

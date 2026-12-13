@@ -1195,6 +1195,7 @@ export const ru = {
     pianoRollZoomIn: "Увеличить",
     pianoRollZoomOut: "Уменьшить",
     pianoRollEditHint: "Перетащите ноту вверх или вниз, чтобы изменить высоту · двойной щелчок — добавить · Delete — удалить · Ctrl+Z — отменить",
+    pianoRollUnsavedConfirm: "Изменения нот будут потеряны. Всё равно закрыть?",
     audioModeRepaintDesc: "Перегенерирует выбранный фрагмент",
     audioModeLego: "Добавить дорожку (Lego)",
     audioModeLegoDesc: "Генерирует один инструмент или голос поверх вашего аудио",

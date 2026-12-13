@@ -32,7 +32,7 @@ export function notesFromMidi(midi: Midi): RollNote[] {
 export function notesToMidi(notes: RollNote[], template: Midi): Midi {
   const out = new Midi();
   out.header.fromJSON(template.header.toJSON());
-  const trackCount = Math.max(template.tracks.length, ...notes.map(n => n.track + 1), 1);
+  const trackCount = notes.reduce((count, n) => Math.max(count, n.track + 1), Math.max(template.tracks.length, 1));
   for (let i = 0; i < trackCount; i++) {
     const track = out.addTrack();
     const source = template.tracks[i];

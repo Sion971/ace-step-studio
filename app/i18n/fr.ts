@@ -1268,6 +1268,7 @@ export const fr = {
     pianoRollZoomIn: "Zoomer",
     pianoRollZoomOut: "Dézoomer",
     pianoRollEditHint: "Glissez une note vers le haut ou le bas pour changer sa hauteur · double-clic pour ajouter · Suppr pour effacer · Ctrl+Z pour annuler",
+    pianoRollUnsavedConfirm: "Vos modifications des notes seront perdues. Fermer quand même ?",
     audioModeRepaintDesc: "Régénère une portion choisie",
     audioModeLego: "Ajouter une piste (Lego)",
     audioModeLegoDesc: "Génère un instrument ou une voix par-dessus votre audio",

@@ -290,3 +290,28 @@ def test_intel_names_without_the_attribute(tmp_path, monkeypatch, name, integrat
     mod = load(tmp_path, monkeypatch, torch=fake_torch(xpu_mib=12288, name=name))
     mod.main([])
     assert ("HW_GPU_INTEGRATED" in profile(tmp_path)) is integrated
+
+
+# An AMD or Intel install on a PC that also has an NVIDIA card (a laptop with an Intel chip and an RTX, a desktop with two
+# cards): the engine runs on the card the install was made for, so the profile describes that card, not the NVIDIA one.
+def test_intel_install_beside_an_nvidia_card_is_intel(tmp_path, monkeypatch):
+    t = fake_torch(xpu_mib=16256, name="Intel(R) Arc(TM) B580 Graphics")
+    mod = load(tmp_path, monkeypatch, smi=["NVIDIA GeForce RTX 4060 Laptop GPU", "8188", "8.9"], cuda_version="xpu", torch=t)
+    mod.main([])
+    p = profile(tmp_path)
+    assert p["HW_GPU_BACKEND"] == "xpu"
+    assert "NVIDIA" not in p["HW_GPU_NAME"] and "B580" in p["HW_GPU_NAME"]
+    assert p["HW_VRAM_MIB"] == "16256"
+    assert p.get("HW_COMPUTE_CAP", "") == ""
+    assert p["HW_MODE"] == "gpu"
+    assert mod.main(["--can-choose"]) == 1
+
+
+def test_amd_install_beside_an_nvidia_card_is_amd(tmp_path, monkeypatch):
+    t = fake_torch(cuda_mib=16368, hip="6.4", name="AMD Radeon RX 7800 XT")
+    mod = load(tmp_path, monkeypatch, smi=["NVIDIA GeForce GTX 1650", "4096", "7.5"], cuda_version="rocm", torch=t)
+    mod.main([])
+    p = profile(tmp_path)
+    assert p["HW_GPU_BACKEND"] == "rocm"
+    assert "Radeon RX 7800" in p["HW_GPU_NAME"]
+    assert p["HW_VRAM_MIB"] == "16368"
