@@ -1,22 +1,25 @@
 #!/usr/bin/env bash
 # setup-demucs-venv.sh
 #
-# Cree un environnement Python ISOLE pour Demucs (separation de stems),
-# distinct du venv ACE-Step — evite tout conflit avec les versions figees
-# de torch/torchaudio/numpy qu'ACE-Step exige (meme principe que
-# setup-basic-pitch-venv.sh, voir ce fichier). Demucs a lui-meme besoin
-# de torch/torchaudio, mais SANS les contraintes de version strictes
-# d'ACE-Step — un venv separe laisse chacun utiliser ce qui lui convient.
+# Cree l'environnement Python des outils audio : Demucs (separation de stems)
+# et basic-pitch (conversion audio -> MIDI). Distinct du venv ACE-Step — evite
+# tout conflit avec les versions figees de torch/torchaudio/numpy qu'ACE-Step
+# exige.
+#
+# Python 3.12, cree par uv (deja installe par install.sh). basic-pitch est
+# installe SANS ses dependances declarees : il reclame tensorflow<2.15.1, qui
+# n'existe pas pour Python 3.12, alors que son code n'importe TensorFlow que
+# s'il est present et fait tourner le meme modele via ONNX Runtime. La liste de
+# ce qu'il utilise vraiment est dans audio-tools-requirements.txt (lue aussi
+# par install.bat sous Windows).
 #
 # htdemucs_6s (6 stems : drums, bass, other, vocals, guitar, piano) est
 # le meme modele que celui utilise par StemForge et par la version 2.0
 # de timoncool/ACE-Step-Studio (via leur propre portage natif C++) —
-# ici obtenu directement par le paquet Python demucs officiel, sans
-# avoir besoin de reproduire leur infrastructure.
+# ici obtenu directement par le paquet Python demucs officiel.
 #
-# A lancer UNE SEULE FOIS, depuis app/server/ :
+# Lance par install.sh. Utilisable seul aussi, depuis app/server/ :
 #   cd app/server
-#   chmod +x setup-demucs-venv.sh
 #   ./setup-demucs-venv.sh
 
 set -euo pipefail
@@ -36,8 +39,14 @@ if [ -d "$VENV_DIR" ]; then
   fi
 fi
 
-echo "=== Creation du venv isole ($VENV_DIR) ==="
-python3.11 -m venv "$VENV_DIR"
+if ! command -v uv &> /dev/null; then
+  echo "uv introuvable : lance d'abord ./install.sh (il l'installe)."
+  exit 1
+fi
+
+echo "=== Creation du venv isole ($VENV_DIR, Python 3.12) ==="
+uv venv --python 3.12 "$VENV_DIR"
+PY="$VENV_DIR/bin/python3"
 
 echo ""
 echo "=== Installation de PyTorch (CPU) ==="
@@ -46,7 +55,6 @@ echo "=== Installation de PyTorch (CPU) ==="
 # conflit de version CUDA avec le venv ACE-Step principal, qui occupe
 # deja le GPU pendant la generation. Un futur ajustement GPU reste
 # possible si la vitesse s'avere un vrai probleme en pratique.
-"$VENV_DIR/bin/pip" install --upgrade pip
 # Versions FIGEES : jeu valide en conditions reelles sur une installation
 # neuve (separation 6 stems de bout en bout). Ce projet a deja ete casse
 # plusieurs fois par des mises a jour non figees (huggingface-hub 1.x,
@@ -57,24 +65,22 @@ echo "=== Installation de PyTorch (CPU) ==="
 # Pour changer un numero : le modifier ici, supprimer app/server/demucs-venv,
 # relancer ce script, puis retester une separation complete avant de
 # committer.
-"$VENV_DIR/bin/pip" install "torch==2.14.1" "torchaudio==2.11.0" --index-url https://download.pytorch.org/whl/cpu
+uv pip install --python "$PY" "torch==2.14.1" "torchaudio==2.11.0" --index-url https://download.pytorch.org/whl/cpu
 
 echo ""
-echo "=== Installation de Demucs ==="
-# numpy explicite : pas toujours tire automatiquement comme dependance
-# transitive selon la resolution exacte, confirme en pratique
+echo "=== Installation de Demucs et basic-pitch ==="
+# numpy explicite dans la liste : pas toujours tire automatiquement comme
+# dependance transitive selon la resolution exacte, confirme en pratique
 # (ModuleNotFoundError sur demucs/transformer.py sans cette ligne).
-# Seuls ces quatre paquets directs sont figes (avec torch/torchaudio
-# ci-dessus) : leurs dependances indirectes (huggingface-hub, sphn,
-# julius...) restent libres. Un gel complet serait possible si l'une
-# d'elles venait un jour a deriver.
-"$VENV_DIR/bin/pip" install "demucs==4.1.0" "numpy==2.4.6"
+uv pip install --python "$PY" -r audio-tools-requirements.txt
+uv pip install --python "$PY" --no-deps "basic-pitch==0.4.0"
 
 echo ""
 echo "=== Verification ==="
-"$VENV_DIR/bin/python3" -c "
+"$PY" -c "
 import demucs.api
-print('demucs importe correctement.')
+from basic_pitch.inference import predict
+print('demucs et basic-pitch importes correctement.')
 print('Version :', __import__('demucs').__version__ if hasattr(__import__('demucs'), '__version__') else 'inconnue')
 "
 
@@ -84,7 +90,7 @@ echo "=== Pre-telechargement du modele 6-stems (htdemucs_6s) ==="
 # (confirme deja comme comportement normal pour Demucs, voir nos notes
 # existantes) — le faire ici evite que le tout premier usage depuis
 # l'interface soit anormalement long sans explication visible.
-"$VENV_DIR/bin/python3" -c "
+"$PY" -c "
 from demucs.pretrained import get_model
 print('Telechargement du modele htdemucs_6s (peut prendre quelques minutes)...')
 get_model('htdemucs_6s')
@@ -94,5 +100,5 @@ print('Modele pret.')
 echo ""
 echo "Installation terminee. Le serveur utilisera automatiquement :"
 echo "  $VENV_DIR/bin/python3"
-echo "(chemin par defaut dans config/index.ts — ajustable via la variable"
-echo "d'environnement DEMUCS_PYTHON_PATH si besoin)."
+echo "pour Demucs et basic-pitch (chemins par defaut dans config/index.ts,"
+echo "ajustables via DEMUCS_PYTHON_PATH et BASIC_PITCH_PYTHON_PATH)."

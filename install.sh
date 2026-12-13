@@ -23,7 +23,7 @@ export TMP="$SCRIPT_DIR/temp"
 # === 0. Dépendances système ==================================================
 # FFmpeg et libsndfile sont testés séparément : sur une machine où FFmpeg est
 # déjà présent, la branche unique d'origine sautait aussi libsndfile1.
-echo "[1/14] Dépendances système..."
+echo "[1/13] Dépendances système..."
 
 # Gestionnaire de paquets : apt (Debian, Ubuntu, Mint) ou pacman (Arch, Manjaro,
 # EndeavourOS). Sur toute autre distribution, le script indique quoi installer.
@@ -83,7 +83,7 @@ if command -v ffmpeg &> /dev/null; then
 fi
 
 # === 1. Arborescence =========================================================
-echo "[2/14] Création des répertoires de travail..."
+echo "[2/13] Création des répertoires de travail..."
 mkdir -p downloads temp models cache output
 mkdir -p app/data app/server/public/audio
 
@@ -386,7 +386,7 @@ if ! command -v uv &> /dev/null; then
     source "$HOME/.local/bin/env" 2>/dev/null || true
 fi
 
-echo "[3/14] Environnement virtuel Python 3.12.3..."
+echo "[3/13] Environnement virtuel Python 3.12.3..."
 if [ -d ".venv" ]; then
     echo "Suppression de l'ancien venv pour un reset propre..."
     rm -rf .venv
@@ -400,7 +400,7 @@ source .venv/bin/activate
 export UV_CONSTRAINT="$SCRIPT_DIR/python-constraints.txt"
 
 # === 4. Outils de build ======================================================
-echo "[4/14] Outils de build (hatchling, cmake, ninja)..."
+echo "[4/13] Outils de build (hatchling, cmake, ninja)..."
 uv pip install hatchling editables cmake "ninja>=1.13.0" setuptools wheel
 
 # === 5. PyTorch ==============================================================
@@ -414,7 +414,7 @@ if [ "$CUDA_VERSION" = "cu130" ]; then PYTORCH_VERSION="2.14.1"; else PYTORCH_VE
 # Sous-dossier de l'index PyTorch : la pile CUDA, ou rocm7.2 pour AMD (torch 2.11.0 y est publie pour Python 3.12).
 PT_STACK="$CUDA_VERSION"
 [ "$CUDA_VERSION" = "rocm" ] && PT_STACK="rocm7.2"
-echo "[5/14] PyTorch $PYTORCH_VERSION ($CUDA_NAME)..."
+echo "[5/13] PyTorch $PYTORCH_VERSION ($CUDA_NAME)..."
 # Base unique Linux : torch 2.11.0. L'ancienne base torch 2.10.0 +
 # torchao 0.16 a ete retiree : sa roue flash-attn precompilee
 # (torch2.10) n'existe pas dans la release v0.9.4 (404), d'ou une
@@ -498,12 +498,12 @@ fi
 # 48 kHz, puis torchaudio.save en wav, flac et mp3). C'est de plus un paquet CUDA 12,
 # depareille avec la pile 13.0. Les autres piles le gardent : voir TROUBLESHOOTING.md §1.
 if [ "$CUDA_VERSION" != "cpu" ] && [ "$CUDA_VERSION" != "cu130" ] && [ "$CUDA_VERSION" != "rocm" ]; then
-    echo "[5b/14] NVIDIA NPP (requis par torchcodec)..."
+    echo "[5b/13] NVIDIA NPP (requis par torchcodec)..."
     uv pip install nvidia-npp-cu12
 fi
 
 # === 6. Dépendances Python d'ACE-Step ========================================
-echo "[6/14] Dépendances ACE-Step..."
+echo "[6/13] Dépendances ACE-Step..."
 
 if [ -d "ACE-Step-1.5/acestep/third_parts/nano-vllm" ]; then
     uv pip install -e ACE-Step-1.5/acestep/third_parts/nano-vllm/
@@ -708,13 +708,13 @@ fi
 # Whisper l'appli marche, seules les paroles restent celles estimees par le LM.
 uv pip install openai-whisper || echo "[AVERTISSEMENT] Whisper non installe : paroles estimees par le modele seulement."
 
-echo "[7/14] Correctif pytorch_wavelets (pkg_resources)..."
+echo "[7/13] Correctif pytorch_wavelets (pkg_resources)..."
 # pytorch_wavelets (dependance de DCW, voir DCW.md) utilise encore
 # "from pkg_resources import resource_stream" pour charger ses coefficients
 # de filtres. Depuis setuptools 82 (8 fevrier 2026), pkg_resources n'est
 # plus fourni par defaut, et l'import echoue silencieusement — DCW se
 # desactive alors proprement (voir ACE-Step-1.5, pas de plantage), mais
-# sans l'acceleration attendue. Meme piege que basic-pitch/resampy, mais
+# sans l'acceleration attendue. Meme piege que resampy (basic-pitch), mais
 # ici dans l'environnement PRINCIPAL (torch/transformers/ACE-Step) : y
 # retrograder setuptools globalement serait bien plus risque que pour un
 # venv isole. Correctif chirurgical du fichier lui-meme a la place —
@@ -743,10 +743,10 @@ fi
 
 # === 7. Vérification torchcodec ==============================================
 # Test précoce : mieux vaut échouer ici qu'au premier fichier audio généré.
-# Fin des versions imposees : les environnements basic-pitch et Demucs (etapes 13 et 14) fixent les leurs.
+# Fin des versions imposees : l'environnement des outils audio (etape 13) fixe les siennes.
 unset UV_CONSTRAINT
 
-echo "[8/14] Vérification de torchcodec..."
+echo "[8/13] Vérification de torchcodec..."
 if [ "$CUDA_VERSION" = "rocm" ]; then
     # Controle AMD : PyTorch doit voir la carte (sinon : pilote, groupes render / video, ou HSA_OVERRIDE_GFX_VERSION).
     if .venv/bin/python -c "import sys, torch; sys.exit(0 if torch.cuda.is_available() and torch.version.hip else 1)" 2>/dev/null; then
@@ -766,7 +766,7 @@ elif [ "$CUDA_VERSION" != "cpu" ]; then
 fi
 
 # === 8. Node.js ==============================================================
-echo "[9/14] Vérification de Node.js..."
+echo "[9/13] Vérification de Node.js..."
 if ! command -v node &> /dev/null && [ "$PKG_MGR" = "pacman" ]; then
     # Arch : la branche LTS (22) est nodejs-lts-jod ; « nodejs » suit la version courante.
     echo "  Node.js introuvable — installation de nodejs-lts-jod et npm via pacman..."
@@ -779,14 +779,14 @@ fi
 echo "  Node.js $(node -v)"
 
 # === 9. npm & build frontend =================================================
-echo "[10/14] Dépendances npm (frontend et serveur)..."
+echo "[10/13] Dépendances npm (frontend et serveur)..."
 (cd app && npm install)
 (cd app/server && npm install)
 
-echo "[11/14] Compilation du frontend..."
+echo "[11/13] Compilation du frontend..."
 (cd app && npx vite build)
 
-echo "[12/14] Migration base de données (séparation Playlists/Espaces de travail)..."
+echo "[12/13] Migration base de données (séparation Playlists/Espaces de travail)..."
 # La colonne 'kind' est desormais ajoutee directement dans
 # app/server/src/db/migrate.ts, qui s'execute automatiquement et de facon
 # fiable a CHAQUE demarrage de run.sh — plus besoin de ce script separe.
@@ -799,62 +799,6 @@ echo "[12/14] Migration base de données (séparation Playlists/Espaces de trava
 # chaque lancement, jamais seulement a l'installation : plus robuste par
 # construction face a ce genre de probleme de timing.
 echo "  Geree automatiquement au demarrage de run.sh — rien a faire ici."
-
-echo "[13/14] Environnement basic-pitch (conversion audio -> MIDI)..."
-# Venv Python ISOLE, distinct de .venv (ACE-Step) — evite tout conflit avec
-# ses versions figees de torch/torchaudio/numpy. basic-pitch exige
-# tensorflow<2.15.1 (meme avec l'extra [onnx]), sans roue compatible Python
-# 3.12 : necessite specifiquement Python 3.11.
-#
-# Sous apt, 3.11 vient du PPA deadsnakes. Ailleurs (Arch, Fedora...), ou si
-# le PPA n'est pas utilisable, on prend le Python 3.11 gere par uv, qui est
-# deja installe a ce stade — aucun paquet systeme a ajouter.
-#
-# Idempotent : sans-op si python3.11 et le venv sont deja en place.
-PY311="$(command -v python3.11 || true)"
-if [ -z "$PY311" ] && [ "$PKG_MGR" = "apt" ] && command -v add-apt-repository &> /dev/null; then
-    echo "  Python 3.11 introuvable — ajout du PPA deadsnakes..."
-    sudo add-apt-repository -y ppa:deadsnakes/ppa
-    # "|| true" delibere : contrairement a l'etape 1 (ou apt update est
-    # chaine avec && install, ce qui evite le declenchement de set -e sur
-    # son propre echec), celui-ci etait isole sur sa propre ligne — si
-    # UN SEUL depot tiers du systeme echoue (observe en pratique : un
-    # depot Spotify non signe, sans aucun rapport avec ce projet), apt
-    # update renvoie un code d'erreur global meme quand deadsnakes
-    # lui-meme s'est correctement mis a jour, et set -e arretait alors le
-    # script entier, silencieusement, sans le moindre message d'erreur —
-    # exactement le symptome observe (arret net juste apres cette ligne).
-    sudo apt update || true
-    sudo apt install -y python3.11 python3.11-venv
-    PY311="$(command -v python3.11 || true)"
-fi
-if [ -z "$PY311" ]; then
-    echo "  Python 3.11 introuvable — installation via uv..."
-    uv python install 3.11
-    PY311="$(uv python find 3.11)"
-fi
-echo "  Python 3.11 : $PY311"
-
-BASIC_PITCH_VENV="app/server/basic-pitch-venv"
-if [ -d "$BASIC_PITCH_VENV" ]; then
-    echo "  $BASIC_PITCH_VENV existe déjà, réinstallation propre..."
-    rm -rf "$BASIC_PITCH_VENV"
-fi
-
-"$PY311" -m venv "$BASIC_PITCH_VENV"
-"$BASIC_PITCH_VENV/bin/pip" install --upgrade pip
-# Version figee : sans elle, pip peut reculer vers d'anciennes versions de
-# basic-pitch (observe jusqu'a 0.2.6) qui exigent un numpy anterieur a 1.24,
-# sans roue precompilee pour Python 3.11/3.12, et echouent a la compilation
-# depuis les sources. Voir TROUBLESHOOTING.md pour l'historique complet.
-"$BASIC_PITCH_VENV/bin/pip" install "basic-pitch[onnx]==0.4.0"
-
-if "$BASIC_PITCH_VENV/bin/python3" -c "from basic_pitch.inference import predict" 2>/dev/null; then
-    echo "  OK — basic-pitch s'importe correctement."
-else
-    echo "  ATTENTION : basic-pitch ne s'importe pas correctement."
-    echo "  La conversion MIDI ne fonctionnera pas. Voir TROUBLESHOOTING.md."
-fi
 
 # Verification AudioMass (pas d'installation — les fichiers, deja corriges
 # avec les patches ?audioUrl=/?audioUrls=, sont directement suivis par git).
@@ -871,31 +815,40 @@ if [ "$AUDIOMASS_OK" = true ]; then
 fi
 
 
-echo "[14/14] Environnement Demucs (séparation de stems)..."
-# Venv Python ISOLE pour Demucs, distinct de .venv (ACE-Step) ET de celui de
-# basic-pitch — meme raison : eviter tout conflit avec les versions figees de
-# torch/numpy qu'ACE-Step exige. Python 3.11 est deja garanti par l'etape 13.
+echo "[13/13] Environnement des outils audio (Demucs et basic-pitch)..."
+# Venv Python ISOLE, distinct de .venv (ACE-Step) — evite tout conflit avec
+# ses versions figees de torch/numpy. Python 3.12 gere par uv, comme le moteur :
+# basic-pitch y est installe sans TensorFlow (voir setup-demucs-venv.sh).
 #
 # Delegue a app/server/setup-demucs-venv.sh (utilisable seul aussi) plutot que
 # de dupliquer sa logique ici : une seule source de verite pour cette install.
 #
-# Idempotent : sans-op si l'environnement existant fonctionne deja. Comme pour
-# basic-pitch, un echec n'arrete pas l'installation — le reste de
-# l'application reste utilisable sans la separation de stems.
+# Idempotent : sans-op si l'environnement existant contient deja les DEUX outils.
+# Un ancien demucs-venv (Python 3.11, sans basic-pitch) est donc refait. Un echec
+# n'arrete pas l'installation — le reste de l'application reste utilisable.
 DEMUCS_VENV="app/server/demucs-venv"
-if [ -x "$DEMUCS_VENV/bin/python3" ] && "$DEMUCS_VENV/bin/python3" -c "import demucs.api" 2>/dev/null; then
-    echo "  OK — environnement Demucs déjà en place."
+AUDIO_TOOLS_CHECK="import demucs.api
+from basic_pitch.inference import predict"
+if [ -x "$DEMUCS_VENV/bin/python3" ] && "$DEMUCS_VENV/bin/python3" -c "$AUDIO_TOOLS_CHECK" 2>/dev/null; then
+    echo "  OK — environnement des outils audio déjà en place."
 else
-    # Absent ou casse : on repart de zero. Sans ca, le script de setup poserait
-    # une question interactive ("le supprimer et recommencer ?") qui
+    # Absent, ancien ou casse : on repart de zero. Sans ca, le script de setup
+    # poserait une question interactive ("le supprimer et recommencer ?") qui
     # bloquerait l'installateur.
     rm -rf "$DEMUCS_VENV"
     if bash app/server/setup-demucs-venv.sh; then
-        echo "  OK — Demucs installé."
+        echo "  OK — Demucs et basic-pitch installés."
     else
-        echo "  ATTENTION : l'installation de Demucs ne s'est pas terminée correctement."
+        echo "  ATTENTION : l'installation des outils audio ne s'est pas terminée correctement."
         echo "  Vérifie ta connexion, puis relance : cd app/server && ./setup-demucs-venv.sh"
     fi
+fi
+# L'ancien environnement basic-pitch (Python 3.11 + TensorFlow) ne sert plus
+# des que le nouveau convertit : le serveur l'utilisait encore jusque-la.
+if [ -d "app/server/basic-pitch-venv" ] && [ -x "$DEMUCS_VENV/bin/python3" ] \
+   && "$DEMUCS_VENV/bin/python3" -c "from basic_pitch.inference import predict" 2>/dev/null; then
+    rm -rf "app/server/basic-pitch-venv"
+    echo "  Ancien environnement basic-pitch supprimé."
 fi
 
 echo "$CUDA_VERSION" > cuda_version.txt

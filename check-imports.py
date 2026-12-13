@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Controle d'import des modules natifs d'un environnement (utilise par install.bat sous Windows).
 
-Usage : python check-imports.py <main|basicpitch|demucs>
+Usage : python check-imports.py <main|basicpitch|demucs|audiotools>
 
 Sous Windows, Smart App Control peut refuser temporairement le chargement d'un fichier natif
 non signe (TROUBLESHOOTING.md, section 46). Ce script tente d'importer les modules qui en
@@ -19,6 +19,7 @@ MODULES = {
         ("transformers", False), ("peft", False), ("lightning", False),
         ("scipy", False), ("diffusers", False), ("gradio", False), ("flash_attn", True),
     ],
+    # Ancien environnement basic-pitch (.venv-basicpitch), tant qu'il existe.
     "basicpitch": [
         ("numpy", False), ("scipy", False), ("numba", False), ("resampy", False),
         ("onnxruntime", False), ("basic_pitch.inference", False),
@@ -26,6 +27,13 @@ MODULES = {
     "demucs": [
         ("torch", False), ("numpy", False), ("sphn", False), ("lameenc", False),
         ("demucs.api", False),
+    ],
+    # Environnement des outils audio (.venv-demucs, Python 3.12) : Demucs et basic-pitch sans TensorFlow.
+    # Le groupe "demucs" ci-dessus reste pour un ancien .venv-demucs, tant que .venv-basicpitch existe.
+    "audiotools": [
+        ("torch", False), ("numpy", False), ("sphn", False), ("lameenc", False), ("demucs.api", False),
+        ("scipy", False), ("numba", False), ("resampy", False), ("soundfile", False), ("soxr", False),
+        ("onnxruntime", False), ("basic_pitch.inference", False),
     ],
     # Auto-test (Linux) : ne depend d'aucun paquet tiers.
     "selftest": [("json", False), ("os", False), ("not_installed_optional", True)],
@@ -36,7 +44,7 @@ def main(argv):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
     if len(argv) != 2 or argv[1] not in MODULES:
-        print("Usage : check-imports.py <main|basicpitch|demucs>")
+        print("Usage : check-imports.py <main|basicpitch|demucs|audiotools>")
         return 2
     name = argv[1]
     bad = []

@@ -2,6 +2,8 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { loadJwtSecret } from './jwt-secret.js';
+import { basicPitchPython } from './basicPitchPython.js';
+import { existsSync } from 'fs';
 
 dotenv.config();
 
@@ -31,14 +33,12 @@ export const config = {
     backoffMax: 15_000,          // 15 seconds max
   },
 
-  // Conversion audio -> MIDI (basic-pitch, Spotify). Environnement Python
-  // ISOLE, distinct du venv ACE-Step (pipeline.pythonPath ci-dessus) — evite
-  // tout conflit avec les versions figees de torch/torchaudio/numpy
-  // qu'ACE-Step exige. Pas de gestion de processus persistant ici (contraste
-  // avec pipeline.* plus haut) : un appel ponctuel par conversion, le
-  // processus se termine de lui-meme une fois le MIDI ecrit.
+  // Conversion audio -> MIDI (basic-pitch, Spotify), dans l'environnement des outils audio
+  // (celui de Demucs : Python 3.12, sans TensorFlow), distinct du venv ACE-Step. L'ancien
+  // basic-pitch-venv reste utilise tant qu'il existe (voir basicPitchPython.ts). Un appel
+  // ponctuel par conversion, pas de processus persistant.
   basicPitch: {
-    pythonPath: process.env.BASIC_PITCH_PYTHON_PATH || path.join(__dirname, '../../basic-pitch-venv/bin/python3'),
+    pythonPath: basicPitchPython(path.join(__dirname, '../..'), process.env.BASIC_PITCH_PYTHON_PATH, existsSync),
     scriptPath: path.join(__dirname, '../../scripts/basic_pitch_convert.py'),
     // Timeout genereux mais fini : ONNX sur CPU pour un stem de quelques
     // minutes devrait prendre quelques secondes, pas les dizaines de
@@ -48,9 +48,7 @@ export const config = {
     timeoutMs: 120_000,
   },
   // Separation de stems (Demucs, Meta AI). Environnement Python ISOLE,
-  // distinct du venv ACE-Step (pipeline.pythonPath) ET du venv basic-pitch
-  // (basicPitch.pythonPath) — meme principe de separation que ce dernier,
-  // evite tout conflit de version avec les deux autres. Remplace la
+  // distinct du venv ACE-Step (pipeline.pythonPath), partage avec basic-pitch. Remplace la
   // separation precedente, cote navigateur uniquement (demucs-web/, WASM) :
   // fonctionnelle mais plafonnee par la RAM du poste client, en particulier
   // pour le mode 6 stems. L'inference Python native cote serveur n'a pas

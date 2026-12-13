@@ -1,8 +1,8 @@
 // routes/midi.ts
 //
-// Conversion audio -> MIDI via basic-pitch, dans son venv Python ISOLE
-// (voir config.basicPitch, distinct de config.pipeline qui gere ACE-Step
-// lui-meme). Appel PONCTUEL — spawn, attente, resultat, fin — pas de
+// Conversion audio -> MIDI via basic-pitch, dans l'environnement Python des
+// outils audio, partage avec Demucs (voir config.basicPitch, distinct de
+// config.pipeline qui gere ACE-Step lui-meme). Appel PONCTUEL — spawn, attente, resultat, fin — pas de
 // processus persistant a gerer contrairement a pipeline-manager.ts.
 //
 // Remplace la tentative precedente (conversion dans le navigateur via
@@ -47,7 +47,7 @@ function runConversion(inputPath: string, outputPath: string): Promise<ConvertRe
     if (!existsSync(config.basicPitch.pythonPath)) {
       reject(new Error(
         `basic-pitch environment not found: ${config.basicPitch.pythonPath}. ` +
-        `Run setup-basic-pitch-venv.sh from app/server/ before using this feature.`
+        `Run install.sh (or app/server/setup-demucs-venv.sh) before using this feature.`
       ));
       return;
     }

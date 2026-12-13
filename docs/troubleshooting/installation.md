@@ -392,3 +392,18 @@ uv pip install --python .venv/bin/python "opentelemetry-api<1.46"
 Sous Windows : `uv pip install --python .venv\Scripts\python.exe "opentelemetry-api<1.46"`, puis relancer le studio.
 
 **À revoir.** La borne pourra être retirée quand une version de FastAPI passera ces arguments par nom.
+
+<a id="s67"></a>
+## 67. basic-pitch sans TensorFlow, dans l'environnement de Demucs (Python 3.12, 2026-12-13)
+
+**Avant.** basic-pitch avait son propre environnement (`app/server/basic-pitch-venv`, `.venv-basicpitch` sous Windows), en Python 3.11, avec le PPA deadsnakes sous apt. Même avec l'extra `[onnx]`, `basic-pitch==0.4.0` déclare `tensorflow<2.15.1`, qui n'existe pas pour Python 3.12. Demucs était aussi en Python 3.11.
+
+**Constat.** Le code de basic-pitch n'importe TensorFlow que s'il est présent. Sans lui, il fait tourner le même modèle (`saved_models/icassp_2022/nmp.onnx`) avec ONNX Runtime. Installé avec `--no-deps` sur Python 3.12, avec ce qu'il importe vraiment, il a trouvé les 8 notes exactes d'une gamme de do majeur en 1,2 s, à côté des versions de Demucs (numpy 2.4.6). Avec TensorFlow installé, il choisissait TensorFlow ; c'est le même modèle, avec les mêmes réglages. Comparaison sur un vrai stem, avant et après : à faire sur la machine de l'utilisateur.
+
+**Correctif.** Un seul environnement pour les deux outils (`app/server/demucs-venv`, `.venv-demucs`), en Python 3.12 créé par `uv`. La liste des paquets est commune aux deux installateurs : `app/server/audio-tools-requirements.txt` ; basic-pitch lui-même s'installe avec `--no-deps`. Les installateurs passent de 14 à 13 étapes.
+- Un environnement existant n'est gardé que si `demucs.api` et `basic_pitch.inference` s'importent tous les deux : un ancien environnement Demucs en 3.11 est refait.
+- L'ancien environnement basic-pitch est supprimé une fois que le nouveau convertit.
+- Après un simple `git pull`, le serveur utilise encore l'ancien environnement basic-pitch tant qu'il existe (`app/server/src/config/basicPitchPython.ts`, `run.bat`) : la conversion MIDI continue de marcher jusqu'à la réinstallation. `BASIC_PITCH_PYTHON_PATH` reste prioritaire.
+- Contrôle Smart App Control (Windows) : tant que `.venv-basicpitch` existe, `.venv-demucs` n'est contrôlé que pour Demucs (groupe `demucs` de `check-imports.py`), car il peut être l'ancien, sans basic-pitch ; sinon `run.bat` attendrait 20 minutes à chaque lancement. Une fois l'ancien supprimé, le groupe `audiotools` contrôle Demucs, basic-pitch et leurs fichiers natifs (onnxruntime, numba, soundfile, soxr).
+
+Pour refaire l'environnement seul sous Linux : `cd app/server && ./setup-demucs-venv.sh`.

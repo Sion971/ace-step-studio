@@ -36,7 +36,7 @@ REM de place disque^), l'avertissement repete a chaque telechargement n'apprend 
 set "HF_HUB_DISABLE_SYMLINKS_WARNING=1"
 
 REM === 1. Arborescence ==========================================================
-echo [1/14] Creation des repertoires de travail...
+echo [1/13] Creation des repertoires de travail...
 if not exist "downloads" mkdir downloads
 if not exist "models" mkdir models
 if not exist "cache" mkdir cache
@@ -98,7 +98,7 @@ set "HW_AMD_CHIP="
 if defined HW_GPU_NAME goto :hw_other_done
 for /f "usebackq delims=" %%n in (`powershell -NoProfile -Command "(Get-CimInstance Win32_VideoController).Name" 2^>nul`) do call :hw_other "%%n"
 :hw_other_done
-echo [2/14] Materiel
+echo [2/13] Materiel
 if defined HW_GPU_NAME (
     set /a HW_VRAM_GB=^(HW_VRAM_MIB+512^)/1024
     echo   GPU detecte : !HW_GPU_NAME! - !HW_VRAM_GB! Go de VRAM, capacite de calcul !HW_CC!
@@ -366,7 +366,7 @@ echo [OK] uv deja installe
 goto :uv_done
 :uv_install
 if exist "%USERPROFILE%\.local\bin\uv.exe" goto :uv_path
-echo [3/14] Installation de uv...
+echo [3/13] Installation de uv...
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 if not exist "%USERPROFILE%\.local\bin\uv.exe" (
     echo ERREUR : l'installation de uv a echoue.
@@ -380,7 +380,7 @@ set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 REM === 4. Environnement virtuel Python 3.12 =====================================
 REM Python 3.12 ^(et non plus 3.11^) : la roue flash-attn est cp312. Comme install.sh, on
 REM repart d'un environnement vierge : un ancien .venv en Python 3.11 serait inutilisable.
-echo [4/14] Environnement virtuel Python 3.12...
+echo [4/13] Environnement virtuel Python 3.12...
 if exist ".venv" (
     echo Suppression de l'ancien environnement pour un reset propre...
     rmdir /s /q ".venv"
@@ -440,7 +440,7 @@ REM Outils de build ^(pas de cmake ni ninja : aucune compilation sous Windows, r
 uv pip install hatchling editables setuptools wheel
 
 REM === 5. PyTorch ===============================================================
-echo [5/14] PyTorch %TORCH_VERSION% ^(%CUDA_NAME%^)...
+echo [5/13] PyTorch %TORCH_VERSION% ^(%CUDA_NAME%^)...
 if "%CUDA_VERSION%"=="cpu" goto :torch_cpu
 if "%CUDA_VERSION%"=="rocm" goto :torch_rocm
 
@@ -543,7 +543,7 @@ if errorlevel 1 (
 :torch_done
 
 REM === 6. Dependances d'ACE-Step ================================================
-echo [6/14] Dependances ACE-Step...
+echo [6/13] Dependances ACE-Step...
 REM nano-vllm en --no-deps : son pyproject epingle une roue flash-attn Windows cu128 / torch 2.7.1 /
 REM Python 3.11 ^(inutilisable ici^). Ses autres dependances ^(torch, transformers, xxhash^) sont
 REM installees explicitement plus bas.
@@ -644,7 +644,7 @@ uv pip install openai-whisper
 if errorlevel 1 echo [AVERTISSEMENT] Whisper non installe : paroles estimees par le modele seulement.
 
 REM === 7. Correctifs ============================================================
-echo [7/14] Correctif pytorch_wavelets ^(pkg_resources^)...
+echo [7/13] Correctif pytorch_wavelets ^(pkg_resources^)...
 REM pytorch_wavelets ^(dependance de DCW^) utilise encore "from pkg_resources import resource_stream".
 REM Depuis setuptools 82, pkg_resources n'est plus fourni par defaut et l'import echoue
 REM silencieusement - DCW se desactive alors proprement. Correctif chirurgical du fichier
@@ -672,14 +672,14 @@ goto :site_done
 echo   ATTENTION : studio_log_filters.py introuvable, messages connus non filtres.
 :site_done
 
-REM Fin des versions imposees : les environnements basic-pitch et Demucs ^(etapes 13 et 14^) fixent les leurs.
+REM Fin des versions imposees : l'environnement des outils audio ^(etape 13^) fixe les siennes.
 set "UV_CONSTRAINT="
 
 REM === 8. Node.js ===============================================================
 if exist "node\node.exe" (
     echo [OK] Node.js deja installe
 ) else (
-    echo [8/14] Telechargement de Node.js 22 LTS...
+    echo [8/13] Telechargement de Node.js 22 LTS...
     if not exist "node" mkdir node
     powershell -Command "& {[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri 'https://nodejs.org/dist/v22.18.0/node-v22.18.0-win-x64.zip' -OutFile 'downloads\node.zip'}"
     if not exist "downloads\node.zip" (
@@ -694,7 +694,7 @@ if exist "node\node.exe" (
 )
 
 REM === 9. Dependances npm =======================================================
-echo [9/14] Dependances npm ^(frontend et serveur^)...
+echo [9/13] Dependances npm ^(frontend et serveur^)...
 set "PATH=%SCRIPT_DIR%node;%PATH%"
 
 echo   Frontend...
@@ -708,7 +708,7 @@ cd app\server
 call "%SCRIPT_DIR%node\npm.cmd" install
 
 REM === 10. Compilation du frontend ==============================================
-echo [10/14] Compilation du frontend...
+echo [10/13] Compilation du frontend...
 cd /d "%SCRIPT_DIR%"
 cd app
 call "%SCRIPT_DIR%node\npx.cmd" vite build
@@ -719,7 +719,7 @@ if not errorlevel 1 if exist "app\dist\index.html" for /f %%h in ('git rev-parse
 
 REM === 11. FFmpeg ===============================================================
 cd /d "%SCRIPT_DIR%"
-echo [11/14] FFmpeg ^(rendu video^)...
+echo [11/13] FFmpeg ^(rendu video^)...
 REM FFmpeg en version PARTAGEE ^(avec ses DLL^) : torchcodec ^(donc torchaudio.save, donc l'export MP3^)
 REM charge les DLL d'FFmpeg. La version statique ^(ffmpeg.exe seul^) installee auparavant les omettait :
 REM "Could not load libtorchcodec" a la premiere generation en MP3. Branche 8.1 ^(torchcodec gere 4 a 9^),
@@ -772,87 +772,63 @@ echo   OK - l'export MP3 fonctionne.
 REM === 12. Migration de la base =================================================
 REM La colonne 'kind' est ajoutee directement dans app/server/src/db/migrate.ts, qui s'execute
 REM automatiquement a CHAQUE demarrage de run.bat - rien a faire ici.
-echo [12/14] Migration de la base de donnees...
+echo [12/13] Migration de la base de donnees...
 echo   Geree automatiquement au demarrage de run.bat - rien a faire ici.
 
-REM === 13. Environnement basic-pitch ============================================
-REM Environnement SEPARE - CONFIRME NECESSAIRE : basic-pitch entraine tensorflow^<2.15.1, qui force
-REM tensorboard^<2.16, or ace-step exige tensorboard>=2.20.0. Un second venv evite ce conflit
-REM ^(meme logique que sous Linux^). Python 3.11 ici : tensorflow n'a pas de roue pour 3.12.
-echo [13/14] Environnement basic-pitch ^(conversion MIDI^)...
-REM Un environnement existant n'est conserve que s'il FONCTIONNE ^(un numpy 2 installe par erreur le
-REM rendait inutilisable, et l'ancien test "le python.exe existe" le gardait indefiniment^).
-if not exist ".venv-basicpitch\Scripts\python.exe" goto :bp_create
-.venv-basicpitch\Scripts\python.exe -c "from basic_pitch.inference import predict" >nul 2>nul
-if errorlevel 1 goto :bp_recreate
-echo [OK] Environnement basic-pitch deja installe
-goto :basicpitch_done
-:bp_recreate
-echo   Environnement basic-pitch inutilisable - recreation...
-rmdir /s /q ".venv-basicpitch"
-:bp_create
-uv venv --python 3.11 .venv-basicpitch
-if errorlevel 1 (
-    echo   ATTENTION : creation de l'environnement basic-pitch impossible - la conversion MIDI ne fonctionnera pas.
-    goto :basicpitch_done
-)
-REM Version figee : sans elle, pip peut reculer vers d'anciennes versions de basic-pitch qui exigent
-REM un numpy anterieur a 1.24. setuptools^<81 EXPLICITE : depuis setuptools 82, pkg_resources n'est
-REM plus fourni par defaut, et resampy ^(dependance de basic-pitch^) l'importe sans le declarer.
-uv pip install --python .venv-basicpitch\Scripts\python.exe "setuptools<81"
-REM numpy^<2 EXPLICITE : le resolveur de uv choisit tensorflow 2.14 avec numpy 2.x ^(import impossible :
-REM "module compiled using NumPy 1.x cannot be run in NumPy 2"^) ; avec numpy^<2 il retient tensorflow 2.15.
-uv pip install --python .venv-basicpitch\Scripts\python.exe "numpy<2" "basic-pitch[onnx]==0.4.0"
-.venv-basicpitch\Scripts\python.exe -c "from basic_pitch.inference import predict"
-if errorlevel 1 (
-    echo   ATTENTION : basic-pitch ne s'importe pas correctement ^(voir l'erreur ci-dessus^). La conversion MIDI ne fonctionnera pas.
-) else (
-    echo [OK] Environnement basic-pitch installe
-)
-:basicpitch_done
-
-REM === 14. Environnement Demucs ^(separation de stems^) ===========================
-REM Environnement SEPARE comme basic-pitch ^(meme logique que app/server/setup-demucs-venv.sh sous Linux^).
-REM Memes versions figees que sous Linux, sans torchaudio : demucs.api ne l'utilise pas ^(il n'est requis que
-REM par ses modules d'entrainement^). Sous Windows, le torch de PyPI est la version CPU, ce qui suffit ici.
-echo [14/14] Environnement Demucs ^(separation de stems^)...
+REM === 13. Environnement des outils audio ^(Demucs et basic-pitch^) ==================
+REM Environnement SEPARE du moteur ^(meme logique que app/server/setup-demucs-venv.sh sous Linux^), Python 3.12.
+REM basic-pitch y est installe SANS ses dependances declarees : il reclame tensorflow^<2.15.1 ^(pas de roue
+REM pour Python 3.12^), alors que son code n'importe TensorFlow que s'il est present et fait tourner le meme
+REM modele via ONNX Runtime. La liste de ce qu'il utilise vraiment est dans app\server\audio-tools-requirements.txt.
+REM Demucs : sans torchaudio, demucs.api ne l'utilise pas ^(il n'est requis que par ses modules d'entrainement^).
+REM Sous Windows, le torch de PyPI est la version CPU, ce qui suffit ici.
+echo [13/13] Environnement des outils audio ^(Demucs et basic-pitch^)...
 REM Meme dossier de cache Hugging Face que run.bat ^(HF_HOME^) : sinon le modele pre-telecharge ici
 REM est ignore au demarrage et re-telecharge a la premiere separation.
 set "HF_HOME=%~dp0models"
+REM Un environnement existant n'est conserve que si les DEUX outils s'importent : un ancien .venv-demucs
+REM ^(Python 3.11, sans basic-pitch^) est donc refait.
 if not exist ".venv-demucs\Scripts\python.exe" goto :dm_create
-.venv-demucs\Scripts\python.exe -c "import demucs.api" >nul 2>nul
+.venv-demucs\Scripts\python.exe -c "import demucs.api; import basic_pitch.inference" >nul 2>nul
 if errorlevel 1 goto :dm_recreate
-echo [OK] Environnement Demucs deja installe
-goto :demucs_done
+echo [OK] Environnement des outils audio deja installe
+goto :dm_ok_old
 :dm_recreate
-echo   Environnement Demucs inutilisable - recreation...
+echo   Environnement des outils audio ancien ou inutilisable - recreation...
 rmdir /s /q ".venv-demucs"
 :dm_create
-uv venv --python 3.11 .venv-demucs
+uv venv --python 3.12 .venv-demucs
 if errorlevel 1 (
-    echo   ATTENTION : creation de l'environnement Demucs impossible - la separation de stems ne fonctionnera pas.
+    echo   ATTENTION : creation de l'environnement des outils audio impossible - separation de stems et conversion MIDI ne fonctionneront pas.
     goto :demucs_done
 )
-uv pip install --python .venv-demucs\Scripts\python.exe "torch==2.14.1" "demucs==4.1.0" "numpy==2.4.6"
+uv pip install --python .venv-demucs\Scripts\python.exe "torch==2.14.1" -r app\server\audio-tools-requirements.txt
+uv pip install --python .venv-demucs\Scripts\python.exe --no-deps "basic-pitch==0.4.0"
 REM Smart App Control peut refuser un fichier non signe puis l'accepter plus tard : on reessaie ^(voir TROUBLESHOOTING.md^).
 set "DM_TRY=0"
 :dm_try
-.venv-demucs\Scripts\python.exe -c "import demucs.api" >nul 2>"%TEMP%\dm_check.txt"
+.venv-demucs\Scripts\python.exe -c "import demucs.api; import basic_pitch.inference" >nul 2>"%TEMP%\dm_check.txt"
 if not errorlevel 1 goto :dm_ok
 set /a DM_TRY+=1
 if %DM_TRY% GEQ 6 goto :dm_failed
-echo   Import de Demucs refuse ^(essai %DM_TRY% sur 6^) - nouvel essai dans 20 secondes...
+echo   Import de Demucs ou basic-pitch refuse ^(essai %DM_TRY% sur 6^) - nouvel essai dans 20 secondes...
 timeout /t 20 /nobreak >nul
 goto :dm_try
 :dm_failed
-echo   ATTENTION : Demucs ne s'importe pas ^(derniere ligne de l'erreur ci-dessous^). La separation de stems ne fonctionnera pas.
+echo   ATTENTION : Demucs ou basic-pitch ne s'importe pas ^(derniere ligne de l'erreur ci-dessous^). Separation de stems et conversion MIDI ne fonctionneront pas.
 powershell -Command "& {Get-Content '%TEMP%\dm_check.txt' -Tail 2}"
 goto :demucs_done
 :dm_ok
-echo [OK] Demucs installe
+echo [OK] Demucs et basic-pitch installes
 echo   Telechargement du modele de separation ^(6 stems, quelques minutes^)...
 .venv-demucs\Scripts\python.exe -c "from demucs.pretrained import get_model; get_model('htdemucs_6s')"
 if errorlevel 1 echo   ATTENTION : modele non telecharge ^(il le sera au premier usage^).
+:dm_ok_old
+REM L'ancien environnement basic-pitch ^(Python 3.11 + TensorFlow^) ne sert plus : le nouveau convertit.
+if exist ".venv-basicpitch" (
+    rmdir /s /q ".venv-basicpitch"
+    echo   Ancien environnement basic-pitch supprime.
+)
 :demucs_done
 
 REM === Controle final : fichiers natifs et Smart App Control ====================
@@ -867,12 +843,17 @@ set "SAC_TRY=0"
 set "SAC_BAD=0"
 .venv\Scripts\python.exe check-imports.py main 2>nul
 if errorlevel 1 set "SAC_BAD=1"
+REM Ancien .venv-basicpitch encore la : .venv-demucs est peut-etre l'ancien ^(sans basic-pitch^), on n'y
+REM controle que Demucs. Sinon, Demucs et basic-pitch ensemble ^(groupe audiotools^).
 if exist ".venv-basicpitch\Scripts\python.exe" (
     .venv-basicpitch\Scripts\python.exe check-imports.py basicpitch 2>nul
     if errorlevel 1 set "SAC_BAD=1"
-)
-if exist ".venv-demucs\Scripts\python.exe" (
-    .venv-demucs\Scripts\python.exe check-imports.py demucs 2>nul
+    if exist ".venv-demucs\Scripts\python.exe" (
+        .venv-demucs\Scripts\python.exe check-imports.py demucs 2>nul
+        if errorlevel 1 set "SAC_BAD=1"
+    )
+) else if exist ".venv-demucs\Scripts\python.exe" (
+    .venv-demucs\Scripts\python.exe check-imports.py audiotools 2>nul
     if errorlevel 1 set "SAC_BAD=1"
 )
 if exist "ffmpeg\ffmpeg.exe" (

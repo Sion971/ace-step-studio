@@ -215,10 +215,12 @@ set "ACESTEP_PATH=%SCRIPT_DIR%ACE-Step-1.5"
 REM Smart App Control peut refuser un fichier natif pendant plusieurs minutes ^(TROUBLESHOOTING.md, section 46^) :
 REM on laisse le gestionnaire relancer le moteur plus longtemps avant d'abandonner ^(10 par defaut, environ 2 min 30^).
 if not defined PIPELINE_MAX_RESTARTS set "PIPELINE_MAX_RESTARTS=40"
-REM Python des environnements isoles ^(conversion MIDI et separation de stems^), crees par install.bat.
+REM Python de l'environnement des outils audio ^(separation de stems et conversion MIDI^), cree par install.bat.
 REM Sans ces variables, le serveur cherche des chemins Linux ^(bin/python3^) et ne trouve rien sous Windows.
-set "BASIC_PITCH_PYTHON_PATH=%SCRIPT_DIR%.venv-basicpitch\Scripts\python.exe"
+REM L'ancien .venv-basicpitch reste utilise tant qu'il existe ^(mise a jour sans relancer install.bat^).
 set "DEMUCS_PYTHON_PATH=%SCRIPT_DIR%.venv-demucs\Scripts\python.exe"
+set "BASIC_PITCH_PYTHON_PATH=%SCRIPT_DIR%.venv-demucs\Scripts\python.exe"
+if exist "%SCRIPT_DIR%.venv-basicpitch\Scripts\python.exe" set "BASIC_PITCH_PYTHON_PATH=%SCRIPT_DIR%.venv-basicpitch\Scripts\python.exe"
 REM Profil materiel ^(install.bat, ou ici s'il manque^) : modele par defaut selon la VRAM, comme run.sh.
 REM Priorites : DEFAULT_MODEL deja defini, puis ACE-Step-1.5\.env ^(lu plus bas^), puis le profil, puis l'ancien defaut.
 REM --mode normal^|flux : saves the choice in the profile first ^(NVIDIA card of 4 to 8GB only^).
@@ -369,12 +371,17 @@ echo Windows verifie encore certains fichiers de l'installation ^(Smart App Cont
 set "SAC_BAD=0"
 "%PYTHON_PATH%" "%SCRIPT_DIR%check-imports.py" main 2>nul
 if errorlevel 1 set "SAC_BAD=1"
+REM Ancien .venv-basicpitch encore la : .venv-demucs est peut-etre l'ancien ^(sans basic-pitch^), on n'y
+REM controle que Demucs. Sinon, Demucs et basic-pitch ensemble ^(groupe audiotools^).
 if exist "%SCRIPT_DIR%.venv-basicpitch\Scripts\python.exe" (
     "%SCRIPT_DIR%.venv-basicpitch\Scripts\python.exe" "%SCRIPT_DIR%check-imports.py" basicpitch 2>nul
     if errorlevel 1 set "SAC_BAD=1"
-)
-if exist "%SCRIPT_DIR%.venv-demucs\Scripts\python.exe" (
-    "%SCRIPT_DIR%.venv-demucs\Scripts\python.exe" "%SCRIPT_DIR%check-imports.py" demucs 2>nul
+    if exist "%SCRIPT_DIR%.venv-demucs\Scripts\python.exe" (
+        "%SCRIPT_DIR%.venv-demucs\Scripts\python.exe" "%SCRIPT_DIR%check-imports.py" demucs 2>nul
+        if errorlevel 1 set "SAC_BAD=1"
+    )
+) else if exist "%SCRIPT_DIR%.venv-demucs\Scripts\python.exe" (
+    "%SCRIPT_DIR%.venv-demucs\Scripts\python.exe" "%SCRIPT_DIR%check-imports.py" audiotools 2>nul
     if errorlevel 1 set "SAC_BAD=1"
 )
 if exist "%SCRIPT_DIR%ffmpeg\ffmpeg.exe" (

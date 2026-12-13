@@ -1,0 +1,18 @@
+# Audio tools environment: Demucs (stem separation) and basic-pitch (audio -> MIDI).
+# Read by app/server/setup-demucs-venv.sh (Linux) and install.bat (Windows). Python 3.12.
+# torch is pinned by each installer (the Linux one takes the CPU build from the PyTorch index).
+#
+# basic-pitch==0.4.0 itself is installed with --no-deps: it declares tensorflow<2.15.1
+# (no Python 3.12 wheel), but its code imports TensorFlow only if present and runs the
+# same model through ONNX Runtime. The lines below are what it really imports.
+# Only direct packages are pinned; their own dependencies stay free.
+demucs==4.1.0
+numpy==2.4.6
+onnxruntime==1.32.0
+librosa==1.0.1
+pretty_midi==0.2.11.post0
+resampy==0.4.2
+mir_eval==0.8.2
+scipy==1.18.1
+# resampy imports pkg_resources, removed from setuptools 82 (see patch-pytorch-wavelets.py).
+setuptools<81

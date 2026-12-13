@@ -3,8 +3,9 @@
 basic_pitch_convert.py — conversion audio -> MIDI via basic-pitch (Spotify).
 
 Concu pour etre appele UNE FOIS par le serveur Node (spawn ponctuel, pas de
-processus persistant), depuis l'environnement virtuel isole
-(basic-pitch-venv/), jamais depuis le venv ACE-Step.
+processus persistant), depuis l'environnement des outils audio (demucs-venv/,
+Python 3.12, basic-pitch sans TensorFlow : le modele passe par ONNX Runtime),
+jamais depuis le venv ACE-Step.
 
 Usage :
     python3 basic_pitch_convert.py <audio_en_entree> <midi_en_sortie>
