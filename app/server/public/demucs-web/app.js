@@ -24,7 +24,7 @@ import { DemucsProcessor, CONSTANTS } from './src/index.js';
 import { MODEL_FLAVORS } from './src/constants.js';
 // Conversion audio -> MIDI (basic-pitch de Spotify) : desormais cote
 // SERVEUR, dans l'environnement Python des outils audio (voir
-// app/server/src/routes/midi.ts et setup-demucs-venv.sh). L'ancienne tentative navigateur via
+// app/server/src/routes/midi.ts et audio-tools-requirements.txt). L'ancienne tentative navigateur via
 // TensorFlow.js (import BasicPitch/tf/Midi ici meme) est abandonnee —
 // WebGL echouait a compiler ses shaders sur cette machine, forcant un
 // repli CPU en JavaScript pur (53 minutes pour 19 secondes de musique).

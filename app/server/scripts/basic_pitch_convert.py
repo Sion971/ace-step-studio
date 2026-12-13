@@ -3,7 +3,7 @@
 basic_pitch_convert.py — conversion audio -> MIDI via basic-pitch (Spotify).
 
 Concu pour etre appele UNE FOIS par le serveur Node (spawn ponctuel, pas de
-processus persistant), depuis l'environnement des outils audio (demucs-venv/,
+processus persistant), depuis l environnement du moteur (.venv/,
 Python 3.12, basic-pitch sans TensorFlow : le modele passe par ONNX Runtime),
 jamais depuis le venv ACE-Step.
 
@@ -49,8 +49,9 @@ def main() -> int:
         # l'appelant, pas une trace Python brute sur stderr uniquement.
         from basic_pitch.inference import predict
         from basic_pitch import ICASSP_2022_MODEL_PATH
-    except ImportError as e:
-        emit_result(False, error=f"basic-pitch not found in this venv: {e}")
+    except Exception as e:  # absent, ou refuse par Smart App Control (ImportError, OSError)
+        # Le serveur essaie alors le Python suivant (ancien environnement, apres un simple git pull).
+        emit_result(False, code="no-basic-pitch", error=f"basic-pitch not found in this venv: {e}")
         return 1
 
     print(f"[basic-pitch] Conversion : {input_path}", file=sys.stderr, flush=True)

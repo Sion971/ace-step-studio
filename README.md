@@ -202,7 +202,7 @@ Covers of imported audio in ACE Music v1 Flash and YuE2 Studio go through **Shee
 |-------------|---------------|
 | **OS** | Linux (developed on Linux Mint / Ubuntu 24.04; Arch Linux also tested, in a container) or Windows 10/11 |
 | **Node.js** | 22 LTS |
-| **Python** | Managed automatically by `uv` — 3.12 on both platforms for the main environment; a second isolated 3.12 environment for stem separation and MIDI conversion (Demucs and basic-pitch) |
+| **Python** | Managed automatically by `uv` — 3.12 on both platforms, one environment for everything (engine, stem separation and MIDI conversion) |
 | **NVIDIA GPU** | **From 2 GB of VRAM** (a GTX 1050 2 GB works: small-card *stream* mode, no language model). 4 GB and up: the 2B Turbo model. **8 GB** runs the XL Turbo model with the 0.6B language model (measured on an RTX 5060 8 GB). More VRAM leaves room for larger language models and longer tracks. See [Which graphics card?](#-which-graphics-card) below. No NVIDIA card at all: a CPU-only mode exists, but it is about 15 times slower than the length of the audio produced |
 | **AMD or Intel GPU** | **Experimental, untested by the maintainer.** AMD through ROCm: Linux (PyTorch for ROCm 7.2) and Windows 11 (AMD's own packages). Intel Arc and Core Ultra chips through XPU: Windows. See [AMD and Intel cards](#-amd-and-intel-cards-experimental-testers-wanted) |
 | **NVIDIA driver (Linux)** | **580 or newer** for the CUDA 13.0 stack (the default for RTX 20-series and newer); **525 or newer** for the older CUDA 12.x stacks; **570 or newer** for any RTX 50-series card. The installer reads `nvidia-smi`, suggests the newest stack your driver allows, and warns before installing if the driver is too old |
@@ -284,7 +284,7 @@ cd ace-step-studio
 ./install.sh
 ```
 
-The installer walks through thirteen steps, all self-checking and safe to re-run:
+The installer walks through twelve steps, all self-checking and safe to re-run:
 
 1. System dependencies (FFmpeg, libsndfile) via apt or pacman (Arch), only if missing
 2. Working directory structure
@@ -292,21 +292,13 @@ The installer walks through thirteen steps, all self-checking and safe to re-run
 4. Build tools
 5. PyTorch, matched to your selected CUDA version — 2.14.1 on the CUDA 13.0 stack, 2.11.0 on the others; the installer first checks that the PyTorch index actually offers that version
 5b. NVIDIA NPP (a `torchcodec` runtime dependency that PyTorch doesn't pull in on its own) — skipped on the CUDA 13.0 stack, which doesn't need it
-6. ACE-Step dependencies, including a real compute-capability check before attempting `flash-attn` — skips it cleanly (falling back to SDPA) rather than burning hours on a build that can't succeed on your hardware. Prebuilt wheels (CUDA 13.0 stack, RTX 50-series) are tested on your GPU after installation and removed if they do not run
-7. `pytorch_wavelets` patch — works around a `pkg_resources` removal in modern `setuptools` that otherwise silently disables the optional DCW sampler correction
+6. ACE-Step dependencies, including a real compute-capability check before attempting `flash-attn` — skips it cleanly (falling back to SDPA) rather than burning hours on a build that can't succeed on your hardware. Prebuilt wheels (CUDA 13.0 stack, RTX 50-series) are tested on your GPU after installation and removed if they do not run. Then the audio tools in the same environment: Demucs (stem separation, on the NVIDIA card when it is free) and basic-pitch (MIDI conversion, without TensorFlow), pinned in `audio-tools-requirements.txt`
+7. `pytorch_wavelets` and `resampy` patches — work around a `pkg_resources` removal in modern `setuptools` that otherwise silently disables the optional DCW sampler correction and breaks the MIDI conversion. Once Demucs and basic-pitch load, the old separate environments (`app/server/demucs-venv`, `app/server/basic-pitch-venv`) are removed
 8. `torchcodec` load verification
 9. Node.js check
 10. npm install (frontend and server)
 11. Frontend build
 12. Database migration (playlist/workspace schema) — idempotent, safe on every reinstall
-13. Isolated audio tools environment for stem separation (Demucs) and MIDI conversion (basic-pitch) — delegates to `app/server/setup-demucs-venv.sh`, which creates `app/server/demucs-venv` with Python 3.12 through `uv` (isolated from ACE-Step's pinned PyTorch/NumPy; no TensorFlow, no Python 3.11) and pre-downloads the 6-stem model so the first separation isn't slow. Skipped on re-runs if both tools already import; an older environment is rebuilt and the old `basic-pitch-venv` removed. If it fails, the rest of the install still completes
-
-To redo that environment on its own at any time:
-
-```bash
-cd app/server
-./setup-demucs-venv.sh
-```
 
 </details>
 
@@ -319,21 +311,20 @@ cd ace-step-studio
 install.bat
 ```
 
-The installer walks through thirteen steps, all self-checking and safe to re-run. It follows the Linux installer — one script, one menu — and replaces the former `install-blackwell-native.bat`:
+The installer walks through twelve steps, all self-checking and safe to re-run. It follows the Linux installer — one script, one menu — and replaces the former `install-blackwell-native.bat`:
 
 1. Working directory structure
 2. GPU detection (`nvidia-smi`: name, VRAM, compute capability, driver) with a suggested menu option — Enter accepts it. RTX 20-series and newer choose between CUDA 13.0 (suggested when your driver allows it) and CUDA 12.8; older cards (Pascal, Volta) use CUDA 12.6; AMD and Intel are pointed to ACE-Step's own scripts. Driver checks run before anything is installed
 3. `uv` install (if missing)
 4. Python 3.12 virtual environment (via `uv`), recreated from scratch on every run
 5. PyTorch, matched to your selected CUDA version — 2.14.1 on the CUDA 13.0 stack, 2.11.0 on the others; the installer first checks that the PyTorch index offers that version for Windows, and afterwards that the CUDA build (not the CPU one) was installed
-6. ACE-Step dependencies, `triton-windows`, and `flash-attn` — on the CUDA 13.0 stack a prebuilt wheel for RTX 30/40/50-series cards (no local compiler needed), tested on your GPU after installation and removed if it does not run; the other stacks use SDPA. With Windows Smart App Control on, it is not downloaded: Windows refuses its unsigned DLL (the stack menu says so)
-7. `pytorch_wavelets` patch — same `pkg_resources` fix as Linux, same reasoning — and the `studio_log_filters.py` message filter (loaded through a `.pth`)
+6. ACE-Step dependencies, `triton-windows`, and `flash-attn` — on the CUDA 13.0 stack a prebuilt wheel for RTX 30/40/50-series cards (no local compiler needed), tested on your GPU after installation and removed if it does not run; the other stacks use SDPA. With Windows Smart App Control on, it is not downloaded: Windows refuses its unsigned DLL (the stack menu says so). Then the audio tools (Demucs and basic-pitch) in the same environment, as on Linux
+7. `pytorch_wavelets` and `resampy` patches — same `pkg_resources` fix as Linux — and the `studio_log_filters.py` message filter (loaded through a `.pth`); the old `.venv-demucs` and `.venv-basicpitch` are removed once Demucs and basic-pitch load
 8. Node.js
 9. npm install (frontend and server)
 10. Frontend build
 11. FFmpeg, downloaded automatically if missing, then a `torchcodec` load check
 12. Database migration (playlist/workspace schema) — idempotent, safe on every reinstall
-13. Isolated audio tools environment (`.venv-demucs`, Python 3.12 through `uv`) for stem separation (Demucs) and MIDI conversion (basic-pitch, without TensorFlow); the old `.venv-basicpitch` is removed once it works
 
 If `torchaudio` fails to load with `Could not find module ... (or one of its dependencies)`, install the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) — a very common missing piece for compiled Python extensions on a fresh Windows install, unrelated to this project specifically.
 

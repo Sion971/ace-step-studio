@@ -406,7 +406,7 @@ Sous Windows : `uv pip install --python .venv\Scripts\python.exe "opentelemetry-
 - Après un simple `git pull`, le serveur utilise encore l'ancien environnement basic-pitch tant qu'il existe (`app/server/src/config/basicPitchPython.ts`, `run.bat`) : la conversion MIDI continue de marcher jusqu'à la réinstallation. `BASIC_PITCH_PYTHON_PATH` reste prioritaire.
 - Contrôle Smart App Control (Windows) : tant que `.venv-basicpitch` existe, `.venv-demucs` n'est contrôlé que pour Demucs (groupe `demucs` de `check-imports.py`), car il peut être l'ancien, sans basic-pitch ; sinon `run.bat` attendrait 20 minutes à chaque lancement. Une fois l'ancien supprimé, le groupe `audiotools` contrôle Demucs, basic-pitch et leurs fichiers natifs (onnxruntime, numba, soundfile, soxr).
 
-Pour refaire l'environnement seul sous Linux : `cd app/server && ./setup-demucs-venv.sh`.
+**Mise à jour (2026-12-13, plus tard).** Cet environnement a été supprimé : Demucs et basic-pitch sont maintenant dans celui du moteur (§69).
 
 <a id="s68"></a>
 ## 68. Séparation de stems sur la carte graphique (Demucs dans le moteur, 2026-12-13)
@@ -424,3 +424,22 @@ Pour refaire l'environnement seul sous Linux : `cd app/server && ./setup-demucs-
 **Limites connues.**
 - Une génération lancée hors de la file du Studio (la page Gradio du moteur) n'attend pas : la séparation se replie alors sur le processeur, mais cette génération peut manquer de mémoire.
 - Une pochette IA en cours ou un entraînement LoRA ne comptent pas comme une génération : une séparation peut prendre environ 0,8 Go sur la carte pendant ce temps, si au moins 1,5 Go y sont libres.
+
+<a id="s69"></a>
+## 69. Un seul environnement Python : Demucs et basic-pitch dans le moteur (2026-12-13)
+
+**Avant.** Deux environnements : celui du moteur, et celui des outils audio (`app/server/demucs-venv`, `.venv-demucs`), avec un PyTorch processeur, Demucs en double (le moteur l'avait déjà pour la carte, §68) et basic-pitch.
+
+**Constat.** Avec les versions exactes du moteur (`python-constraints.txt`, setuptools 84.2.1), les dépendances réelles de basic-pitch se résolvent sans changer aucune version du moteur, sous Windows comme sous Linux. Il y a 23 paquets en plus, dont onnxruntime (74 Mo) et scikit-learn (34 Mo). Un seul obstacle : resampy importe `pkg_resources`, absent depuis setuptools 82, pour un seul appel (`pkg_resources.resource_filename`). basic-pitch l'importe au chargement mais ne s'en sert que pour « sonifier » des notes. Avec la correction, la gamme de test est convertie exactement (8 notes, 3,1 s).
+
+**Correctif.**
+- `install.sh` et `install.bat` installent `audio-tools-requirements.txt` (racine du dépôt) dans le moteur, avec `--no-deps` : 23 paquets figés, plus `basic-pitch==0.4.0`.
+- L'étape 7 applique `patch-resampy.py` (même principe que `patch-pytorch-wavelets.py` : fichier trouvé sans importer resampy, idempotent).
+- Les installateurs passent de 13 à 12 étapes.
+- Une fois que le moteur charge les deux outils, les anciens environnements sont supprimés : `app/server/demucs-venv`, `app/server/basic-pitch-venv`, `.venv-demucs`, `.venv-basicpitch`.
+- Après un simple `git pull`, le serveur essaie le moteur, puis les anciens environnements tant qu'ils existent. `basic_pitch_convert.py` répond `no-basic-pitch` quand il ne peut pas importer basic-pitch.
+- Windows : un groupe `tools` de `check-imports.py` charge Demucs, basic-pitch et leurs fichiers natifs (lameenc, sphn, onnxruntime, scikit-learn, soxr), dans le contrôle final d'`install.bat` et l'attente de `run.bat`. Seul un refus de Smart App Control y fait attendre : un paquet absent ou un resampy non corrigé est seulement signalé (`[tools] indisponible : ...`), sinon une installation facultative ratée ferait attendre 20 minutes à chaque lancement.
+- Sous Windows, les anciens environnements sont supprimés après le contrôle final (juste après l'installation, Smart App Control refuse souvent encore les nouveaux fichiers natifs). Sous Linux, à l'étape 7.
+- Le modèle de Demucs n'est plus téléchargé pendant l'installation : il l'est à la première séparation, s'il n'est pas déjà dans `models/`.
+
+**Si la conversion MIDI échoue avec `pkg_resources`.** `patch-resampy.py` n'a pas pu corriger le fichier, par exemple parce qu'une autre version de resampy est installée. Relancer `.venv/bin/python patch-resampy.py` (ou `.venv\Scripts\python.exe patch-resampy.py` sous Windows) : le script dit ce qu'il trouve.

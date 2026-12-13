@@ -2,8 +2,6 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { loadJwtSecret } from './jwt-secret.js';
-import { basicPitchPython } from './basicPitchPython.js';
-import { existsSync } from 'fs';
 
 dotenv.config();
 
@@ -33,12 +31,12 @@ export const config = {
     backoffMax: 15_000,          // 15 seconds max
   },
 
-  // Conversion audio -> MIDI (basic-pitch, Spotify), dans l'environnement des outils audio
-  // (celui de Demucs : Python 3.12, sans TensorFlow), distinct du venv ACE-Step. L'ancien
-  // basic-pitch-venv reste utilise tant qu'il existe (voir basicPitchPython.ts). Un appel
-  // ponctuel par conversion, pas de processus persistant.
+  // Conversion audio -> MIDI (basic-pitch, Spotify), dans l'environnement du moteur
+  // (pipeline.pythonPath), sans TensorFlow. Apres un simple git pull, les anciens
+  // environnements sont essayes ensuite (voir basicPitchPython.ts et routes/midi.ts).
+  // Un appel ponctuel par conversion, pas de processus persistant.
   basicPitch: {
-    pythonPath: basicPitchPython(path.join(__dirname, '../..'), process.env.BASIC_PITCH_PYTHON_PATH, existsSync),
+    serverDir: path.join(__dirname, '../..'),
     scriptPath: path.join(__dirname, '../../scripts/basic_pitch_convert.py'),
     // Timeout genereux mais fini : ONNX sur CPU pour un stem de quelques
     // minutes devrait prendre quelques secondes, pas les dizaines de
@@ -47,9 +45,9 @@ export const config = {
     // proprement que bloquer indefiniment.
     timeoutMs: 120_000,
   },
-  // Separation de stems (Demucs, Meta AI). Essayee d'abord avec le Python du moteur
-  // (pipeline.pythonPath : carte NVIDIA si elle est libre, voir services/stem-card.ts), puis
-  // avec celui-ci, l'environnement des outils audio (processeur), partage avec basic-pitch. Remplace la
+  // Separation de stems (Demucs, Meta AI), avec le Python du moteur (pipeline.pythonPath :
+  // carte NVIDIA si elle est libre, voir services/stem-card.ts). Celui-ci, l'ancien
+  // environnement des outils audio, n'est essaye qu'apres un simple git pull. Remplace la
   // separation precedente, cote navigateur uniquement (demucs-web/, WASM) :
   // fonctionnelle mais plafonnee par la RAM du poste client, en particulier
   // pour le mode 6 stems. L'inference Python native cote serveur n'a pas

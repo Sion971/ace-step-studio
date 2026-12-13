@@ -84,7 +84,7 @@ class ConstraintsUseTests(unittest.TestCase):
         self.assertLess(set_at, text.index("uv pip install hatchling"))
         unset_at = text.index("unset UV_CONSTRAINT")
         self.assertLess(text.index('uv pip install "transformers'), unset_at)
-        self.assertLess(unset_at, text.index("[13/13]"))  # the audio tools venv pins its own numpy and setuptools
+        self.assertLess(unset_at, text.index("[8/12]"))  # lifted for the rest of the install
 
     def test_install_bat_applies_them_to_the_main_venv_only(self):
         text = (ROOT / "install.bat").read_text(encoding="utf-8")
@@ -93,7 +93,7 @@ class ConstraintsUseTests(unittest.TestCase):
         self.assertLess(set_at, text.index("uv pip install hatchling"))
         unset_at = text.index('set "UV_CONSTRAINT="')
         self.assertLess(text.index('uv pip install "transformers'), unset_at)
-        self.assertLess(unset_at, text.index("[13/13]"))
+        self.assertLess(unset_at, text.index("[8/12]"))
 
     def test_the_ci_installs_with_them(self):
         text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")

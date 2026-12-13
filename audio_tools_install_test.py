@@ -1,14 +1,14 @@
-"""Checks on the audio tools environment (Demucs + basic-pitch, Python 3.12, no TensorFlow).
+"""Checks on the audio tools (Demucs and basic-pitch), installed in the engine's environment.
 
 Run: python3 -m unittest audio_tools_install_test
 """
+import importlib.util
 import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-SETUP = ROOT / "app/server/setup-demucs-venv.sh"
-REQS = ROOT / "app/server/audio-tools-requirements.txt"
+REQS = ROOT / "audio-tools-requirements.txt"
 
 
 def read(path):
@@ -30,145 +30,149 @@ def pins(text):
     return out
 
 
+def constraint_names():
+    return set(pins(read(ROOT / "python-constraints.txt")))
+
+
 class RequirementsTests(unittest.TestCase):
-    def test_shared_list_pins_demucs_and_basic_pitch_dependencies(self):
+    def test_every_package_is_pinned_and_basic_pitch_is_there(self):
         p = pins(read(REQS))
+        self.assertTrue(all("==" in line for line in p.values()), p)
+        self.assertEqual(p["basic-pitch"], "basic-pitch==0.4.0")
         self.assertEqual(p["demucs"], "demucs==4.1.0")
-        self.assertEqual(p["numpy"], "numpy==2.4.6")
         self.assertEqual(p["onnxruntime"], "onnxruntime==1.32.0")
         self.assertEqual(p["resampy"], "resampy==0.4.2")
-        self.assertEqual(p["setuptools"], "setuptools<81")
-        for name in ("librosa", "pretty-midi", "mir-eval", "scipy"):
-            self.assertIn("==", p[name])
-        # basic-pitch itself goes in with --no-deps, and never TensorFlow.
-        self.assertNotIn("basic-pitch", p)
-        self.assertNotIn("tensorflow", code(read(REQS)).lower())
 
+    def test_nothing_the_engine_already_pins_and_never_tensorflow_or_torch(self):
+        p = pins(read(REQS))
+        self.assertEqual(set(p) & constraint_names(), set())
+        for name in ("torch", "numpy", "setuptools", "tensorflow"):
+            self.assertNotIn(name, p)
 
-class LinuxTests(unittest.TestCase):
-    def test_no_python_311_deadsnakes_or_tensorflow(self):
-        for path in (ROOT / "install.sh", SETUP):
-            text = code(read(path)).lower()
-            for word in ("python3.11", "deadsnakes", "tensorflow", "3.11"):
-                self.assertNotIn(word, text, f"{word} in {path.name}")
-
-    def test_setup_script_builds_python_312_with_uv(self):
-        text = read(SETUP)
-        self.assertIn('uv venv --python 3.12 "$VENV_DIR"', text)
-        self.assertIn("audio-tools-requirements.txt", text)
-        self.assertRegex(text, r'uv pip install --python "\$PY" --no-deps "basic-pitch==0\.4\.0"')
-        self.assertIn("from basic_pitch.inference import predict", text)
-        self.assertIn("import demucs.api", text)
-
-    def test_old_basic_pitch_setup_script_is_gone(self):
+    def test_the_old_audio_tools_environment_is_gone(self):
+        self.assertFalse((ROOT / "app/server/setup-demucs-venv.sh").exists())
+        self.assertFalse((ROOT / "app/server/audio-tools-requirements.txt").exists())
         self.assertFalse((ROOT / "app/server/setup-basic-pitch-venv.sh").exists())
 
-    def test_install_sh_reuses_the_environment_only_if_both_tools_import(self):
-        text = read(ROOT / "install.sh")
-        start = text.index('DEMUCS_VENV="app/server/demucs-venv"')
-        block = text[start:text.index("cuda_version.txt", start)]
-        reuse = block[:block.index("else")]
-        self.assertIn("import demucs.api", reuse)
-        self.assertIn("from basic_pitch.inference import predict", reuse)
 
-    def test_install_sh_deletes_the_old_environment_only_after_success(self):
+class InstallerTests(unittest.TestCase):
+    LINE = "uv pip install --no-deps -r audio-tools-requirements.txt"
+
+    def test_install_sh_adds_the_tools_to_the_engine_after_whisper(self):
         text = read(ROOT / "install.sh")
-        setup_at = text.index("bash app/server/setup-demucs-venv.sh")
-        rm_at = text.index('rm -rf "app/server/basic-pitch-venv"')
-        self.assertLess(setup_at, rm_at)
-        check = text[setup_at:rm_at]
+        self.assertIn(self.LINE, text)
+        self.assertLess(text.index("uv pip install openai-whisper"), text.index(self.LINE))
+        self.assertLess(text.index(self.LINE), text.index("unset UV_CONSTRAINT"))
+
+    def test_install_bat_adds_the_tools_to_the_engine_after_whisper(self):
+        text = read(ROOT / "install.bat")
+        self.assertIn(self.LINE, text)
+        self.assertLess(text.index("uv pip install openai-whisper"), text.index(self.LINE))
+        self.assertLess(text.index(self.LINE), text.index('set "UV_CONSTRAINT="'))
+
+    def test_both_patch_resampy_after_installing_it(self):
+        for name, python in (("install.sh", ".venv/bin/python patch-resampy.py"), ("install.bat", ".venv\\Scripts\\python.exe patch-resampy.py")):
+            text = read(ROOT / name)
+            self.assertIn(python, text, name)
+            self.assertLess(text.index(self.LINE), text.index(python), name)
+
+    def test_no_separate_environment_any_more(self):
+        for name in ("install.sh", "install.bat"):
+            text = code(read(ROOT / name), "rem" if name.endswith(".bat") else "#").lower()
+            for word in ("setup-demucs-venv", "uv venv --python 3.12 .venv-demucs", "python3.11", "deadsnakes", "tensorflow", "basic-pitch[onnx]"):
+                self.assertNotIn(word, text, f"{word} in {name}")
+
+    def test_install_sh_removes_the_old_environments_only_once_the_engine_has_both_tools(self):
+        text = read(ROOT / "install.sh")
+        check_at = text.index('.venv/bin/python -c "$AUDIO_TOOLS_CHECK"')
+        for old in ('rm -rf "app/server/demucs-venv"', 'rm -rf "app/server/basic-pitch-venv"'):
+            self.assertLess(check_at, text.index(old))
+        check = text[text.index('AUDIO_TOOLS_CHECK="'):check_at]
+        self.assertIn("import demucs.api", check)
         self.assertIn("from basic_pitch.inference import predict", check)
 
-    def test_install_sh_has_13_steps(self):
-        labels = re.findall(r"\[\d+b?/(\d+)\]", read(ROOT / "install.sh"))
-        self.assertTrue(labels)
-        self.assertEqual(set(labels), {"13"})
+    def test_install_bat_removes_the_old_environments_only_once_the_engine_has_both_tools(self):
+        text = read(ROOT / "install.bat")
+        check = '.venv\\Scripts\\python.exe -c "import demucs.api; import basic_pitch.inference"'
+        check_at = text.index(check)
+        for old in ('rmdir /s /q ".venv-demucs"', 'rmdir /s /q ".venv-basicpitch"'):
+            self.assertLess(check_at, text.index(old))
+        between = text[check_at:text.index('rmdir /s /q ".venv-demucs"')]
+        self.assertIn("if errorlevel 1 goto", between)
 
-
-class WindowsTests(unittest.TestCase):
-    def setUp(self):
-        self.bat = read(ROOT / "install.bat")
-        start = self.bat.index("[13/13]")
-        self.step = self.bat[start:self.bat.index("\n:demucs_done\n", start)]
-
-    def test_no_python_311_anywhere_and_one_audio_tools_step(self):
-        text = code(self.bat, "rem")
-        self.assertNotIn("--python 3.11", text)
-        self.assertNotIn('"demucs==4.1.0"', code(self.step, "rem"))  # the audio tools step takes it from the shared list
-        self.assertEqual(text.count("uv venv --python 3.12 .venv-demucs"), 1)
-
-    def test_no_python_311_or_tensorflow_in_the_step(self):
-        text = code(self.step, "rem").lower()
-        for word in ("3.11", "tensorflow", ".venv-basicpitch\\scripts\\python.exe -c", "basic-pitch[onnx]"):
-            self.assertNotIn(word, text)
-
-    def test_builds_python_312_from_the_shared_list(self):
-        self.assertIn("uv venv --python 3.12 .venv-demucs", self.step)
-        self.assertIn("-r app\\server\\audio-tools-requirements.txt", self.step)
-        self.assertIn('--no-deps "basic-pitch==0.4.0"', self.step)
-        self.assertIn('"torch==2.14.1"', self.step)
-
-    def test_reuses_the_environment_only_if_both_tools_import(self):
-        reuse = self.step[:self.step.index("\n:dm_recreate\n")]
-        self.assertIn("import demucs.api", reuse)
-        self.assertIn("basic_pitch.inference", reuse)
-
-    def test_deletes_the_old_environment_after_success(self):
-        ok_at = self.step.index("\n:dm_ok\n")
-        self.assertIn('rmdir /s /q ".venv-basicpitch"', self.step[ok_at:])
-        self.assertNotIn(".venv-basicpitch", self.step[:ok_at])
-
-    def test_has_13_steps(self):
-        labels = re.findall(r"\[\d+b?/(\d+)\]", self.bat)
-        self.assertTrue(labels)
-        self.assertEqual(set(labels), {"13"})
-
-    def test_run_bat_uses_the_old_environment_only_while_it_exists(self):
-        text = read(ROOT / "run.bat")
-        self.assertIn('if exist "%SCRIPT_DIR%.venv-basicpitch\\Scripts\\python.exe" set "BASIC_PITCH_PYTHON_PATH=%SCRIPT_DIR%.venv-basicpitch\\Scripts\\python.exe"', text)
-        self.assertIn('set "BASIC_PITCH_PYTHON_PATH=%SCRIPT_DIR%.venv-demucs\\Scripts\\python.exe"', text)
-        self.assertLess(text.index('.venv-demucs\\Scripts\\python.exe"\n'), text.index('if exist "%SCRIPT_DIR%.venv-basicpitch'))
+    def test_both_have_12_steps(self):
+        for name in ("install.sh", "install.bat"):
+            labels = re.findall(r"\[\d+b?/(\d+)\]", read(ROOT / name))
+            self.assertTrue(labels, name)
+            self.assertEqual(set(labels), {"12"}, name)
 
 
 class CheckImportsTests(unittest.TestCase):
+    TOOLS = ("demucs.api", "lameenc", "sphn", "onnxruntime", "sklearn", "soxr", "resampy", "basic_pitch.inference")
+
     def groups(self):
-        import importlib.util
         spec = importlib.util.spec_from_file_location("check_imports", ROOT / "check-imports.py")
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         return {k: [m for m, _ in v] for k, v in mod.MODULES.items()}
 
-    def test_audiotools_group_loads_demucs_basic_pitch_and_their_native_modules(self):
-        names = self.groups()["audiotools"]
-        for m in ("demucs.api", "onnxruntime", "numba", "resampy", "soundfile", "soxr", "basic_pitch.inference"):
-            self.assertIn(m, names)
+    def test_the_audio_tools_have_their_own_group_not_the_engine_one(self):
+        # Their install is optional: a missing package must never make the engine's check fail.
+        groups = self.groups()
+        for m in self.TOOLS:
+            self.assertIn(m, groups["tools"])
+            self.assertNotIn(m, groups["main"])
 
-    def test_demucs_group_stays_as_before_for_an_old_environment(self):
-        # An old .venv-demucs (Python 3.11) has no basic-pitch: checking it for basic-pitch would never pass,
-        # and run.bat would wait 20 minutes at every launch (sac_pending.txt).
-        self.assertNotIn("basic_pitch.inference", self.groups()["demucs"])
+    def run_tools(self, tmp, fakes):
+        import subprocess, sys  # noqa: E401
+        for name, body in fakes.items():
+            (Path(tmp) / f"{name}.py").write_text(body)
+        return subprocess.run([sys.executable, str(ROOT / "check-imports.py"), "tools"], capture_output=True, text=True,
+                              env={"PYTHONPATH": str(tmp), "PATH": ""})
 
-    def test_launchers_check_the_new_group_only_once_the_old_environment_is_gone(self):
-        for name, prefix in (("install.bat", ""), ("run.bat", "%SCRIPT_DIR%")):
-            text = read(ROOT / name)
-            old = f'if exist "{prefix}.venv-basicpitch\\Scripts\\python.exe" ('
-            at = text.index(old, text.index(" main 2>nul"))
-            block = text[at:at + 900]
-            self.assertIn("check-imports.py\" demucs" if prefix else "check-imports.py demucs", block, name)
-            self.assertIn("check-imports.py\" audiotools" if prefix else "check-imports.py audiotools", block, name)
-            self.assertLess(block.index("demucs 2>nul"), block.index("audiotools 2>nul"), name)
+    def test_missing_or_broken_tools_do_not_make_anyone_wait(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.run_tools(tmp, {"resampy": "raise ModuleNotFoundError(\"No module named 'pkg_resources'\", name='pkg_resources')\n"})
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("indisponible", proc.stdout.lower())
+
+    def test_a_smart_app_control_refusal_of_a_tool_still_waits(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.run_tools(tmp, {"lameenc": "raise ImportError('DLL load failed: Une strategie de controle d application a bloque ce fichier')\n"})
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("Smart App Control", proc.stdout)
+
+    def test_install_and_run_check_the_tools_group_with_the_engine_python(self):
+        self.assertIn(".venv\\Scripts\\python.exe check-imports.py tools", read(ROOT / "install.bat"))
+        self.assertIn('"%PYTHON_PATH%" "%SCRIPT_DIR%check-imports.py" tools', read(ROOT / "run.bat"))
+
+
+class OldEnvironmentsTests(unittest.TestCase):
+    def test_install_bat_removes_them_after_the_final_check(self):
+        text = read(ROOT / "install.bat")
+        self.assertLess(text.index(":sac_done"), text.index('rmdir /s /q ".venv-demucs"'))
+
+    def test_install_bat_warns_when_resampy_cannot_be_fixed(self):
+        text = read(ROOT / "install.bat")
+        at = text.index("patch-resampy.py")
+        self.assertIn("if errorlevel 1 echo", text[at:at + 400])
+
+    def test_run_bat_points_to_the_old_environments_only_while_they_exist(self):
+        text = read(ROOT / "run.bat")
+        self.assertIn('if exist "%SCRIPT_DIR%.venv-demucs\\Scripts\\python.exe" set "DEMUCS_PYTHON_PATH=', text)
+        self.assertNotIn('\nset "DEMUCS_PYTHON_PATH=', text)
 
 
 class FfprobeTests(unittest.TestCase):
     """ffprobe only reads song lengths; refused by Smart App Control, the server reads them with Python.
     Waiting for it made install.bat retry for 6 minutes and run.bat for up to 20, for nothing."""
 
-    def ffprobe_block(self, text):
-        at = text.index('ffprobe.exe" (') if '"%SCRIPT_DIR%ffmpeg\\ffprobe.exe" (' in text else text.index('if exist "ffmpeg\\ffprobe.exe" (')
-        return text[at:text.index("\n)\n", at)]
-
     def test_install_bat_reports_ffprobe_without_waiting(self):
-        block = self.ffprobe_block(read(ROOT / "install.bat"))
+        text = read(ROOT / "install.bat")
+        at = text.index('if exist "ffmpeg\\ffprobe.exe" (')
+        block = text[at:text.index("\n)\n", at)]
         self.assertNotIn("SAC_BAD", block)
         self.assertIn("[ffprobe]", block)
 
@@ -177,25 +181,6 @@ class FfprobeTests(unittest.TestCase):
         start = text.index("\n:sac_wait\n")
         loop = text[start:text.index("\n:sac_wait_giveup\n", start)]
         self.assertNotIn("ffprobe.exe", loop)
-
-
-class EngineDemucsTests(unittest.TestCase):
-    """Demucs in the engine's environment (PyTorch with CUDA): stem separation on the card."""
-    PACKAGES = '"demucs==4.1.0" "julius==0.2.8" "lameenc==1.9.0" "sphn==0.2.1"'
-
-    def test_install_sh_adds_demucs_to_the_engine_after_whisper(self):
-        text = read(ROOT / "install.sh")
-        line = f"uv pip install --no-deps {self.PACKAGES}"
-        self.assertIn(line, text)
-        self.assertLess(text.index("uv pip install openai-whisper"), text.index(line))
-        self.assertLess(text.index(line), text.index("unset UV_CONSTRAINT"))
-
-    def test_install_bat_adds_demucs_to_the_engine_after_whisper(self):
-        text = read(ROOT / "install.bat")
-        line = f"uv pip install --no-deps {self.PACKAGES}"
-        self.assertIn(line, text)
-        self.assertLess(text.index("uv pip install openai-whisper"), text.index(line))
-        self.assertLess(text.index(line), text.index('set "UV_CONSTRAINT="'))
 
 
 if __name__ == "__main__":

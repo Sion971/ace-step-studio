@@ -115,7 +115,7 @@ def test_install_sh_amd_option():
     assert 'PT_STACK="rocm7.2"' in install
     # Nothing NVIDIA-only for AMD: no CUDA Triton, no NPP, no torchcodec, no flash-attn detection.
     assert '[ "$CUDA_VERSION" != "rocm" ]; then\n    uv pip install "triton' in install
-    assert '"$CUDA_VERSION" != "rocm" ]; then\n    echo "[5b/13] NVIDIA NPP' in install
+    assert '"$CUDA_VERSION" != "rocm" ]; then\n    echo "[5b/12] NVIDIA NPP' in install
     rocm_torch = install[install.index('elif [ "$CUDA_VERSION" = "rocm" ]; then\n    # Pas de torchcodec'):]
     rocm_torch = rocm_torch[:rocm_torch.index("\nelif")]
     command = rocm_torch[rocm_torch.index(".venv/bin/python -m pip install"):]

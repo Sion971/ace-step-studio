@@ -1,8 +1,8 @@
 // routes/midi.ts
 //
-// Conversion audio -> MIDI via basic-pitch, dans l'environnement Python des
-// outils audio, partage avec Demucs (voir config.basicPitch, distinct de
-// config.pipeline qui gere ACE-Step lui-meme). Appel PONCTUEL — spawn, attente, resultat, fin — pas de
+// Conversion audio -> MIDI via basic-pitch, avec le Python du moteur, puis les
+// anciens environnements s'ils existent encore (mise a jour par simple git pull :
+// voir config/basicPitchPython.ts). Appel PONCTUEL — spawn, attente, resultat, fin — pas de
 // processus persistant a gerer contrairement a pipeline-manager.ts.
 //
 // Remplace la tentative precedente (conversion dans le navigateur via
@@ -18,6 +18,7 @@ import { existsSync, mkdtempSync, rmSync } from 'fs';
 import path from 'path';
 import os from 'os';
 import { config } from '../config/index.js';
+import { basicPitchPythons, convertWithFallback, type ConvertResult } from '../config/basicPitchPython.js';
 
 const router = Router();
 
@@ -30,29 +31,12 @@ const router = Router();
 // de ~10 minutes, largement au-dela de ce que produit une generation.
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 250 * 1024 * 1024 } });
 
-interface ConvertResult {
-  success: boolean;
-  noteCount?: number;
-  elapsedSeconds?: number;
-  outputPath?: string;
-  warning?: string;
-  error?: string;
-}
-
 /** Lance le script Python dans le venv isole, avec timeout. Retourne le
  *  JSON qu'il ecrit sur stdout (voir basic_pitch_convert.py — contrat
  *  strict, une seule ligne JSON, jamais du texte libre). */
-function runConversion(inputPath: string, outputPath: string): Promise<ConvertResult> {
+function runConversion(python: string, inputPath: string, outputPath: string): Promise<ConvertResult> {
   return new Promise((resolve, reject) => {
-    if (!existsSync(config.basicPitch.pythonPath)) {
-      reject(new Error(
-        `basic-pitch environment not found: ${config.basicPitch.pythonPath}. ` +
-        `Run install.sh (or app/server/setup-demucs-venv.sh) before using this feature.`
-      ));
-      return;
-    }
-
-    const proc = spawn(config.basicPitch.pythonPath, [config.basicPitch.scriptPath, inputPath, outputPath], {
+    const proc = spawn(python, [config.basicPitch.scriptPath, inputPath, outputPath], {
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -74,7 +58,8 @@ function runConversion(inputPath: string, outputPath: string): Promise<ConvertRe
       try {
         resolve(JSON.parse(line) as ConvertResult);
       } catch {
-        reject(new Error(`Unexpected output from the conversion script: ${stdout.slice(0, 500)}`));
+        // Fin sans la ligne JSON (plantage) : l'environnement suivant est essaye.
+        resolve({ success: false, code: 'no-output', error: `Unexpected output from the conversion script: ${stdout.slice(0, 500)}` });
       }
     });
 
@@ -101,7 +86,11 @@ router.post('/convert', upload.single('audio'), async (req: Request, res: Respon
     const fs = await import('fs/promises');
     await fs.writeFile(inputPath, req.file.buffer);
 
-    const result = await runConversion(inputPath, outputPath);
+    const pythons = basicPitchPythons(config.basicPitch.serverDir, config.pipeline.pythonPath, process.env.BASIC_PITCH_PYTHON_PATH, existsSync);
+    const result = await convertWithFallback(pythons, (python) => runConversion(python, inputPath, outputPath));
+    if (result.code === 'no-basic-pitch') {
+      result.error = `basic-pitch could not be loaded (${result.error ?? 'import failed'}). Run install.sh (or install.bat) again.`;
+    }
 
     if (!result.success) {
       res.status(500).json({ error: result.error || 'Conversion failed, unknown reason.' });

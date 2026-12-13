@@ -51,3 +51,13 @@ def test_still_one_json_line_and_its_own_progress(tmp_path):
     result = json.loads(proc.stdout.strip().splitlines()[-1])
     assert result["success"] is True and result["noteCount"] == 0
     assert "[basic-pitch] Conversion" in proc.stderr
+
+
+def test_without_basic_pitch_the_answer_is_no_basic_pitch(tmp_path):
+    # The engine's Python before a reinstall: the server then tries the old environment.
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), str(tmp_path / "in.wav"), str(tmp_path / "out.mid")],
+        capture_output=True, text=True, env={"PYTHONPATH": str(tmp_path), "PATH": ""},
+    )
+    result = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert result["success"] is False and result["code"] == "no-basic-pitch"

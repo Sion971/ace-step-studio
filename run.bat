@@ -215,11 +215,11 @@ set "ACESTEP_PATH=%SCRIPT_DIR%ACE-Step-1.5"
 REM Smart App Control peut refuser un fichier natif pendant plusieurs minutes ^(TROUBLESHOOTING.md, section 46^) :
 REM on laisse le gestionnaire relancer le moteur plus longtemps avant d'abandonner ^(10 par defaut, environ 2 min 30^).
 if not defined PIPELINE_MAX_RESTARTS set "PIPELINE_MAX_RESTARTS=40"
-REM Python de l'environnement des outils audio ^(separation de stems et conversion MIDI^), cree par install.bat.
-REM Sans ces variables, le serveur cherche des chemins Linux ^(bin/python3^) et ne trouve rien sous Windows.
-REM L'ancien .venv-basicpitch reste utilise tant qu'il existe ^(mise a jour sans relancer install.bat^).
-set "DEMUCS_PYTHON_PATH=%SCRIPT_DIR%.venv-demucs\Scripts\python.exe"
-set "BASIC_PITCH_PYTHON_PATH=%SCRIPT_DIR%.venv-demucs\Scripts\python.exe"
+REM Separation de stems et conversion MIDI : avec le Python du moteur ^(PYTHON_PATH^). Les anciens environnements
+REM ^(.venv-demucs, .venv-basicpitch^) ne servent qu'en secours, tant qu'ils existent ^(mise a jour sans relancer install.bat^).
+REM Sans ces variables, le serveur chercherait des chemins Linux ^(bin/python3^) et ne les trouverait pas sous Windows.
+if exist "%SCRIPT_DIR%.venv-demucs\Scripts\python.exe" set "DEMUCS_PYTHON_PATH=%SCRIPT_DIR%.venv-demucs\Scripts\python.exe"
+if exist "%SCRIPT_DIR%.venv-demucs\Scripts\python.exe" set "BASIC_PITCH_PYTHON_PATH=%SCRIPT_DIR%.venv-demucs\Scripts\python.exe"
 if exist "%SCRIPT_DIR%.venv-basicpitch\Scripts\python.exe" set "BASIC_PITCH_PYTHON_PATH=%SCRIPT_DIR%.venv-basicpitch\Scripts\python.exe"
 REM Profil materiel ^(install.bat, ou ici s'il manque^) : modele par defaut selon la VRAM, comme run.sh.
 REM Priorites : DEFAULT_MODEL deja defini, puis ACE-Step-1.5\.env ^(lu plus bas^), puis le profil, puis l'ancien defaut.
@@ -370,6 +370,8 @@ echo Windows verifie encore certains fichiers de l'installation ^(Smart App Cont
 :sac_wait
 set "SAC_BAD=0"
 "%PYTHON_PATH%" "%SCRIPT_DIR%check-imports.py" main 2>nul
+if errorlevel 1 set "SAC_BAD=1"
+"%PYTHON_PATH%" "%SCRIPT_DIR%check-imports.py" tools 2>nul
 if errorlevel 1 set "SAC_BAD=1"
 REM Ancien .venv-basicpitch encore la : .venv-demucs est peut-etre l'ancien ^(sans basic-pitch^), on n'y
 REM controle que Demucs. Sinon, Demucs et basic-pitch ensemble ^(groupe audiotools^).
