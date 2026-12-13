@@ -427,6 +427,9 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                                                     {song.generationParams?.taskType === 'repaint' ? 'Repaint' : t('cover')}
                                                     <span className="ml-1 text-zinc-400">
                                                         · {t('audioCoverStrength') || 'influence'} {Math.round((song.generationParams?.audioCoverStrength ?? 1) * 100)}%
+                                                        {/* Songs made before the fidelity was saved have none: nothing shown for them. */}
+                                                        {song.generationParams?.taskType !== 'repaint' && typeof song.generationParams?.coverNoiseStrength === 'number' &&
+                                                            ` · ${t('coverNoiseStrength')} ${Math.round(song.generationParams.coverNoiseStrength * 100)}%`}
                                                         {song.generationParams?.taskType === 'repaint' && (
                                                             <>
                                                                 {song.generationParams?.repaintStrength !== undefined && ` · ${t('strength') || 'force'} ${Math.round((song.generationParams.repaintStrength ?? 0.5) * 100)}%`}
