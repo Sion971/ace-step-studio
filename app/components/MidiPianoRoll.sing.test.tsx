@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Midi } from '@tonejs/midi';
 import { I18nProvider } from '../context/I18nContext';
 import { en } from '../i18n/en';
 import { MelodyError } from '../services/melodyRender';
@@ -9,7 +10,6 @@ import { MidiPianoRoll } from './MidiPianoRoll';
 import { SING_MELODY_EVENT } from './singMelody';
 
 vi.mock('tone', () => ({ Transport: { stop: () => {}, cancel: () => {}, seconds: 0 }, start: async () => {}, PolySynth: class {}, Synth: class {}, Part: class {} }));
-vi.mock('@tonejs/midi', () => ({ Midi: class { tracks = [{ notes: [{ midi: 60, time: 0, duration: 1 }] }]; duration = 1; } }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' }, token: 'tok' }) }));
 vi.mock('../services/melodyRender', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../services/melodyRender')>()), melodyFile: vi.fn(),
@@ -31,7 +31,10 @@ describe('Sing this melody', () => {
 
   beforeEach(async () => {
     localStorage.setItem('language', 'en');
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['MThd']))));
+    // A real one-note MIDI: the roll writes the notes back with @tonejs/midi before singing them.
+    const song = new Midi();
+    song.addTrack().addNote({ midi: 60, time: 0, duration: 1 });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob([song.toArray()]))));
     vi.mocked(melodyFile).mockReset();
     vi.mocked(uploadMelody).mockReset();
     onClose.mockReset();

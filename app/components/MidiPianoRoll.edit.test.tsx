@@ -1,0 +1,153 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Midi } from '@tonejs/midi';
+import { I18nProvider } from '../context/I18nContext';
+import { en } from '../i18n/en';
+import { MidiPianoRoll } from './MidiPianoRoll';
+import { initialView, pitchToY, rowHeight, timeToX } from './pianoRollView';
+
+vi.mock('tone', () => {
+  class PolySynth { toDestination() { return this; } triggerAttackRelease() {} }
+  return {
+    Transport: { stop: () => {}, cancel: () => {}, start: () => {}, seconds: 0 }, start: async () => {},
+    PolySynth, Synth: class {}, Part: class { start() { return this; } stop() {} dispose() {} loop = false },
+    Frequency: () => ({ toFrequency: () => 440 }),
+  };
+});
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' }, token: 'tok' }) }));
+vi.mock('./singMelody', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./singMelody')>()), uploadMelody: vi.fn(async () => ({ id: 't', audio_url: '/a', filename: 'a.wav' })),
+}));
+const renderSpy = vi.fn(async () => new Float32Array(4));
+vi.mock('../services/melodyRender', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../services/melodyRender')>();
+  // The real melodyFile (its errors included), with the audio rendering replaced: no Web Audio in happy-dom.
+  return { ...real, melodyFile: vi.fn((m: Midi, name: string, suffix: string) => real.melodyFile(m, name, suffix, renderSpy)) };
+});
+const { melodyFile } = await import('../services/melodyRender');
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// The roll the tests open: 60 at 0 s, a 30 ms blip of 62 at 1 s, 64 at 2 s. Pitch range shown: 48..76.
+function songBytes(): ArrayBuffer {
+  const midi = new Midi();
+  const track = midi.addTrack();
+  track.addNote({ midi: 60, time: 0, duration: 0.5 });
+  track.addNote({ midi: 62, time: 1, duration: 0.03 });
+  track.addNote({ midi: 64, time: 2, duration: 0.5 });
+  return midi.toArray().buffer as ArrayBuffer;
+}
+const view = initialView(1000, 400, [48, 76]);
+const centreOf = (midi: number, time: number, duration: number) => ({
+  x: timeToX(view, time + duration / 2), y: pitchToY(view, midi) + rowHeight(view) / 2,
+});
+
+describe('editing in the piano roll', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const roll = () => container.querySelector('[data-testid="piano-roll"]') as HTMLElement;
+  const text = () => container.textContent ?? '';
+  const button = (label: string) => [...container.querySelectorAll('button')].find(b => b.textContent?.includes(label) || b.title === label)!;
+  const pointer = (type: string, x: number, y: number) =>
+    act(() => { roll().dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1, button: 0 })); });
+  const key = (target: HTMLElement, k: string, mods: KeyboardEventInit = {}) =>
+    act(() => { target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...mods })); });
+
+  beforeEach(async () => {
+    localStorage.setItem('language', 'en');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob([songBytes()]))));
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      { left: 0, top: 0, width: 1000, height: 400, right: 1000, bottom: 400, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+    vi.mocked(melodyFile).mockClear();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => { root.render(<I18nProvider><MidiPianoRoll audioUrl="/a.flac" stemName="vocals" onClose={() => {}} /></I18nProvider>); });
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('Clean removes the debris and Undo brings it back', () => {
+    expect(text()).toContain('3 notes');
+    act(() => { button(en.pianoRollClean).click(); });
+    expect(text()).toContain('2 notes');
+    key(roll(), 'z', { ctrlKey: true });
+    expect(text()).toContain('3 notes');
+  });
+
+  it('a vertical drag changes the pitch, and Sing uses the edited notes', async () => {
+    const c = centreOf(60, 0, 0.5);
+    pointer('pointerdown', c.x, c.y);
+    pointer('pointermove', c.x, c.y - 3 * rowHeight(view));
+    pointer('pointerup', c.x, c.y - 3 * rowHeight(view));
+    await act(async () => { button(en.singThisMelody).click(); });
+    const sung = vi.mocked(melodyFile).mock.calls[0][0] as Midi;
+    expect(sung.tracks.flatMap(tr => tr.notes).map(n => n.midi).sort()).toEqual([62, 63, 64]);
+  });
+
+  it('Delete removes the selected note, but not while typing elsewhere', () => {
+    const c = centreOf(64, 2, 0.5);
+    pointer('pointerdown', c.x, c.y);
+    pointer('pointerup', c.x, c.y);
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    key(input, 'Delete');
+    expect(text()).toContain('3 notes');
+    key(roll(), 'Delete');
+    expect(text()).toContain('2 notes');
+    input.remove();
+  });
+
+  it('a quick flick keeps its last step', async () => {
+    // Down, move and up in one go, with no render between them: the drop must use where the note was dragged to.
+    const c = centreOf(60, 0, 0.5);
+    act(() => {
+      for (const [type, y] of [['pointerdown', c.y], ['pointermove', c.y - 2 * rowHeight(view)], ['pointerup', c.y - 2 * rowHeight(view)]] as const) {
+        roll().dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: c.x, clientY: y, pointerId: 1, button: 0 }));
+      }
+    });
+    await act(async () => { button(en.singThisMelody).click(); });
+    const sung = vi.mocked(melodyFile).mock.calls[0][0] as Midi;
+    expect(sung.tracks.flatMap(tr => tr.notes).map(n => n.midi).sort()).toEqual([62, 62, 64]);
+  });
+
+  it('a click on the background during playback plays from there', async () => {
+    const Tone = await import('tone');
+    await act(async () => { container.querySelector<HTMLButtonElement>('button.rounded-full')!.click(); });
+    const empty = { x: timeToX(view, 2), y: pitchToY(view, 74) + 2 };
+    pointer('pointerdown', empty.x, empty.y);
+    pointer('pointerup', empty.x, empty.y);
+    await act(async () => { await new Promise(r => setTimeout(r, 5)); });
+    expect(Tone.Transport.seconds).toBeCloseTo(2, 2);
+  });
+
+  it('a drag cut short still counts as one edit', async () => {
+    const c = centreOf(60, 0, 0.5);
+    pointer('pointerdown', c.x, c.y);
+    pointer('pointermove', c.x, c.y - 2 * rowHeight(view));
+    pointer('pointercancel', c.x, c.y - 2 * rowHeight(view));
+    key(roll(), 'z', { ctrlKey: true });
+    await act(async () => { button(en.singThisMelody).click(); });
+    const sung = vi.mocked(melodyFile).mock.calls[0][0] as Midi;
+    expect(sung.tracks.flatMap(tr => tr.notes).map(n => n.midi).sort()).toEqual([60, 62, 64]);
+  });
+
+  it('with every note gone, Sing says there is no melody', async () => {
+    for (const [m, time, d] of [[60, 0, 0.5], [62, 1, 0.03], [64, 2, 0.5]] as const) {
+      const c = centreOf(m, time, d);
+      pointer('pointerdown', c.x, c.y);
+      pointer('pointerup', c.x, c.y);
+      key(roll(), 'Delete');
+    }
+    expect(text()).toContain('0 notes');
+    await act(async () => { button(en.singThisMelody).click(); });
+    expect(text()).toContain(en.melodyNoNotes);
+    expect(renderSpy).not.toHaveBeenCalled();
+  });
+});
