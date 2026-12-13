@@ -17,6 +17,7 @@ import { hasSungLyrics } from './sung-lyrics.js';
 import { clampLevel, mixSkipReason, mixStemWithSource, shouldMix } from './track-mix.js';
 import { classifyGenerationFailure, friendlyTimeoutMessage, friendlyCudaRestartMessage, CudaFailureTracker } from './generation-errors.js';
 import { aiCover, waitForCoverBeforeGeneration } from './ai-cover.js';
+import { stemCard, waitForStemsBeforeGeneration } from './stem-card.js';
 import { pipelineManager } from './pipeline-manager.js';
 import { isModelSwitching, waitForModelSwitch } from './model-switch.js';
 import { getGradioClient, resetGradioClient, isGradioAvailable } from './gradio-client.js';
@@ -469,6 +470,11 @@ setInterval(() => cleanupOldJobs(3600000), 600000);
 const jobQueue: string[] = [];
 let isProcessingQueue = false;
 
+/** True while a generation is queued or running: a stem separation then stays on the processor (routes/demucs.ts). */
+export function generationActive(): boolean {
+  return isProcessingQueue || jobQueue.length > 0;
+}
+
 // A CUDA error that loses the engine's context makes every later generation fail: the engine is restarted (see processQueue).
 const cudaFailures = new CudaFailureTracker();
 const ENGINE_RESTART_WAIT_MAX_MS = 5 * 60_000;
@@ -503,6 +509,8 @@ async function processQueue(): Promise<void> {
     if (job && job.status === 'queued') {
       // The AI cover of the previous song may still be using the card (the cover starts when the audio is done).
       await waitForCoverBeforeGeneration(aiCover);
+      // A stem separation on the card (a few seconds): a generation started meanwhile could run out of card memory.
+      await waitForStemsBeforeGeneration(stemCard);
       try {
         await processGeneration(jobId, job.params, job);
         if (activeJobs.get(jobId)?.status !== 'failed') cudaFailures.succeeded();

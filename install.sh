@@ -708,6 +708,12 @@ fi
 # Whisper l'appli marche, seules les paroles restent celles estimees par le LM.
 uv pip install openai-whisper || echo "[AVERTISSEMENT] Whisper non installe : paroles estimees par le modele seulement."
 
+# Demucs dans l'environnement du moteur : la separation de stems passe sur la carte NVIDIA quand elle est
+# libre (environ 6 s au lieu d'une minute, 0,8 Go de carte). --no-deps : le moteur a deja torch, numpy,
+# einops, pyyaml, tqdm, safetensors et huggingface_hub ; il ne manque que ces trois petits paquets.
+# Non bloquant : sans eux, la separation se fait sur le processeur, dans l'environnement des outils audio.
+uv pip install --no-deps "demucs==4.1.0" "julius==0.2.8" "lameenc==1.9.0" "sphn==0.2.1" || echo "[AVERTISSEMENT] Demucs non installe dans le moteur : separation de stems sur le processeur."
+
 echo "[7/13] Correctif pytorch_wavelets (pkg_resources)..."
 # pytorch_wavelets (dependance de DCW, voir DCW.md) utilise encore
 # "from pkg_resources import resource_stream" pour charger ses coefficients

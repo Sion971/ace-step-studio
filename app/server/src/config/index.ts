@@ -47,8 +47,9 @@ export const config = {
     // proprement que bloquer indefiniment.
     timeoutMs: 120_000,
   },
-  // Separation de stems (Demucs, Meta AI). Environnement Python ISOLE,
-  // distinct du venv ACE-Step (pipeline.pythonPath), partage avec basic-pitch. Remplace la
+  // Separation de stems (Demucs, Meta AI). Essayee d'abord avec le Python du moteur
+  // (pipeline.pythonPath : carte NVIDIA si elle est libre, voir services/stem-card.ts), puis
+  // avec celui-ci, l'environnement des outils audio (processeur), partage avec basic-pitch. Remplace la
   // separation precedente, cote navigateur uniquement (demucs-web/, WASM) :
   // fonctionnelle mais plafonnee par la RAM du poste client, en particulier
   // pour le mode 6 stems. L'inference Python native cote serveur n'a pas

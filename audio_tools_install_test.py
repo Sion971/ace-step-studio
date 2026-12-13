@@ -94,7 +94,7 @@ class WindowsTests(unittest.TestCase):
     def test_no_python_311_anywhere_and_one_audio_tools_step(self):
         text = code(self.bat, "rem")
         self.assertNotIn("--python 3.11", text)
-        self.assertNotIn('"demucs==4.1.0"', text)  # demucs comes from the shared list only
+        self.assertNotIn('"demucs==4.1.0"', code(self.step, "rem"))  # the audio tools step takes it from the shared list
         self.assertEqual(text.count("uv venv --python 3.12 .venv-demucs"), 1)
 
     def test_no_python_311_or_tensorflow_in_the_step(self):
@@ -177,6 +177,25 @@ class FfprobeTests(unittest.TestCase):
         start = text.index("\n:sac_wait\n")
         loop = text[start:text.index("\n:sac_wait_giveup\n", start)]
         self.assertNotIn("ffprobe.exe", loop)
+
+
+class EngineDemucsTests(unittest.TestCase):
+    """Demucs in the engine's environment (PyTorch with CUDA): stem separation on the card."""
+    PACKAGES = '"demucs==4.1.0" "julius==0.2.8" "lameenc==1.9.0" "sphn==0.2.1"'
+
+    def test_install_sh_adds_demucs_to_the_engine_after_whisper(self):
+        text = read(ROOT / "install.sh")
+        line = f"uv pip install --no-deps {self.PACKAGES}"
+        self.assertIn(line, text)
+        self.assertLess(text.index("uv pip install openai-whisper"), text.index(line))
+        self.assertLess(text.index(line), text.index("unset UV_CONSTRAINT"))
+
+    def test_install_bat_adds_demucs_to_the_engine_after_whisper(self):
+        text = read(ROOT / "install.bat")
+        line = f"uv pip install --no-deps {self.PACKAGES}"
+        self.assertIn(line, text)
+        self.assertLess(text.index("uv pip install openai-whisper"), text.index(line))
+        self.assertLess(text.index(line), text.index('set "UV_CONSTRAINT="'))
 
 
 if __name__ == "__main__":

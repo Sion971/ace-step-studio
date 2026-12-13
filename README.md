@@ -395,7 +395,7 @@ Generate several variations of the same prompt in one pass to compare results qu
 
 **Audio Editor (AudioMass, multitrack)** — trim, fade, apply effects. Open a single stem directly from your library, or send all of a song's stems over together as separate tracks in one editor session.
 
-**Stem Extraction (Demucs)** — runs server-side in its own isolated environment (created by the installer, on Linux and Windows). Separates into 4 stems (vocals, drums, bass, other) or 6 (adding guitar and piano) — 4 is generally cleaner, 6 is for when there's a real guitar or piano worth isolating. One play button starts every stem in sync, each stem has its own mute, and each can be downloaded, converted to MIDI, or sent straight to the editor.
+**Stem Extraction (Demucs)** — runs server-side, on the NVIDIA card when it is free (about 6 s for a 4-minute song on an RTX 5060, against about a minute on the processor), otherwise on the processor; while a song is being generated it stays on the processor, and the next generation waits for a separation that holds the card. Separates into 4 stems (vocals, drums, bass, other) or 6 (adding guitar and piano) — 4 is generally cleaner, 6 is for when there's a real guitar or piano worth isolating. One play button starts every stem in sync, each stem has its own mute, and each can be downloaded, converted to MIDI, or sent straight to the editor.
 
 **MIDI Conversion (basic-pitch)** — runs server-side in the same environment as Demucs, converts any stem to MIDI in seconds. A piano roll shows the notes and a built-in synthesizer plays them back; the `.mid` file can be downloaded.
 

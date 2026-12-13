@@ -407,3 +407,20 @@ Sous Windows : `uv pip install --python .venv\Scripts\python.exe "opentelemetry-
 - Contrôle Smart App Control (Windows) : tant que `.venv-basicpitch` existe, `.venv-demucs` n'est contrôlé que pour Demucs (groupe `demucs` de `check-imports.py`), car il peut être l'ancien, sans basic-pitch ; sinon `run.bat` attendrait 20 minutes à chaque lancement. Une fois l'ancien supprimé, le groupe `audiotools` contrôle Demucs, basic-pitch et leurs fichiers natifs (onnxruntime, numba, soundfile, soxr).
 
 Pour refaire l'environnement seul sous Linux : `cd app/server && ./setup-demucs-venv.sh`.
+
+<a id="s68"></a>
+## 68. Séparation de stems sur la carte graphique (Demucs dans le moteur, 2026-12-13)
+
+**Mesure (RTX 5060 8 Go, morceau de 4 minutes, `essai-demucs-gpu.py`).** 62,5 s sur le processeur contre 5,7 s sur la carte en 6 stems ; 65,5 s contre 5,7 s en 4 stems. Au plus 0,76 Go de carte réservés. En mode flux, le moteur chargé laisse environ 2,6 Go libres, mais environ 0,5 Go seulement pendant une génération.
+
+**Fonctionnement.**
+- `install.sh` et `install.bat` installent `demucs==4.1.0`, `julius`, `lameenc` et `sphn` dans `.venv` (le moteur), avec `--no-deps` : il a déjà torch avec CUDA, numpy, einops, pyyaml, tqdm, safetensors et huggingface_hub.
+- Le serveur lance `demucs_separate.py` avec le Python du moteur, puis avec celui des outils audio (processeur) si le premier ne peut pas importer Demucs (code `no-demucs` : mise à jour par simple `git pull`, ou fichier refusé par Smart App Control) ou s'arrête sans réponse (plantage, `no-output`).
+- Le script prend la carte si elle est NVIDIA (`torch.version.cuda`), qu'au moins 1,5 Gio y est libre et que `DEMUCS_DEVICE` ne vaut pas `cpu`. Il l'écrit : `[demucs] Appareil : cuda (...)` ou `cpu (...)`.
+- Lire la mémoire libre ouvre une session sur la carte, qui y reste jusqu'à la fin du processus. Un processus qui a touché la carte sans pouvoir s'en servir (trop peu de mémoire libre, erreur de la carte, manque de mémoire en cours de route) ne sépare donc pas sur le processeur : il répond `retry-cpu`, et le serveur relance la séparation dans un nouveau processus, avec `DEMUCS_DEVICE=cpu`.
+- Pendant qu'une génération attend ou tourne, le serveur impose `DEMUCS_DEVICE=cpu`. À l'inverse, une génération mise en file pendant une séparation sur la carte attend qu'elle finisse (2 minutes au plus), comme pour la pochette IA.
+- Pour forcer le processeur : `DEMUCS_DEVICE=cpu` avant `./run.sh` (ou `set DEMUCS_DEVICE=cpu` avant `run.bat`).
+
+**Limites connues.**
+- Une génération lancée hors de la file du Studio (la page Gradio du moteur) n'attend pas : la séparation se replie alors sur le processeur, mais cette génération peut manquer de mémoire.
+- Une pochette IA en cours ou un entraînement LoRA ne comptent pas comme une génération : une séparation peut prendre environ 0,8 Go sur la carte pendant ce temps, si au moins 1,5 Go y sont libres.

@@ -21,6 +21,8 @@ import path from 'path';
 import os from 'os';
 import { randomUUID } from 'crypto';
 import { config } from '../config/index.js';
+import { generationActive } from '../services/acestep.js';
+import { stemCard, demucsPythons, firstDevice, runDemucsScript, separateWithFallback } from '../services/stem-card.js';
 
 const router = Router();
 
@@ -54,60 +56,6 @@ setInterval(purgeExpiredStems, 10 * 60 * 1000);
 // marge pour un format deja compresse (mp3/flac) plus long encore.
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 250 * 1024 * 1024 } });
 
-interface SeparateResult {
-  success: boolean;
-  model?: string;
-  stems?: Record<string, string>;
-  elapsedSeconds?: number;
-  error?: string;
-}
-
-/** Lance le script Python dans le venv isole, avec timeout. Retourne le
- *  JSON qu'il ecrit sur stdout (voir demucs_separate.py — contrat
- *  strict, une seule ligne JSON, jamais du texte libre). */
-function runSeparation(inputPath: string, outputDir: string, stemMode: '4' | '6'): Promise<SeparateResult> {
-  return new Promise((resolve, reject) => {
-    if (!existsSync(config.demucs.pythonPath)) {
-      reject(new Error(
-        `Demucs environment not found: ${config.demucs.pythonPath}. ` +
-        `Run setup-demucs-venv.sh from app/server/ before using this feature.`
-      ));
-      return;
-    }
-
-    const proc = spawn(config.demucs.pythonPath, [config.demucs.scriptPath, inputPath, outputDir, stemMode], {
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-
-    let stdout = '';
-    proc.stdout.on('data', (chunk) => { stdout += chunk.toString(); });
-    // stderr = progression/diagnostic (voir le script), on le relaie tel
-    // quel dans les logs serveur sans bloquer sur son contenu.
-    proc.stderr.on('data', (chunk) => { console.log(`[demucs] ${chunk.toString().trim()}`); });
-
-    const timeout = setTimeout(() => {
-      proc.kill('SIGKILL');
-      reject(new Error(`Separation interrupted after ${config.demucs.timeoutMs / 1000}s (timeout).`));
-    }, config.demucs.timeoutMs);
-
-    proc.on('close', () => {
-      clearTimeout(timeout);
-      const line = stdout.trim().split('\n').pop() || '';
-      try {
-        resolve(JSON.parse(line) as SeparateResult);
-      } catch {
-        reject(new Error(`Unexpected output from the separation script: ${stdout.slice(0, 500)}`));
-      }
-    });
-
-    proc.on('error', (err) => {
-      clearTimeout(timeout);
-      reject(err);
-    });
-  });
-}
-
 router.post('/separate', upload.single('audio'), async (req: Request, res: Response) => {
   if (!req.file) {
     res.status(400).json({ error: 'No audio file received (field "audio" expected).' });
@@ -129,7 +77,22 @@ router.post('/separate', upload.single('audio'), async (req: Request, res: Respo
     const fs = await import('fs/promises');
     await fs.writeFile(inputPath, req.file.buffer);
 
-    const result = await runSeparation(inputPath, rawOutputDir, stemMode);
+    // Python du moteur d'abord (carte NVIDIA possible), puis celui des outils audio (processeur).
+    // Carte prise (stemCard) seulement pour le Python du moteur hors processeur impose : la prochaine generation attend.
+    const pythons = demucsPythons(config.pipeline.pythonPath, config.demucs.pythonPath, existsSync);
+    const result = await separateWithFallback(pythons, (python, device) => runDemucsScript({
+      python,
+      args: [config.demucs.scriptPath, inputPath, rawOutputDir, stemMode],
+      device,
+      holdCard: device !== 'cpu' && python === config.pipeline.pythonPath,
+      card: stemCard,
+      timeoutMs: config.demucs.timeoutMs,
+      spawnFn: spawn,
+      log: (text) => console.log(`[demucs] ${text}`),
+    }), firstDevice(generationActive(), process.env.DEMUCS_DEVICE));
+    if (result.code === 'no-demucs') {
+      result.error = `Demucs could not be loaded (${result.error ?? 'import failed'}). Run install.sh (or install.bat) again.`;
+    }
 
     if (!result.success || !result.stems) {
       res.status(500).json({ error: result.error || 'Separation failed, unknown reason.' });
@@ -155,6 +118,7 @@ router.post('/separate', upload.single('audio'), async (req: Request, res: Respo
       success: true,
       model: result.model,
       elapsedSeconds: result.elapsedSeconds,
+      device: result.device,
       stems: stemUrls,
     });
   } catch (error) {
