@@ -159,5 +159,25 @@ class CheckImportsTests(unittest.TestCase):
             self.assertLess(block.index("demucs 2>nul"), block.index("audiotools 2>nul"), name)
 
 
+class FfprobeTests(unittest.TestCase):
+    """ffprobe only reads song lengths; refused by Smart App Control, the server reads them with Python.
+    Waiting for it made install.bat retry for 6 minutes and run.bat for up to 20, for nothing."""
+
+    def ffprobe_block(self, text):
+        at = text.index('ffprobe.exe" (') if '"%SCRIPT_DIR%ffmpeg\\ffprobe.exe" (' in text else text.index('if exist "ffmpeg\\ffprobe.exe" (')
+        return text[at:text.index("\n)\n", at)]
+
+    def test_install_bat_reports_ffprobe_without_waiting(self):
+        block = self.ffprobe_block(read(ROOT / "install.bat"))
+        self.assertNotIn("SAC_BAD", block)
+        self.assertIn("[ffprobe]", block)
+
+    def test_run_bat_does_not_wait_for_ffprobe(self):
+        text = read(ROOT / "run.bat")
+        start = text.index("\n:sac_wait\n")
+        loop = text[start:text.index("\n:sac_wait_giveup\n", start)]
+        self.assertNotIn("ffprobe.exe", loop)
+
+
 if __name__ == "__main__":
     unittest.main()

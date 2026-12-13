@@ -863,14 +863,11 @@ if exist "ffmpeg\ffmpeg.exe" (
         set "SAC_BAD=1"
     )
 )
-REM ffprobe.exe est un fichier distinct : Windows peut l'accepter plus tard que ffmpeg.exe. Sans lui, la duree des morceaux
-REM est lue par Python ^(secours du serveur^), mais le controle doit quand meme l'attendre.
+REM ffprobe.exe ne sert qu'a lire la duree des morceaux : refuse, le serveur la lit avec Python ^(audio-duration.ts^).
+REM On le signale sans l'attendre : Windows peut le refuser bien apres l'installation, et attendre ne changeait rien.
 if exist "ffmpeg\ffprobe.exe" (
     ffmpeg\ffprobe.exe -version >nul 2>nul
-    if errorlevel 1 (
-        echo   [ffprobe] REFUSE : ffprobe.exe ne demarre pas
-        set "SAC_BAD=1"
-    )
+    if errorlevel 1 echo   [ffprobe] refuse pour l'instant : la duree des morceaux sera lue par Python. Rien a attendre.
 )
 if "%SAC_BAD%"=="0" goto :sac_ok
 set /a SAC_TRY+=1

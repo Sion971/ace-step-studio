@@ -18,7 +18,9 @@ pour eviter de polluer le JSON attendu par l'appelant.
 
 import sys
 import json
+import logging
 import time
+import warnings
 
 
 def emit_result(success: bool, **fields) -> None:
@@ -34,6 +36,12 @@ def main() -> int:
 
     input_path, output_path = sys.argv[1], sys.argv[2]
     start = time.time()
+
+    # basic-pitch signale a chaque import les moteurs absents (CoreML, TFLite, TensorFlow) : ils le
+    # sont expres, il tourne avec ONNX Runtime. resampy previent que pkg_resources est deprecie.
+    # Rien d'utile : le serveur recopiait ces lignes dans son journal a chaque conversion.
+    logging.getLogger().setLevel(logging.ERROR)
+    warnings.filterwarnings("ignore", message="pkg_resources is deprecated")
 
     try:
         # Import differe : meme un import qui echoue (venv mal installe,
