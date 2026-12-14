@@ -5,6 +5,7 @@ it: the static-cache step gives the logits of the usual step (the graph replays 
 guards the switch, the fall-backs, and the loops giving the same tokens when the helper drives them.
 """
 
+import contextlib
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -496,6 +497,48 @@ class SideStreamTests(unittest.TestCase):
             with patch.object(lm_cuda_graph.torch.cuda, "current_device", return_value=1):
                 b = lm_cuda_graph._side_stream()
         self.assertIsNot(a, b)
+
+
+class _FakeStream:
+    def wait_stream(self, other):
+        pass
+
+
+@unittest.skipIf(_IMPORT_ERROR is not None, f"dependencies missing: {_IMPORT_ERROR}")
+class CaptureWarmUpTests(unittest.TestCase):
+    """The capture runs a few warm-up steps first. Here the card calls are stand-ins, so they run as plain steps."""
+
+    def _capture_at_the_end_of_a_window(self):
+        model = _tiny_model()
+        ids, mask = _prompt(2)  # 7 prompt tokens + the first sampled one: the next token goes to position 7
+        with torch.inference_mode():
+            out = model(input_ids=ids, attention_mask=mask, use_cache=True)
+            token = out.logits[:, -1, :].argmax(-1, keepdim=True)
+            mask = torch.cat([mask, torch.ones((2, 1), dtype=mask.dtype)], dim=1)
+            decoder = lm_cuda_graph.GraphDecoder.build(
+                model, out.past_key_values, mask, token, max_new_tokens=9, capture=True, window_step=4)
+            window = decoder._window()
+            self.assertEqual(window - decoder.next_position, 1)  # the last position of the window 0..7
+            cuda = lm_cuda_graph.torch.cuda
+            with patch.object(lm_cuda_graph, "_side_stream", return_value=_FakeStream()), \
+                    patch.object(cuda, "stream", side_effect=lambda s: contextlib.nullcontext()), \
+                    patch.object(cuda, "current_stream", return_value=_FakeStream()), \
+                    patch.object(cuda, "synchronize"), \
+                    patch.object(cuda, "CUDAGraph", MagicMock), \
+                    patch.object(cuda, "graph", side_effect=lambda g: contextlib.nullcontext()):
+                position = int(decoder.position)
+                decoder._capture(window)
+        return decoder, window, position
+
+    def test_the_warm_up_stays_inside_the_window_of_the_graph(self):
+        # Song 03 of the ACE Music benchmark, seed 20261178: its audio-code prompt ended two positions before the end
+        # of a window, the warm-up steps wrote past it and the card stopped on a device-side assert.
+        self._capture_at_the_end_of_a_window()
+
+    def test_the_warm_up_writes_only_the_position_of_the_step(self):
+        decoder, window, position = self._capture_at_the_end_of_a_window()
+        keys = decoder.cache.layers[0].keys
+        self.assertTrue(torch.all(keys[:, :, window:] == 0))  # nothing past the window
 
 
 if __name__ == "__main__":

@@ -264,12 +264,16 @@ class GraphDecoder:
         try:
             with torch.cuda.stream(side):
                 for _ in range(WARMUP_STEPS if not self.captured else 2):
+                    # Every warm-up step runs at the position of this step: moving on would write past the window
+                    # when the step is one of its last positions (a device-side assert on the card).
                     self._forward(window, rows)
+                    self.position.copy_(first)
+                    self.mask.copy_(opened)
             torch.cuda.current_stream().wait_stream(side)
             torch.cuda.synchronize()
         finally:
-            # The warm-up wrote key/values of the real token at a few positions: they are rewritten, in order, before
-            # any step reads them. The position and the mask go back to where this step expects them.
+            # The warm-up wrote key/values of the real token at this position: the step rewrites them before reading.
+            # The position and the mask go back to where this step expects them.
             self.position.copy_(first)
             self.mask.copy_(opened)
         graph = torch.cuda.CUDAGraph()
