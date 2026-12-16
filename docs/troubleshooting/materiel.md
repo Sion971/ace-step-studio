@@ -67,7 +67,10 @@ dit avant d'installer et demande confirmation pour continuer (voir aussi les pla
   sont là), et `LM_BACKEND` pour le moteur (`pt` par défaut). Voir `services/lm-startup.ts` et
   `services/pipeline-manager.ts`. Le menu du LM de l'interface change de modèle sans redémarrer,
   mais ce choix ne survit pas au prochain lancement : pour un choix durable, c'est le `.env`.
-  `HW_DEFAULT_MODEL` choisit le DiT, pas le LM ; la taille de LM recommandée par ACE-Step pour le
+  `HW_DEFAULT_MODEL` choisit le DiT, pas le LM. Pour un autre DiT au démarrage, même principe dans `ACE-Step-1.5/.env` :
+  `DEFAULT_MODEL=acestep-v15-xl-merge-sft-turbo` (ou `ACESTEP_CONFIG_PATH`, celui de `.env.example` ; `DEFAULT_MODEL`
+  l'emporte si les deux sont là), qui remplace le modèle du profil (`hw_dit_from_config_path` dans `hardware-mode.sh`,
+  et `run.bat`) ; la taille de LM recommandée par ACE-Step pour le
   palier est notée dans le profil (`HW_ACE_RECOMMENDED_LM`) à titre informatif seulement, rien ne
   la lit au démarrage. Le moteur liste moins de LM que la carte n'en supporte en pratique (palier 3,
   8 Go : 0.6B seul ; le 1.7B y tourne pourtant) : il avertit, mais charge le modèle demandé.

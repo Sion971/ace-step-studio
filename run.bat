@@ -283,6 +283,15 @@ if exist "%SCRIPT_DIR%ACE-Step-1.5\.env" (
         )
     )
 )
+REM The DiT named in ACE-Step-1.5\.env by the engine's own variable ^(ACESTEP_CONFIG_PATH, the one .env.example documents^):
+REM the engine is started with --config_path "%DEFAULT_MODEL%", which used to win over it, so the line did nothing. Like
+REM ACESTEP_LM_MODEL_PATH for the LM, it now chooses the DiT, unless DEFAULT_MODEL is given at launch or in the .env.
+if defined ACESTEP_CONFIG_PATH (
+    findstr /b /i /l /c:"DEFAULT_MODEL=" "%STUDIO_LAUNCH_ENV%" >nul 2>&1 || findstr /b /i /l /c:"DEFAULT_MODEL=" "%SCRIPT_DIR%ACE-Step-1.5\.env" >nul 2>&1 || (
+        set "DEFAULT_MODEL=!ACESTEP_CONFIG_PATH!"
+        echo   Modele DiT : !ACESTEP_CONFIG_PATH! ^(ACESTEP_CONFIG_PATH de ACE-Step-1.5\.env^).
+    )
+)
 if exist "%STUDIO_LAUNCH_ENV%" del "%STUDIO_LAUNCH_ENV%" >nul 2>&1
 REM The mode is set by install.bat or run.bat --mode ^(written in the profile^): an old HW_MODE line in the .env used to
 REM override it without a word ^(normal mode chosen, flux mode run^). Without a profile, the .env line keeps its effect.

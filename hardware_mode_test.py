@@ -258,3 +258,43 @@ def test_install_sh_describes_the_amd_or_intel_card_even_beside_an_nvidia_one():
 def test_trademark_marks_are_removed_whole_from_the_torch_card_name():
     out = bash("""hw_torch_gpu_name "$(printf '16368 Intel(R) Arc(TM) Graphics\\n')" """)
     assert out == "Intel Arc Graphics\n"
+
+
+# --- The DiT from ACE-Step-1.5/.env: ACESTEP_CONFIG_PATH (the engine's own name, the one .env.example documents) counts too ----
+
+def test_engine_config_path_chooses_the_dit_when_default_model_is_not_given(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("ACESTEP_CONFIG_PATH=acestep-v15-xl-merge-sft-turbo\n")
+    out = bash(f'STUDIO_LAUNCH_ENV=" PATH "; DEFAULT_MODEL=acestep-v15-xl-turbo-bf16; ACESTEP_CONFIG_PATH=acestep-v15-xl-merge-sft-turbo; '
+               f'hw_dit_from_config_path "{env}"; echo "dit=$DEFAULT_MODEL"')
+    assert out.splitlines()[-1] == "dit=acestep-v15-xl-merge-sft-turbo"
+
+
+def test_default_model_in_the_env_or_at_launch_still_wins(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("DEFAULT_MODEL=acestep-v15-xl-base\nACESTEP_CONFIG_PATH=acestep-v15-xl-merge-sft-turbo\n")
+    out = bash(f'STUDIO_LAUNCH_ENV=" PATH "; DEFAULT_MODEL=acestep-v15-xl-base; ACESTEP_CONFIG_PATH=acestep-v15-xl-merge-sft-turbo; '
+               f'hw_dit_from_config_path "{env}"; echo "dit=$DEFAULT_MODEL"')
+    assert out.splitlines()[-1] == "dit=acestep-v15-xl-base"
+    env.write_text("ACESTEP_CONFIG_PATH=acestep-v15-xl-merge-sft-turbo\n")
+    out = bash(f'STUDIO_LAUNCH_ENV=" PATH DEFAULT_MODEL "; DEFAULT_MODEL=acestep-v15-turbo; ACESTEP_CONFIG_PATH=acestep-v15-xl-merge-sft-turbo; '
+               f'hw_dit_from_config_path "{env}"; echo "dit=$DEFAULT_MODEL"')
+    assert out.splitlines()[-1] == "dit=acestep-v15-turbo"
+
+
+def test_nothing_changes_without_config_path(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("ACESTEP_LM_MODEL_PATH=acestep-5Hz-lm-1.7B\n")
+    out = bash(f'STUDIO_LAUNCH_ENV=" PATH "; DEFAULT_MODEL=acestep-v15-xl-turbo-bf16; unset ACESTEP_CONFIG_PATH; '
+               f'hw_dit_from_config_path "{env}"; echo "dit=$DEFAULT_MODEL"')
+    assert out == "dit=acestep-v15-xl-turbo-bf16\n"
+
+
+def test_both_launchers_apply_it_after_reading_the_engine_env():
+    run = (HERE / "run.sh").read_text()
+    assert run.index('hw_dit_from_config_path "$SCRIPT_DIR/ACE-Step-1.5/.env"') > run.index('source "$SCRIPT_DIR/ACE-Step-1.5/.env"')
+    bat = (HERE / "run.bat").read_text()
+    env_read = bat.index('for /f "usebackq tokens=1,* delims==" %%a in ("%SCRIPT_DIR%ACE-Step-1.5\\.env")')
+    rule = bat.index('set "DEFAULT_MODEL=!ACESTEP_CONFIG_PATH!"')
+    assert rule > env_read
+    assert 'findstr /b /i /l /c:"DEFAULT_MODEL="' in bat

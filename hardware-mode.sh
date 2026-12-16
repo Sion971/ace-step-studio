@@ -145,6 +145,22 @@ hw_profile_mode_wins() {
     HW_MODE="$profile_mode"
 }
 
+# Le DiT nomme dans ACE-Step-1.5/.env par la variable du moteur (ACESTEP_CONFIG_PATH, celle que documente .env.example) :
+# le Studio lance le moteur avec --config_path "$DEFAULT_MODEL", qui passait avant elle, si bien que la ligne restait sans
+# effet (le modele du profil etait charge). Comme ACESTEP_LM_MODEL_PATH pour le LM, elle choisit le DiT, sauf si
+# DEFAULT_MODEL est donne au lancement ou dans le .env. $1 : le .env du moteur ; STUDIO_LAUNCH_ENV : noms presents au lancement.
+hw_dit_from_config_path() {
+    local env_file="$1"
+    [ -n "${ACESTEP_CONFIG_PATH:-}" ] || return 0
+    case "${STUDIO_LAUNCH_ENV:-}" in *" DEFAULT_MODEL "*) return 0 ;; esac
+    if [ -f "$env_file" ] && grep -qE '^[[:space:]]*(export[[:space:]]+)?DEFAULT_MODEL=' "$env_file"; then
+        return 0
+    fi
+    DEFAULT_MODEL="$ACESTEP_CONFIG_PATH"
+    export DEFAULT_MODEL
+    echo "  Modele DiT : $DEFAULT_MODEL (ACESTEP_CONFIG_PATH de ACE-Step-1.5/.env)."
+}
+
 # Le texte qui presente les deux modes.
 hw_mode_choice_text() {
     cat <<'TXT'

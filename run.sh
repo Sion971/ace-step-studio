@@ -279,6 +279,7 @@ if [ -f "$SCRIPT_DIR/hardware-mode.sh" ]; then
     # shellcheck disable=SC1091
     source "$SCRIPT_DIR/hardware-mode.sh"
     hw_profile_mode_wins "$HW_PROFILE_MODE"
+    hw_dit_from_config_path "$SCRIPT_DIR/ACE-Step-1.5/.env"
 fi
 
 # Mode flux choisi a l'installation (ou par --mode) : reglages du moteur pour une carte de 4 a 8 Go. Une valeur deja definie
