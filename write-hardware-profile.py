@@ -355,7 +355,7 @@ def main(argv=None):
         print("  Profil materiel : %s, %d Go de VRAM, palier ACE-Step %s." % (name or "GPU", cls, tier))
     print("  Modele par defaut : %s, modele de langage : %s." % (model, "active" if init_llm == "true" else "desactive"))
     if cpu_mode:
-        print("  Delai de generation porte a 3600 s (le processeur est environ 15 fois plus lent que l'audio produit).")
+        print("  Delai de generation porte a 3600 s (le processeur met environ 4 a 5 fois la duree de l'audio sur un Ryzen 5 5600G, jusqu'a 15 fois sur un processeur de portable).")
     return 0
 
 

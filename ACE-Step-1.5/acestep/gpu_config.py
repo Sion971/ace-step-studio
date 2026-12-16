@@ -627,8 +627,12 @@ def get_gpu_memory_gb() -> float:
                 # Conservative fallback for M1/M2
                 return 8.0
         else:
-            # No GPU detected - provide diagnostic information
-            _log_gpu_diagnostic_info(torch)
+            # No GPU detected - provide diagnostic information, unless the install chose the processor
+            # (ACE-Step Studio sets ACESTEP_CPU_MODE=1): its advice to install a CUDA PyTorch would mislead there.
+            if os.environ.get("ACESTEP_CPU_MODE", "").lower() in ("1", "true", "yes"):
+                logger.info("Processor mode chosen at install: no GPU expected.")
+            else:
+                _log_gpu_diagnostic_info(torch)
             return 0
     except Exception as e:
         logger.warning(f"Failed to detect GPU memory: {e}")

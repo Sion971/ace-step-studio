@@ -113,6 +113,10 @@ class MemoryUtilsMixin:
             if free_gb >= 12.0:
                 return min(256, max_chunk)
             return min(128, max_chunk)
+        if self.device == "cpu":
+            # No VRAM to spare on the processor: larger windows recompute less overlap (measured on a
+            # Ryzen 5 5600G: VAE decode of 34 s of audio 70 s -> 56 s going from 256 to 512).
+            return max_chunk
         return min(256, max_chunk)
 
     def _should_offload_wav_to_cpu(self) -> bool:

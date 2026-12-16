@@ -3,7 +3,6 @@ import { existsSync } from 'fs';
 import path from 'path';
 import { config } from '../config/index.js';
 import { DownloadTracker, StdoutRouter, type DownloadEvent, type DownloadSnapshot } from './download-tracker.js';
-import { dropGpuDiagnostic } from './cpu-log-filter.js';
 import { startupLmModel } from './lm-startup.js';
 import { isCpuMode, isStreamMode } from './hardware-mode.js';
 import { portInUse, portHolderPid, orphanEngineMessage } from './engine-port.js';
@@ -98,9 +97,7 @@ class PipelineManager {
     const { passthrough, events } = this.router.push(chunk);
     for (const event of events) this.onDownloadEvent(event);
     if (passthrough) {
-      // Processor mode is a choice, not a failure: the engine's "GPU NOT DETECTED" block is only noise there.
-      const shown = isCpuMode() ? dropGpuDiagnostic(passthrough) : passthrough;
-      if (shown) process.stdout.write(`[Gradio] ${shown}`);
+      process.stdout.write(`[Gradio] ${passthrough}`);
       this.parseStdout(passthrough);
     }
   }
@@ -474,6 +471,8 @@ class PipelineManager {
         ACESTEP_LM_OFFLOAD_TO_CPU: '1',
         // Small card (HW_MODE=stream): the engine stays on the processor and streams the DiT blocks through the card.
         ...(isStreamMode() ? { ACESTEP_SMALL_GPU_STREAM: '1' } : {}),
+        // Processor mode is a choice, not a failure: the engine then skips its "GPU NOT DETECTED" advice block.
+        ...(isCpuMode() ? { ACESTEP_CPU_MODE: '1' } : {}),
       },
     };
   }

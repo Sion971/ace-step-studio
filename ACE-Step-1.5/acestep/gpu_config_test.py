@@ -32,6 +32,36 @@ class GpuConfigLegacyCudaTests(unittest.TestCase):
         self.assertEqual("vllm", resolve_lm_backend("vllm", config))
 
 
+class GpuDiagnosticInCpuModeTests(unittest.TestCase):
+    """The GPU NOT DETECTED block is advice for a missing card, not for a processor install."""
+
+    def _probe(self, env):
+        import torch
+        from acestep import gpu_config
+        with patch.dict(gpu_config.os.environ, env, clear=False), \
+                patch.object(torch.cuda, "is_available", return_value=False), \
+                patch.object(torch.backends.mps, "is_available", return_value=False), \
+                patch.object(gpu_config, "_log_gpu_diagnostic_info") as diag:
+            for key in ("MAX_CUDA_VRAM", "MAX_MPS_VRAM", "MAX_XPU_VRAM"):
+                gpu_config.os.environ.pop(key, None)
+            if hasattr(torch, "xpu"):
+                with patch.object(torch.xpu, "is_available", return_value=False):
+                    result = gpu_config.get_gpu_memory_gb()
+            else:
+                result = gpu_config.get_gpu_memory_gb()
+        return result, diag
+
+    def test_skips_diagnostic_when_processor_mode_was_chosen(self):
+        result, diag = self._probe({"ACESTEP_CPU_MODE": "1"})
+        self.assertEqual(0, result)
+        diag.assert_not_called()
+
+    def test_keeps_diagnostic_otherwise(self):
+        result, diag = self._probe({"ACESTEP_CPU_MODE": ""})
+        self.assertEqual(0, result)
+        diag.assert_called_once()
+
+
 class AutoMlxVaeChunkSizeTests(unittest.TestCase):
     """Tests for memory-based MLX VAE chunk size selection."""
 

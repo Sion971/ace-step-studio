@@ -142,6 +142,18 @@ class InitServiceMixinTests(unittest.TestCase):
 
         free_mock.assert_called_once_with(1)
 
+    def test_get_auto_decode_chunk_size_uses_large_chunks_on_cpu(self):
+        """On the processor there is no VRAM to spare: it decodes in 512-frame windows (measured faster than 256)."""
+        host = types.SimpleNamespace(
+            device="cpu",
+            VAE_DECODE_MAX_CHUNK_SIZE=512,
+            _get_effective_mps_memory_gb=lambda: None,
+            _get_system_memory_gb=lambda: None,
+        )
+        with patch.dict(MEMORY_UTILS_MODULE.os.environ, {}, clear=False):
+            MEMORY_UTILS_MODULE.os.environ.pop("ACESTEP_VAE_DECODE_CHUNK_SIZE", None)
+            self.assertEqual(MEMORY_UTILS_MODULE.MemoryUtilsMixin._get_auto_decode_chunk_size(host), 512)
+
     def test_vram_guard_reduce_batch_uses_cuda_device_index(self):
         """It queries VRAM against the requested CUDA device when reducing batch size."""
         host = types.SimpleNamespace(

@@ -146,7 +146,9 @@ class GenerateMusicDecodeMixin:
                 if not using_mlx_vae:
                     vae_cpu = os.environ.get("ACESTEP_VAE_ON_CPU", "0").lower() in ("1", "true", "yes")
                     if not vae_cpu:
-                        if self.device == "mps":
+                        if self.device == "cpu":
+                            pass  # the VAE already runs on the processor: no VRAM to probe
+                        elif self.device == "mps":
                             logger.info(
                                 "[generate_music] MPS device: skipping VRAM check "
                                 "(unified memory), keeping VAE on MPS"

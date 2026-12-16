@@ -896,9 +896,9 @@ else
     HW_PROFILE_TIER=$(hw_ace_tier "$HW_PROFILE_VRAM_MIB")
 fi
 HW_PROFILE_CLASS=$(hw_vram_class "$HW_PROFILE_VRAM_MIB")
-# Mode processeur : un DiT de 2 milliards de parametres tourne ~14 a 16 fois plus lentement que la duree
-# de l'audio (mesure : 29 s en 6 min 41 s sur un Ryzen de portable ; une premiere tentative anormalement
-# lente a depasse 9 min 30 s de diffusion). La limite de 600 s d'ACE-Step est faite pour des GPU :
+# Mode processeur : avec le modele turbo, la generation prend environ 4 a 5 fois la duree de l'audio sur un
+# Ryzen 5 5600G de bureau (34 s en 2 min 41 s, 179 s en 11 min 30 s), jusqu'a ~14 a 16 fois sur un Ryzen de
+# portable (29 s en 6 min 41 s ; une premiere tentative anormalement lente a depasse 9 min 30 s de diffusion). La limite de 600 s d'ACE-Step est faite pour des GPU :
 # on la releve a une heure. Valeur generale ; pour de longues durees, la relever davantage.
 # Petite carte (3 Gio ou moins, mesure de PyTorch) : le DiT ne tient pas dans la carte et le mode « GPU » d'ACE-Step
 # (int8 + deport CPU) ne fonctionne pas a 2 Gio. Mode « stream » : le moteur reste sur le processeur, la carte fait passer les

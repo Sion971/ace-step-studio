@@ -191,6 +191,23 @@ class GenerateMusicDecodeMixinTests(unittest.TestCase):
         self.assertAlmostEqual(updated_costs["offload_time_cost"], 0.25, places=6)
         self.assertEqual(host.progress_calls[0][0], 0.8)
 
+    def test_decode_pred_latents_skips_vram_probe_on_cpu(self):
+        """On the processor it neither probes VRAM nor warns about 0.00 GB free: the VAE is already there."""
+        host = _Host()
+        host.use_mlx_vae = False
+        host.mlx_vae = None
+        with patch.object(GENERATE_MUSIC_DECODE_MODULE, "get_effective_free_vram_gb", side_effect=AssertionError("probed")), \
+                patch.object(GENERATE_MUSIC_DECODE_MODULE.logger, "warning") as warning, \
+                patch.dict(GENERATE_MUSIC_DECODE_MODULE.os.environ, {"ACESTEP_VAE_ON_CPU": "0"}):
+            pred_wavs, _latents, _costs = host._decode_generate_music_pred_latents(
+                pred_latents=torch.ones(1, 4, 3),
+                progress=None,
+                use_tiled_decode=True,
+                time_costs={"total_time_cost": 1.0},
+            )
+        self.assertEqual(tuple(pred_wavs.shape), (1, 2, 8))
+        self.assertFalse(any("free VRAM" in str(c) for c in warning.call_args_list))
+
     def test_decode_pred_latents_restores_vae_device_on_decode_error(self):
         """It restores VAE device in the CPU-offload path even when decode raises."""
 
