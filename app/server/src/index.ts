@@ -34,6 +34,7 @@ import { createBackupRouter } from './routes/backup.js';
 import pipelineRoutes from './routes/pipeline.js';
 import renderVideoRoutes from './routes/render-video.js';
 import toolsRoutes from './routes/tools.js';
+import benchmarkRoutes from './routes/benchmark.js';
 import midiRoutes from './routes/midi.js';
 import demucsRoutes from './routes/demucs.js';
 import loudnormRoutes from './routes/loudnorm.js';
@@ -264,6 +265,7 @@ app.use('/api/backup', createBackupRouter({ hold: () => presence.connect() }));
 // One still picture (a JPEG data URL of a few MB) and the lyrics.
 app.use('/api/render-video', express.json({ limit: '50mb' }), renderVideoRoutes);
 app.use('/api/tools', toolsRoutes);
+app.use('/api/benchmark', benchmarkRoutes);
 app.use('/api/midi', midiRoutes);
 app.use('/api/demucs', demucsRoutes);
 app.use('/api/loudnorm', loudnormRoutes);

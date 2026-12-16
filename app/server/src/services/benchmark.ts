@@ -1,0 +1,364 @@
+// services/benchmark.ts
+//
+// The Tools tab's benchmark: the Studio plays the songs of ACE Music's reference suite one after the other, with their seeds,
+// the model in use and the Create panel's defaults for it, and records how long each takes (and the card's memory at its
+// peak). An ACE Music (Flash) report can be imported once as the reference: its songs are the ones played, and its numbers
+// are shown next to the Studio's. Runs and the reference are kept in data/benchmarks/, next to the database.
+//
+// The songs do not enter the library: the runner drives the engine client directly (services/acestep.ts) and removes the
+// engine's audio copy of each song once measured.
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { FLASH_SUITE_V3 } from './benchmark-suite.js';
+
+export interface BenchSong {
+  id: string;
+  language: string | null;
+  kind: string;
+  seed: number;
+  caption: string;
+  lyrics: string;
+}
+
+/** The generation settings of the run, as the Create panel would use them for the model (utils/benchmarkSettings.ts). */
+export interface BenchSettings {
+  inferenceSteps: number;
+  guidanceScale: number;
+  shift: number;
+  useAdg: boolean;
+  dcwEnabled?: boolean;
+  samplerMode?: string;
+  schedulerType?: string;
+  /** Whether the language model writes the plan and the audio codes (off when none is loaded, as in the Create panel). */
+  thinking: boolean;
+  lmTemperature?: number;
+  lmCfgScale?: number;
+  lmTopK?: number;
+  lmTopP?: number;
+  lmNegativePrompt?: string;
+}
+
+export interface BenchLm { model: string; backend: string }
+
+export interface BenchCard { name: string; totalMib: number }
+
+export interface SongResult {
+  id: string;
+  language: string | null;
+  kind: string;
+  status: 'ok' | 'failed';
+  error?: string;
+  audioSeconds?: number;
+  seconds?: number;
+  speed?: number;
+  peakVramMib?: number;
+}
+
+export interface RunSummary {
+  succeeded: number;
+  attempted: number;
+  meanSeconds: number | null;
+  meanSpeed: number | null;
+  audioSeconds: number;
+  peakVramMib: number | null;
+}
+
+export interface BenchRun {
+  id: string;
+  startedAt: number;
+  finishedAt?: number;
+  status: 'running' | 'complete' | 'stopped';
+  model: string;
+  vae: string;
+  lm: BenchLm | null;
+  card: BenchCard | null;
+  settings: BenchSettings;
+  total: number;
+  songs: SongResult[];
+  summary?: RunSummary;
+}
+
+export interface RunListing {
+  id: string;
+  startedAt: number;
+  status: BenchRun['status'];
+  model: string;
+  vae: string;
+  summary?: RunSummary;
+}
+
+export interface ReferenceSong { id: string; audioSeconds: number; seconds: number; firstAudioSeconds: number | null; speed: number }
+
+export interface BenchReference {
+  id: string;
+  fileName: string;
+  importedAt: number;
+  finishedAt: number | null;
+  label: string;
+  card: BenchCard | null;
+  songs: ReferenceSong[];
+  summary: { meanSeconds: number | null; speed: number | null; peakVramMib: number | null };
+  suite: BenchSong[];
+}
+
+export class BenchmarkError extends Error {
+  constructor(public readonly code: 'not_acemusic' | 'running' | 'not_found', message: string) {
+    super(message);
+  }
+}
+
+/** What the runner needs from the rest of the Studio; injected so that the tests can drive it. */
+export interface BenchDeps {
+  dir: string;
+  generate: (params: Record<string, unknown>) => Promise<{ jobId: string }>;
+  status: (jobId: string) => Promise<{ status: string; error?: string; result?: { audioUrls?: string[]; duration?: number } }>;
+  cleanup: (jobId: string) => void;
+  removeAudio: (audioUrl: string) => Promise<unknown>;
+  readVramMib: () => Promise<number | null>;
+  /** True when the engine has no job queued or running (a failed or timed-out job may still be generating). */
+  engineIdle: () => Promise<boolean>;
+  /** Removes the audio copies a job left (one that failed or timed out may still write them after it was given up). */
+  removeJobFiles: (jobId: string) => Promise<unknown>;
+  now: () => number;
+  sleep: (ms: number) => Promise<void>;
+  pollMs: number;
+  songTimeoutMs: number;
+}
+
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/** Reads an ACE Music benchmark report (acemusic-profile-*.json); throws a BenchmarkError for anything else. */
+export function parseAcemusicReport(json: unknown, fileName: string, importedAt = Date.now()): BenchReference {
+  const bad = () => new BenchmarkError('not_acemusic', 'This file is not an ACE Music benchmark report with results (acemusic-profile-….json).');
+  if (!json || typeof json !== 'object') throw bad();
+  const r = json as Record<string, any>;
+  const row = Array.isArray(r.rows) ? r.rows[0] : undefined;
+  const suiteSamples = r.suite && Array.isArray(r.suite.samples) ? r.suite.samples : null;
+  if (!row || !Array.isArray(row.samples) || !suiteSamples) throw bad();
+
+  const songs: ReferenceSong[] = row.samples
+    .filter((s: any) => s && s.status === 'ok' && num(s.audio_seconds) && num(s.generation_seconds))
+    .map((s: any) => ({
+      id: str(s.id),
+      audioSeconds: s.audio_seconds,
+      seconds: s.generation_seconds,
+      firstAudioSeconds: num(s.first_pcm_seconds),
+      speed: s.audio_seconds / s.generation_seconds,
+    }));
+  if (!songs.length) throw bad();
+
+  const suite: BenchSong[] = suiteSamples
+    .filter((s: any) => s && typeof s.id === 'string' && num(s.seed) !== null && typeof s.caption === 'string')
+    .map((s: any) => ({
+      id: s.id, language: typeof s.language === 'string' ? s.language : null, kind: str(s.kind) || 'vocal',
+      seed: s.seed, caption: s.caption, lyrics: str(s.lyrics),
+    }));
+  if (!suite.length) throw bad();
+
+  const gpu = r.device?.gpu;
+  const card = gpu && typeof gpu.name === 'string' ? { name: gpu.name, totalMib: num(gpu.total_mib) ?? 0 } : null;
+  const label = ['ACE Music', str(r.version), str(row.precision), str(row.mode)].filter(Boolean).join(' · ');
+  return {
+    id: str(r.id) || fileName,
+    fileName,
+    importedAt,
+    finishedAt: num(r.finished_at),
+    label,
+    card,
+    songs,
+    summary: {
+      meanSeconds: num(row.summary?.mean_seconds),
+      speed: num(row.summary?.realtime),
+      peakVramMib: num(row.memory?.peak_device_used_mib),
+    },
+    suite,
+  };
+}
+
+function summarize(songs: SongResult[]): RunSummary {
+  const ok = songs.filter((s) => s.status === 'ok');
+  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const peaks = songs.map((s) => s.peakVramMib).filter((v): v is number => typeof v === 'number');
+  return {
+    succeeded: ok.length,
+    attempted: songs.length,
+    meanSeconds: mean(ok.map((s) => s.seconds!)),
+    meanSpeed: mean(ok.map((s) => s.speed!)),
+    audioSeconds: ok.reduce((a, s) => a + (s.audioSeconds ?? 0), 0),
+    peakVramMib: peaks.length ? Math.max(...peaks) : null,
+  };
+}
+
+export class BenchmarkRunner {
+  private run: BenchRun | null = null;
+  private stopping = false;
+
+  constructor(private readonly deps: BenchDeps) {}
+
+  isRunning(): boolean {
+    return this.run?.status === 'running';
+  }
+
+  current(): BenchRun | null {
+    return this.run;
+  }
+
+  stop(): void {
+    if (this.isRunning()) this.stopping = true;
+  }
+
+  reference(): BenchReference | null {
+    try {
+      return JSON.parse(readFileSync(path.join(this.deps.dir, 'reference.json'), 'utf8')) as BenchReference;
+    } catch {
+      return null;
+    }
+  }
+
+  saveReference(ref: BenchReference): void {
+    mkdirSync(this.deps.dir, { recursive: true });
+    writeFileSync(path.join(this.deps.dir, 'reference.json'), JSON.stringify(ref, null, 2));
+  }
+
+  /** The songs a run plays: those of the imported report, or the embedded Flash suite. */
+  suite(): BenchSong[] {
+    const ref = this.reference();
+    return ref?.suite?.length ? ref.suite : [...FLASH_SUITE_V3];
+  }
+
+  listRuns(): RunListing[] {
+    let files: string[] = [];
+    try { files = readdirSync(this.deps.dir).filter((f) => /^run-\d+\.json$/.test(f)); } catch { return []; }
+    const runs: RunListing[] = [];
+    for (const f of files) {
+      try {
+        const r = this.settled(JSON.parse(readFileSync(path.join(this.deps.dir, f), 'utf8')) as BenchRun);
+        runs.push({ id: r.id, startedAt: r.startedAt, status: r.status, model: r.model, vae: r.vae, summary: r.summary });
+      } catch { /* a damaged file is left out */ }
+    }
+    return runs.sort((a, b) => b.startedAt - a.startedAt);
+  }
+
+  getRun(id: string): BenchRun | null {
+    if (this.run?.id === id) return this.run;
+    if (!/^\d+$/.test(id)) return null;
+    try {
+      return this.settled(JSON.parse(readFileSync(path.join(this.deps.dir, `run-${id}.json`), 'utf8')) as BenchRun);
+    } catch {
+      return null;
+    }
+  }
+
+  /** A run still "running" on the disk but not under way here was cut off (the server stopped): it is a stopped run. */
+  private settled(run: BenchRun): BenchRun {
+    return run.status === 'running' && !(this.isRunning() && this.run?.id === run.id) ? { ...run, status: 'stopped' } : run;
+  }
+
+  start(opts: { songs: BenchSong[]; settings: BenchSettings; model: string; vae: string; lm: BenchLm | null; card: BenchCard | null }): { run: BenchRun; done: Promise<BenchRun> } {
+    if (this.isRunning()) throw new BenchmarkError('running', 'A benchmark is already running.');
+    const startedAt = this.deps.now();
+    const run: BenchRun = {
+      id: String(startedAt), startedAt, status: 'running', model: opts.model, vae: opts.vae, lm: opts.lm, card: opts.card,
+      settings: opts.settings, total: opts.songs.length, songs: [],
+    };
+    this.run = run;
+    this.stopping = false;
+    const done = this.play(run, opts.songs);
+    return { run, done };
+  }
+
+  private save(run: BenchRun): void {
+    try {
+      mkdirSync(this.deps.dir, { recursive: true });
+      writeFileSync(path.join(this.deps.dir, `run-${run.id}.json`), JSON.stringify(run, null, 2));
+    } catch (err) {
+      console.warn(`[Benchmark] could not save the run: ${(err as Error).message}`);
+    }
+  }
+
+  private async play(run: BenchRun, songs: BenchSong[]): Promise<BenchRun> {
+    for (const song of songs) {
+      if (this.stopping) break;
+      run.songs.push(await this.playOne(run, song));
+      run.summary = summarize(run.songs);
+      this.save(run);
+    }
+    run.status = this.stopping ? 'stopped' : 'complete';
+    run.finishedAt = this.deps.now();
+    run.summary = summarize(run.songs);
+    this.save(run);
+    this.stopping = false;
+    return run;
+  }
+
+  private async playOne(run: BenchRun, song: BenchSong): Promise<SongResult> {
+    const base = { id: song.id, language: song.language, kind: song.kind };
+    const params = {
+      customMode: true,
+      style: song.caption,
+      lyrics: song.lyrics,
+      title: `benchmark ${song.id}`,
+      instrumental: song.kind === 'instrumental',
+      vocalLanguage: song.language || 'unknown',
+      seed: song.seed,
+      randomSeed: false,
+      batchSize: 1,
+      audioFormat: 'flac',
+      ...run.settings,
+    };
+    let peak: number | null = null;
+    const sample = async () => {
+      const v = await this.deps.readVramMib().catch(() => null);
+      if (typeof v === 'number' && (peak === null || v > peak)) peak = v;
+    };
+    let jobId: string;
+    // The song is timed from when it leaves the queue: a job still waiting behind another one is not generating.
+    let t0 = this.deps.now();
+    try {
+      ({ jobId } = await this.deps.generate(params));
+    } catch (err) {
+      return { ...base, status: 'failed', error: (err as Error).message };
+    }
+    try {
+      for (;;) {
+        await this.deps.sleep(this.deps.pollMs);
+        await sample();
+        const st = await this.deps.status(jobId);
+        if (st.status === 'queued') t0 = this.deps.now();
+        if (st.status === 'succeeded') {
+          const seconds = (this.deps.now() - t0) / 1000;
+          const audioSeconds = st.result?.duration ?? 0;
+          for (const url of st.result?.audioUrls ?? []) await this.deps.removeAudio(url).catch(() => {});
+          return {
+            ...base, status: 'ok', audioSeconds, seconds, speed: seconds > 0 ? audioSeconds / seconds : 0,
+            ...(peak !== null ? { peakVramMib: peak } : {}),
+          };
+        }
+        if (st.status === 'failed' || st.status === 'cancelled') {
+          await this.settle(jobId);
+          return { ...base, status: 'failed', error: st.error || st.status, ...(peak !== null ? { peakVramMib: peak } : {}) };
+        }
+        if (this.deps.now() - t0 > this.deps.songTimeoutMs) {
+          await this.settle(jobId);
+          return { ...base, status: 'failed', error: 'timeout', ...(peak !== null ? { peakVramMib: peak } : {}) };
+        }
+      }
+    } finally {
+      this.deps.cleanup(jobId);
+    }
+  }
+
+  /**
+   * A job given up on may still be generating in the engine (it cannot be interrupted): the next song would wait behind it
+   * and its time would count. Waits until the engine is free (at most one song's timeout), then removes what the job wrote.
+   */
+  private async settle(jobId: string): Promise<void> {
+    const start = this.deps.now();
+    while (!(await this.deps.engineIdle().catch(() => true))) {
+      if (this.deps.now() - start > this.deps.songTimeoutMs) break;
+      await this.deps.sleep(this.deps.pollMs);
+    }
+    await this.deps.removeJobFiles(jobId).catch(() => {});
+  }
+}

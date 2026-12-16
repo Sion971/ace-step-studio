@@ -31,3 +31,13 @@ export function readGpuStats(timeoutMs = 3000): Promise<GpuStats> {
     });
   });
 }
+
+/** The card's used memory in MiB (whole device, as ACE Music's benchmark reads it); null without nvidia-smi. */
+export function readVramUsedMib(timeoutMs = 3000): Promise<number | null> {
+  return new Promise((resolve) => {
+    execFile('nvidia-smi', ['--query-gpu=memory.used', '--format=csv,noheader,nounits'], { encoding: 'utf-8', timeout: timeoutMs, windowsHide: true }, (err, stdout) => {
+      const v = err ? NaN : parseInt(String(stdout).trim().split('\n')[0], 10);
+      resolve(Number.isFinite(v) ? v : null);
+    });
+  });
+}

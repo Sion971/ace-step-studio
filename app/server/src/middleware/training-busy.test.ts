@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { trainingRunner } from '../services/training-runner.js';
-import { TRAINING_BUSY_MESSAGE, blockWhileTraining } from './training-busy.js';
+import { benchmarkRunner } from '../services/benchmark-instance.js';
+import { BENCHMARK_BUSY_MESSAGE, TRAINING_BUSY_MESSAGE, blockWhileTraining } from './training-busy.js';
 
 function fakeResponse() {
   const res: { status: ReturnType<typeof vi.fn>; json: ReturnType<typeof vi.fn> } = { status: vi.fn(), json: vi.fn() };
@@ -29,5 +30,16 @@ describe('the guard that keeps the card for a running training', () => {
     expect(next).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(409);
     expect(res.json).toHaveBeenCalledWith({ error: TRAINING_BUSY_MESSAGE, code: 'training_running' });
+  });
+
+  it('refuses it too while a benchmark runs, with its own reason', () => {
+    vi.spyOn(trainingRunner, 'isRunning').mockReturnValue(false);
+    vi.spyOn(benchmarkRunner, 'isRunning').mockReturnValue(true);
+    const res = fakeResponse();
+    const next = vi.fn();
+    blockWhileTraining({} as never, res as never, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith({ error: BENCHMARK_BUSY_MESSAGE, code: 'benchmark_running' });
   });
 });

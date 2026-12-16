@@ -1,12 +1,13 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
   Square, Loader2,
-  AlertCircle, CheckCircle2, ArrowRightLeft, GitMerge, Layers,
+  AlertCircle, CheckCircle2, ArrowRightLeft, GitMerge, Layers, Gauge,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
+import { BenchmarkTool } from './BenchmarkTool';
 
-type ToolTab = 'bf16' | 'merge' | 'bake';
+type ToolTab = 'bf16' | 'merge' | 'bake' | 'bench';
 
 interface ToolStatus {
   status: 'idle' | 'running' | 'done' | 'error';
@@ -612,14 +613,17 @@ const BakeLoRATool: React.FC = () => {
 
 export const ToolsPanel: React.FC = () => {
   const { t } = useI18n();
+  const { token } = useAuth();
   const [activeTab, setActiveTab] = useState<ToolTab>('bf16');
 
   const tabs: { id: ToolTab; label: string; icon: React.ReactNode }[] = [
     { id: 'bf16', label: t('bf16Title'), icon: <ArrowRightLeft size={14} /> },
     { id: 'merge', label: t('mergeTitle'), icon: <GitMerge size={14} /> },
     { id: 'bake', label: t('bakeTitle'), icon: <Layers size={14} /> },
+    { id: 'bench', label: t('benchTitle'), icon: <Gauge size={14} /> },
   ];
 
+  // The tools in a column on the left; the chosen one takes the rest of the width (the benchmark needs it for its table).
   return (
     <div className="h-full w-full flex flex-col bg-zinc-50 dark:bg-suno-panel overflow-hidden">
       <div className="px-4 pt-4 pb-2 flex-shrink-0">
@@ -627,23 +631,28 @@ export const ToolsPanel: React.FC = () => {
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{t('toolsDescription')}</p>
       </div>
 
-      <div className="flex px-4 gap-1 flex-shrink-0">
-        {tabs.map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${activeTab === tab.id ? 'bg-pink-500/20 text-pink-400 border border-pink-500/30' : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/5'}`}
-          >
-            {tab.icon}
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <div className="flex-1 flex min-h-0 px-4 pb-3 gap-4">
+        <nav data-testid="tools-nav" className="flex flex-col gap-1 w-52 flex-shrink-0 pt-1">
+          {tabs.map(tab => (
+            <button
+              key={tab.id}
+              type="button"
+              aria-current={activeTab === tab.id ? 'page' : undefined}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-left transition-all border ${activeTab === tab.id ? 'bg-pink-500/20 text-pink-400 border-pink-500/30' : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/5'}`}
+            >
+              {tab.icon}
+              {tab.label}
+            </button>
+          ))}
+        </nav>
 
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 scrollbar-hide max-w-6xl mx-auto w-full">
-        {activeTab === 'bf16' && <BF16Tool />}
-        {activeTab === 'merge' && <MergeTool />}
-        {activeTab === 'bake' && <BakeLoRATool />}
+        <div className="flex-1 min-w-0 overflow-y-auto py-1 space-y-3 scrollbar-hide">
+          {activeTab === 'bf16' && <BF16Tool />}
+          {activeTab === 'merge' && <MergeTool />}
+          {activeTab === 'bake' && <BakeLoRATool />}
+          {activeTab === 'bench' && <BenchmarkTool token={token} />}
+        </div>
       </div>
     </div>
   );

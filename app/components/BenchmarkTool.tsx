@@ -1,0 +1,348 @@
+// components/BenchmarkTool.tsx
+//
+// The Tools tab's benchmark (routes/benchmark.ts): the card and the model in use, the reference songs to play, Run and Stop,
+// and the latest run song by song next to a chosen comparison: the imported ACE Music report (by default) or a past run.
+// Flash streams its audio and the Studio delivers whole songs, so the comparison is on the time and the speed of the song.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Gauge, Loader2, Play, Square, Upload, Download } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
+import { benchmarkSettings } from '../utils/benchmarkSettings';
+import { getModelDisplayName } from '../utils/modelNames';
+import { fillTemplate } from '../utils/fillTemplate';
+
+interface SuiteSong { id: string; language: string | null; kind: string; caption: string }
+interface SongResult { id: string; language: string | null; kind: string; status: 'ok' | 'failed'; error?: string; audioSeconds?: number; seconds?: number; speed?: number; peakVramMib?: number }
+interface RunSummary { succeeded: number; attempted: number; meanSeconds: number | null; meanSpeed: number | null; audioSeconds: number; peakVramMib: number | null }
+interface BenchRun { id: string; startedAt: number; status: 'running' | 'complete' | 'stopped'; model: string; vae: string; total: number; songs: SongResult[]; summary?: RunSummary; settings: { inferenceSteps: number; guidanceScale: number; shift: number } }
+interface RunListing { id: string; startedAt: number; status: BenchRun['status']; model: string; vae: string; summary?: RunSummary }
+interface Reference { id: string; label: string; finishedAt: number | null; card: { name: string } | null; songs: { id: string; audioSeconds: number; seconds: number; speed: number }[]; summary: { meanSeconds: number | null; speed: number | null; peakVramMib: number | null } }
+interface BenchState { running: boolean; current: BenchRun | null; reference: Reference | null; runs: RunListing[]; suite: SuiteSong[] }
+
+/** A row to compare with: the time and speed of a song, from the reference or from a past run. */
+interface Compared { seconds: number; speed: number; audioSeconds: number; peakVramMib?: number | null }
+
+const s1 = (v: number | null | undefined) => (typeof v === 'number' ? v.toFixed(1) : '—');
+const x2 = (v: number | null | undefined) => (typeof v === 'number' ? `${v.toFixed(2)}×` : '—');
+const gib = (mib: number | null | undefined) => (typeof mib === 'number' ? `${(mib / 1024).toFixed(2)} GiB` : '—');
+/** The gap in speed, as a share of the compared one: positive when the Studio is faster. */
+const gap = (speed: number | undefined, other: number | undefined) =>
+  typeof speed === 'number' && typeof other === 'number' && other > 0 ? Math.round((speed / other - 1) * 100) : null;
+const day = (ms: number) => new Date(ms).toLocaleString();
+
+export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => {
+  const { t } = useI18n();
+  const [state, setState] = useState<BenchState | null>(null);
+  const [latest, setLatest] = useState<BenchRun | null>(null);
+  const [model, setModel] = useState('');
+  const [vae, setVae] = useState('');
+  const [lm, setLm] = useState<{ model: string; backend: string } | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [card, setCard] = useState<{ name: string; vram: number } | null>(null);
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const [compareWith, setCompareWith] = useState<string>('reference');
+  const [compareRun, setCompareRun] = useState<BenchRun | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const headers = useMemo(() => ({ ...(token ? { Authorization: `Bearer ${token}` } : {}) }), [token]);
+  const headersRef = useRef(headers);
+  const suiteKey = useRef('');
+  headersRef.current = headers;
+
+  const loadRun = useCallback(async (id: string): Promise<BenchRun | null> => {
+    const res = await fetch(`/api/benchmark/runs/${id}`, { headers: headersRef.current }).catch(() => null);
+    if (!res?.ok) return null;
+    return ((await res.json()) as { run: BenchRun }).run;
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const res = await fetch('/api/benchmark', { headers: headersRef.current }).catch(() => null);
+    if (!res?.ok) return;
+    const next = (await res.json()) as BenchState;
+    setState(next);
+    // All the songs are ticked again when the suite changes (a report with other songs was imported).
+    const ids = next.suite.map((s) => s.id);
+    const changed = suiteKey.current !== ids.join(',');
+    suiteKey.current = ids.join(',');
+    setPicked((p) => (p && !changed ? p : ids));
+    if (next.current) setLatest(next.current);
+    else if (next.runs[0]) setLatest(await loadRun(next.runs[0].id));
+  }, [loadRun]);
+
+  useEffect(() => {
+    void refresh();
+    fetch('/api/generate/model-status').then((r) => r.json()).then((d) => {
+      if (typeof d.activeModel === 'string') setModel(d.activeModel);
+      if (typeof d.activeVae === 'string') setVae(d.activeVae);
+      setConnected(d.connected === true);
+      setLm(typeof d.activeLmModel === 'string' && d.activeLmModel ? { model: d.activeLmModel, backend: String(d.activeLmBackend || 'pt') } : null);
+    }).catch(() => {});
+    fetch('/api/generate/system-info').then((r) => r.json()).then((d) => {
+      if (typeof d.gpu === 'string') setCard({ name: d.gpu, vram: Number(d.vram_total) || 0 });
+    }).catch(() => {});
+  }, [refresh]);
+
+  // While a run goes on, its songs come in one by one.
+  const running = !!state?.running;
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => { void refresh(); }, 2000);
+    return () => clearInterval(timer);
+  }, [running, refresh]);
+
+  // The comparison: the reference, or a past run (read when chosen).
+  useEffect(() => {
+    if (compareWith === 'reference') { setCompareRun(null); return; }
+    let live = true;
+    void loadRun(compareWith).then((r) => { if (live) setCompareRun(r); });
+    return () => { live = false; };
+  }, [compareWith, loadRun]);
+
+  const settings = useMemo(() => (model ? benchmarkSettings(model, !!lm) : null), [model, lm]);
+
+  const run = async () => {
+    if (!settings || !picked?.length) return;
+    setError(null);
+    const res = await fetch('/api/benchmark/run', {
+      method: 'POST', headers: { ...headersRef.current, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, songIds: picked, settings, lm }),
+    }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : {};
+    if (!res?.ok) { setError((data as { error?: string }).error || 'HTTP error'); return; }
+    setLatest((data as { run: BenchRun }).run);
+    await refresh();
+  };
+
+  const stop = async () => {
+    await fetch('/api/benchmark/stop', { method: 'POST', headers: headersRef.current }).catch(() => {});
+  };
+
+  const importReport = async (file: File) => {
+    setImportError(null);
+    let report: unknown;
+    try { report = JSON.parse(await file.text()); } catch { setImportError('JSON'); return; }
+    const res = await fetch('/api/benchmark/reference', {
+      method: 'POST', headers: { ...headersRef.current, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileName: file.name, report }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      const data = res ? await res.json().catch(() => ({})) : {};
+      setImportError((data as { error?: string }).error || 'HTTP error');
+      return;
+    }
+    setCompareWith('reference');
+    await refresh();
+  };
+
+  const download = async (id: string) => {
+    const r = await loadRun(id);
+    if (!r) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `studio-benchmark-${id}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const comparedById = (id: string): Compared | null => {
+    if (compareWith === 'reference') {
+      const s = state?.reference?.songs.find((x) => x.id === id);
+      return s ? { seconds: s.seconds, speed: s.speed, audioSeconds: s.audioSeconds } : null;
+    }
+    const s = compareRun?.songs.find((x) => x.id === id && x.status === 'ok');
+    return s ? { seconds: s.seconds!, speed: s.speed!, audioSeconds: s.audioSeconds!, peakVramMib: s.peakVramMib } : null;
+  };
+  const comparedMean = compareWith === 'reference'
+    ? { seconds: state?.reference?.summary.meanSeconds, speed: state?.reference?.summary.speed, peak: state?.reference?.summary.peakVramMib }
+    : { seconds: compareRun?.summary?.meanSeconds, speed: compareRun?.summary?.meanSpeed, peak: compareRun?.summary?.peakVramMib };
+
+  const reference = state?.reference ?? null;
+  const pastRuns = (state?.runs ?? []).filter((r) => r.id !== latest?.id);
+
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('benchIntro')}</p>
+
+      {/* What is measured */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+        {[
+          [t('benchCard'), card ? `${card.name} · ${card.vram} GB` : '—'],
+          [t('benchModel'), model ? getModelDisplayName(model) : '—'],
+          [t('benchVae'), vae === 'scragvae' ? 'ScragVAE' : vae ? t('vaeOfficial') : '—'],
+          [t('benchSettings'), settings ? `${settings.inferenceSteps} steps · CFG ${settings.guidanceScale} · shift ${settings.shift}` : '—'],
+        ].map(([label, value]) => (
+          <div key={label} className="bg-white/[0.02] border border-white/5 rounded-xl px-3 py-2">
+            <div className="text-[10px] uppercase tracking-wide text-zinc-500">{label}</div>
+            <div className="text-sm font-medium text-zinc-900 dark:text-white truncate">{value}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        {/* Songs and Run */}
+        <div className="bg-white/[0.02] border border-white/5 rounded-xl p-3 space-y-2">
+          <h3 className="text-xs font-semibold text-zinc-300">{t('benchSongs')}</h3>
+          {(state?.suite ?? []).map((s) => (
+            <label key={s.id} className="flex items-center gap-2 text-xs text-zinc-300">
+              <input
+                type="checkbox" data-testid={`bench-song-${s.id}`} disabled={running}
+                checked={!!picked?.includes(s.id)}
+                onChange={(e) => setPicked((p) => (e.target.checked ? [...(p ?? []), s.id] : (p ?? []).filter((x) => x !== s.id)))}
+              />
+              <span className="font-mono text-zinc-500">{s.id}</span>
+              <span className="uppercase text-zinc-500 w-6">{s.language ?? '—'}</span>
+              <span className="truncate">{s.kind === 'instrumental' ? `${t('benchInstrumental')} · ` : ''}{s.caption}</span>
+            </label>
+          ))}
+          <div className="flex items-center gap-2 pt-1">
+            {!running ? (
+              <button
+                type="button" data-testid="bench-run" onClick={run} disabled={!connected || !settings || !picked?.length}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-pink-600 hover:bg-pink-700 text-white disabled:opacity-40"
+              >
+                <Play size={12} /> {t('benchRun')}
+              </button>
+            ) : (
+              <button type="button" onClick={stop} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-700 hover:bg-zinc-600 text-white">
+                <Square size={12} /> {t('benchStop')}
+              </button>
+            )}
+            {running && state?.current && (
+              <span className="flex items-center gap-1.5 text-xs text-zinc-400">
+                <Loader2 size={12} className="animate-spin" />
+                {fillTemplate(t('benchProgress'), { n: String(Math.min(state.current.songs.length + 1, state.current.total)), total: String(state.current.total) })}
+              </span>
+            )}
+          </div>
+          {running && state?.current && (
+            <div className="h-1 rounded bg-white/5 overflow-hidden">
+              <div className="h-full bg-pink-500 transition-all" style={{ width: `${(state.current.songs.length / Math.max(1, state.current.total)) * 100}%` }} />
+            </div>
+          )}
+          <p className="text-[10px] text-zinc-500">{t('benchWaitHint')}</p>
+          {error && <p role="alert" className="text-[11px] text-red-400">{error}</p>}
+        </div>
+
+        {/* Reference */}
+        <div className="bg-white/[0.02] border border-white/5 rounded-xl p-3 space-y-2">
+          <h3 className="text-xs font-semibold text-zinc-300">{t('benchReference')}</h3>
+          {reference ? (
+            <div className="text-xs text-zinc-300 space-y-0.5">
+              <div className="font-medium text-zinc-900 dark:text-white">{reference.label}</div>
+              <div className="text-zinc-500">{reference.card?.name ?? ''}{reference.finishedAt ? ` · ${day(reference.finishedAt * 1000)}` : ''}</div>
+              <div>{t('benchMean')} : {s1(reference.summary.meanSeconds)} s · {x2(reference.summary.speed)} · {gib(reference.summary.peakVramMib)}</div>
+            </div>
+          ) : (
+            <p className="text-xs text-zinc-500">{t('benchNoReference')}</p>
+          )}
+          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 text-zinc-200 cursor-pointer">
+            <Upload size={12} /> {t('benchImport')}
+            <input
+              type="file" accept=".json,application/json" data-testid="bench-import" className="hidden"
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) void importReport(f); e.target.value = ''; }}
+            />
+          </label>
+          {importError && <p role="alert" data-testid="bench-import-error" className="text-[11px] text-red-400">{t('benchImportFailed')} {importError}</p>}
+        </div>
+      </div>
+
+      {/* Latest run against the comparison */}
+      {latest && (
+        <div className="bg-white/[0.02] border border-white/5 rounded-xl p-3 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Gauge size={14} className="text-pink-400" />
+            <span className="text-xs font-semibold text-zinc-200">
+              {getModelDisplayName(latest.model)} · {latest.vae === 'scragvae' ? 'ScragVAE' : 'VAE'} · {day(latest.startedAt)}
+              {latest.status !== 'complete' ? ` · ${t(latest.status === 'running' ? 'benchStatusRunning' : 'benchStatusStopped')}` : ''}
+            </span>
+            <span className="ml-auto text-xs text-zinc-500">{t('benchCompareWith')}</span>
+            <select
+              value={compareWith} onChange={(e) => setCompareWith(e.target.value)}
+              className="bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-2 py-1 text-xs text-zinc-900 dark:text-white"
+            >
+              <option value="reference" disabled={!reference}>{reference ? reference.label : t('benchReference')}</option>
+              {pastRuns.map((r) => <option key={r.id} value={r.id}>{getModelDisplayName(r.model)} · {day(r.startedAt)}</option>)}
+            </select>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-zinc-500 text-left">
+                  <th className="py-1 pr-2">{t('benchSong')}</th>
+                  <th className="py-1 pr-2 text-right">{t('benchLength')}</th>
+                  <th className="py-1 pr-2 text-right">{t('benchTime')}</th>
+                  <th className="py-1 pr-2 text-right">{t('benchSpeed')}</th>
+                  <th className="py-1 pr-2 text-right">{t('benchPeakVram')}</th>
+                  <th className="py-1 pr-2 text-right border-l border-white/5 pl-2">{t('benchTime')} ↔</th>
+                  <th className="py-1 pr-2 text-right">{t('benchSpeed')} ↔</th>
+                  <th className="py-1 text-right">{t('benchGap')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {latest.songs.map((s) => {
+                  const other = comparedById(s.id);
+                  const g = s.status === 'ok' ? gap(s.speed, other?.speed) : null;
+                  return (
+                    <tr key={s.id} data-testid={`bench-row-${s.id}`} className="border-t border-white/5 text-zinc-300">
+                      <td className="py-1 pr-2"><span className="font-mono text-zinc-500">{s.id}</span> <span className="uppercase">{s.language ?? t('benchInstrumental')}</span></td>
+                      {s.status === 'ok' ? (
+                        <>
+                          <td className="py-1 pr-2 text-right">{s1(s.audioSeconds)} s</td>
+                          <td className="py-1 pr-2 text-right">{s1(s.seconds)} s</td>
+                          <td className="py-1 pr-2 text-right font-medium text-zinc-900 dark:text-white">{x2(s.speed)}</td>
+                          <td className="py-1 pr-2 text-right">{gib(s.peakVramMib)}</td>
+                        </>
+                      ) : (
+                        <td colSpan={4} className="py-1 pr-2 text-right text-red-400" title={s.error}>{t('benchFailed')}{s.error ? ` : ${s.error}` : ''}</td>
+                      )}
+                      <td className="py-1 pr-2 text-right border-l border-white/5 pl-2">{other ? `${s1(other.seconds)} s` : '—'}</td>
+                      <td className="py-1 pr-2 text-right">{other ? x2(other.speed) : '—'}</td>
+                      <td className={`py-1 text-right font-medium ${g === null ? 'text-zinc-500' : g >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                        {g === null ? '—' : `${g >= 0 ? '+' : '−'}${Math.abs(g)} %`}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {latest.summary && (
+                  <tr className="border-t border-white/10 text-zinc-200 font-semibold">
+                    <td className="py-1 pr-2">{t('benchMean')}</td>
+                    <td className="py-1 pr-2" />
+                    <td className="py-1 pr-2 text-right">{s1(latest.summary.meanSeconds)} s</td>
+                    <td className="py-1 pr-2 text-right">{x2(latest.summary.meanSpeed)}</td>
+                    <td className="py-1 pr-2 text-right">{gib(latest.summary.peakVramMib)}</td>
+                    <td className="py-1 pr-2 text-right border-l border-white/5 pl-2">{typeof comparedMean.seconds === 'number' ? `${s1(comparedMean.seconds)} s` : '—'}</td>
+                    <td className="py-1 pr-2 text-right">{x2(comparedMean.speed ?? null)}</td>
+                    <td className="py-1 text-right">
+                      {(() => {
+                        const g = gap(latest.summary.meanSpeed ?? undefined, comparedMean.speed ?? undefined);
+                        return g === null ? '—' : `${g >= 0 ? '+' : '−'}${Math.abs(g)} %`;
+                      })()}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Past runs */}
+      <div className="bg-white/[0.02] border border-white/5 rounded-xl p-3 space-y-1">
+        <h3 className="text-xs font-semibold text-zinc-300">{t('benchHistory')}</h3>
+        {(state?.runs ?? []).length === 0 && <p className="text-xs text-zinc-500">{t('benchNoRun')}</p>}
+        {(state?.runs ?? []).map((r) => (
+          <div key={r.id} className="flex items-center gap-2 text-xs text-zinc-300">
+            <button type="button" className="hover:text-pink-400 text-left" onClick={() => { void loadRun(r.id).then((x) => x && setLatest(x)); }}>
+              {day(r.startedAt)} · {getModelDisplayName(r.model)} · {r.vae === 'scragvae' ? 'ScragVAE' : 'VAE'}
+            </button>
+            <span className="text-zinc-500">{r.summary ? `${x2(r.summary.meanSpeed)} · ${r.summary.succeeded}/${r.summary.attempted}` : ''}</span>
+            {r.status !== 'complete' && <span className="text-zinc-500">({t(r.status === 'running' ? 'benchStatusRunning' : 'benchStatusStopped')})</span>}
+            <button type="button" onClick={() => { void download(r.id); }} className="ml-auto flex items-center gap-1 text-zinc-500 hover:text-zinc-200">
+              <Download size={11} /> {t('benchDownload')}
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};

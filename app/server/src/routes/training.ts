@@ -19,6 +19,7 @@ import { existsSync, readdirSync, statSync, readFileSync } from 'fs';
 import { mkdir, writeFile } from 'fs/promises';
 import { getAudioDuration } from '../services/audio-duration.js';
 import { randomUUID } from 'crypto';
+import { benchmarkRunner } from '../services/benchmark-instance.js';
 
 const router = Router();
 
@@ -756,6 +757,11 @@ router.post('/start', authMiddleware, async (req: AuthenticatedRequest, res: Res
   try {
     if (trainingRunner.isRunning()) {
       res.status(409).json({ error: 'A training run is already in progress' });
+      return;
+    }
+    // A training stops the engine: the songs a running benchmark has still to play would fail one after the other.
+    if (benchmarkRunner.isRunning()) {
+      res.status(409).json({ error: 'A benchmark is running (Tools tab): stop it or let it end before training.', code: 'benchmark_running' });
       return;
     }
 

@@ -1,0 +1,110 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '../context/I18nContext';
+import { BenchmarkTool } from './BenchmarkTool';
+
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+const reference = {
+  id: 'ref', fileName: 'acemusic-profile-x.json', importedAt: 1, finishedAt: 1797210897, label: 'ACE Music · 0.1.2 · MXFP8 · stream',
+  card: { name: 'NVIDIA GeForce RTX 5060', totalMib: 7759 },
+  songs: [{ id: '01', audioSeconds: 193, seconds: 117.3, firstAudioSeconds: 40.1, speed: 193 / 117.3 }],
+  summary: { meanSeconds: 111, speed: 1.75, peakVramMib: 7326 }, suite: [],
+};
+const run = {
+  id: '5', startedAt: 5, finishedAt: 9, status: 'complete', model: 'acestep-v15-xl-turbo-bf16', vae: 'official', card: null,
+  settings: { inferenceSteps: 8, guidanceScale: 0, shift: 3, useAdg: false }, total: 1,
+  songs: [{ id: '01', language: 'en', kind: 'vocal', status: 'ok', audioSeconds: 227, seconds: 50.3, speed: 227 / 50.3, peakVramMib: 7389 }],
+  summary: { succeeded: 1, attempted: 1, meanSeconds: 50.3, meanSpeed: 227 / 50.3, audioSeconds: 227, peakVramMib: 7389 },
+};
+
+function stubFetch(state: Record<string, unknown>, extra: (url: string, init?: RequestInit) => Response | undefined = () => undefined) {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    calls.push({ url, init });
+    const custom = extra(url, init);
+    if (custom) return custom;
+    if (url === '/api/benchmark') return new Response(JSON.stringify(state));
+    if (url.startsWith('/api/benchmark/runs/')) return new Response(JSON.stringify({ run }));
+    if (url === '/api/generate/model-status') return new Response(JSON.stringify({ connected: true, activeModel: 'acestep-v15-xl-turbo-bf16', activeVae: 'official', activeLmModel: 'acestep-5Hz-lm-1.7B', activeLmBackend: 'pt' }));
+    if (url === '/api/generate/system-info') return new Response(JSON.stringify({ gpu: 'RTX 5060', vram_total: 7.6 }));
+    return new Response('{}', { status: 404 });
+  }));
+  return calls;
+}
+
+describe('the benchmark tool', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  beforeEach(() => { container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container); });
+  afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
+
+  const render = async () => {
+    await act(async () => { root.render(<I18nProvider><BenchmarkTool token="tok" /></I18nProvider>); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  };
+  const suite = [{ id: '01', language: 'en', kind: 'vocal', caption: 'country' }, { id: '10', language: null, kind: 'instrumental', caption: 'folk' }];
+
+  it('shows the latest run next to the reference, with the gap in speed', async () => {
+    stubFetch({ running: false, current: null, reference, runs: [{ id: '5', startedAt: 5, status: 'complete', model: run.model, vae: 'official', summary: run.summary }], suite });
+    await render();
+    const row = container.querySelector('[data-testid="bench-row-01"]')!;
+    expect(row.textContent).toContain('50.3');   // Studio time
+    expect(row.textContent).toContain('117.3');  // Flash time
+    expect(row.textContent).toContain('+'); // faster: positive gap
+    expect(container.textContent).toContain('ACE Music · 0.1.2 · MXFP8 · stream');
+  });
+
+  it('lists the songs of the suite, all ticked, and sends the settings of the model in use', async () => {
+    const calls = stubFetch({ running: false, current: null, reference: null, runs: [], suite }, (url) =>
+      url === '/api/benchmark/run' ? new Response(JSON.stringify({ run: { ...run, status: 'running', songs: [] } })) : undefined);
+    await render();
+    const boxes = [...container.querySelectorAll<HTMLInputElement>('[data-testid^="bench-song-"]')];
+    expect(boxes.map((b) => b.checked)).toEqual([true, true]);
+    const runButton = container.querySelector<HTMLButtonElement>('[data-testid="bench-run"]')!;
+    await act(async () => { runButton.click(); });
+    const sent = calls.find((c) => c.url === '/api/benchmark/run')!;
+    expect(JSON.parse(sent.init!.body as string)).toMatchObject({
+      model: 'acestep-v15-xl-turbo-bf16', songIds: ['01', '10'], lm: { model: 'acestep-5Hz-lm-1.7B', backend: 'pt' },
+      settings: { inferenceSteps: 8, guidanceScale: 0, shift: 3, useAdg: false, dcwEnabled: true, thinking: true, lmCfgScale: 2.2 },
+    });
+  });
+
+  it('says why an imported file was refused', async () => {
+    stubFetch({ running: false, current: null, reference: null, runs: [], suite }, (url) =>
+      url === '/api/benchmark/reference' ? new Response(JSON.stringify({ error: 'not a report', code: 'not_acemusic' }), { status: 400 }) : undefined);
+    await render();
+    const input = container.querySelector<HTMLInputElement>('[data-testid="bench-import"]')!;
+    const file = new File(['{"hello":1}'], 'x.json', { type: 'application/json' });
+    Object.defineProperty(input, 'files', { value: [file] });
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 10)); });
+    expect(container.querySelector('[data-testid="bench-import-error"]')).not.toBeNull();
+  });
+
+  it('ticks all the songs of a newly imported report, whose songs differ', async () => {
+    const state: Record<string, unknown> = { running: false, current: null, reference: null, runs: [], suite };
+    stubFetch(state, (url) => {
+      if (url === '/api/benchmark/reference') {
+        state.suite = [{ id: 'a1', language: 'en', kind: 'vocal', caption: 'x' }, { id: 'a2', language: 'fr', kind: 'vocal', caption: 'y' }];
+        return new Response(JSON.stringify({ reference }));
+      }
+      return undefined;
+    });
+    await render();
+    const input = container.querySelector<HTMLInputElement>('[data-testid="bench-import"]')!;
+    Object.defineProperty(input, 'files', { value: [new File(['{"a":1}'], 'r.json')] });
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 10)); });
+    const boxes = [...container.querySelectorAll<HTMLInputElement>('[data-testid^="bench-song-"]')];
+    expect(boxes.map((b) => [b.dataset.testid, b.checked])).toEqual([['bench-song-a1', true], ['bench-song-a2', true]]);
+  });
+
+  it('cannot be run while the engine is not connected', async () => {
+    stubFetch({ running: false, current: null, reference: null, runs: [], suite }, (url) =>
+      url === '/api/generate/model-status' ? new Response(JSON.stringify({ connected: false, activeModel: 'acestep-v15-turbo' })) : undefined);
+    await render();
+    expect(container.querySelector<HTMLButtonElement>('[data-testid="bench-run"]')!.disabled).toBe(true);
+  });
+});
