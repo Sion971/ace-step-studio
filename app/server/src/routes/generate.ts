@@ -1428,6 +1428,12 @@ router.get('/models', async (_req, res: Response) => {
     // Un dossier vide ou partiel (telechargement interrompu) ne compte pas : il faut au moins un fichier de poids,
     // comme le verifie le moteur (« DiT model ... not found, starting auto-download »).
     const { readdirSync: readModelDir } = await import('fs');
+    const isVaeFolder = (dir: string): boolean => {
+      try {
+        const cfg = JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8')) as { _class_name?: unknown };
+        return cfg._class_name === 'AutoencoderOobleck';
+      } catch { return false; }
+    };
     const hasModelWeights = (dir: string): boolean => {
       try {
         return readModelDir(dir).some((f: string) => f.endsWith('.safetensors'));
@@ -1451,8 +1457,10 @@ router.get('/models', async (_req, res: Response) => {
         const entryPath = path.join(checkpointsDir, entry);
         try {
           if (!statSync(entryPath).isDirectory()) continue;
-          // Skip known non-model dirs (LM models, VAE, embeddings)
+          // Skip known non-model dirs (LM models, VAE, embeddings), and any VAE variant (ScragVAE, a copy of it under
+          // another name): its config.json names the VAE class, AutoencoderOobleck.
           if (entry.startsWith('acestep-5Hz-lm-') || entry === 'vae' || entry.startsWith('Qwen')) continue;
+          if (isVaeFolder(entryPath)) continue;
           // Check if folder contains safetensors files (= it's a model)
           const files = readdirSync(entryPath);
           const hasSafetensors = files.some((f: string) => f.endsWith('.safetensors'));

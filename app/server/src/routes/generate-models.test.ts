@@ -101,6 +101,15 @@ describe('GET /api/generate/models', () => {
     expect(models).toHaveLength(12);
   });
 
+  it('does not take a VAE variant (ScragVAE, or a copy under another name) for a DiT model', async () => {
+    for (const name of ['scragvae', 'scragvae-bf16']) {
+      mkdirSync(path.join(engineDir, 'checkpoints', name), { recursive: true });
+      writeFileSync(path.join(engineDir, 'checkpoints', name, 'diffusion_pytorch_model.safetensors'), 'x');
+      writeFileSync(path.join(engineDir, 'checkpoints', name, 'config.json'), JSON.stringify({ _class_name: 'AutoencoderOobleck' }));
+    }
+    expect(names(await list())).toHaveLength(11);
+  });
+
   it('does not take the language models, the VAE and the text encoder for DiT models', async () => {
     install('acestep-5Hz-lm-0.6B', 'vae', 'Qwen3-Embedding-0.6B');
     expect(names(await list())).toHaveLength(11);
