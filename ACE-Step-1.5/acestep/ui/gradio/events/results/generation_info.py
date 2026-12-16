@@ -80,6 +80,10 @@ def _build_generation_info(
             lines.append(f"- LM phase {songs_label}: {lm_total:.2f}s")
         if dit_total > 0:
             lines.append(f"- DiT phase {songs_label}: {dit_total:.2f}s")
+            # The DiT phase includes the decoding of the audio (VAE): its own share, read by ACE-Step Studio's benchmark.
+            vae_decode = time_costs.get('dit_vae_decode_time_cost', 0.0)
+            if vae_decode > 0:
+                lines.append(f"- VAE decode {songs_label}: {vae_decode:.2f}s")
         info_parts.append("\n".join(lines))
 
     # --- Block 2: Processing time (conversion + scoring + LRC) ---

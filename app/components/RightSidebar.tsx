@@ -675,6 +675,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                                             text: code === 'NO_WHISPER' ? t('realignLyricsNoWhisper')
                                                 : code === 'TOO_FEW_WORDS' ? t('realignLyricsTooFew')
                                                 : code === 'training_running' ? t('trainingRunningBusy')
+                                                : code === 'benchmark_running' ? t('benchmarkRunningBusy')
                                                 : `${t('realignLyricsFailed')} ${reason}`,
                                         });
                                     } finally {

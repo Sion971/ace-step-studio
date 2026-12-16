@@ -40,6 +40,12 @@ export interface BenchSettings {
 
 export interface BenchLm { model: string; backend: string }
 
+/** Seconds spent in the language model, the diffusion and the audio decoding (as the engine reports them). */
+export interface BenchStages { lmSeconds?: number; ditSeconds?: number; vaeSeconds?: number }
+
+/** One pass of a song (a run can play each song several times; the song shows their median). */
+export interface BenchPass { status: 'ok' | 'failed'; error?: string; audioSeconds?: number; seconds?: number; speed?: number; peakVramMib?: number; stages?: BenchStages }
+
 export interface BenchCard { name: string; totalMib: number }
 
 export interface SongResult {
@@ -52,6 +58,8 @@ export interface SongResult {
   seconds?: number;
   speed?: number;
   peakVramMib?: number;
+  stages?: BenchStages;
+  passes?: BenchPass[];
 }
 
 export interface RunSummary {
@@ -74,6 +82,8 @@ export interface BenchRun {
   card: BenchCard | null;
   settings: BenchSettings;
   total: number;
+  /** How many times each song is played; the table shows the median. */
+  repeats: number;
   songs: SongResult[];
   summary?: RunSummary;
 }
@@ -87,7 +97,7 @@ export interface RunListing {
   summary?: RunSummary;
 }
 
-export interface ReferenceSong { id: string; audioSeconds: number; seconds: number; firstAudioSeconds: number | null; speed: number }
+export interface ReferenceSong { id: string; audioSeconds: number; seconds: number; firstAudioSeconds: number | null; speed: number; stages?: BenchStages }
 
 export interface BenchReference {
   id: string;
@@ -111,7 +121,7 @@ export class BenchmarkError extends Error {
 export interface BenchDeps {
   dir: string;
   generate: (params: Record<string, unknown>) => Promise<{ jobId: string }>;
-  status: (jobId: string) => Promise<{ status: string; error?: string; result?: { audioUrls?: string[]; duration?: number } }>;
+  status: (jobId: string) => Promise<{ status: string; error?: string; result?: { audioUrls?: string[]; duration?: number; stages?: BenchStages } }>;
   cleanup: (jobId: string) => void;
   removeAudio: (audioUrl: string) => Promise<unknown>;
   readVramMib: () => Promise<number | null>;
@@ -145,6 +155,14 @@ export function parseAcemusicReport(json: unknown, fileName: string, importedAt 
       seconds: s.generation_seconds,
       firstAudioSeconds: num(s.first_pcm_seconds),
       speed: s.audio_seconds / s.generation_seconds,
+      // Flash streams: its language model, DiT and decoder overlap, so these do not add up to its time.
+      ...(num(s.ar_seconds) !== null || num(s.dit_seconds) !== null || num(s.decoder_seconds) !== null ? {
+        stages: {
+          ...(num(s.ar_seconds) !== null ? { lmSeconds: s.ar_seconds } : {}),
+          ...(num(s.dit_seconds) !== null ? { ditSeconds: s.dit_seconds } : {}),
+          ...(num(s.decoder_seconds) !== null ? { vaeSeconds: s.decoder_seconds } : {}),
+        },
+      } : {}),
     }));
   if (!songs.length) throw bad();
 
@@ -173,6 +191,22 @@ export function parseAcemusicReport(json: unknown, fileName: string, importedAt 
       peakVramMib: num(row.memory?.peak_device_used_mib),
     },
     suite,
+  };
+}
+
+/**
+ * A song from its passes: the whole record of the median pass by time (the lower one of the two middle passes for an even
+ * count), so that its length, time, speed and stages belong together; the highest card memory of all passes.
+ */
+function combine(base: Pick<SongResult, 'id' | 'language' | 'kind'>, passes: BenchPass[]): SongResult {
+  const ok = passes.filter((p) => p.status === 'ok').sort((a, b) => (a.seconds ?? 0) - (b.seconds ?? 0));
+  const peaks = passes.map((p) => p.peakVramMib).filter((v): v is number => typeof v === 'number');
+  const peak = peaks.length ? { peakVramMib: Math.max(...peaks) } : {};
+  if (!ok.length) return { ...base, status: 'failed', error: passes[passes.length - 1]?.error, passes, ...peak };
+  const mid = ok[Math.floor((ok.length - 1) / 2)];
+  return {
+    ...base, status: 'ok', audioSeconds: mid.audioSeconds, seconds: mid.seconds, speed: mid.speed, ...peak,
+    ...(mid.stages ? { stages: mid.stages } : {}), passes,
   };
 }
 
@@ -255,12 +289,12 @@ export class BenchmarkRunner {
     return run.status === 'running' && !(this.isRunning() && this.run?.id === run.id) ? { ...run, status: 'stopped' } : run;
   }
 
-  start(opts: { songs: BenchSong[]; settings: BenchSettings; model: string; vae: string; lm: BenchLm | null; card: BenchCard | null }): { run: BenchRun; done: Promise<BenchRun> } {
+  start(opts: { songs: BenchSong[]; settings: BenchSettings; model: string; vae: string; lm: BenchLm | null; card: BenchCard | null; repeats?: number }): { run: BenchRun; done: Promise<BenchRun> } {
     if (this.isRunning()) throw new BenchmarkError('running', 'A benchmark is already running.');
     const startedAt = this.deps.now();
     const run: BenchRun = {
       id: String(startedAt), startedAt, status: 'running', model: opts.model, vae: opts.vae, lm: opts.lm, card: opts.card,
-      settings: opts.settings, total: opts.songs.length, songs: [],
+      settings: opts.settings, total: opts.songs.length, repeats: Math.max(1, Math.round(opts.repeats ?? 1)), songs: [],
     };
     this.run = run;
     this.stopping = false;
@@ -280,11 +314,15 @@ export class BenchmarkRunner {
   private async play(run: BenchRun, songs: BenchSong[]): Promise<BenchRun> {
     for (const song of songs) {
       if (this.stopping) break;
-      run.songs.push(await this.playOne(run, song));
+      const passes: BenchPass[] = [];
+      // "Stop after this song": the song under way plays all its passes.
+      for (let i = 0; i < run.repeats; i++) passes.push(await this.playOne(run, song));
+      run.songs.push(combine({ id: song.id, language: song.language, kind: song.kind }, passes));
       run.summary = summarize(run.songs);
       this.save(run);
     }
-    run.status = this.stopping ? 'stopped' : 'complete';
+    // Stop asked during the last song: every song was played, the run is complete.
+    run.status = run.songs.length === run.total ? 'complete' : 'stopped';
     run.finishedAt = this.deps.now();
     run.summary = summarize(run.songs);
     this.save(run);
@@ -292,8 +330,7 @@ export class BenchmarkRunner {
     return run;
   }
 
-  private async playOne(run: BenchRun, song: BenchSong): Promise<SongResult> {
-    const base = { id: song.id, language: song.language, kind: song.kind };
+  private async playOne(run: BenchRun, song: BenchSong): Promise<BenchPass> {
     const params = {
       customMode: true,
       style: song.caption,
@@ -318,7 +355,7 @@ export class BenchmarkRunner {
     try {
       ({ jobId } = await this.deps.generate(params));
     } catch (err) {
-      return { ...base, status: 'failed', error: (err as Error).message };
+      return { status: 'failed', error: (err as Error).message };
     }
     try {
       for (;;) {
@@ -331,17 +368,18 @@ export class BenchmarkRunner {
           const audioSeconds = st.result?.duration ?? 0;
           for (const url of st.result?.audioUrls ?? []) await this.deps.removeAudio(url).catch(() => {});
           return {
-            ...base, status: 'ok', audioSeconds, seconds, speed: seconds > 0 ? audioSeconds / seconds : 0,
+            status: 'ok', audioSeconds, seconds, speed: seconds > 0 ? audioSeconds / seconds : 0,
             ...(peak !== null ? { peakVramMib: peak } : {}),
+            ...(st.result?.stages ? { stages: st.result.stages } : {}),
           };
         }
         if (st.status === 'failed' || st.status === 'cancelled') {
           await this.settle(jobId);
-          return { ...base, status: 'failed', error: st.error || st.status, ...(peak !== null ? { peakVramMib: peak } : {}) };
+          return { status: 'failed', error: st.error || st.status, ...(peak !== null ? { peakVramMib: peak } : {}) };
         }
         if (this.deps.now() - t0 > this.deps.songTimeoutMs) {
           await this.settle(jobId);
-          return { ...base, status: 'failed', error: 'timeout', ...(peak !== null ? { peakVramMib: peak } : {}) };
+          return { status: 'failed', error: 'timeout', ...(peak !== null ? { peakVramMib: peak } : {}) };
         }
       }
     } finally {

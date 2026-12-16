@@ -10,13 +10,13 @@ import { BenchmarkTool } from './BenchmarkTool';
 const reference = {
   id: 'ref', fileName: 'acemusic-profile-x.json', importedAt: 1, finishedAt: 1797210897, label: 'ACE Music · 0.1.2 · MXFP8 · stream',
   card: { name: 'NVIDIA GeForce RTX 5060', totalMib: 7759 },
-  songs: [{ id: '01', audioSeconds: 193, seconds: 117.3, firstAudioSeconds: 40.1, speed: 193 / 117.3 }],
+  songs: [{ id: '01', audioSeconds: 193, seconds: 117.3, firstAudioSeconds: 40.1, speed: 193 / 117.3, stages: { lmSeconds: 112.2, ditSeconds: 31.7, vaeSeconds: 14.8 } }],
   summary: { meanSeconds: 111, speed: 1.75, peakVramMib: 7326 }, suite: [],
 };
 const run = {
   id: '5', startedAt: 5, finishedAt: 9, status: 'complete', model: 'acestep-v15-xl-turbo-bf16', vae: 'official', card: null,
   settings: { inferenceSteps: 8, guidanceScale: 0, shift: 3, useAdg: false }, total: 1,
-  songs: [{ id: '01', language: 'en', kind: 'vocal', status: 'ok', audioSeconds: 227, seconds: 50.3, speed: 227 / 50.3, peakVramMib: 7389 }],
+  songs: [{ id: '01', language: 'en', kind: 'vocal', status: 'ok', audioSeconds: 227, seconds: 50.3, speed: 227 / 50.3, peakVramMib: 7389, stages: { lmSeconds: 30.1, ditSeconds: 12.2, vaeSeconds: 3.4 } }],
   summary: { succeeded: 1, attempted: 1, meanSeconds: 50.3, meanSpeed: 227 / 50.3, audioSeconds: 227, peakVramMib: 7389 },
 };
 
@@ -110,5 +110,55 @@ describe('the benchmark tool', () => {
       url === '/api/generate/model-status' ? new Response(JSON.stringify({ connected: false, activeModel: 'acestep-v15-turbo' })) : undefined);
     await render();
     expect(container.querySelector<HTMLButtonElement>('[data-testid="bench-run"]')!.disabled).toBe(true);
+  });
+
+  it('shows where the time of each song goes: language model, diffusion, audio decoding, the rest', async () => {
+    stubFetch({ running: false, current: null, reference, runs: [{ id: '5', startedAt: 5, status: 'complete', model: run.model, vae: 'official', summary: run.summary }], suite });
+    await render();
+    const stages = container.querySelector('[data-testid="bench-stages-01"]')!;
+    expect(stages.textContent).toContain('30.1');
+    expect(stages.textContent).toContain('12.2');
+    expect(stages.textContent).toContain('3.4');
+    expect(stages.textContent).toContain('4.6'); // the rest: 50.3 - 30.1 - 12.2 - 3.4
+    // Flash's stages under it (they overlap: it streams)
+    expect(container.querySelector('[data-testid="bench-stages-ref-01"]')!.textContent).toContain('112.2');
+  });
+
+  it('sends the number of passes chosen', async () => {
+    const calls = stubFetch({ running: false, current: null, reference: null, runs: [], suite }, (url) =>
+      url === '/api/benchmark/run' ? new Response(JSON.stringify({ run: { ...run, status: 'running', songs: [] } })) : undefined);
+    await render();
+    const select = container.querySelector<HTMLSelectElement>('[data-testid="bench-repeats"]')!;
+    await act(async () => { select.value = '3'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-testid="bench-run"]')!.click(); });
+    expect(JSON.parse(calls.find((c) => c.url === '/api/benchmark/run')!.init!.body as string).repeats).toBe(3);
+  });
+
+  it('compares the card memory too, and colours the mean gap', async () => {
+    stubFetch({ running: false, current: null, reference, runs: [{ id: '5', startedAt: 5, status: 'complete', model: run.model, vae: 'official', summary: run.summary }], suite });
+    await render();
+    expect(container.querySelector('[data-testid="bench-peak-mean-ref"]')!.textContent).toBe('7.15 GiB');
+    expect(container.querySelector('[data-testid="bench-gap-mean"]')!.className).toContain('text-emerald-400');
+  });
+
+  it('says when some passes of a song failed, and how many passes the run made', async () => {
+    const partial = {
+      ...run, repeats: 3,
+      songs: [{ ...run.songs[0], passes: [{ status: 'ok', seconds: 50.3 }, { status: 'failed', error: 'CUDA error' }, { status: 'failed', error: 'CUDA error' }] }],
+    };
+    stubFetch({ running: false, current: null, reference, runs: [{ id: '5', startedAt: 5, status: 'complete', model: run.model, vae: 'official', summary: run.summary }], suite },
+      (url) => (url.startsWith('/api/benchmark/runs/') ? new Response(JSON.stringify({ run: partial })) : undefined));
+    await render();
+    const row = container.querySelector('[data-testid="bench-row-01"]')!;
+    expect(row.querySelector('[data-testid="bench-passes-01"]')!.textContent).toBe('1/3');
+    expect(row.querySelector('[data-testid="bench-passes-01"]')!.getAttribute('title')).toContain('CUDA error');
+    expect(container.querySelector('[data-testid="bench-run-repeats"]')!.textContent).toContain('3');
+  });
+
+  it("draws Flash's overlapping stages to scale (they add up to more than its time)", async () => {
+    stubFetch({ running: false, current: null, reference, runs: [{ id: '5', startedAt: 5, status: 'complete', model: run.model, vae: 'official', summary: run.summary }], suite });
+    await render();
+    const first = container.querySelector<HTMLElement>('[data-testid="bench-stages-ref-01"] [title]')!;
+    expect(parseFloat(first.style.width)).toBeCloseTo((112.2 / (112.2 + 31.7 + 14.8)) * 100, 0);
   });
 });

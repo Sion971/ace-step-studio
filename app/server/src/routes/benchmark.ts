@@ -67,6 +67,12 @@ router.post('/run', authMiddleware, async (req: AuthenticatedRequest, res: Respo
     res.status(409).json({ error: `The engine runs ${model}, not ${String(req.body?.model)}: reload the page.`, code: 'model_changed' });
     return;
   }
+  const repeatsBody = req.body?.repeats;
+  const repeats = repeatsBody === undefined ? 1 : repeatsBody;
+  if (!Number.isInteger(repeats) || repeats < 1 || repeats > 5) {
+    res.status(400).json({ error: 'Passes: 1 to 5' });
+    return;
+  }
   const suite = benchmarkRunner.suite();
   const ids: unknown = req.body?.songIds;
   const songs = Array.isArray(ids) ? suite.filter((s) => ids.includes(s.id)) : suite;
@@ -80,7 +86,7 @@ router.post('/run', authMiddleware, async (req: AuthenticatedRequest, res: Respo
     const lmBody = req.body?.lm;
     const lm = lmBody && typeof lmBody.model === 'string' && lmBody.model && typeof lmBody.backend === 'string'
       ? { model: lmBody.model, backend: lmBody.backend } : null;
-    const { run, done } = benchmarkRunner.start({ songs, settings, model, vae: readVaeChoice(), lm, card });
+    const { run, done } = benchmarkRunner.start({ songs, settings, model, vae: readVaeChoice(), lm, card, repeats });
     done.catch((err) => console.error('[Benchmark] run failed:', err));
     res.json({ run });
   } catch (err) {

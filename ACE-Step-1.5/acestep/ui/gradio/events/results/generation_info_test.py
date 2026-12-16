@@ -114,6 +114,24 @@ class BuildGenerationInfoTests(unittest.TestCase):
         self.assertIsInstance(info, str)
         self.assertIn("generation time", info.lower())
 
+    def test_names_the_audio_decoding_inside_the_dit_phase(self):
+        """The DiT phase includes the VAE decoding: its share gets its own line (the Studio's benchmark reads it)."""
+        info = _build_generation_info(
+            lm_metadata=None,
+            time_costs={"lm_total_time": 20.0, "dit_total_time_cost": 9.5, "dit_vae_decode_time_cost": 3.25},
+            seed_value="1",
+            inference_steps=8,
+            num_audios=1,
+        )
+        self.assertIn("- DiT phase (1 song): 9.50s", info)
+        self.assertIn("- VAE decode (1 song): 3.25s", info)
+
+    def test_no_decode_line_without_its_time(self):
+        info = _build_generation_info(
+            lm_metadata=None, time_costs={"dit_total_time_cost": 5.0}, seed_value="1", inference_steps=8, num_audios=1,
+        )
+        self.assertNotIn("VAE decode", info)
+
     def test_empty_time_costs_returns_empty(self):
         """Empty time_costs should return an empty string."""
         info = _build_generation_info(

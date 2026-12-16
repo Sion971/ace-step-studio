@@ -635,6 +635,10 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
         showToast(t('trainingRunningBusy'), 'error');
         return;
       }
+      if ((e as { code?: string })?.code === 'benchmark_running') {
+        showToast(t('benchmarkRunningBusy'), 'error');
+        return;
+      }
       const reason = e instanceof Error ? e.message.trim() : '';
       showToast(reason ? `${t('generationFailed')} ${reason}` : t('generationFailed'), 'error');
     }

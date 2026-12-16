@@ -11,11 +11,12 @@ import { getModelDisplayName } from '../utils/modelNames';
 import { fillTemplate } from '../utils/fillTemplate';
 
 interface SuiteSong { id: string; language: string | null; kind: string; caption: string }
-interface SongResult { id: string; language: string | null; kind: string; status: 'ok' | 'failed'; error?: string; audioSeconds?: number; seconds?: number; speed?: number; peakVramMib?: number }
+interface Stages { lmSeconds?: number; ditSeconds?: number; vaeSeconds?: number }
+interface SongResult { id: string; language: string | null; kind: string; status: 'ok' | 'failed'; error?: string; audioSeconds?: number; seconds?: number; speed?: number; peakVramMib?: number; stages?: Stages; passes?: { status: 'ok' | 'failed'; error?: string }[] }
 interface RunSummary { succeeded: number; attempted: number; meanSeconds: number | null; meanSpeed: number | null; audioSeconds: number; peakVramMib: number | null }
-interface BenchRun { id: string; startedAt: number; status: 'running' | 'complete' | 'stopped'; model: string; vae: string; total: number; songs: SongResult[]; summary?: RunSummary; settings: { inferenceSteps: number; guidanceScale: number; shift: number } }
+interface BenchRun { id: string; startedAt: number; status: 'running' | 'complete' | 'stopped'; model: string; vae: string; total: number; repeats?: number; songs: SongResult[]; summary?: RunSummary; settings: { inferenceSteps: number; guidanceScale: number; shift: number } }
 interface RunListing { id: string; startedAt: number; status: BenchRun['status']; model: string; vae: string; summary?: RunSummary }
-interface Reference { id: string; label: string; finishedAt: number | null; card: { name: string } | null; songs: { id: string; audioSeconds: number; seconds: number; speed: number; firstAudioSeconds?: number | null }[]; summary: { meanSeconds: number | null; speed: number | null; peakVramMib: number | null } }
+interface Reference { id: string; label: string; finishedAt: number | null; card: { name: string } | null; songs: { id: string; audioSeconds: number; seconds: number; speed: number; firstAudioSeconds?: number | null; stages?: Stages }[]; summary: { meanSeconds: number | null; speed: number | null; peakVramMib: number | null } }
 interface BenchState { running: boolean; current: BenchRun | null; reference: Reference | null; runs: RunListing[]; suite: SuiteSong[] }
 
 /** A row to compare with: the time and speed of a song, from the reference or from a past run. */
@@ -36,6 +37,22 @@ const median = (xs: number[]) => {
 };
 /** Flash's first playable audio (it streams); the Studio has none, it delivers whole songs. */
 const FIRST_AUDIO = 'text-sky-400';
+const gapClass = (g: number | null) => (g === null ? 'text-zinc-500' : g >= 0 ? 'text-emerald-400' : 'text-red-400');
+const gapText = (g: number | null) => (g === null ? '—' : `${g >= 0 ? '+' : '−'}${Math.abs(g)} %`);
+/** The stages of a song, in seconds, with their colours: language model, diffusion, audio decoding, and the rest. */
+const STAGE_STYLE = [
+  { key: 'lm', bar: 'bg-violet-500', text: 'text-violet-300' },
+  { key: 'dit', bar: 'bg-blue-500', text: 'text-blue-300' },
+  { key: 'vae', bar: 'bg-emerald-500', text: 'text-emerald-300' },
+  { key: 'other', bar: 'bg-zinc-500', text: 'text-zinc-400' },
+] as const;
+function stageParts(st: Stages | undefined, total?: number): number[] {
+  const lm = st?.lmSeconds ?? 0;
+  const dit = st?.ditSeconds ?? 0;
+  const vae = st?.vaeSeconds ?? 0;
+  const other = typeof total === 'number' ? Math.max(0, total - lm - dit - vae) : 0;
+  return [lm, dit, vae, other];
+}
 
 export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => {
   const { t } = useI18n();
@@ -48,6 +65,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
   const [card, setCard] = useState<{ name: string; vram: number } | null>(null);
   const [picked, setPicked] = useState<string[] | null>(null);
   const [compareWith, setCompareWith] = useState<string>('reference');
+  const [repeats, setRepeats] = useState(1);
   const [compareRun, setCompareRun] = useState<BenchRun | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -112,7 +130,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
     setError(null);
     const res = await fetch('/api/benchmark/run', {
       method: 'POST', headers: { ...headersRef.current, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, songIds: picked, settings, lm }),
+      body: JSON.stringify({ model, songIds: picked, settings, lm, repeats }),
     }).catch(() => null);
     const data = res ? await res.json().catch(() => ({})) : {};
     if (!res?.ok) { setError((data as { error?: string }).error || 'HTTP error'); return; }
@@ -155,7 +173,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
   const comparedById = (id: string): Compared | null => {
     if (compareWith === 'reference') {
       const s = state?.reference?.songs.find((x) => x.id === id);
-      return s ? { seconds: s.seconds, speed: s.speed, audioSeconds: s.audioSeconds, firstAudioSeconds: s.firstAudioSeconds ?? null } : null;
+      return s ? { seconds: s.seconds, speed: s.speed, audioSeconds: s.audioSeconds, firstAudioSeconds: s.firstAudioSeconds ?? null, peakVramMib: null } : null;
     }
     const s = compareRun?.songs.find((x) => x.id === id && x.status === 'ok');
     return s ? { seconds: s.seconds!, speed: s.speed!, audioSeconds: s.audioSeconds!, peakVramMib: s.peakVramMib } : null;
@@ -206,6 +224,16 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
             </label>
           ))}
           <div className="flex items-center gap-2 pt-1">
+            <label className="flex items-center gap-1.5 text-xs text-zinc-400" title={t('benchPassesHint')}>
+              {t('benchPasses')}
+              <select
+                data-testid="bench-repeats" value={repeats} disabled={running}
+                onChange={(e) => setRepeats(Number(e.target.value))}
+                className="bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-1.5 py-1 text-xs text-zinc-900 dark:text-white"
+              >
+                {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
             {!running ? (
               <button
                 type="button" data-testid="bench-run" onClick={run} disabled={!connected || !settings || !picked?.length}
@@ -272,6 +300,9 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
               {getModelDisplayName(latest.model)} · {latest.vae === 'scragvae' ? 'ScragVAE' : 'VAE'} · {day(latest.startedAt)}
               {latest.status !== 'complete' ? ` · ${t(latest.status === 'running' ? 'benchStatusRunning' : 'benchStatusStopped')}` : ''}
             </span>
+            {(latest.repeats ?? 1) > 1 && (
+              <span data-testid="bench-run-repeats" className="text-xs text-zinc-500">{t('benchPasses')} : {latest.repeats}</span>
+            )}
             <span className="ml-auto text-xs text-zinc-500">{t('benchCompareWith')}</span>
             <select
               value={compareWith} onChange={(e) => setCompareWith(e.target.value)}
@@ -282,7 +313,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
             </select>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="w-auto text-xs [&_td]:px-2 [&_th]:px-2">
               <thead>
                 <tr className="text-zinc-500 text-left">
                   <th className="py-1 pr-2">{t('benchSong')}</th>
@@ -292,6 +323,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
                   <th className="py-1 pr-2 text-right">{t('benchPeakVram')}</th>
                   <th className="py-1 pr-2 text-right border-l border-white/5 pl-2">{t('benchTime')} ↔</th>
                   <th className="py-1 pr-2 text-right">{t('benchSpeed')} ↔</th>
+                  <th className="py-1 pr-2 text-right">{t('benchPeakVramRef')}</th>
                   <th className={`py-1 pr-2 text-right ${FIRST_AUDIO}`}>{t('benchFirstAudio')}</th>
                   <th className="py-1 text-right">{t('benchGap')}</th>
                 </tr>
@@ -302,7 +334,19 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
                   const g = s.status === 'ok' ? gap(s.speed, other?.speed) : null;
                   return (
                     <tr key={s.id} data-testid={`bench-row-${s.id}`} className="border-t border-white/5 text-zinc-300">
-                      <td className="py-1 pr-2"><span className="font-mono text-zinc-500">{s.id}</span> <span className="uppercase">{s.language ?? t('benchInstrumental')}</span></td>
+                      <td className="py-1 pr-2">
+                        <span className="font-mono text-zinc-500">{s.id}</span> <span className="uppercase">{s.language ?? t('benchInstrumental')}</span>
+                        {s.passes && s.passes.length > 1 && (() => {
+                          const okCount = s.passes.filter((p) => p.status === 'ok').length;
+                          const errors = s.passes.filter((p) => p.status === 'failed').map((p) => p.error || '?');
+                          return (
+                            <span
+                              data-testid={`bench-passes-${s.id}`} title={errors.join('\n') || undefined}
+                              className={`ml-1.5 text-[10px] ${okCount < s.passes.length ? 'text-amber-400' : 'text-zinc-500'}`}
+                            >{okCount}/{s.passes.length}</span>
+                          );
+                        })()}
+                      </td>
                       {s.status === 'ok' ? (
                         <>
                           <td className="py-1 pr-2 text-right">{s1(s.audioSeconds)} s</td>
@@ -315,10 +359,9 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
                       )}
                       <td className="py-1 pr-2 text-right border-l border-white/5 pl-2">{other ? `${s1(other.seconds)} s` : '—'}</td>
                       <td className="py-1 pr-2 text-right">{other ? x2(other.speed) : '—'}</td>
+                      <td className="py-1 pr-2 text-right">{gib(other?.peakVramMib ?? null)}</td>
                       <td data-testid="bench-first-audio" className={`py-1 pr-2 text-right ${FIRST_AUDIO}`}>{typeof other?.firstAudioSeconds === 'number' ? `${s1(other.firstAudioSeconds)} s` : '—'}</td>
-                      <td className={`py-1 text-right font-medium ${g === null ? 'text-zinc-500' : g >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                        {g === null ? '—' : `${g >= 0 ? '+' : '−'}${Math.abs(g)} %`}
-                      </td>
+                      <td className={`py-1 text-right font-medium ${gapClass(g)}`}>{gapText(g)}</td>
                     </tr>
                   );
                 })}
@@ -331,18 +374,76 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
                     <td className="py-1 pr-2 text-right">{gib(latest.summary.peakVramMib)}</td>
                     <td className="py-1 pr-2 text-right border-l border-white/5 pl-2">{typeof comparedMean.seconds === 'number' ? `${s1(comparedMean.seconds)} s` : '—'}</td>
                     <td className="py-1 pr-2 text-right">{x2(comparedMean.speed ?? null)}</td>
+                    <td data-testid="bench-peak-mean-ref" className="py-1 pr-2 text-right">{gib(comparedMean.peak ?? null)}</td>
                     <td data-testid="bench-first-audio-mean" className={`py-1 pr-2 text-right ${FIRST_AUDIO}`}>{typeof comparedMean.firstAudio === 'number' ? `${s1(comparedMean.firstAudio)} s` : '—'}</td>
-                    <td className="py-1 text-right">
-                      {(() => {
-                        const g = gap(latest.summary.meanSpeed ?? undefined, comparedMean.speed ?? undefined);
-                        return g === null ? '—' : `${g >= 0 ? '+' : '−'}${Math.abs(g)} %`;
-                      })()}
-                    </td>
+                    {(() => {
+                      const g = gap(latest.summary.meanSpeed ?? undefined, comparedMean.speed ?? undefined);
+                      return <td data-testid="bench-gap-mean" className={`py-1 text-right ${gapClass(g)}`}>{gapText(g)}</td>;
+                    })()}
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
+
+          {/* Where the time of each song goes */}
+          {latest.songs.some((x) => x.stages) && (() => {
+            const labels = [t('benchStageLm'), t('benchStageDit'), t('benchStageVae'), t('benchStageOther')];
+            const refStages = (id: string) => (compareWith === 'reference' ? state?.reference?.songs.find((x) => x.id === id) : undefined);
+            const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+            // Flash's stages overlap: their sum is longer than its time, and sets the scale when it is the longest.
+            const scale = Math.max(1, ...latest.songs.map((x) => x.seconds ?? 0), ...latest.songs.map((x) => refStages(x.id)?.seconds ?? 0),
+              ...latest.songs.map((x) => sum(stageParts(refStages(x.id)?.stages))));
+            const bar = (parts: number[], dim: boolean) => (
+              <div className="flex h-2 w-full rounded bg-white/5 overflow-hidden">
+                {parts.map((v, i) => v > 0 && (
+                  <div key={i} className={`${STAGE_STYLE[i].bar} ${dim ? 'opacity-50' : ''}`} style={{ width: `${(v / scale) * 100}%` }} title={`${labels[i]} ${s1(v)} s`} />
+                ))}
+              </div>
+            );
+            const numbers = (parts: number[]) => (
+              <span className="flex flex-wrap gap-x-3">
+                {parts.map((v, i) => v > 0 && <span key={i} className={STAGE_STYLE[i].text}>{labels[i]} {s1(v)} s</span>)}
+              </span>
+            );
+            return (
+              <div className="pt-2 space-y-2">
+                <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                  <span className="font-semibold text-zinc-300">{t('benchStages')}</span>
+                  {labels.map((l, i) => (
+                    <span key={l} className="flex items-center gap-1 text-zinc-400"><span className={`inline-block w-2 h-2 rounded-sm ${STAGE_STYLE[i].bar}`} />{l}</span>
+                  ))}
+                </div>
+                {latest.songs.filter((x) => x.status === 'ok').map((x) => {
+                  const ref = refStages(x.id);
+                  return (
+                    <div key={x.id} className="grid grid-cols-[5rem_1fr] gap-x-3 gap-y-0.5 text-[11px] items-center">
+                      <span className="font-mono text-zinc-500">{x.id} {x.language ?? ''}</span>
+                      <div data-testid={`bench-stages-${x.id}`} className="space-y-0.5">
+                        {bar(stageParts(x.stages, x.seconds), false)}
+                        {numbers(stageParts(x.stages, x.seconds))}
+                      </div>
+                      {ref?.stages && (
+                        <>
+                          <span className="text-zinc-500">Flash</span>
+                          <div data-testid={`bench-stages-ref-${x.id}`} className="space-y-0.5">
+                            {bar(stageParts(ref.stages), true)}
+                            <span className="flex flex-wrap gap-x-3">
+                              {numbers(stageParts(ref.stages))}
+                              {typeof ref.firstAudioSeconds === 'number' && <span className={FIRST_AUDIO}>{t('benchFirstAudio')} {s1(ref.firstAudioSeconds)} s</span>}
+                            </span>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+                {compareWith === 'reference' && state?.reference?.songs.some((x) => x.stages) && (
+                  <p className="text-[10px] text-zinc-500">{t('benchStagesFlashNote')}</p>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 

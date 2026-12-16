@@ -433,6 +433,8 @@ interface GenerationResult {
   timeSignature?: string;
   status: string;
   generationTime?: number;
+  /** The LM, diffusion and audio-decoding times the engine reports (parseStageTimes); the benchmark shows them. */
+  stages?: StageTimes;
   lrcData?: (string | null)[];
   seeds?: number[];
 }
@@ -790,6 +792,7 @@ async function processGenerationViaGradio(
     keyScale: metas.keyScale || params.keyScale,
     timeSignature: metas.timeSignature || params.timeSignature,
     generationTime,
+    stages: parseStageTimes(genDetails),
     lrcData,
     seeds: parseSeeds(genSeed),
     status: 'succeeded',
@@ -800,6 +803,29 @@ async function processGenerationViaGradio(
 
 function isAudioFile(name: string): boolean {
   return /\.(mp3|flac|wav|ogg|m4a)$/i.test(name);
+}
+
+export interface StageTimes { lmSeconds?: number; ditSeconds?: number; vaeSeconds?: number }
+
+/**
+ * The time of each stage, from the engine's generation info (acestep/ui/gradio/events/results/generation_info.py): the LM
+ * phase, and the DiT phase split into diffusion and audio decoding when the engine names the decoding ("VAE decode").
+ */
+export function parseStageTimes(details: string | undefined): StageTimes | undefined {
+  if (!details) return undefined;
+  const read = (label: string) => {
+    const m = details.match(new RegExp(`- ${label}[^:\\n]*:\\s*([\\d.]+)s`));
+    return m ? parseFloat(m[1]) : undefined;
+  };
+  const lm = read('LM phase');
+  const dit = read('DiT phase');
+  const vae = read('VAE decode');
+  if (lm === undefined && dit === undefined) return undefined;
+  const out: StageTimes = {};
+  if (lm !== undefined) out.lmSeconds = lm;
+  if (dit !== undefined) out.ditSeconds = vae !== undefined ? Math.round((dit - vae) * 100) / 100 : dit;
+  if (vae !== undefined) out.vaeSeconds = vae;
+  return out;
 }
 
 function parseGenerationDetails(details: string | undefined): {

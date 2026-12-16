@@ -12,7 +12,8 @@ export const BENCH_KEYS = [
   'benchTitle', 'benchIntro', 'benchCard', 'benchModel', 'benchVae', 'benchSettings', 'benchSongs', 'benchRun', 'benchStop',
   'benchProgress', 'benchWaitHint', 'benchReference', 'benchNoReference', 'benchImport', 'benchImportFailed', 'benchCompareWith',
   'benchSong', 'benchLength', 'benchTime', 'benchSpeed', 'benchPeakVram', 'benchGap', 'benchMean', 'benchFailed', 'benchHistory',
-  'benchNoRun', 'benchDownload', 'benchFirstAudio', 'benchStatusStopped', 'benchStatusRunning', 'benchInstrumental',
+  'benchNoRun', 'benchDownload', 'benchFirstAudio', 'benchPasses', 'benchPassesHint', 'benchStages', 'benchStageLm',
+  'benchStageDit', 'benchStageVae', 'benchStageOther', 'benchStagesFlashNote', 'benchPeakVramRef', 'benchmarkRunningBusy', 'benchStatusStopped', 'benchStatusRunning', 'benchInstrumental',
 ] as const;
 const languages: Record<string, Record<string, string>> = { en, fr, ja, ko, ru, zh };
 

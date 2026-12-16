@@ -106,4 +106,9 @@ describe('/api/benchmark', () => {
     await vi.waitFor(() => expect(benchmarkRunner.isRunning()).toBe(false));
     expect(benchmarkRunner.current()?.lm).toEqual({ model: 'acestep-5Hz-lm-0.6B', backend: 'vllm' });
   });
+
+  it('refuses a number of passes out of 1 to 5', async () => {
+    expect((await post('/run', { model: 'acestep-v15-turbo', settings, repeats: 0 })).status).toBe(400);
+    expect((await post('/run', { model: 'acestep-v15-turbo', settings, repeats: 9 })).status).toBe(400);
+  });
 });

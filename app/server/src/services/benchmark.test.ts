@@ -14,7 +14,7 @@ const report = (over: Record<string, unknown> = {}) => ({
     precision: 'MXFP8', mode: 'stream',
     memory: { peak_device_used_mib: 7326 },
     samples: [
-      { id: '01', status: 'ok', audio_seconds: 192.96, generation_seconds: 117.34, first_pcm_seconds: 40.09 },
+      { id: '01', status: 'ok', audio_seconds: 192.96, generation_seconds: 117.34, first_pcm_seconds: 40.09, ar_seconds: 112.16, dit_seconds: 31.7, decoder_seconds: 14.8 },
       { id: '03', status: 'ok', audio_seconds: 192, generation_seconds: 109.9, first_pcm_seconds: 37.7 },
     ],
     summary: { mean_seconds: 111.03, realtime: 1.744 },
@@ -26,7 +26,8 @@ describe('reading an ACE Music report', () => {
   it('keeps the card, the songs with their speed, the summary and the suite', () => {
     const ref = parseAcemusicReport(report(), 'acemusic-profile-abc.json');
     expect(ref.card).toEqual({ name: 'NVIDIA GeForce RTX 5060', totalMib: 7759 });
-    expect(ref.songs[0]).toEqual({ id: '01', audioSeconds: 192.96, seconds: 117.34, firstAudioSeconds: 40.09, speed: 192.96 / 117.34 });
+    expect(ref.songs[0]).toEqual({ id: '01', audioSeconds: 192.96, seconds: 117.34, firstAudioSeconds: 40.09, speed: 192.96 / 117.34,
+      stages: { lmSeconds: 112.16, ditSeconds: 31.7, vaeSeconds: 14.8 } });
     expect(ref.summary).toEqual({ meanSeconds: 111.03, speed: 1.744, peakVramMib: 7326 });
     expect(ref.suite.map((s) => s.id)).toEqual(['01', '03', '07', '10']);
     expect(ref.suite[3]).toMatchObject({ kind: 'instrumental', seed: 20261289 });
@@ -44,7 +45,7 @@ describe('the benchmark runner', () => {
   const dirs: string[] = [];
   afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-  function harness(opts: { fail?: string[]; vram?: number[]; queuedPolls?: number; busyPolls?: number } = {}) {
+  function harness(opts: { fail?: string[]; vram?: number[]; queuedPolls?: number; busyPolls?: number; times?: number[]; onPoll?: () => void } = {}) {
     const dir = mkdtempSync(path.join(tmpdir(), 'bench-'));
     dirs.push(dir);
     let clock = 1_000_000;
@@ -64,10 +65,12 @@ describe('the benchmark runner', () => {
       generate: async (params) => { sent.push(params as unknown as Record<string, unknown>); return { jobId: `job${sent.length}` }; },
       status: async (jobId) => {
         const song = sent[Number(jobId.slice(3)) - 1];
+        opts.onPoll?.();
         if (queued > 0) { queued -= 1; clock += 4000; return { status: 'queued' }; } // waiting behind another job: not counted
-        clock += 9000; // 10 s of generation per song
+        const extra = opts.times ? opts.times.shift()! * 1000 - 1000 : 9000;
+        clock += extra; // 10 s of generation per song unless told otherwise
         if (opts.fail?.includes(String(song.seed))) return { status: 'failed', error: 'CUDA error' };
-        return { status: 'succeeded', result: { audioUrls: [`/audio/${jobId}_0.flac`], duration: 30, status: 'ok' } };
+        return { status: 'succeeded', result: { audioUrls: [`/audio/${jobId}_0.flac`], duration: 30, status: 'ok', stages: { lmSeconds: 5, ditSeconds: 3, vaeSeconds: 1 } } };
       },
       cleanup: () => {},
       removeAudio: async (url) => { removed.push(url); },
@@ -77,8 +80,8 @@ describe('the benchmark runner', () => {
     };
     return { runner: new BenchmarkRunner(deps), sent, removed, dir, jobFilesRemoved, idleChecks };
   }
-  const start = (runner: BenchmarkRunner, songs = FLASH_SUITE_V3.slice(0, 2)) =>
-    runner.start({ songs, settings: { inferenceSteps: 8, guidanceScale: 0, shift: 3, useAdg: false, thinking: true }, model: 'acestep-v15-turbo', vae: 'official', lm: { model: 'acestep-5Hz-lm-1.7B', backend: 'pt' }, card: null });
+  const start = (runner: BenchmarkRunner, songs = FLASH_SUITE_V3.slice(0, 2), repeats = 1) =>
+    runner.start({ repeats, songs, settings: { inferenceSteps: 8, guidanceScale: 0, shift: 3, useAdg: false, thinking: true }, model: 'acestep-v15-turbo', vae: 'official', lm: { model: 'acestep-5Hz-lm-1.7B', backend: 'pt' }, card: null });
 
   it('plays each song with its seed, the settings, the LM choosing the duration, and removes the audio', async () => {
     const h = harness();
@@ -152,6 +155,50 @@ describe('the benchmark runner', () => {
     const again = new BenchmarkRunner({ dir: h.dir } as BenchDeps);
     expect(again.listRuns()[0].status).toBe('stopped');
     expect(again.getRun(run.id)!.status).toBe('stopped');
+  });
+
+  it('plays each song as many times as asked and keeps the median, with every pass and its stages', async () => {
+    const h = harness({ times: [12, 10, 30] });
+    const run = await start(h.runner, FLASH_SUITE_V3.slice(0, 1), 3).done;
+    expect(h.sent).toHaveLength(3);
+    expect(h.sent.every((p) => p.seed === 20261128)).toBe(true);
+    const song = run.songs[0];
+    expect(song.passes!.map((p) => p.seconds)).toEqual([12, 10, 30]);
+    expect(song).toMatchObject({ status: 'ok', seconds: 12, speed: 30 / 12, stages: { lmSeconds: 5, ditSeconds: 3, vaeSeconds: 1 } });
+    expect(run.repeats).toBe(3);
+  });
+
+  it('is complete, not stopped, when Stop comes during the last song', async () => {
+    let runner: BenchmarkRunner | null = null;
+    const h = harness({ onPoll: () => runner?.stop() });
+    runner = h.runner;
+    const run = await start(h.runner, FLASH_SUITE_V3.slice(0, 1)).done;
+    expect(run.songs).toHaveLength(1);
+    expect(run.status).toBe('complete');
+  });
+
+  it('plays all the passes of the song under way when Stop comes ("Stop after this song")', async () => {
+    let runner: BenchmarkRunner | null = null;
+    const h = harness({ onPoll: () => runner?.stop() });
+    runner = h.runner;
+    const run = await start(h.runner, FLASH_SUITE_V3.slice(0, 1), 3).done;
+    expect(run.songs[0].passes).toHaveLength(3);
+    expect(run.status).toBe('complete');
+  });
+
+  it('takes the whole record of the median pass, so that its numbers belong together', async () => {
+    const h = harness({ times: [12, 10] });
+    const run = await start(h.runner, FLASH_SUITE_V3.slice(0, 1), 2).done;
+    expect(run.songs[0]).toMatchObject({ seconds: 10, speed: 3, audioSeconds: 30 });
+  });
+
+  it('is stopped when Stop comes before the last song', async () => {
+    let runner: BenchmarkRunner | null = null;
+    const h = harness({ onPoll: () => runner?.stop() });
+    runner = h.runner;
+    const run = await start(h.runner, FLASH_SUITE_V3.slice(0, 2)).done;
+    expect(run.songs).toHaveLength(1);
+    expect(run.status).toBe('stopped');
   });
 
   it('keeps the imported reference and gives it back after a restart', () => {
