@@ -14,8 +14,9 @@ interface SuiteSong { id: string; language: string | null; kind: string; caption
 interface Stages { lmSeconds?: number; ditSeconds?: number; vaeSeconds?: number }
 interface SongResult { id: string; language: string | null; kind: string; status: 'ok' | 'failed'; error?: string; audioSeconds?: number; seconds?: number; speed?: number; peakVramMib?: number; stages?: Stages; passes?: { status: 'ok' | 'failed'; error?: string }[] }
 interface RunSummary { succeeded: number; attempted: number; meanSeconds: number | null; meanSpeed: number | null; audioSeconds: number; peakVramMib: number | null }
-interface BenchRun { id: string; startedAt: number; status: 'running' | 'complete' | 'stopped'; model: string; vae: string; total: number; repeats?: number; songs: SongResult[]; summary?: RunSummary; settings: { inferenceSteps: number; guidanceScale: number; shift: number } }
-interface RunListing { id: string; startedAt: number; status: BenchRun['status']; model: string; vae: string; summary?: RunSummary }
+interface BenchLm { model: string; backend: string }
+interface BenchRun { id: string; startedAt: number; status: 'running' | 'complete' | 'stopped'; model: string; vae: string; lm?: BenchLm | null; total: number; repeats?: number; songs: SongResult[]; summary?: RunSummary; settings: { inferenceSteps: number; guidanceScale: number; shift: number } }
+interface RunListing { id: string; startedAt: number; status: BenchRun['status']; model: string; vae: string; lm?: BenchLm | null; summary?: RunSummary }
 interface Reference { id: string; label: string; finishedAt: number | null; card: { name: string } | null; songs: { id: string; audioSeconds: number; seconds: number; speed: number; firstAudioSeconds?: number | null; stages?: Stages }[]; summary: { meanSeconds: number | null; speed: number | null; peakVramMib: number | null } }
 interface BenchState { running: boolean; current: BenchRun | null; reference: Reference | null; runs: RunListing[]; suite: SuiteSong[] }
 
@@ -29,6 +30,10 @@ const gib = (mib: number | null | undefined) => (typeof mib === 'number' ? `${(m
 const gap = (speed: number | undefined, other: number | undefined) =>
   typeof speed === 'number' && typeof other === 'number' && other > 0 ? Math.round((speed / other - 1) * 100) : null;
 const day = (ms: number) => new Date(ms).toLocaleString();
+/** A run's name: model, VAE and the language model it used (none when the run had no language model). */
+const runLabel = (r: { model: string; vae: string; lm?: BenchLm | null }) =>
+  [getModelDisplayName(r.model), r.vae === 'scragvae' ? 'ScragVAE' : 'VAE', r.lm?.model ? `LM ${r.lm.model.replace('acestep-5Hz-lm-', '')}` : '']
+    .filter(Boolean).join(' · ');
 const median = (xs: number[]) => {
   if (!xs.length) return null;
   const v = [...xs].sort((a, b) => a - b);
@@ -296,8 +301,8 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
         <div className="bg-white/[0.02] border border-white/5 rounded-xl p-3 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <Gauge size={14} className="text-pink-400" />
-            <span className="text-xs font-semibold text-zinc-200">
-              {getModelDisplayName(latest.model)} · {latest.vae === 'scragvae' ? 'ScragVAE' : 'VAE'} · {day(latest.startedAt)}
+            <span data-testid="bench-latest-title" className="text-xs font-semibold text-zinc-200">
+              {runLabel(latest)} · {day(latest.startedAt)}
               {latest.status !== 'complete' ? ` · ${t(latest.status === 'running' ? 'benchStatusRunning' : 'benchStatusStopped')}` : ''}
             </span>
             {(latest.repeats ?? 1) > 1 && (
@@ -309,7 +314,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
               className="bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-2 py-1 text-xs text-zinc-900 dark:text-white"
             >
               <option value="reference" disabled={!reference}>{reference ? reference.label : t('benchReference')}</option>
-              {pastRuns.map((r) => <option key={r.id} value={r.id}>{getModelDisplayName(r.model)} · {day(r.startedAt)}</option>)}
+              {pastRuns.map((r) => <option key={r.id} value={r.id}>{runLabel(r)} · {day(r.startedAt)}</option>)}
             </select>
           </div>
           <div className="overflow-x-auto">
@@ -452,9 +457,9 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
         <h3 className="text-xs font-semibold text-zinc-300">{t('benchHistory')}</h3>
         {(state?.runs ?? []).length === 0 && <p className="text-xs text-zinc-500">{t('benchNoRun')}</p>}
         {(state?.runs ?? []).map((r) => (
-          <div key={r.id} className="flex items-center gap-2 text-xs text-zinc-300">
+          <div key={r.id} data-testid={`bench-history-${r.id}`} className="flex items-center gap-2 text-xs text-zinc-300">
             <button type="button" className="hover:text-pink-400 text-left" onClick={() => { void loadRun(r.id).then((x) => x && setLatest(x)); }}>
-              {day(r.startedAt)} · {getModelDisplayName(r.model)} · {r.vae === 'scragvae' ? 'ScragVAE' : 'VAE'}
+              {day(r.startedAt)} · {runLabel(r)}
             </button>
             <span className="text-zinc-500">{r.summary ? `${x2(r.summary.meanSpeed)} · ${r.summary.succeeded}/${r.summary.attempted}` : ''}</span>
             {r.status !== 'complete' && <span className="text-zinc-500">({t(r.status === 'running' ? 'benchStatusRunning' : 'benchStatusStopped')})</span>}

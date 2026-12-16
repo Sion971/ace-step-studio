@@ -15,6 +15,7 @@ const reference = {
 };
 const run = {
   id: '5', startedAt: 5, finishedAt: 9, status: 'complete', model: 'acestep-v15-xl-turbo-bf16', vae: 'official', card: null,
+  lm: { model: 'acestep-5Hz-lm-0.6B', backend: 'pt' },
   settings: { inferenceSteps: 8, guidanceScale: 0, shift: 3, useAdg: false }, total: 1,
   songs: [{ id: '01', language: 'en', kind: 'vocal', status: 'ok', audioSeconds: 227, seconds: 50.3, speed: 227 / 50.3, peakVramMib: 7389, stages: { lmSeconds: 30.1, ditSeconds: 12.2, vaeSeconds: 3.4 } }],
   summary: { succeeded: 1, attempted: 1, meanSeconds: 50.3, meanSpeed: 227 / 50.3, audioSeconds: 227, peakVramMib: 7389 },
@@ -160,5 +161,17 @@ describe('the benchmark tool', () => {
     await render();
     const first = container.querySelector<HTMLElement>('[data-testid="bench-stages-ref-01"] [title]')!;
     expect(parseFloat(first.style.width)).toBeCloseTo((112.2 / (112.2 + 31.7 + 14.8)) * 100, 0);
+  });
+
+  it('names the language model of each run, in the history and the header', async () => {
+    stubFetch({ running: false, current: null, reference, suite,
+      runs: [{ id: '5', startedAt: 5, status: 'complete', model: run.model, vae: 'official', lm: run.lm, summary: run.summary },
+        { id: '4', startedAt: 4, status: 'complete', model: run.model, vae: 'scragvae', lm: null, summary: run.summary }] });
+    await render();
+    expect(container.querySelector('[data-testid="bench-history-5"]')!.textContent).toContain('LM 0.6B');
+    expect(container.querySelector('[data-testid="bench-history-4"]')!.textContent).toContain('ScragVAE');
+    expect(container.querySelector('[data-testid="bench-history-4"]')!.textContent).not.toContain('LM');
+    expect(container.querySelector('[data-testid="bench-latest-title"]')!.textContent).toContain('LM 0.6B');
+    expect([...container.querySelectorAll('option')].some((o) => o.textContent?.includes('ScragVAE'))).toBe(true);
   });
 });

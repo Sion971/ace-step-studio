@@ -94,6 +94,7 @@ export interface RunListing {
   status: BenchRun['status'];
   model: string;
   vae: string;
+  lm?: BenchLm | null;
   summary?: RunSummary;
 }
 
@@ -268,7 +269,7 @@ export class BenchmarkRunner {
     for (const f of files) {
       try {
         const r = this.settled(JSON.parse(readFileSync(path.join(this.deps.dir, f), 'utf8')) as BenchRun);
-        runs.push({ id: r.id, startedAt: r.startedAt, status: r.status, model: r.model, vae: r.vae, summary: r.summary });
+        runs.push({ id: r.id, startedAt: r.startedAt, status: r.status, model: r.model, vae: r.vae, lm: r.lm ?? null, summary: r.summary });
       } catch { /* a damaged file is left out */ }
     }
     return runs.sort((a, b) => b.startedAt - a.startedAt);

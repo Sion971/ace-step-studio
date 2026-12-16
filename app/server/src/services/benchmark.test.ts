@@ -103,7 +103,7 @@ describe('the benchmark runner', () => {
     const files = readdirSync(path.join(h.dir)).filter((f) => f.startsWith('run-'));
     expect(files).toHaveLength(1);
     expect(JSON.parse(readFileSync(path.join(h.dir, files[0]), 'utf8')).songs).toHaveLength(2);
-    expect(h.runner.listRuns()[0]).toMatchObject({ id: run.id, model: 'acestep-v15-turbo', vae: 'official', status: 'complete' });
+    expect(h.runner.listRuns()[0]).toMatchObject({ id: run.id, model: 'acestep-v15-turbo', vae: 'official', status: 'complete', lm: { model: 'acestep-5Hz-lm-1.7B', backend: 'pt' } });
   });
 
   it('marks a failed song and goes on with the next', async () => {
