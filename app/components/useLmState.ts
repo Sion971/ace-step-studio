@@ -2,7 +2,7 @@
 // (activeLmModel), the LMs on disk, OpenRouter instead of the local LM, and "Apply LM settings". The engine's state
 // reaches it through useEngineModel's poll (syncFromEngine, setLmOnDisk).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { applyLmSettings, lmOnDiskFrom } from '../services/lmSwitch';
+import { applyLmSettings, lmOnDiskFrom, type VaeVariant } from '../services/lmSwitch';
 import { llmStorage } from '../services/llm/storage';
 import { fillTemplate } from '../utils/fillTemplate';
 
@@ -12,7 +12,10 @@ export type LmBackend = 'pt' | 'vllm';
 export interface EngineLmStatus {
   activeLmModel?: unknown;
   activeLmBackend?: LmBackend;
+  activeVae?: unknown;
 }
+
+const isVae = (v: unknown): v is VaeVariant => v === 'official' || v === 'scragvae';
 
 interface Options {
   t: (key: any) => string;
@@ -34,6 +37,9 @@ export function useLmState({ t, tf }: Options) {
   // Les LM présents sur le disque (null tant que le serveur ne l'a pas dit) et le dernier échec d'« Appliquer les réglages du LM ».
   const [lmOnDisk, setLmOnDisk] = useState<string[] | null>(null);
   const [lmApplyError, setLmApplyError] = useState<string | null>(null);
+  // The audio decoder (VAE): the one chosen, and the one the engine has (server-reported, kept across restarts).
+  const [vae, setVae] = useState<VaeVariant>('official');
+  const [activeVae, setActiveVae] = useState<VaeVariant>('official');
 
   // OpenRouter (LLM provider) integration
   const [useOpenRouter, setUseOpenRouter] = useState<boolean>(() => {
@@ -56,7 +62,9 @@ export function useLmState({ t, tf }: Options) {
     if (!lmEditingRef.current) {
       if (data.activeLmModel) setLmModel(data.activeLmModel as string);
       if (data.activeLmBackend) setLmBackend(data.activeLmBackend);
+      if (isVae(data.activeVae)) setVae(data.activeVae);
     }
+    if (isVae(data.activeVae)) setActiveVae(data.activeVae);
     // Always track the *actual* loaded LM (independent of editing state).
     // Empty string when backend reports no LM available.
     setActiveLmModel(typeof data.activeLmModel === 'string' ? data.activeLmModel : '');
@@ -81,14 +89,18 @@ export function useLmState({ t, tf }: Options) {
     selectedModel: string;
     setStatus: (status: string | null) => void;
   }) => {
-    if (!token || !lmModel) return;
-    const lmName = `LM ${lmModel.replace('acestep-5Hz-lm-', '')}`;
+    // With OpenRouter the local LM is not what runs: only a new VAE is applied then.
+    const localLm = useOpenRouter ? '' : lmModel;
+    if (!token || (!localLm && vae === activeVae)) return;
+    const lmName = localLm ? `LM ${localLm.replace('acestep-5Hz-lm-', '')}` : 'VAE';
     const applying = `${tf('applyingLmSettings', 'Restarting pipeline')}...`;
     setLmApplyError(null);
     setStatus(applying);
     // Un LM absent du disque est téléchargé d'abord (avant, il ne pouvait pas être choisi depuis l'interface), puis chargé.
     const result = await applyLmSettings({
-      token, selectedModel, lmModel, lmBackend, lmOnDisk,
+      token, selectedModel, lmModel: localLm, lmBackend, lmOnDisk,
+      // Only a new VAE is sent: left out, the server keeps its own (an apply before the first poll would send the default).
+      vae: vae !== activeVae ? vae : undefined,
       onProgress: (progress) => setStatus(
         progress.kind === 'applying' ? applying
           : progress.percent !== undefined ? `⬇ ${progress.percent}%`
@@ -109,7 +121,7 @@ export function useLmState({ t, tf }: Options) {
 
   return {
     lmBackend, setLmBackend, lmModel, setLmModel, activeLmModel, serverPollSeen, lmEditingRef, lmOnDisk, setLmOnDisk,
-    lmApplyError, useOpenRouter, setUseOpenRouter, syncFromEngine, keepUntilApplied, applySettings,
+    lmApplyError, useOpenRouter, setUseOpenRouter, syncFromEngine, keepUntilApplied, applySettings, vae, setVae, activeVae,
   };
 }
 

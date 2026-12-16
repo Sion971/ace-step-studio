@@ -625,6 +625,10 @@ export const zh = {
     lmModel17B: '1.7B（均衡，~1.5 GB 显存）',
     lmModel4B: '4B（最佳质量，~4 GB 显存）',
     lmModelHint: '控制用于歌词/风格增强的 LLM。如不存在将自动下载。',
+    vaeLabel: '音频解码器 (VAE)',
+    vaeOfficial: '官方 (默认)',
+    vaeScrag: 'ScragVAE (社区，MIT)',
+    vaeHint: '将生成的音乐转换为声音。ScragVAE 是社区对官方解码器的微调版本（首次使用时下载，约 650 MB）。点击下方按钮应用：引擎会重新加载。',
 
     // CreatePanel - Transcription
     transcribing: '转录中...',

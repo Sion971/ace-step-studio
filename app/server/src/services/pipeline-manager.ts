@@ -5,6 +5,7 @@ import { config } from '../config/index.js';
 import { DownloadTracker, StdoutRouter, type DownloadEvent, type DownloadSnapshot } from './download-tracker.js';
 import { startupLmModel } from './lm-startup.js';
 import { isCpuMode, isStreamMode } from './hardware-mode.js';
+import { readVaeChoice } from './vae-choice.js';
 import { portInUse, portHolderPid, orphanEngineMessage } from './engine-port.js';
 
 export type PipelineState =
@@ -469,6 +470,8 @@ class PipelineManager {
         ACESTEP_OFFLOAD_TO_CPU: '1',  // LM unloads from GPU when DiT runs (persists across model switches)
         ACESTEP_STUDIO_EVENTS: '1',  // the engine prints download events on stdout (acestep/download_events.py)
         ACESTEP_LM_OFFLOAD_TO_CPU: '1',
+        // The VAE chosen in the Create panel (services/vae-choice.ts); the engine reads it at start.
+        ACESTEP_VAE_CHECKPOINT: readVaeChoice(),
         // Small card (HW_MODE=stream): the engine stays on the processor and streams the DiT blocks through the card.
         ...(isStreamMode() ? { ACESTEP_SMALL_GPU_STREAM: '1' } : {}),
         // Processor mode is a choice, not a failure: the engine then skips its "GPU NOT DETECTED" advice block.

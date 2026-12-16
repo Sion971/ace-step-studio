@@ -5,6 +5,9 @@
 // Le sélecteur proposait 0.6B, 1.7B et 4B, mais rien ne téléchargeait un LM depuis l'interface : le moteur ne le fait qu'à SON démarrage, pour le LM par défaut. Un LM absent
 // du disque ne pouvait donc pas être choisi. Sans React, avec `fetch` injecté : le déroulement est testé seul.
 
+/** The audio decoders the engine knows (VAE_REGISTRY in acestep/model_downloader.py). */
+export type VaeVariant = 'official' | 'scragvae';
+
 export type LmApplyProgress = { kind: 'downloading'; percent?: number } | { kind: 'applying' };
 
 export type LmApplyResult =
@@ -16,8 +19,11 @@ export interface LmApplyOptions {
   token: string;
   /** Le modèle de musique (DiT) déjà choisi : il ne change pas ici. */
   selectedModel: string;
+  /** Empty when no local language model is used (OpenRouter): only the VAE is then sent. */
   lmModel: string;
   lmBackend: 'pt' | 'vllm';
+  /** The audio decoder to load with it; left out, the server keeps the one in use. */
+  vae?: VaeVariant;
   /** Les LM présents sur le disque ; null tant que le serveur ne l'a pas dit (alors rien n'est téléchargé : on ne devine pas). */
   lmOnDisk: readonly string[] | null;
   onProgress: (progress: LmApplyProgress) => void;
@@ -58,11 +64,11 @@ async function readDownload(response: Response, onProgress: LmApplyOptions['onPr
 }
 
 export async function applyLmSettings(options: LmApplyOptions): Promise<LmApplyResult> {
-  const { token, selectedModel, lmModel, lmBackend, lmOnDisk, onProgress } = options;
+  const { token, selectedModel, lmModel, lmBackend, lmOnDisk, vae, onProgress } = options;
   const fetchFn = options.fetchFn ?? fetch;
   const auth = { Authorization: `Bearer ${token}` };
 
-  if (lmOnDisk !== null && !lmOnDisk.includes(lmModel)) {
+  if (lmModel && lmOnDisk !== null && !lmOnDisk.includes(lmModel)) {
     onProgress({ kind: 'downloading' });
     try {
       const response = await fetchFn(`/api/generate/download-model?model=${encodeURIComponent(lmModel)}`, { headers: auth });
@@ -77,7 +83,7 @@ export async function applyLmSettings(options: LmApplyOptions): Promise<LmApplyR
     const response = await fetchFn('/api/generate/switch-model', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...auth },
-      body: JSON.stringify({ model: selectedModel, lmModel, lmBackend }),
+      body: JSON.stringify({ model: selectedModel, ...(lmModel ? { lmModel, lmBackend } : {}), ...(vae ? { vae } : {}) }),
     });
     const data = (await response.json().catch(() => ({}))) as { success?: boolean; error?: string };
     if (data.success) return { ok: true };

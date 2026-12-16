@@ -204,7 +204,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const lm = useLmState({ t, tf });
   const {
     lmBackend, setLmBackend, lmModel, setLmModel, activeLmModel, lmEditingRef, lmOnDisk, lmApplyError, useOpenRouter,
-    setUseOpenRouter,
+    setUseOpenRouter, vae, setVae, activeVae,
   } = lm;
   const [lastOpenRouterModelId, setLastOpenRouterModelId] = useState<string | null>(null);
 
@@ -1109,7 +1109,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
           lm={{
             lmBackend, onLmBackendChange: setLmBackend, lmModel, onLmModelChange: setLmModel, lmOnDisk,
             applyError: lmApplyError, lmEditingRef, modelSwitchStatus, onApply: handleApplyLmSettings, loraLoaded,
-            activeLmModel,
+            activeLmModel, vae, onVaeChange: setVae, activeVae,
           }}
           useAiCover={useAiCover}
           onUseAiCoverChange={setUseAiCover}

@@ -633,6 +633,10 @@ export const en = {
     lmModel17B: '1.7B (Balanced, ~1.5 GB VRAM)',
     lmModel4B: '4B (Best quality, ~4 GB VRAM)',
     lmModelHint: 'Controls the LLM used for lyrics/style enhancement. Auto-downloads if not present.',
+    vaeLabel: 'Audio decoder (VAE)',
+    vaeOfficial: 'Official (default)',
+    vaeScrag: 'ScragVAE (community, MIT)',
+    vaeHint: 'Turns the generated music into sound. ScragVAE is a community fine-tune of the official decoder (downloaded on first use, about 650 MB). Applied with the button below: the engine reloads.',
 
     // CreatePanel - Transcription
     transcribing: 'Transcribing...',

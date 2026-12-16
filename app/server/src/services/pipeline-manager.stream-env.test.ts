@@ -22,3 +22,12 @@ describe('pipeline manager in processor mode', () => {
     expect(source).toMatch(/\.\.\.\(isCpuMode\(\) \? \{ ACESTEP_CPU_MODE: '1' \} : \{\}\)/);
   });
 });
+
+describe('pipeline manager and the VAE', () => {
+  const source = readFileSync(resolve(__dirname, 'pipeline-manager.ts'), 'utf-8');
+
+  it('starts the engine with the VAE kept from the Create panel', () => {
+    expect(source).toContain("import { readVaeChoice } from './vae-choice.js';");
+    expect(source).toContain('ACESTEP_VAE_CHECKPOINT: readVaeChoice(),');
+  });
+});

@@ -626,6 +626,10 @@ export const ja = {
   lmModel17B: '1.7B（バランス、〜1.5 GB VRAM）',
   lmModel4B: '4B（最高品質、〜4 GB VRAM）',
   lmModelHint: '歌詞/スタイル強化に使用するLLMを制御。未インストールの場合自動ダウンロード。',
+  vaeLabel: 'オーディオデコーダー (VAE)',
+  vaeOfficial: '公式 (既定)',
+  vaeScrag: 'ScragVAE (コミュニティ、MIT)',
+  vaeHint: '生成した音楽を音声に変換します。ScragVAE は公式デコーダーをコミュニティが調整したものです (初回使用時にダウンロード、約 650 MB)。下のボタンで適用するとエンジンが再読み込みされます。',
 
   // CreatePanel - Transcription
   transcribing: '文字起こし中...',

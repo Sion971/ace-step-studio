@@ -625,6 +625,10 @@ export const ko = {
     lmModel17B: '1.7B (균형, ~1.5 GB VRAM)',
     lmModel4B: '4B (최고 품질, ~4 GB VRAM)',
     lmModelHint: '가사/스타일 향상에 사용되는 LLM을 제어. 없으면 자동 다운로드.',
+    vaeLabel: '오디오 디코더 (VAE)',
+    vaeOfficial: '공식 (기본값)',
+    vaeScrag: 'ScragVAE (커뮤니티, MIT)',
+    vaeHint: '생성된 음악을 소리로 변환합니다. ScragVAE는 공식 디코더를 커뮤니티가 미세 조정한 것입니다(처음 사용할 때 다운로드, 약 650MB). 아래 버튼으로 적용하면 엔진이 다시 로드됩니다.',
 
     // CreatePanel - Transcription
     transcribing: '전사 중...',

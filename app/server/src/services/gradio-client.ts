@@ -1,5 +1,6 @@
 import { Client } from "@gradio/client";
 import { config } from '../config/index.js';
+import { withKeptVae } from './vae-choice.js';
 
 let clientInstance: Client | null = null;
 let connectionPromise: Promise<Client> | null = null;
@@ -128,8 +129,9 @@ export async function fetchCurrentInitServiceValues(): Promise<Map<number, unkno
  */
 export async function callInitServiceWrapper(overrides: Map<number, unknown>): Promise<string> {
   const currentValues = await fetchCurrentInitServiceValues();
+  const sent = withKeptVae(overrides);
   const orderedParams = GRADIO_INIT_SERVICE_COMPONENTS.map(({ id }) =>
-    overrides.has(id) ? overrides.get(id) : currentValues.get(id)
+    sent.has(id) ? sent.get(id) : currentValues.get(id)
   );
 
   const client = await getGradioClient();

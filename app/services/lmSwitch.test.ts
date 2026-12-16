@@ -18,12 +18,25 @@ function harness(handlers: { download?: () => Response | Promise<Response>; swit
     if (url.startsWith('/api/generate/switch-model')) return (handlers.switch ?? (() => json({ success: true })))();
     throw new Error(`unexpected ${url}`);
   }) as unknown as typeof fetch;
-  const run = (lmOnDisk: readonly string[] | null, lmModel = 'acestep-5Hz-lm-1.7B') =>
-    applyLmSettings({ token: 'tok', selectedModel: 'acestep-v15-base', lmModel, lmBackend: 'vllm', lmOnDisk, onProgress: (p) => progress.push(p), fetchFn });
+  const run = (lmOnDisk: readonly string[] | null, lmModel = 'acestep-5Hz-lm-1.7B', vae?: 'official' | 'scragvae') =>
+    applyLmSettings({ token: 'tok', selectedModel: 'acestep-v15-base', lmModel, lmBackend: 'vllm', lmOnDisk, vae, onProgress: (p) => progress.push(p), fetchFn });
   return { calls, progress, run, urls: () => calls.map((c) => c.url) };
 }
 
 describe('applyLmSettings', () => {
+  it('sends the chosen VAE with the language model', async () => {
+    const h = harness({});
+    expect(await h.run(['acestep-5Hz-lm-1.7B'], 'acestep-5Hz-lm-1.7B', 'scragvae')).toEqual({ ok: true });
+    expect(JSON.parse(h.calls[0].init!.body as string)).toEqual({ model: 'acestep-v15-base', lmModel: 'acestep-5Hz-lm-1.7B', lmBackend: 'vllm', vae: 'scragvae' });
+  });
+
+  it('sends the VAE alone when no local language model is used (OpenRouter), and downloads nothing', async () => {
+    const h = harness({});
+    expect(await h.run([], '', 'scragvae')).toEqual({ ok: true });
+    expect(h.urls()).toEqual(['/api/generate/switch-model']);
+    expect(JSON.parse(h.calls[0].init!.body as string)).toEqual({ model: 'acestep-v15-base', vae: 'scragvae' });
+  });
+
   it('loads a language model that is on the disk without downloading anything', async () => {
     const h = harness({});
     expect(await h.run(['acestep-5Hz-lm-0.6B', 'acestep-5Hz-lm-1.7B'])).toEqual({ ok: true });

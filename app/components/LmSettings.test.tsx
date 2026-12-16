@@ -54,6 +54,53 @@ describe('the language model selector', () => {
   });
 });
 
+describe('the VAE selector', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  beforeEach(() => { container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container); });
+  afterEach(() => { act(() => root.unmount()); container.remove(); });
+
+  const render = (extra: Partial<React.ComponentProps<typeof LmSettings>> = {}) =>
+    act(() => root.render(
+      <I18nProvider><LmSettings
+        useOpenRouter={false} lmBackend="pt" onLmBackendChange={vi.fn()} lmModel="acestep-5Hz-lm-0.6B" onLmModelChange={vi.fn()} lmEditingRef={{ current: false }}
+        modelSwitchStatus="" onApply={vi.fn()} thinking={false} onThinkingChange={vi.fn()} loraLoaded={false} activeLmModel="acestep-5Hz-lm-0.6B"
+        vae="official" activeVae="official" onVaeChange={vi.fn()}
+        t={(key) => key} tf={(_key, fallback) => fallback} {...extra}
+      /></I18nProvider>,
+    ));
+  const select = () => container.querySelector<HTMLSelectElement>('[data-testid="vae-select"]');
+  const applyButton = () => [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Apply'));
+
+  it('offers the official VAE and ScragVAE, and says which is chosen', () => {
+    render({ vae: 'scragvae' });
+    expect([...select()!.options].map((o) => [o.value, o.textContent])).toEqual([['official', 'vaeOfficial'], ['scragvae', 'vaeScrag']]);
+    expect(select()!.value).toBe('scragvae');
+  });
+
+  it('hands the new choice on, as an edit the poll must not undo', () => {
+    const onVaeChange = vi.fn();
+    const lmEditingRef = { current: false };
+    render({ onVaeChange, lmEditingRef });
+    act(() => { select()!.value = 'scragvae'; select()!.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(onVaeChange).toHaveBeenCalledWith('scragvae');
+    expect(lmEditingRef.current).toBe(true);
+  });
+
+  it('shows the failure of a VAE apply with OpenRouter on', () => {
+    render({ useOpenRouter: true, vae: 'scragvae', applyError: 'Could not load VAE.' });
+    expect(container.querySelector('[data-testid="lm-apply-error"]')!.textContent).toBe('Could not load VAE.');
+  });
+
+  it('stays there with OpenRouter, the button showing only once the VAE differs from the one in use', () => {
+    render({ useOpenRouter: true });
+    expect(select()).not.toBeNull();
+    expect(applyButton()).toBeUndefined();
+    render({ useOpenRouter: true, vae: 'scragvae' });
+    expect(applyButton()).toBeDefined();
+  });
+});
+
 // CreatePanel is too heavy to mount here: what it must pass on and call is read from its source.
 describe('CreatePanel wiring', () => {
   const read = (file: string) => readFileSync(path.resolve(process.cwd(), 'components', file), 'utf-8');
@@ -67,6 +114,9 @@ describe('CreatePanel wiring', () => {
     expect(source).toMatch(/lm=\{\{[^}]*applyError: lmApplyError/);
     expect(source).toContain('lm.applySettings({');
     expect(lmState).toContain('await applyLmSettings({');
+    expect(source).toMatch(/lm=\{\{[^}]*\bvae, onVaeChange: setVae, activeVae\b/);
+    // The VAE goes only when it changes: an LM apply before the first poll must not send the default and undo a kept ScragVAE.
+    expect(lmState).toContain('vae: vae !== activeVae ? vae : undefined,');
     for (const text of [source, lmState]) expect(text).not.toContain("setModelSwitchStatus(data.error || 'Failed')"); // the old silent-ish handler
   });
   it('learns what is on the disk from the three places that read the models (the poll, the refresh, the end of an apply)', () => {

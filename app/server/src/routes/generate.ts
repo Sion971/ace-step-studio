@@ -26,6 +26,7 @@ import {
   resolvePythonPath,
 } from '../services/acestep.js';
 import { startupLmModel } from '../services/lm-startup.js';
+import { initServiceFailed, isVaeVariant, readVaeChoice, saveVaeChoice } from '../services/vae-choice.js';
 import { getStorageProvider } from '../services/storage/factory.js';
 import { tagMp3Buffer, fetchCoverImage, updateMp3Cover } from '../services/id3-tagger.js';
 import {
@@ -1086,6 +1087,7 @@ router.get('/model-status', async (_req, res: Response) => {
     activeModel: activeLoadedModel,
     activeLmModel,
     activeLmBackend,
+    activeVae: readVaeChoice(),
     offloadToCpu: activeOffloadToCpu,
     chunkedFfn: activeChunkedFfn,
     pinnedMemory: activePinnedMemory,
@@ -1181,11 +1183,17 @@ export function setGenerationInProgress(v: boolean) { generationInProgress = v; 
 export function getActiveLoadedModel(): string { return activeLoadedModel; }
 
 router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: AuthenticatedRequest, res: Response) => {
-  const { model, lmModel, lmBackend } = req.body;
+  const { model, lmModel, lmBackend, vae } = req.body;
   if (!model) {
     res.status(400).json({ error: 'model required' });
     return;
   }
+  if (vae !== undefined && !isVaeVariant(vae)) {
+    res.status(400).json({ error: `Unknown VAE: ${String(vae)}` });
+    return;
+  }
+  // The VAE goes with every switch: the requested one, or the one kept, so a DiT, LM or LoRA switch never puts it back.
+  const wantedVae = vae ?? readVaeChoice();
 
   const { resetGradioClient, callInitServiceWrapper, MAIN_MODEL_PATH_COMPONENT_ID } = await import('../services/gradio-client.js');
   const { pipelineManager } = await import('../services/pipeline-manager.js');
@@ -1252,7 +1260,11 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
     if (lmBackend) {
       overrides.set(54, lmBackend); // 5Hz LM Backend
     }
+    overrides.set(50, wantedVae); // VAE (the engine downloads ScragVAE on first use)
     const statusMessage = await callInitServiceWrapper(overrides);
+    // The engine answers a failed reload (a download that failed, a model that does not load) with a status, not an error.
+    if (initServiceFailed(statusMessage)) throw new Error(statusMessage.split('\n')[0]);
+    if (vae) saveVaeChoice(vae);
 
     // Reset Gradio client to reconnect with new model state
     resetGradioClient();

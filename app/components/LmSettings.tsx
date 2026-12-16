@@ -2,6 +2,7 @@ import React from 'react';
 import { Loader2 } from 'lucide-react';
 import { LmProviderPanel } from './LmProviderPanel';
 import type { TranslationKey } from '../i18n/translations';
+import type { VaeVariant } from '../services/lmSwitch';
 
 interface LmSettingsProps {
   useOpenRouter: boolean;
@@ -28,6 +29,10 @@ interface LmSettingsProps {
   /** Determine si la bascule Reflexion s'affiche du tout (LM local charge,
    *  ou OpenRouter actif). */
   activeLmModel: string;
+  /** The audio decoder chosen, and the one the engine has; without them the list is not shown. */
+  vae?: VaeVariant;
+  activeVae?: VaeVariant;
+  onVaeChange?: (value: VaeVariant) => void;
 
   t: (key: TranslationKey) => string;
   tf: (key: string, fallback: string) => string;
@@ -71,9 +76,15 @@ export const LmSettings: React.FC<LmSettingsProps> = ({
   onThinkingChange,
   loraLoaded,
   activeLmModel,
+  vae,
+  activeVae,
+  onVaeChange,
   t,
   tf,
 }) => {
+  // The VAE decodes the music, whoever writes the lyrics: its list and a pending change stay with OpenRouter too.
+  const vaePending = !!vae && vae !== activeVae;
+  const showApply = !useOpenRouter || vaePending;
   return (
     <>
       {/* Local LM controls — hidden entirely when OpenRouter is active */}
@@ -112,11 +123,28 @@ export const LmSettings: React.FC<LmSettingsProps> = ({
         </>
       )}
 
-      {/* Apply LM Settings button — only relevant when controlling local LM */}
-      {!useOpenRouter && (
+      {/* Audio decoder (VAE) */}
+      {vae && onVaeChange && (
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{t('vaeLabel')}</label>
+          <select
+            data-testid="vae-select"
+            value={vae}
+            onChange={(e) => { onVaeChange(e.target.value as VaeVariant); lmEditingRef.current = true; }}
+            className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none cursor-pointer [&>option]:bg-white [&>option]:dark:bg-zinc-800 [&>option]:text-zinc-900 [&>option]:dark:text-white"
+          >
+            <option value="official">{t('vaeOfficial')}</option>
+            <option value="scragvae">{t('vaeScrag')}</option>
+          </select>
+          <p className="text-[10px] text-zinc-500">{t('vaeHint')}</p>
+        </div>
+      )}
+
+      {/* Apply button — the local LM, or a new VAE */}
+      {showApply && (
         <button
           type="button"
-          disabled={!!modelSwitchStatus || !lmModel}
+          disabled={!!modelSwitchStatus || (!useOpenRouter && !lmModel)}
           onClick={onApply}
           className={`w-full py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-2 ${modelSwitchStatus ? 'bg-purple-800 text-purple-300 cursor-wait' : 'bg-purple-600 hover:bg-purple-700 text-white'}`}
         >
@@ -127,7 +155,7 @@ export const LmSettings: React.FC<LmSettingsProps> = ({
           )}
         </button>
       )}
-      {!useOpenRouter && applyError && (
+      {showApply && applyError && (
         <p role="alert" data-testid="lm-apply-error" className="rounded-md border border-red-300 bg-red-50 p-2 text-[11px] text-red-700 dark:border-red-500/40 dark:bg-red-950 dark:text-red-300">
           {applyError}
         </p>
