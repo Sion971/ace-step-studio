@@ -118,6 +118,7 @@ export const ja = {
   benchHistory: '過去の実行',
   benchNoRun: 'まだ実行していません。',
   benchDownload: 'JSON',
+  benchFirstAudio: '最初に再生できる音声 (Flash)',
   benchStatusStopped: '停止',
   benchStatusRunning: '実行中',
   benchInstrumental: 'インスト',

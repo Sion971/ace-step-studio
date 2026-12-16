@@ -118,6 +118,7 @@ export const ru = {
     benchHistory: 'Прошлые запуски',
     benchNoRun: 'Запусков пока нет.',
     benchDownload: 'JSON',
+    benchFirstAudio: 'Первый воспроизводимый звук (Flash)',
     benchStatusStopped: 'остановлен',
     benchStatusRunning: 'идёт',
     benchInstrumental: 'инструментал',

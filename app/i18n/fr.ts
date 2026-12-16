@@ -118,6 +118,7 @@ export const fr = {
     benchHistory: 'Essais précédents',
     benchNoRun: 'Aucun essai pour l’instant.',
     benchDownload: 'JSON',
+    benchFirstAudio: 'Premier audio lisible (Flash)',
     benchStatusStopped: 'arrêté',
     benchStatusRunning: 'en cours',
     benchInstrumental: 'instrumental',

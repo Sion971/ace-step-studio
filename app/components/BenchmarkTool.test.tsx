@@ -56,6 +56,10 @@ describe('the benchmark tool', () => {
     expect(row.textContent).toContain('117.3');  // Flash time
     expect(row.textContent).toContain('+'); // faster: positive gap
     expect(container.textContent).toContain('ACE Music · 0.1.2 · MXFP8 · stream');
+    // Flash streams: its first playable audio is shown too, in its own column (the Studio has none: it delivers whole songs).
+    expect(row.querySelector('[data-testid="bench-first-audio"]')!.textContent).toBe('40.1 s');
+    expect(container.querySelector('[data-testid="bench-first-audio-mean"]')!.textContent).toBe('40.1 s');
+    expect(container.querySelector('[data-testid="bench-ref-first-audio"]')!.textContent).toContain('40.1 s');
   });
 
   it('lists the songs of the suite, all ticked, and sends the settings of the model in use', async () => {

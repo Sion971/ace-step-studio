@@ -118,6 +118,7 @@ export const zh = {
     benchHistory: '历史运行',
     benchNoRun: '尚无运行记录。',
     benchDownload: 'JSON',
+    benchFirstAudio: '首个可播放音频 (Flash)',
     benchStatusStopped: '已停止',
     benchStatusRunning: '运行中',
     benchInstrumental: '纯音乐',

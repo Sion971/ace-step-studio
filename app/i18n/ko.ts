@@ -118,6 +118,7 @@ export const ko = {
     benchHistory: '이전 실행',
     benchNoRun: '아직 실행한 적이 없습니다.',
     benchDownload: 'JSON',
+    benchFirstAudio: '첫 재생 가능 오디오 (Flash)',
     benchStatusStopped: '중지됨',
     benchStatusRunning: '실행 중',
     benchInstrumental: '연주곡',

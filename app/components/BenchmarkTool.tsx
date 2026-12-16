@@ -15,11 +15,11 @@ interface SongResult { id: string; language: string | null; kind: string; status
 interface RunSummary { succeeded: number; attempted: number; meanSeconds: number | null; meanSpeed: number | null; audioSeconds: number; peakVramMib: number | null }
 interface BenchRun { id: string; startedAt: number; status: 'running' | 'complete' | 'stopped'; model: string; vae: string; total: number; songs: SongResult[]; summary?: RunSummary; settings: { inferenceSteps: number; guidanceScale: number; shift: number } }
 interface RunListing { id: string; startedAt: number; status: BenchRun['status']; model: string; vae: string; summary?: RunSummary }
-interface Reference { id: string; label: string; finishedAt: number | null; card: { name: string } | null; songs: { id: string; audioSeconds: number; seconds: number; speed: number }[]; summary: { meanSeconds: number | null; speed: number | null; peakVramMib: number | null } }
+interface Reference { id: string; label: string; finishedAt: number | null; card: { name: string } | null; songs: { id: string; audioSeconds: number; seconds: number; speed: number; firstAudioSeconds?: number | null }[]; summary: { meanSeconds: number | null; speed: number | null; peakVramMib: number | null } }
 interface BenchState { running: boolean; current: BenchRun | null; reference: Reference | null; runs: RunListing[]; suite: SuiteSong[] }
 
 /** A row to compare with: the time and speed of a song, from the reference or from a past run. */
-interface Compared { seconds: number; speed: number; audioSeconds: number; peakVramMib?: number | null }
+interface Compared { seconds: number; speed: number; audioSeconds: number; peakVramMib?: number | null; firstAudioSeconds?: number | null }
 
 const s1 = (v: number | null | undefined) => (typeof v === 'number' ? v.toFixed(1) : '—');
 const x2 = (v: number | null | undefined) => (typeof v === 'number' ? `${v.toFixed(2)}×` : '—');
@@ -28,6 +28,14 @@ const gib = (mib: number | null | undefined) => (typeof mib === 'number' ? `${(m
 const gap = (speed: number | undefined, other: number | undefined) =>
   typeof speed === 'number' && typeof other === 'number' && other > 0 ? Math.round((speed / other - 1) * 100) : null;
 const day = (ms: number) => new Date(ms).toLocaleString();
+const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const v = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(v.length / 2);
+  return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+};
+/** Flash's first playable audio (it streams); the Studio has none, it delivers whole songs. */
+const FIRST_AUDIO = 'text-sky-400';
 
 export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => {
   const { t } = useI18n();
@@ -147,14 +155,17 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
   const comparedById = (id: string): Compared | null => {
     if (compareWith === 'reference') {
       const s = state?.reference?.songs.find((x) => x.id === id);
-      return s ? { seconds: s.seconds, speed: s.speed, audioSeconds: s.audioSeconds } : null;
+      return s ? { seconds: s.seconds, speed: s.speed, audioSeconds: s.audioSeconds, firstAudioSeconds: s.firstAudioSeconds ?? null } : null;
     }
     const s = compareRun?.songs.find((x) => x.id === id && x.status === 'ok');
     return s ? { seconds: s.seconds!, speed: s.speed!, audioSeconds: s.audioSeconds!, peakVramMib: s.peakVramMib } : null;
   };
   const comparedMean = compareWith === 'reference'
-    ? { seconds: state?.reference?.summary.meanSeconds, speed: state?.reference?.summary.speed, peak: state?.reference?.summary.peakVramMib }
-    : { seconds: compareRun?.summary?.meanSeconds, speed: compareRun?.summary?.meanSpeed, peak: compareRun?.summary?.peakVramMib };
+    ? {
+      seconds: state?.reference?.summary.meanSeconds, speed: state?.reference?.summary.speed, peak: state?.reference?.summary.peakVramMib,
+      firstAudio: median((state?.reference?.songs ?? []).map((x) => x.firstAudioSeconds).filter((v): v is number => typeof v === 'number')),
+    }
+    : { seconds: compareRun?.summary?.meanSeconds, speed: compareRun?.summary?.meanSpeed, peak: compareRun?.summary?.peakVramMib, firstAudio: null };
 
   const reference = state?.reference ?? null;
   const pastRuns = (state?.runs ?? []).filter((r) => r.id !== latest?.id);
@@ -231,6 +242,12 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
               <div className="font-medium text-zinc-900 dark:text-white">{reference.label}</div>
               <div className="text-zinc-500">{reference.card?.name ?? ''}{reference.finishedAt ? ` · ${day(reference.finishedAt * 1000)}` : ''}</div>
               <div>{t('benchMean')} : {s1(reference.summary.meanSeconds)} s · {x2(reference.summary.speed)} · {gib(reference.summary.peakVramMib)}</div>
+              {(() => {
+                const fa = median(reference.songs.map((x) => x.firstAudioSeconds).filter((v): v is number => typeof v === 'number'));
+                return fa === null ? null : (
+                  <div data-testid="bench-ref-first-audio" className={FIRST_AUDIO}>{t('benchFirstAudio')} : {s1(fa)} s</div>
+                );
+              })()}
             </div>
           ) : (
             <p className="text-xs text-zinc-500">{t('benchNoReference')}</p>
@@ -275,6 +292,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
                   <th className="py-1 pr-2 text-right">{t('benchPeakVram')}</th>
                   <th className="py-1 pr-2 text-right border-l border-white/5 pl-2">{t('benchTime')} ↔</th>
                   <th className="py-1 pr-2 text-right">{t('benchSpeed')} ↔</th>
+                  <th className={`py-1 pr-2 text-right ${FIRST_AUDIO}`}>{t('benchFirstAudio')}</th>
                   <th className="py-1 text-right">{t('benchGap')}</th>
                 </tr>
               </thead>
@@ -297,6 +315,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
                       )}
                       <td className="py-1 pr-2 text-right border-l border-white/5 pl-2">{other ? `${s1(other.seconds)} s` : '—'}</td>
                       <td className="py-1 pr-2 text-right">{other ? x2(other.speed) : '—'}</td>
+                      <td data-testid="bench-first-audio" className={`py-1 pr-2 text-right ${FIRST_AUDIO}`}>{typeof other?.firstAudioSeconds === 'number' ? `${s1(other.firstAudioSeconds)} s` : '—'}</td>
                       <td className={`py-1 text-right font-medium ${g === null ? 'text-zinc-500' : g >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                         {g === null ? '—' : `${g >= 0 ? '+' : '−'}${Math.abs(g)} %`}
                       </td>
@@ -312,6 +331,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
                     <td className="py-1 pr-2 text-right">{gib(latest.summary.peakVramMib)}</td>
                     <td className="py-1 pr-2 text-right border-l border-white/5 pl-2">{typeof comparedMean.seconds === 'number' ? `${s1(comparedMean.seconds)} s` : '—'}</td>
                     <td className="py-1 pr-2 text-right">{x2(comparedMean.speed ?? null)}</td>
+                    <td data-testid="bench-first-audio-mean" className={`py-1 pr-2 text-right ${FIRST_AUDIO}`}>{typeof comparedMean.firstAudio === 'number' ? `${s1(comparedMean.firstAudio)} s` : '—'}</td>
                     <td className="py-1 text-right">
                       {(() => {
                         const g = gap(latest.summary.meanSpeed ?? undefined, comparedMean.speed ?? undefined);
