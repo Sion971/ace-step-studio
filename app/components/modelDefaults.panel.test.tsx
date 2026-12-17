@@ -63,10 +63,11 @@ describe('model settings follow the model chosen', () => {
       root.render(<I18nProvider><CreatePanel onGenerate={onGenerate} isGenerating={false} /></I18nProvider>);
     });
     // XL SFT+Turbo, 2026-12-09: 24 steps clearly above 8 (lyrics and pronunciation), guidance 5 preferred to 3.
+    // 2026-12-16: 20 steps sound like 24 (16 and 12 change the lead's timbre for an instant), DiT 26.8 s instead of 32.1 s.
     active = 'acestep-v15-xl-merge-sft-turbo';
     await act(async () => { vi.advanceTimersByTime(2100); });
     await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
-    expect(await generate(onGenerate)).toMatchObject({ ditModel: 'acestep-v15-xl-merge-sft-turbo', inferenceSteps: 24, guidanceScale: 5, shift: 1, useAdg: true });
+    expect(await generate(onGenerate)).toMatchObject({ ditModel: 'acestep-v15-xl-merge-sft-turbo', inferenceSteps: 20, guidanceScale: 5, shift: 1, useAdg: true });
     // XL Base+Turbo 30 %, 2026-11: 24 steps, guidance 3.
     active = 'acestep-v15-xl-merge-base-turbo30';
     await act(async () => { vi.advanceTimersByTime(2100); });

@@ -126,8 +126,10 @@ export const MODEL_INFO: Record<string, ModelInfoEntry> = {
   // XL SFT + XL Turbo half and half, made by merge-dit.py, saved in bf16; published as Sion971/ACE-Step-v1.5-XL-SFT-Turbo-0.5-Merge.
   // RTX 5060 8 GB in flux mode, 144 s, 2026-12-09: DiT 37 s at 24 steps with CFG (8 steps: 9 s, words skipped, some artefacts).
   // 24 steps clearly better on lyrics and pronunciation; guidance 5 preferred to 3; shift 1, ADG.
+  // 2026-12-16, 99 s song, same seed: 20 steps sound like 24 (DiT 26.8 s instead of 32.1 s); 16 and 12 change the lead's
+  // timbre for an instant. Guidance 1 loses the guitar; a CFG interval narrower than 0-1 sounds worse.
   'acestep-v15-xl-merge-sft-turbo': {
-    size: '10 GB', steps: 24, guidance: 5, vramMin: 8,
+    size: '10 GB', steps: 20, guidance: 5, vramMin: 8,
     descKey: 'modelDescMerge', descFallback: '4B SFT+Turbo merge',
   },
   // Community merge 70 % Base + 30 % Turbo (Astral01): 4 shards in bf16. Tested on an RTX 5060 8 GB in small-card mode; 24 steps,

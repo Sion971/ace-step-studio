@@ -12,7 +12,7 @@ describe('the settings a benchmark uses for a model', () => {
 
   it('a merge: the steps and guidance judged best for it, shift 1, ADG, no DCW', () => {
     expect(benchmarkSettings('acestep-v15-xl-merge-sft-turbo', true)).toMatchObject({
-      inferenceSteps: 24, guidanceScale: 5, shift: 1, useAdg: true, dcwEnabled: false, thinking: true,
+      inferenceSteps: 20, guidanceScale: 5, shift: 1, useAdg: true, dcwEnabled: false, thinking: true,
     });
   });
 
@@ -39,7 +39,7 @@ describe('the settings a benchmark uses: those the Create panel holds now', () =
 
   it('keeps the model default for a value missing or out of type', () => {
     expect(benchmarkSettings('acestep-v15-xl-merge-sft-turbo', true, { guidanceScale: 'x', inferenceSteps: 0 })).toMatchObject({
-      inferenceSteps: 24, guidanceScale: 5, shift: 1, useAdg: true,
+      inferenceSteps: 20, guidanceScale: 5, shift: 1, useAdg: true,
     });
   });
 
