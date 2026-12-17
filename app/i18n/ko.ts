@@ -92,7 +92,7 @@ export const ko = {
     // Tools
     toolsDescription: '모델 변환 및 관리 유틸리티',
     benchTitle: '벤치마크',
-    benchIntro: 'ACE Music 벤치마크의 참조 곡을 시드와 함께, 사용 중인 모델과 기본 설정으로 재생하고 곡마다 걸린 시간을 측정합니다. ACE Music 보고서를 가져오면 비교할 수 있습니다.',
+    benchIntro: 'ACE Music 벤치마크의 참조 곡을 시드와 함께, 사용 중인 모델과 「생성」 패널의 설정으로 재생하고 곡마다 걸린 시간을 측정합니다. ACE Music 보고서를 가져오면 비교할 수 있습니다.',
     benchCard: '카드',
     benchModel: '모델',
     benchVae: 'VAE',

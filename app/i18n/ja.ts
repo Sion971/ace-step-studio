@@ -92,7 +92,7 @@ export const ja = {
   // Tools
   toolsDescription: 'モデルの変換・管理ツール',
   benchTitle: 'ベンチマーク',
-  benchIntro: 'ACE Music のベンチマークの参照曲をシード付きで、使用中のモデルと既定の設定で再生し、各曲の所要時間を測定します。ACE Music のレポートを読み込むと比較できます。',
+  benchIntro: 'ACE Music のベンチマークの参照曲をシード付きで、使用中のモデルと「作成」パネルの設定で再生し、各曲の所要時間を測定します。ACE Music のレポートを読み込むと比較できます。',
   benchCard: 'カード',
   benchModel: 'モデル',
   benchVae: 'VAE',

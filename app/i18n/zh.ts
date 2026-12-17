@@ -92,7 +92,7 @@ export const zh = {
     // Tools
     toolsDescription: '模型转换和管理工具',
     benchTitle: '基准测试',
-    benchIntro: '使用当前模型及其默认设置，按种子播放 ACE Music 基准测试的参考歌曲，并测量每首所需的时间。导入 ACE Music 报告即可与之比较。',
+    benchIntro: '使用当前模型及“创作”面板的设置，按种子播放 ACE Music 基准测试的参考歌曲，并测量每首所需的时间。导入 ACE Music 报告即可与之比较。',
     benchCard: '显卡',
     benchModel: '模型',
     benchVae: 'VAE',

@@ -76,6 +76,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
   const [importError, setImportError] = useState<string | null>(null);
   const headers = useMemo(() => ({ ...(token ? { Authorization: `Bearer ${token}` } : {}) }), [token]);
   const headersRef = useRef(headers);
+  const [saved, setSaved] = useState<Record<string, unknown> | null>(null);
   const suiteKey = useRef('');
   headersRef.current = headers;
 
@@ -107,6 +108,10 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
       setConnected(d.connected === true);
       setLm(typeof d.activeLmModel === 'string' && d.activeLmModel ? { model: d.activeLmModel, backend: String(d.activeLmBackend || 'pt') } : null);
     }).catch(() => {});
+    // The settings the Create panel holds now (saved on the server a second after each change): a run measures them.
+    fetch('/api/settings', { headers: headersRef.current }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (d && typeof d === 'object') setSaved(d as Record<string, unknown>);
+    }).catch(() => {});
     fetch('/api/generate/system-info').then((r) => r.json()).then((d) => {
       if (typeof d.gpu === 'string') setCard({ name: d.gpu, vram: Number(d.vram_total) || 0 });
     }).catch(() => {});
@@ -128,7 +133,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
     return () => { live = false; };
   }, [compareWith, loadRun]);
 
-  const settings = useMemo(() => (model ? benchmarkSettings(model, !!lm) : null), [model, lm]);
+  const settings = useMemo(() => (model ? benchmarkSettings(model, !!lm, saved ?? undefined) : null), [model, lm, saved]);
 
   const run = async () => {
     if (!settings || !picked?.length) return;

@@ -92,7 +92,7 @@ export const en = {
     // Tools
     toolsDescription: 'Utilities for model conversion and management',
     benchTitle: 'Benchmark',
-    benchIntro: 'Plays the reference songs of ACE Music\'s benchmark with their seeds, on the model in use and its default settings, and measures how long each takes. Import an ACE Music report to compare with it.',
+    benchIntro: 'Plays the reference songs of ACE Music\'s benchmark with their seeds, on the model in use with the Create panel\'s settings, and measures how long each takes. Import an ACE Music report to compare with it.',
     benchCard: 'Card',
     benchModel: 'Model',
     benchVae: 'VAE',

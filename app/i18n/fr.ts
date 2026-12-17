@@ -92,7 +92,7 @@ export const fr = {
     // Tools
     toolsDescription: 'Utilitaires pour la conversion et la gestion de modèles',
     benchTitle: 'Banc d’essai',
-    benchIntro: 'Joue les chansons de référence du banc d’essai d’ACE Music avec leurs graines, sur le modèle en service et ses réglages par défaut, et mesure le temps de chacune. Importez un rapport ACE Music pour comparer avec lui.',
+    benchIntro: 'Joue les chansons de référence du banc d’essai d’ACE Music avec leurs graines, sur le modèle en service avec les réglages du panneau Créer, et mesure le temps de chacune. Importez un rapport ACE Music pour comparer avec lui.',
     benchCard: 'Carte',
     benchModel: 'Modèle',
     benchVae: 'VAE',

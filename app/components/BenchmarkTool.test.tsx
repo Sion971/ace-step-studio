@@ -78,6 +78,24 @@ describe('the benchmark tool', () => {
     });
   });
 
+  it('sends the steps and guidance the Create panel holds now, and shows them', async () => {
+    const calls = stubFetch({ running: false, current: null, reference: null, runs: [], suite }, (url, init) => {
+      if (url === '/api/generate/model-status') return new Response(JSON.stringify({ connected: true, activeModel: 'acestep-v15-xl-merge-sft-turbo', activeVae: 'official', activeLmModel: 'acestep-5Hz-lm-1.7B', activeLmBackend: 'pt' }));
+      if (url === '/api/settings') {
+        // The Create panel's saved settings belong to the signed-in user.
+        expect((init?.headers as Record<string, string>)?.Authorization).toBe('Bearer tok');
+        return new Response(JSON.stringify({ inferenceSteps: 20, guidanceScale: 3, shift: 1, useAdg: true }));
+      }
+      if (url === '/api/benchmark/run') return new Response(JSON.stringify({ run: { ...run, status: 'running', songs: [] } }));
+      return undefined;
+    });
+    await render();
+    expect(container.textContent).toContain('20 steps · CFG 3 · shift 1');
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-testid="bench-run"]')!.click(); });
+    const sent = calls.find((c) => c.url === '/api/benchmark/run')!;
+    expect(JSON.parse(sent.init!.body as string).settings).toMatchObject({ inferenceSteps: 20, guidanceScale: 3, shift: 1, useAdg: true });
+  });
+
   it('says why an imported file was refused', async () => {
     stubFetch({ running: false, current: null, reference: null, runs: [], suite }, (url) =>
       url === '/api/benchmark/reference' ? new Response(JSON.stringify({ error: 'not a report', code: 'not_acemusic' }), { status: 400 }) : undefined);
