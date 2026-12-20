@@ -12,6 +12,9 @@ app/data/*.db-journal
 app/server/data/*.db
 app/server/data/*.db-journal
 app/server/data/jwt-secret
+# Written by the Studio at run time: benchmark runs (Tools tab) and the chosen VAE.
+app/server/data/benchmarks/
+app/server/data/engine-vae.txt
 app/server/public/audio/
 app/server/tmp/
 app/dist/
