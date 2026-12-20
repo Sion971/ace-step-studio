@@ -131,7 +131,7 @@ class InitServiceLoaderMixin(InitServiceLoaderComponentsMixin):
         quantization: Optional[str],
     ) -> str:
         """Load DiT, apply compile/quantization options, and return selected attention backend."""
-        from transformers import AutoModel
+        from acestep.models.dit_class import load_dit
 
         if not os.path.exists(model_checkpoint_path):
             raise FileNotFoundError(f"ACE-Step V1.5 checkpoint not found at {model_checkpoint_path}")
@@ -186,9 +186,9 @@ class InitServiceLoaderMixin(InitServiceLoaderComponentsMixin):
         for candidate in attn_candidates:
             try:
                 logger.info(f"[initialize_service] Attempting to load model with attention implementation: {candidate}")
-                self.model = AutoModel.from_pretrained(
+                # The variant's own class, not AutoModel: see acestep/models/dit_class.py.
+                self.model = load_dit(
                     model_checkpoint_path,
-                    trust_remote_code=True,
                     attn_implementation=candidate,
                     dtype=self.dtype,
                 )

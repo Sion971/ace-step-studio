@@ -624,7 +624,7 @@ class InitServiceMixinTests(unittest.TestCase):
             with patch("torch.cuda.is_available", return_value=True), \
                     patch("torch.cuda.empty_cache"), \
                     patch("torch.cuda.synchronize", side_effect=RuntimeError("oom during sync")), \
-                    patch("transformers.AutoModel.from_pretrained", return_value=_DummyModel()), \
+                    patch("acestep.models.dit_class.load_dit", return_value=_DummyModel()), \
                     patch.object(host, "is_flash_attention_available", return_value=False):
                 attn = host._load_main_model_from_checkpoint(
                     model_checkpoint_path=checkpoint_dir,
@@ -664,7 +664,7 @@ class InitServiceMixinTests(unittest.TestCase):
             os.makedirs(checkpoint_dir, exist_ok=True)
             torch.save(torch.zeros(1, 1, 1), os.path.join(checkpoint_dir, "silence_latent.pt"))
             with patch.object(INIT_SERVICE_LOADER_MODULE.small_gpu_stream, "detach", side_effect=lambda: order.append("detach")), \
-                    patch("transformers.AutoModel.from_pretrained", side_effect=_load), \
+                    patch("acestep.models.dit_class.load_dit", side_effect=_load), \
                     patch.object(host, "is_flash_attention_available", return_value=False):
                 host._load_main_model_from_checkpoint(
                     model_checkpoint_path=checkpoint_dir, device="cpu", use_flash_attention=False,
@@ -703,7 +703,7 @@ class InitServiceMixinTests(unittest.TestCase):
                     patch.object(INIT_SERVICE_LOADER_MODULE.torch.cuda, "is_available", return_value=True), \
                     patch.object(INIT_SERVICE_LOADER_MODULE.torch.cuda, "empty_cache"), \
                     patch.object(INIT_SERVICE_LOADER_MODULE.torch.cuda, "synchronize"), \
-                    patch("transformers.AutoModel.from_pretrained", side_effect=_load), \
+                    patch("acestep.models.dit_class.load_dit", side_effect=_load), \
                     patch.object(host, "is_flash_attention_available", return_value=False):
                 host._load_main_model_from_checkpoint(
                     model_checkpoint_path=checkpoint_dir, device="cpu", use_flash_attention=False,

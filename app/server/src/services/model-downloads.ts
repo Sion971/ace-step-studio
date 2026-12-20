@@ -84,7 +84,7 @@ export const LISTED_DIT_MODELS: readonly string[] = [
 export const isDownloadableModel = (model: string): boolean => Object.prototype.hasOwnProperty.call(MODEL_DOWNLOADS, model) || isLmModel(model);
 
 /**
- * Arguments of `python -m huggingface_hub.commands.huggingface_cli` that download `model` into `checkpointsDir`, or null for a model without a known source.
+ * Arguments of `python -m huggingface_hub.cli.hf` that download `model` into `checkpointsDir`, or null for a model without a known source.
  * Own-repository models go to checkpoints/<model>; a model that is a folder of a larger repository (`include`) is fetched alone, into checkpoints/.
  */
 export function downloadArgs(model: string, checkpointsDir: string): string[] | null {

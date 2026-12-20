@@ -166,7 +166,10 @@ class GraphDecoder:
         if len(cache.layers) != len(layers) or not all(isinstance(layer, StaticLayer) for layer in cache.layers):
             raise RuntimeError("the model has sliding-window layers")
         for static, dynamic in zip(cache.layers, layers):
-            static.lazy_initialization(dynamic.keys)
+            try:  # transformers 5: (keys, values); 4.57: (keys)
+                static.lazy_initialization(dynamic.keys, dynamic.values)
+            except TypeError:
+                static.lazy_initialization(dynamic.keys)
             static.keys[:, :, :prompt].copy_(dynamic.keys)
             static.values[:, :, :prompt].copy_(dynamic.values)
 
@@ -229,6 +232,8 @@ class GraphDecoder:
                 part.values = whole.values[:, :, :window]
                 part.max_batch_size, part.num_heads, _, part.head_dim = part.keys.shape
                 part.dtype, part.device = part.keys.dtype, part.keys.device
+                if hasattr(whole, "cumulative_length"):  # transformers 5: where update() writes
+                    part.cumulative_length = whole.cumulative_length
                 part.is_initialized = True
             self.views[window] = view
         return view
@@ -239,11 +244,16 @@ class GraphDecoder:
         With ``rows`` the output layer is computed on the allowed rows only, written into ``self.full`` (-inf elsewhere).
         """
         self.mask.index_fill_(3, self.position, True)
+        # transformers 5 writes each layer at its own counter and takes no cache_position; 4.57 uses cache_position.
+        for layer in self.cache.layers:
+            if hasattr(layer, "cumulative_length"):
+                layer.cumulative_length.copy_(self.position[0])
         inputs = dict(
             input_ids=self.ids,
             attention_mask=self.mask[:, :, :, :window],
             past_key_values=self._view(window),
             cache_position=self.position,
+            position_ids=self.position.view(1, 1).expand(self.ids.shape[0], 1),
             use_cache=True,
         )
         if rows:

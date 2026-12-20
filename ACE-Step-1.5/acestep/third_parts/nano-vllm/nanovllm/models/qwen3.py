@@ -12,6 +12,22 @@ from nanovllm.layers.embed_head import VocabParallelEmbedding, ParallelLMHead
 from nanovllm import distributed as dist_utils
 
 
+
+def _rope_parameters(config) -> dict:
+    """transformers 5 moves rope_theta (and rope_scaling) into config.rope_parameters; 4.x keeps them on the config."""
+    return getattr(config, "rope_parameters", None) or getattr(config, "rope_scaling", None) or {}
+
+
+def _rope_theta(config) -> float:
+    theta = getattr(config, "rope_theta", None)
+    return theta if theta is not None else _rope_parameters(config).get("rope_theta", 1000000)
+
+
+def _rope_scaling(config):
+    """None for the plain RoPE of the 5Hz LM: transformers 5 reports it as {'rope_type': 'default', 'rope_theta': ...}."""
+    params = _rope_parameters(config)
+    return None if params.get("rope_type", params.get("type", "default")) == "default" else params
+
 class Qwen3Attention(nn.Module):
 
     def __init__(
@@ -132,8 +148,8 @@ class Qwen3DecoderLayer(nn.Module):
             rms_norm_eps=config.rms_norm_eps,
             qkv_bias=getattr(config, 'attention_bias', True),
             head_dim=getattr(config, 'head_dim', None),
-            rope_theta=getattr(config, "rope_theta", 1000000),
-            rope_scaling=getattr(config, "rope_scaling", None),
+            rope_theta=_rope_theta(config),
+            rope_scaling=_rope_scaling(config),
         )
         self.mlp = Qwen3MLP(
             hidden_size=config.hidden_size,

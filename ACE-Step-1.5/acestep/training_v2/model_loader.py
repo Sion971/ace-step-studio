@@ -144,7 +144,7 @@ def load_decoder_for_training(
     Returns:
         The loaded ``AceStepConditionGenerationModel`` instance.
     """
-    from transformers import AutoModel
+    from acestep.models.dit_class import load_dit
 
     model_dir = _resolve_model_dir(checkpoint_dir, variant)
     dtype = _resolve_dtype(precision)
@@ -164,12 +164,7 @@ def load_decoder_for_training(
 
     for attn_impl in attn_candidates:
         try:
-            model = AutoModel.from_pretrained(
-                str(model_dir),
-                trust_remote_code=True,
-                attn_implementation=attn_impl,
-                dtype=dtype,
-            )
+            model = load_dit(model_dir, attn_implementation=attn_impl, dtype=dtype)
             print(f"[OK] Model loaded with attn_implementation={attn_impl}")
             break
         except Exception as exc:

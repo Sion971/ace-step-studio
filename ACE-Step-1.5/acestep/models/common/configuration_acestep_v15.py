@@ -14,12 +14,26 @@
 # limitations under the License.
 """AceStep model configuration"""
 
-from transformers.configuration_utils import PretrainedConfig, layer_type_validation
-from transformers.modeling_rope_utils import rope_config_validation
+from transformers.configuration_utils import PretrainedConfig
+try:  # transformers 4; in 5 the config checks its own rope_parameters (validate_rope) and this is a warning shim
+    from transformers.modeling_rope_utils import rope_config_validation
+except ImportError:
+    rope_config_validation = None
 from transformers.utils import logging
 
 
 logger = logging.get_logger(__name__)
+
+# The attention kinds the model code knows. transformers' own layer_type_validation is deprecated in 5.x (announced for
+# removal in 5.20, still warned about in 5.27): the same check, kept here.
+_LAYER_TYPES = ("full_attention", "sliding_attention")
+
+
+def _check_layer_types(layer_types):
+    """Same check as the old call (types only: the encoders reuse the decoder's list with fewer layers)."""
+    unknown = sorted({t for t in layer_types if t not in _LAYER_TYPES})
+    if unknown:
+        raise ValueError(f"layer_types entries must be in {_LAYER_TYPES}, got {unknown}")
 
 
 class AceStepConfig(PretrainedConfig):
@@ -245,7 +259,8 @@ class AceStepConfig(PretrainedConfig):
         # Backward compatibility: if there is a 'type' field, move it to 'rope_type'
         if self.rope_scaling is not None and "type" in self.rope_scaling:
             self.rope_scaling["rope_type"] = self.rope_scaling["type"]
-        rope_config_validation(self)
+        if rope_config_validation is not None and not hasattr(PretrainedConfig, "validate_rope"):
+            rope_config_validation(self)
 
         self.layer_types = layer_types
 
@@ -254,7 +269,7 @@ class AceStepConfig(PretrainedConfig):
             self.layer_types = [
                 "sliding_attention" if bool((i + 1) % 2) else "full_attention" for i in range(self.num_hidden_layers)
             ]
-        layer_type_validation(self.layer_types)
+        _check_layer_types(self.layer_types)
 
         super().__init__(
             tie_word_embeddings=tie_word_embeddings,

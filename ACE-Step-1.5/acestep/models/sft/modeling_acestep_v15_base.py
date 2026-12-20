@@ -66,6 +66,31 @@ from acestep.models.common.dcw_correction import DCWCorrector
 logger = logging.get_logger(__name__)
 
 
+# transformers 5: non-persistent buffers are left empty after loading (they are in no checkpoint); rebuilt here.
+def _reset_rotary_buffers(module):
+    """Recompute a rotary embedding's inv_freq (transformers 4: rope_init_fn(config, device); 5: static method)."""
+    init_fn = getattr(module, "rope_init_fn", None) or module.compute_default_rope_parameters
+    try:
+        inv_freq, scaling = init_fn(module.config, module.inv_freq.device)
+    except TypeError:
+        inv_freq, scaling = init_fn(module.config)
+    with torch.no_grad():
+        module.inv_freq.copy_(inv_freq.to(module.inv_freq.device, module.inv_freq.dtype))
+        if torch.is_tensor(getattr(module, "original_inv_freq", None)):
+            module.original_inv_freq.copy_(inv_freq.to(module.original_inv_freq.device, module.original_inv_freq.dtype))
+    module.attention_scaling = scaling
+
+
+def _reset_fsq_buffers(module, config):
+    """Copy the buffers of a freshly built ResidualFSQ with the model's settings (its own _levels may be raw memory)."""
+    with torch.device("cpu"):
+        fresh = ResidualFSQ(dim=config.fsq_dim, levels=config.fsq_input_levels,
+                            num_quantizers=config.fsq_input_num_quantizers)
+    with torch.no_grad():
+        for (_, buf), (_, ref) in zip(module.named_buffers(), fresh.named_buffers()):
+            buf.copy_(ref.to(buf.device, buf.dtype))
+
+
 def create_4d_mask(
     seq_len: int,
     dtype: torch.dtype,
@@ -585,6 +610,10 @@ class AceStepPreTrainedModel(PreTrainedModel):
                 module.weight.data[module.padding_idx].zero_()
         elif isinstance(module, Qwen3RMSNorm):
             module.weight.data.fill_(1.0)
+        elif "RotaryEmbedding" in type(module).__name__ and hasattr(module, "inv_freq"):
+            _reset_rotary_buffers(module)
+        elif isinstance(module, ResidualFSQ):
+            _reset_fsq_buffers(module, self.config)
 
 
 class AceStepLyricEncoder(AceStepPreTrainedModel):
@@ -1206,11 +1235,12 @@ class AceStepAudioTokenizer(AceStepPreTrainedModel):
         # Pool patches into sequence-level representations
         self.attention_pooler = AttentionPooler(config)
         # Quantize continuous representations into discrete tokens
-        self.quantizer = ResidualFSQ(
-            dim=config.fsq_dim,
-            levels=config.fsq_input_levels,
-            num_quantizers=config.fsq_input_num_quantizers
-        )
+        with torch.device("cpu"):  # transformers 5 builds on meta; ResidualFSQ calls .item() here
+            self.quantizer = ResidualFSQ(
+                dim=config.fsq_dim,
+                levels=config.fsq_input_levels,
+                num_quantizers=config.fsq_input_num_quantizers
+            )
         self.pool_window_size = config.pool_window_size
         # Initialize weights and apply final processing
         self.post_init()

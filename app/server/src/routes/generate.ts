@@ -1323,17 +1323,19 @@ router.get('/download-model', authMiddleware, async (req: AuthenticatedRequest, 
   req.on('close', stopFollowing);
 });
 
-/** Downloads a model of the menu with huggingface-cli, then puts its files in place; reports through `send`. */
+/** Downloads a model of the menu with the `hf` command, then puts its files in place; reports through `send`. */
 async function runModelDownload(model: string, send: (event: DownloadEvent) => void): Promise<void> {
   const ACESTEP_DIR = process.env.ACESTEP_PATH || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../ACE-Step-1.5');
   const modelDir = path.join(ACESTEP_DIR, 'checkpoints', model);
   const plan = downloadPlan(model, path.join(ACESTEP_DIR, 'checkpoints'))!;
 
-  // Download via huggingface-cli (same as all other models, with progress bar)
+  // Download via the `hf` command of huggingface_hub (same as all other models, with progress bar)
   const { spawn } = await import('child_process');
   const pythonPath = resolvePythonPath(ACESTEP_DIR);
   const proc = spawn(pythonPath, [
-    '-m', 'huggingface_hub.commands.huggingface_cli', ...plan.args,
+    // huggingface_hub.cli.hf (the `hf` command) exists from 0.32 on; huggingface_hub.commands, which held the old
+    // huggingface-cli, was removed in 1.0, so the old module name broke every download on a newer hub.
+    '-m', 'huggingface_hub.cli.hf', ...plan.args,
   ], {
     env: { ...process.env, PYTHONIOENCODING: 'utf-8', HF_HUB_ENABLE_HF_TRANSFER: '1' },
   });
