@@ -3,6 +3,7 @@
 ## 2026-12-04
 
 ### Engine
+- **Normal mode keeps flash-attn under transformers 5.** In the test install moved to transformers 5.24.1, normal mode (int8, RTX 5060) loaded the DiT with SDPA: transformers 5 refused `flash_attention_2` ("AceStepConditionGenerationModel does not support Flash Attention 2 yet"), because it only reads `_supports_flash_attn`, while the six model files only set the older `_supports_flash_attn_2`, which 4.57 accepts. They now set both. Flux mode was not affected (its stream calls flash-attn itself). No change under the current pins. Test written first: `models/dit_class_test.py` (`FlashAttentionFlagTests`, fails on both versions without the fix).
 - **The engine runs under transformers 5 too (pins unchanged).** First step towards lifting the `transformers<4.58` / `huggingface-hub<1.0` bounds. Under transformers 5 (checked with 5.24.1, huggingface-hub 1.33.0, diffusers 0.43.0) the engine broke in four ways, two of them without an error:
   - the DiT did not load (`Tensor.item() cannot be called on meta tensors`: transformers 5 builds models on the meta device and `ResidualFSQ` checks its levels while built). The quantizer is now built on the processor;
   - silent: the buffers that are in no checkpoint (rotary `inv_freq`, the quantizer's levels) came back as raw memory after loading, so a song came out wrong with identical weights (NaN on XL base). `_init_weights` now rebuilds them, in the six model files;

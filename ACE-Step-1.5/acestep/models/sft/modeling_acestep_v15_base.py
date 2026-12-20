@@ -585,6 +585,7 @@ class AceStepPreTrainedModel(PreTrainedModel):
     _no_split_modules = ["AceStepEncoderLayer", "AceStepDiTLayer"]
     _skip_keys_device_placement = ["past_key_values"]
     _supports_flash_attn_3 = True
+    _supports_flash_attn = True  # the name transformers 5 reads; 4.57 also accepts the one below
     _supports_flash_attn_2 = True
     _supports_sdpa = True
     _supports_flex_attn = True

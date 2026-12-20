@@ -89,6 +89,19 @@ class VariantForTests(unittest.TestCase):
             self.assertIsNone(variant_for(Path(tmp) / "missing"))
 
 
+class FlashAttentionFlagTests(unittest.TestCase):
+    def test_every_variant_declares_flash_attention_under_both_names(self):
+        # transformers 4.57 accepts _supports_flash_attn_2; transformers 5 reads only _supports_flash_attn and otherwise
+        # refuses flash_attention_2 at load time (the engine then falls back to SDPA in normal mode, slower).
+        import importlib
+
+        for variant, module in VARIANT_MODULES.items():
+            with self.subTest(variant=variant):
+                cls = importlib.import_module(module).AceStepConditionGenerationModel
+                self.assertTrue(cls._supports_flash_attn)
+                self.assertTrue(cls._supports_flash_attn_2)
+
+
 class OneProcessSeveralVariantsTests(unittest.TestCase):
     def test_each_folder_runs_its_own_class_with_its_buffers(self):
         with tempfile.TemporaryDirectory() as tmp:
