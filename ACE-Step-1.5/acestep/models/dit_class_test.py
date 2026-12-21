@@ -130,9 +130,16 @@ class OneProcessSeveralVariantsTests(unittest.TestCase):
                     for name, buf in model.named_buffers():
                         if name in built_buffers:
                             self.assertTrue(torch.equal(buf, built_buffers[name]), f"{variant}: buffer {name}")
+                    loaded = model.state_dict()
+                    for name, weight in built.state_dict().items():
+                        self.assertTrue(torch.equal(loaded[name], weight), f"{variant}: weight {name}")
                     with torch.no_grad():
                         got = _generate(model, variant)
-                    self.assertTrue(torch.equal(got, expected), f"{variant}: {(got - expected).abs().max().item()}")
+                    # Not bit for bit: on some processors the math library rounds by where the weights sit in memory, so
+                    # the same model gives 5e-7 more or less once loaded from a file (CI runs 119, 120, 123 and 124).
+                    # What this guards against is far above: 7.6e-2 with the buffers lost, another sampler's song.
+                    gap = (got - expected).abs().max().item()
+                    self.assertLess(gap, 1e-5, variant)
 
 
 if __name__ == "__main__":
