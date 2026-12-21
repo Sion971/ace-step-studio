@@ -1,8 +1,10 @@
 // services/audio-analysis.ts
 //
 // "Analyser l'audio" : ce que le moteur comprend d'un morceau (description du style, paroles, BPM, tonalite, mesure,
-// duree, langue). Le moteur convertit l'audio en codes, puis son modele de langage les lit (evenement Gradio
-// `analyze_src_audio`, le meme que « Analyze » de l'interface Gradio).
+// duree, langue). Le moteur convertit l'audio en codes, puis son modele de langage les lit (POST /v1/studio/analyze, le
+// meme code que « Analyze » de sa page).
+
+import type { EngineAnalysis } from './engine-service.js';
 
 export interface AudioAnalysis {
   /** The language model was loaded and answered. False: only the codes were made (nothing to show). */
@@ -40,19 +42,20 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) && n > 0 ? n : null;
 };
 
-/** Turns the engine's answer (a list of 10 values: codes, status, caption, lyrics, bpm, duration, key, language, signature, flag). */
+/** Turns the engine's answer into the Studio's: "N/A" and empty values are nothing. */
 export function parseAnalysis(data: unknown): AudioAnalysis {
-  const d = Array.isArray(data) ? data : [];
+  const d: Partial<Record<keyof EngineAnalysis, unknown>> = data && typeof data === 'object' ? data : {};
+  const bpm = num(d.bpm);
   const analysis: AudioAnalysis = {
     available: false,
-    status: text(d[1]),
-    caption: text(d[2]),
-    lyrics: text(d[3]),
-    bpm: num(d[4]) === null ? null : Math.round(num(d[4]) as number),
-    duration: num(d[5]),
-    keyScale: text(d[6]),
-    language: text(d[7]),
-    timeSignature: text(d[8]),
+    status: text(d.status),
+    caption: text(d.caption),
+    lyrics: text(d.lyrics),
+    bpm: bpm === null ? null : Math.round(bpm),
+    duration: num(d.duration),
+    keyScale: text(d.key_scale),
+    language: text(d.language),
+    timeSignature: text(d.time_signature),
   };
   analysis.available = Boolean(
     analysis.caption || analysis.lyrics || analysis.bpm || analysis.keyScale || analysis.timeSignature || analysis.language,
@@ -61,15 +64,15 @@ export function parseAnalysis(data: unknown): AudioAnalysis {
 }
 
 export interface AnalysisDeps {
-  prepareFile: (audioUrl: string) => Promise<unknown>;
-  predict: (endpoint: string, args: unknown[]) => Promise<{ data: unknown }>;
+  /** The local file the engine reads, or null. */
+  preparePath: (audioUrl: string) => Promise<string | null>;
+  analyze: (path: string) => Promise<unknown>;
 }
 
 export async function analyzeAudio(audioUrl: string, deps: AnalysisDeps): Promise<AudioAnalysis> {
-  const file = await deps.prepareFile(audioUrl);
+  const file = await deps.preparePath(audioUrl);
   if (!file) throw new Error('Audio file not found');
-  const result = await deps.predict('/analyze_src_audio', [file, false]);
-  return parseAnalysis(result.data);
+  return parseAnalysis(await deps.analyze(file));
 }
 
 export interface WhisperDeps {

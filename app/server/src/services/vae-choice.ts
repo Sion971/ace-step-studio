@@ -6,6 +6,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { config } from '../config/index.js';
+import type { EngineSettings } from './engine-service.js';
 
 export const VAE_VARIANTS = ['official', 'scragvae'] as const;
 export type VaeVariant = (typeof VAE_VARIANTS)[number];
@@ -34,23 +35,7 @@ export function saveVaeChoice(variant: VaeVariant, file: string = vaeChoiceFile(
   writeFileSync(file, `${variant}\n`);
 }
 
-/** The "VAE" component of the engine's init_service_wrapper (GRADIO_INIT_SERVICE_COMPONENTS in gradio-client.ts). */
-export const VAE_COMPONENT_ID = 50;
-
-/**
- * The overrides of a reload of the engine, with the kept VAE added unless the caller chose one. A component left out is
- * read from the engine's /config, which only shows its value at start: a reload without it (the quantization toggle, for
- * one) would put back the VAE the engine started with.
- */
-export function withKeptVae(overrides: Map<number, unknown>, kept: VaeVariant = readVaeChoice()): Map<number, unknown> {
-  if (overrides.has(VAE_COMPONENT_ID)) return overrides;
-  return new Map(overrides).set(VAE_COMPONENT_ID, kept);
-}
-
-/**
- * Whether a reload failed, from the status the engine returns. initialize_service does not raise: it returns
- * "ERROR: ..." (a download that failed, the VAE's included) or "Error initializing model: ..." with False.
- */
-export function initServiceFailed(status: unknown): boolean {
-  return typeof status === 'string' && /^(ERROR:|Error initializing model)/.test(status.trimStart());
+/** The changes of an engine reload, with the kept VAE added unless the caller chose one. */
+export function withKeptVae(changes: Partial<EngineSettings>, kept: VaeVariant = readVaeChoice()): Partial<EngineSettings> {
+  return { ...changes, vae_checkpoint: changes.vae_checkpoint ?? kept };
 }

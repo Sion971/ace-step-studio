@@ -8,9 +8,10 @@ same, and returns its last output by name.
 from __future__ import annotations
 
 import os
-import threading
-import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
+
+from acestep.studio_api import tasks
+from acestep.studio_api.tasks import RequestError
 
 # The fields the page's generate button takes, in its order (ui/gradio/events/wiring/generation_run_wiring.py), less the
 # page's own state, which the Studio never sent.
@@ -46,13 +47,6 @@ _FILES, _INFO, _STATUS, _SEED = 8, 9, 10, 11
 _SCORES, _LRCS = slice(12, 20), slice(36, 44)
 
 _AUDIO_EXTS = (".mp3", ".flac", ".wav", ".ogg", ".m4a", ".opus", ".aac")
-
-# One generation at a time, as the page's queue did.
-_lock = threading.Lock()
-
-
-class RequestError(ValueError):
-    """The request does not match the fields the engine takes."""
 
 
 class GenerationError(RuntimeError):
@@ -103,7 +97,7 @@ def _value(item: Any) -> Any:
 def run_generation(dit_handler, llm_handler, body: Dict[str, Any]) -> Dict[str, Any]:
     """Generate as the page's button did; returns the files, the details text, the status, the seed and the lyric timing."""
     request = normalize_request(body)
-    with _lock:
+    with tasks.engine_lock:  # one at a time, as the page's queue did
         last = None
         for last in _batch_generation()(dit_handler, llm_handler, **request, **PAGE_STATE, progress=_no_progress):
             pass
@@ -127,36 +121,7 @@ def run_generation(dit_handler, llm_handler, body: Dict[str, Any]) -> Dict[str, 
     }
 
 
-# --- Tasks: a generation outlasts an HTTP request (several minutes), so the Studio starts it and then asks for it. ---
-_tasks: Dict[str, Dict[str, Any]] = {}
-_tasks_lock = threading.Lock()
-_KEEP_FINISHED = 20
-
-
 def start_generation(dit_handler, llm_handler, body: Dict[str, Any]) -> str:
     """Check the request, start the generation in the background and return its task id (RequestError if refused)."""
     normalize_request(body)
-    task_id = uuid.uuid4().hex
-    with _tasks_lock:
-        _tasks[task_id] = {"status": "running"}
-
-    def work():
-        try:
-            outcome = {"status": "succeeded", "result": run_generation(dit_handler, llm_handler, body)}
-        except Exception as e:  # noqa: BLE001 - every failure goes back to the Studio as the task's error
-            outcome = {"status": "failed", "error": str(e) or type(e).__name__}
-        with _tasks_lock:
-            _tasks[task_id] = outcome
-            finished = [k for k, v in _tasks.items() if v["status"] != "running"]
-            for old in finished[:-_KEEP_FINISHED]:
-                del _tasks[old]
-
-    threading.Thread(target=work, name=f"studio-generate-{task_id[:8]}", daemon=True).start()
-    return task_id
-
-
-def task_status(task_id: str) -> Optional[Dict[str, Any]]:
-    """``{"status": "running"}``, ``{"status": "succeeded", "result": ...}`` or ``{"status": "failed", "error": ...}``."""
-    with _tasks_lock:
-        task = _tasks.get(task_id)
-        return dict(task) if task is not None else None
+    return tasks.start("generate", lambda: run_generation(dit_handler, llm_handler, body))

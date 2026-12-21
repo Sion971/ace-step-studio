@@ -4,7 +4,6 @@ import { existsSync } from 'fs';
 import path from 'path';
 import os from 'os';
 import { localAudioFile, isInsideAny, studioAudioPath } from './local-audio.js';
-import { handle_file } from '@gradio/client';
 
 import { fileURLToPath } from 'url';
 import { config } from '../config/index.js';
@@ -96,46 +95,6 @@ export function resolveAudioPath(audioUrl: string): string {
 }
 
 /**
- * Prepare a local audio file for Gradio upload.
- * Returns a handle_file() wrapper or null if no file.
- */
-export async function prepareAudioFile(audioUrl: string | undefined): Promise<unknown> {
-  if (!audioUrl) return null;
-
-  const filePath = resolveAudioPath(audioUrl);
-
-  try {
-    if (existsSync(filePath)) {
-      // Gradio Audio component uses type="filepath" — Python gets a path string.
-      // Copy file into Gradio's temp directory with correct filename+extension.
-      // Return FileData pointing to the temp copy — Gradio recognizes its own
-      // temp paths and passes them directly to Python without re-downloading.
-      const filename = path.basename(filePath);
-      const gradioTmpDir = path.resolve(ACESTEP_DIR, '..', 'temp', 'gradio', `ref-${Date.now()}`);
-      await mkdir(gradioTmpDir, { recursive: true });
-      const tmpPath = path.join(gradioTmpDir, filename);
-      await copyFile(filePath, tmpPath);
-      return {
-        path: tmpPath,
-        orig_name: filename,
-        meta: { _type: 'gradio.FileData' },
-      };
-    }
-    if (audioUrl.startsWith('http')) {
-      return handle_file(audioUrl);
-    }
-    console.warn(`[Gradio] Audio file not found: ${filePath}`);
-    return null;
-  } catch (error) {
-    console.warn(`[Gradio] Failed to prepare audio file ${filePath}:`, error);
-    if (audioUrl.startsWith('http')) {
-      return handle_file(audioUrl);
-    }
-    return null;
-  }
-}
-
-/**
  * The file the engine reads for a source or reference audio: the local file itself (the engine runs on this machine), or
  * a download of an http URL. Null when there is no such file.
  */
@@ -153,11 +112,11 @@ export async function prepareAudioPath(audioUrl: string | undefined): Promise<st
       await writeFile(dest, Buffer.from(await response.arrayBuffer()));
       return dest;
     } catch (error) {
-      console.warn(`[Generate] Could not download ${audioUrl}:`, error);
+      console.warn(`[Engine] Could not download ${audioUrl}:`, error);
       return null;
     }
   }
-  console.warn(`[Generate] Audio file not found: ${filePath || audioUrl}`);
+  console.warn(`[Engine] Audio file not found: ${filePath || audioUrl}`);
   return null;
 }
 

@@ -18,17 +18,14 @@ vi.mock('../config/index.js', () => ({
 }));
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: unknown, next: () => void) => next() }));
 vi.mock('../middleware/training-busy.js', () => ({ blockWhileTraining: (_req: unknown, _res: unknown, next: () => void) => next() }));
-const initCalls: Map<number, unknown>[] = [];
-let initFails = false;
-let initStatus = 'ok';
-vi.mock('../services/gradio-client.js', () => ({
-  getGradioClient: vi.fn(),
-  resetGradioClient: vi.fn(),
-  MAIN_MODEL_PATH_COMPONENT_ID: 46,
-  callInitServiceWrapper: vi.fn(async (overrides: Map<number, unknown>) => {
-    initCalls.push(new Map(overrides));
-    if (initFails) throw new Error('engine said no');
-    return initStatus;
+const initCalls: Record<string, unknown>[] = [];
+let initError = '';
+vi.mock('../services/gradio-client.js', () => ({ resetGradioClient: vi.fn() }));
+vi.mock('../services/engine-service.js', () => ({
+  reloadEngine: vi.fn(async (changes: Record<string, unknown>) => {
+    initCalls.push(changes);
+    if (initError) throw new Error(initError);
+    return 'ok';
   }),
 }));
 vi.mock('../services/pipeline-manager.js', () => ({
@@ -45,6 +42,7 @@ vi.mock('../services/cover-jobs.js', () => ({ startCoverGen: vi.fn(), consumeCov
 const reapply = vi.fn(async (_ditChanged: boolean) => 'reloaded');
 vi.mock('./lora.js', () => ({ reapplyLoraAfterReload: (ditChanged: boolean) => reapply(ditChanged) }));
 
+const { noteQuantizationSwitch } = await import('../services/quantization-switch.js');
 const { default: router, getActiveLoadedModel } = await import('./generate.js');
 
 describe('/switch-model and the LoRA', () => {
@@ -63,7 +61,7 @@ describe('/switch-model and the LoRA', () => {
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/generate`;
   });
   afterAll(() => { server.close(); rmSync(dataDir, { recursive: true, force: true }); });
-  beforeEach(() => { initCalls.length = 0; initFails = false; initStatus = 'ok'; reapply.mockClear(); });
+  beforeEach(() => { initCalls.length = 0; initError = ''; reapply.mockClear(); });
   afterEach(() => vi.clearAllMocks());
 
   it('puts the LoRA back after a language model or VAE change, the DiT staying the same, and says so', async () => {
@@ -71,6 +69,28 @@ describe('/switch-model and the LoRA', () => {
     expect(status).toBe(200);
     expect(reapply).toHaveBeenCalledWith(false);
     expect(body.lora).toBe('reloaded');
+  });
+
+  it('names only what changes: the language model with its backend when asked, nothing of it otherwise', async () => {
+    await sw({ model: 'acestep-v15-turbo', lmModel: 'acestep-5Hz-lm-1.7B', lmBackend: 'pt' });
+    await sw({ model: 'acestep-v15-turbo' });
+    expect(initCalls).toEqual([
+      { config_path: 'acestep-v15-turbo', init_llm: true, lm_model_path: 'acestep-5Hz-lm-1.7B', backend: 'pt', vae_checkpoint: 'official' },
+      { config_path: 'acestep-v15-turbo', vae_checkpoint: 'official' },
+    ]);
+  });
+
+  it('puts the quantization back for an XL model that does not fit without it, once', async () => {
+    vi.stubEnv('HW_MODE', 'gpu');
+    vi.stubEnv('HW_VRAM_TORCH_MIB', '7800');
+    noteQuantizationSwitch(false);
+    initError = 'engine said no';
+    await sw({ model: 'acestep-v15-xl-turbo-bf16' });
+    initError = '';
+    await sw({ model: 'acestep-v15-xl-turbo-bf16' });
+    await sw({ model: 'acestep-v15-xl-turbo-bf16' });
+    vi.unstubAllEnvs();
+    expect(initCalls.map((c) => c.quantization)).toEqual([true, true, undefined]);
   });
 
   it('tells lora.ts that the DiT changed', async () => {
@@ -82,7 +102,7 @@ describe('/switch-model and the LoRA', () => {
   });
 
   it('leaves the LoRA alone when the engine refused the reload', async () => {
-    initFails = true;
+    initError = 'engine said no';
     expect((await sw({ model: getActiveLoadedModel(), lmModel: 'acestep-5Hz-lm-0.6B' })).status).toBe(500);
     expect(reapply).not.toHaveBeenCalled();
   });

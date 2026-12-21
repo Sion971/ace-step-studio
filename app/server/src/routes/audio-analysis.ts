@@ -1,7 +1,7 @@
 import { Router, Response } from 'express';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
-import { prepareAudioFile, hasUnfinishedGeneration, resolveAudioPath } from '../services/acestep.js';
-import { getGradioClient } from '../services/gradio-client.js';
+import { prepareAudioPath, hasUnfinishedGeneration, resolveAudioPath } from '../services/acestep.js';
+import { analyzeWithEngine } from '../services/engine-service.js';
 import { promises as fsp } from 'fs';
 import path from 'path';
 import { analyzeAudio, compactWords, expandWords, withWhisperLyrics } from '../services/audio-analysis.js';
@@ -26,10 +26,9 @@ router.post('/', authMiddleware, async (req: AuthenticatedRequest, res: Response
   }
   busy = true;
   try {
-    const client = await getGradioClient();
     const modelAnalysis = await analyzeAudio(audioUrl, {
-      prepareFile: prepareAudioFile,
-      predict: (endpoint, args) => client.predict(endpoint, args) as Promise<{ data: unknown }>,
+      preparePath: prepareAudioPath,
+      analyze: (file) => analyzeWithEngine(file),
     });
     // Real lyrics and language from Whisper when it is installed (the model's are an estimate).
     const controller = new AbortController();

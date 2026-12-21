@@ -147,6 +147,8 @@ class PipelineStartupBackendTests(unittest.TestCase):
 
         self.assertEqual("pt", llm_handler.initialize.call_args.kwargs["backend"])
         self.assertEqual("pt", captured["init_params"]["backend"])
+        # The Studio's first reload starts from the launch settings (acestep/studio_api/service.py).
+        self.assertIs(captured["init_params"], api_routes_module.setup_api_routes.call_args.kwargs["init_params"])
 
 
 class AllowedPathsTests(unittest.TestCase):

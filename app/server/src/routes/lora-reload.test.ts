@@ -7,13 +7,13 @@ import type { AddressInfo } from 'node:net';
 // What is under test: after the engine reloads (a VAE or language model change reloads the DiT too), the LoRA the
 // server holds is put back with its strength; it used to be dropped by the engine while the server and the interface
 // went on saying it was loaded, and songs came out without it.
-const predict = vi.fn();
-vi.mock('../services/gradio-client.js', () => ({
-  getGradioClient: async () => ({ predict }),
-  callInitServiceWrapper: vi.fn(),
-  fetchCurrentInitServiceValues: vi.fn(),
-  QUANTIZATION_COMPONENT_ID: 1,
-  MAIN_MODEL_PATH_COMPONENT_ID: 2,
+const loadLora = vi.fn();
+const setScale = vi.fn(async (_scale: number) => '✅ scale set');
+const setEnabled = vi.fn(async (_enabled: boolean) => 'off');
+vi.mock('../services/engine-service.js', () => ({
+  engineLora: { load: loadLora, unload: vi.fn(async () => '✅ LoRA unloaded'), setScale, setEnabled },
+  reloadEngine: vi.fn(),
+  readEngineSettings: vi.fn(),
 }));
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: unknown, next: () => void) => next() }));
 
@@ -28,13 +28,13 @@ describe('the LoRA after an engine reload', () => {
 
   beforeEach(async () => {
     vi.stubEnv('HW_MODE', 'stream');
-    predict.mockReset();
+    loadLora.mockReset();
+    vi.clearAllMocks();
     const app = express();
     app.use(express.json());
     app.use('/api/lora', router);
     await new Promise<void>((resolve) => (server = app.listen(0, '127.0.0.1', () => resolve())));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/lora`;
-    predict.mockResolvedValueOnce({ data: ['✅ LoRA unloaded'] });
     await post('unload', {});
   });
   afterEach(async () => {
@@ -46,42 +46,40 @@ describe('the LoRA after an engine reload', () => {
   });
 
   const loadTechno = async (scale: number) => {
-    predict.mockResolvedValueOnce({ data: ["✅ LoRA 'techno' loaded from ./lora_output/techno"] });
+    loadLora.mockResolvedValueOnce("✅ LoRA 'techno' loaded from ./lora_output/techno");
     await post('load', { lora_path: './lora_output/techno' });
-    predict.mockResolvedValueOnce({ data: ['✅ scale set'] });
     await post('scale', { scale });
-    predict.mockClear();
+    vi.clearAllMocks();
   };
 
   it('does nothing when no LoRA is loaded', async () => {
-    predict.mockClear();
+    vi.clearAllMocks();
     expect(await reapplyLoraAfterReload(false)).toBe('none');
-    expect(predict).not.toHaveBeenCalled();
+    expect(loadLora).not.toHaveBeenCalled();
   });
 
   it('loads the same LoRA again with its strength when the DiT stayed the same', async () => {
     await loadTechno(0.6);
-    predict.mockResolvedValue({ data: ["✅ LoRA 'techno' loaded from ./lora_output/techno"] });
+    loadLora.mockResolvedValue("✅ LoRA 'techno' loaded from ./lora_output/techno");
     expect(await reapplyLoraAfterReload(false)).toBe('reloaded');
-    expect(predict).toHaveBeenNthCalledWith(1, '/load_lora', ['./lora_output/techno']);
-    expect(predict).toHaveBeenNthCalledWith(2, '/set_lora_scale', [0.6]);
+    expect(loadLora).toHaveBeenCalledWith('./lora_output/techno');
+    expect(setScale).toHaveBeenCalledWith(0.6);
     expect(await state()).toMatchObject({ loaded: true, active: true, scale: 0.6, path: './lora_output/techno' });
   });
 
   it('keeps a LoRA switched off switched off', async () => {
     await loadTechno(1);
-    predict.mockResolvedValueOnce({ data: ['off'] });
     await post('toggle', { enabled: false });
-    predict.mockClear();
-    predict.mockResolvedValue({ data: ["✅ LoRA 'techno' loaded from ./lora_output/techno"] });
+    vi.clearAllMocks();
+    loadLora.mockResolvedValue("✅ LoRA 'techno' loaded from ./lora_output/techno");
     expect(await reapplyLoraAfterReload(false)).toBe('reloaded');
-    expect(predict).toHaveBeenCalledWith('/set_use_lora', [false]);
+    expect(setEnabled).toHaveBeenCalledWith(false);
     expect(await state()).toMatchObject({ loaded: true, active: false });
   });
 
   it('says the LoRA is lost, and no longer loaded, when the engine does not take it back', async () => {
     await loadTechno(1);
-    predict.mockResolvedValueOnce({ data: ['❌ Failed to load LoRA: no such file'] });
+    loadLora.mockResolvedValueOnce('❌ Failed to load LoRA: no such file');
     expect(await reapplyLoraAfterReload(false)).toBe('lost');
     expect(await state()).toMatchObject({ loaded: false, path: '' });
   });
@@ -89,7 +87,7 @@ describe('the LoRA after an engine reload', () => {
   it('forgets the LoRA without loading it again when the DiT changed (it was made for the other model)', async () => {
     await loadTechno(1);
     expect(await reapplyLoraAfterReload(true)).toBe('cleared');
-    expect(predict).not.toHaveBeenCalled();
+    expect(loadLora).not.toHaveBeenCalled();
     expect(await state()).toMatchObject({ loaded: false });
   });
 });

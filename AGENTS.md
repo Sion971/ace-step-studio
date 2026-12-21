@@ -65,31 +65,39 @@ Pipeline Manager (`pipeline-manager.ts`):
 - Opens browser automatically when pipeline is ready (first start only)
 - Auto-finds free port if 3001 is busy (tries up to +10)
 
+## Studio → engine
+
+The server calls the engine through its own JSON routes (`ACE-Step-1.5/acestep/studio_api/`), mounted beside the page:
+
+| Route | What for | Server side |
+|-------|----------|-------------|
+| `POST /v1/studio/generate` | a generation (task) | `services/engine-generate.ts` |
+| `GET` / `POST /v1/studio/service` | the settings in use / reload the models with some of them changed (task) | `services/engine-service.ts` |
+| `POST /v1/studio/lora/{load,unload,scale,enabled}` | the LoRA; the answer is the engine's own sentence | `services/engine-service.ts` |
+| `POST /v1/studio/analyze` | audio analysis (task) | `services/engine-service.ts` |
+| `GET /v1/studio/tasks/<id>` | where a task stands | `services/engine-task.ts` |
+
+Generations, reloads and analyses run one at a time (`tasks.engine_lock`). Only the datasets and the training
+(`routes/training.ts`) still go through the Gradio page (`services/gradio-client.ts`).
+
 ## Model Switching
 
-Models switch **in-process** via Gradio's `POST /v1/init` API. NO process restart.
+Models switch **in-process**, NO process restart: Express `/api/generate/switch-model` → `reloadEngine({...})` →
+`POST /v1/studio/service`.
 
-- Express `/api/generate/switch-model` → calls `POST http://localhost:8001/v1/init`
-- Python handles: LM unload (`exit()` for vLLM to free CUDA graphs) → `gc.collect()` + `empty_cache()` → DiT reload (if changed) → LM reload
-- `lm_backend` parameter passed through entire chain: Express → `/v1/init` → `llm_handler.initialize(backend=...)`
-- `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` set in run.bat to reduce VRAM fragmentation
+- Send only what changes. The engine holds the settings it runs with (`studio_api/service.py`, `SETTINGS`) and keeps the rest.
+- The Studio's VAE choice goes with every reload (`withKeptVae`).
+- A model that does not load makes the task fail with the first line of the engine's status.
 - Frontend polls `/api/generate/model-status` for state transitions: `unloading → loading → ready`
 - LM model/backend dropdowns sync from server on every health poll (with `lmEditingRef` guard to not overwrite while user is editing)
 
-**NEVER spawn a new Gradio process to switch models.** Always use `/v1/init`.
+**NEVER spawn a new engine process to switch models.** Do not use `/v1/init` either: it does not update these settings.
 
-## Gradio Args (Express → Python)
+## Generation Args (Express → Python)
 
-Generation params are passed as **named parameters** via `@gradio/client` `predict()`:
-
-```js
-client.predict('/generation_wrapper', { captions: '...', lyrics: '...', auto_lrc: false, ... })
-```
-
-- Python `generation_wrapper()` has explicit named params (NOT `*args`)
-- `gr.State` components (`is_format_caption`, batch indices) are hidden by Gradio client — do NOT include them in the Express object
-- Parameter names must match Python function signature exactly
-- When adding a new param: add to Python `generation_wrapper()` signature, Gradio wiring `inputs[]`, Express `buildGradioArgs()`, and `GenerationParams` interface
+Generation params are sent as **named fields**: `FIELDS` in `studio_api/generation.py`, filled by `buildGenerationRequest()` in
+`services/acestep.ts`. A missing or unknown field is refused by name (422). When adding a new param: `generation_wrapper()` in the
+engine, `FIELDS`, `buildGenerationRequest()`, and the `GenerationParams` interface.
 
 **Default LM:** `acestep-5Hz-lm-0.6B` with `pt` backend (set everywhere: `gpu_config.py`, `llm_inference.py`, `api_routes.py`, `pipeline-manager.ts`, `generate.ts`).
 
@@ -146,7 +154,7 @@ When a change to the engine breaks a test, decide which is right: the test descr
 
 ## Key Rules
 
-1. **Never spawn new Gradio processes** — use `/v1/init` API for model switching
+1. **Never spawn new engine processes** — use `reloadEngine()` for model switching
 2. **Always rebuild dist/** after frontend changes — prod serves static files
 3. **Check ALL mappers** when adding song fields — App.tsx has manual mapping that drops unknown fields
 4. **Every `t()` needs `useI18n()`** — missing import crashes the entire app

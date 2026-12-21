@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
-import { getGradioClient, callInitServiceWrapper, fetchCurrentInitServiceValues, QUANTIZATION_COMPONENT_ID, MAIN_MODEL_PATH_COMPONENT_ID } from '../services/gradio-client.js';
+import { engineLora, readEngineSettings, reloadEngine } from '../services/engine-service.js';
+import { noteQuantizationSwitch } from '../services/quantization-switch.js';
 import { listAvailableLoras } from '../services/lora-available.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -17,7 +18,7 @@ export const LORA_OUTPUT_DIR = path.join(__dirname, '../../../../ACE-Step-1.5/lo
 
 const router = Router();
 
-// Local LoRA state tracking (Gradio doesn't have a dedicated status endpoint)
+// Local LoRA state tracking (kept here: the interface reads it without asking the engine)
 let loraState = {
   loaded: false,
   active: false,
@@ -32,12 +33,13 @@ export const getLoraState = () => ({ ...loraState });
 // would show a LoRA that is not there (it now reads this state when the Create page opens).
 import('../services/pipeline-manager.js').then(({ pipelineManager }) => {
   pipelineManager.onRestart(() => {
+    noteQuantizationSwitch(true); // the engine starts again with its launch settings
     loraState = { loaded: false, active: false, scale: 1.0, path: '' };
   });
 }).catch(() => {});
 
 /**
- * After the engine reloaded (init_service_wrapper: a VAE or language model change reloads the DiT too), puts back the LoRA the
+ * After the engine reloaded (a VAE or language model change reloads the DiT too), puts back the LoRA the
  * server holds, with its strength and its on/off state: the engine forgets it on a reload, while this state and the interface
  * went on saying it was loaded, and songs came out without it, the generation log still naming it. A DiT change only forgets it
  * (a LoRA is made for one model; the interface unloads it then). 'lost': the engine did not take it back, so it is no longer
@@ -51,12 +53,10 @@ export async function reapplyLoraAfterReload(ditChanged: boolean): Promise<'none
     return 'cleared';
   }
   try {
-    const client = await getGradioClient();
-    const result = await client.predict('/load_lora', [kept.path]);
-    const status = (result.data as unknown[])[0] as string;
+    const status = await engineLora.load(kept.path);
     if (describeLoadFailure(status, kept.path)) throw new Error(status);
-    await client.predict('/set_lora_scale', [kept.scale]);
-    if (!kept.active) await client.predict('/set_use_lora', [false]);
+    await engineLora.setScale(kept.scale);
+    if (!kept.active) await engineLora.setEnabled(false);
     console.log(`[LoRA] put back after the engine reload: ${kept.path} at strength ${kept.scale}${kept.active ? '' : ' (off)'}`);
     return 'reloaded';
   } catch (error) {
@@ -81,9 +81,7 @@ router.post('/load', authMiddleware, async (req: AuthenticatedRequest, res: Resp
       res.status(409).json({ error: xlLoraRefusalMessage(), code: 'xl_needs_flux_mode' });
       return;
     }
-    const client = await getGradioClient();
-    const result = await client.predict('/load_lora', [lora_path]);
-    const status = (result.data as unknown[])[0] as string;
+    const status = await engineLora.load(lora_path);
 
     // The engine answers normally even when it loaded nothing ("❌ Failed to load LoRA: …"). That used to be recorded as loaded and shown as such.
     const failure = describeLoadFailure(status, lora_path);
@@ -105,9 +103,7 @@ router.post('/load', authMiddleware, async (req: AuthenticatedRequest, res: Resp
 // POST /api/lora/unload — Unload the current LoRA adapter
 router.post('/unload', authMiddleware, async (_req: AuthenticatedRequest, res: Response) => {
   try {
-    const client = await getGradioClient();
-    const result = await client.predict('/unload_lora', []);
-    const status = (result.data as unknown[])[0] as string;
+    const status = await engineLora.unload();
 
     loraState = { loaded: false, active: false, scale: 1.0, path: '' };
 
@@ -127,9 +123,7 @@ router.post('/scale', authMiddleware, async (req: AuthenticatedRequest, res: Res
       return;
     }
 
-    const client = await getGradioClient();
-    const result = await client.predict('/set_lora_scale', [scale]);
-    const status = (result.data as unknown[])[0] as string;
+    const status = await engineLora.setScale(scale);
 
     loraState.scale = scale;
     console.log(`[LoRA] strength set to ${scale}: ${status}`);
@@ -147,9 +141,7 @@ router.post('/toggle', authMiddleware, async (req: AuthenticatedRequest, res: Re
     const { enabled } = req.body;
     const useLoRA = typeof enabled === 'boolean' ? enabled : !loraState.active;
 
-    const client = await getGradioClient();
-    const result = await client.predict('/set_use_lora', [useLoRA]);
-    const status = (result.data as unknown[])[0] as string;
+    const status = await engineLora.setEnabled(useLoRA);
 
     loraState.active = useLoRA;
 
@@ -187,24 +179,16 @@ router.post('/toggle-quantization', authMiddleware, async (req: AuthenticatedReq
     let loraAutoUnloaded = false;
     if (enabled && loraState.loaded) {
       console.log('[LoRA] Dechargement automatique avant activation de la quantification');
-      const client = await getGradioClient();
-      await client.predict('/unload_lora', []);
+      await engineLora.unload();
       loraState = { loaded: false, active: false, scale: 1.0, path: '' };
       loraAutoUnloaded = true;
     }
 
-    // Inclut explicitement le modele reellement actif (suivi cote
-    // serveur dans generate.ts) — le composant Gradio "Main Model Path"
-    // lu via /config reste bloque sur la valeur de demarrage et ne
-    // reflete jamais un changement de modele fait en cours de route,
-    // confirme en pratique. Sans cet override explicite, basculer la
-    // quantification APRES un changement de modele rechargeait
-    // silencieusement le modele de demarrage.
-    const { getActiveLoadedModel } = await import('../routes/generate.js');
-    const status = await callInitServiceWrapper(new Map<number, unknown>([
-      [QUANTIZATION_COMPONENT_ID, enabled],
-      [MAIN_MODEL_PATH_COMPONENT_ID, getActiveLoadedModel()],
-    ]));
+    // The engine keeps the rest as it runs (the language model...). The model is named all the same: an engine stopped for a
+    // training starts again with its launch model, while the Studio still shows the one chosen since.
+    const { getActiveLoadedModel } = await import('./generate.js');
+    const status = await reloadEngine({ config_path: getActiveLoadedModel(), quantization: enabled });
+    noteQuantizationSwitch(enabled);
 
     res.json({ message: status, quantization_enabled: enabled, lora_auto_unloaded: loraAutoUnloaded });
   } catch (error) {
@@ -223,9 +207,7 @@ router.get('/quantization-status', authMiddleware, async (_req: AuthenticatedReq
       res.json({ quantization_enabled: false, small_gpu: true });
       return;
     }
-    const currentValues = await fetchCurrentInitServiceValues();
-    const quantizationEnabled = Boolean(currentValues.get(QUANTIZATION_COMPONENT_ID));
-    res.json({ quantization_enabled: quantizationEnabled });
+    res.json({ quantization_enabled: (await readEngineSettings()).quantization });
   } catch (error) {
     console.error('[LoRA] Quantization status error:', error);
     res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to read quantization status' });

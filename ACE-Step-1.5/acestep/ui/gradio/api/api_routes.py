@@ -820,17 +820,20 @@ def setup_api_routes_to_app(app, dit_handler, llm_handler, api_key: Optional[str
     app.state.dit_handler = dit_handler
     app.state.llm_handler = llm_handler
     app.include_router(router)
-    _include_studio_routes(app)
+    _include_studio_routes(app, dit_handler, llm_handler)
 
 
-def _include_studio_routes(app):
-    """The Studio's JSON routes (acestep/studio_api), on the same server."""
+def _include_studio_routes(app, dit_handler, llm_handler, init_params=None):
+    """The Studio's JSON routes (acestep/studio_api), on the same server; returns the service they reload the models with."""
     from acestep.studio_api.routes import router as studio_router
+    from acestep.studio_api.service import EngineService
 
+    app.state.studio_service = EngineService(dit_handler, llm_handler, init_params)
     app.include_router(studio_router)
+    return app.state.studio_service
 
 
-def setup_api_routes(demo, dit_handler, llm_handler, api_key: Optional[str] = None):
+def setup_api_routes(demo, dit_handler, llm_handler, api_key: Optional[str] = None, init_params=None):
     """
     Mount API routes to Gradio application
 
@@ -839,6 +842,7 @@ def setup_api_routes(demo, dit_handler, llm_handler, api_key: Optional[str] = No
         dit_handler: DiT handler
         llm_handler: LLM handler
         api_key: Optional API key for authentication
+        init_params: What the engine was launched with (the settings the Studio's first reload starts from)
     """
     import os
     set_api_key(api_key)
@@ -849,5 +853,6 @@ def setup_api_routes(demo, dit_handler, llm_handler, api_key: Optional[str] = No
     # Track initial DiT model for hot-swap skip logic
     app.state._active_dit_model = os.environ.get("ACESTEP_CONFIG_PATH") or "acestep-v15-xl-turbo"
     app.include_router(router)
-    _include_studio_routes(app)
+    # Read now, like the page's form: the models on the disk may change later.
+    _include_studio_routes(app, dit_handler, llm_handler, init_params).current()
 

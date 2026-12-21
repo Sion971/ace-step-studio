@@ -4,13 +4,13 @@ import express from 'express';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-const predict = vi.fn();
+const analyze = vi.fn();
 const hasUnfinishedGeneration = vi.fn(() => false);
-vi.mock('../services/gradio-client.js', () => ({ getGradioClient: async () => ({ predict }) }));
+vi.mock('../services/engine-service.js', () => ({ analyzeWithEngine: analyze }));
 const transcribe = vi.fn(async () => null as { text: string; language: string } | null);
 vi.mock('../services/whisper.js', () => ({ transcribeWithWhisperDetailed: (...a: unknown[]) => (transcribe as any)(...a) }));
 vi.mock('fs', async (orig) => ({ ...(await orig() as object), promises: { ...((await orig() as any).promises), readFile: async () => Buffer.from('x') } }));
-vi.mock('../services/acestep.js', () => ({ resolveAudioPath: (u: string) => u, prepareAudioFile: async () => ({ path: '/tmp/a.mp3' }), hasUnfinishedGeneration: () => hasUnfinishedGeneration() }));
+vi.mock('../services/acestep.js', () => ({ resolveAudioPath: (u: string) => u, prepareAudioPath: async () => '/tmp/a.mp3', hasUnfinishedGeneration: () => hasUnfinishedGeneration() }));
 const findTrackIdByUrl = vi.fn(async () => null as string | null);
 const saveTrackAnalysis = vi.fn(async () => undefined);
 vi.mock('../services/track-analysis.js', () => ({ findTrackIdByUrl: (...a: unknown[]) => (findTrackIdByUrl as any)(...a), saveTrackAnalysis: (...a: unknown[]) => (saveTrackAnalysis as any)(...a) }));
@@ -22,7 +22,7 @@ describe('POST /api/audio-analysis', () => {
   let server: Server;
   let url: string;
   beforeEach(async () => {
-    predict.mockReset();
+    analyze.mockReset();
     findTrackIdByUrl.mockReset().mockResolvedValue(null);
     saveTrackAnalysis.mockReset();
     transcribe.mockReset().mockResolvedValue(null);
@@ -39,14 +39,14 @@ describe('POST /api/audio-analysis', () => {
   const post = (body: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
   it('returns what the engine understood', async () => {
-    predict.mockResolvedValueOnce({ data: ['c', 'ok', 'pop', 'la', 100, 60, 'C major', 'en', '4', true] });
+    analyze.mockResolvedValueOnce({ understood: true, status: 'ok', caption: 'pop', lyrics: 'la', bpm: 100, duration: 60, key_scale: 'C major', language: 'en', time_signature: '4' });
     const r = await post({ audioUrl: '/audio/a.mp3' });
     expect(r.status).toBe(200);
     expect(((await r.json()) as { analysis: { bpm: number } }).analysis.bpm).toBe(100);
   });
   it('keeps the analysis with the imported audio it belongs to', async () => {
     findTrackIdByUrl.mockResolvedValue('t1');
-    predict.mockResolvedValueOnce({ data: ['c', 'ok', 'pop', 'la', 100, 60, 'C major', 'en', '4', true] });
+    analyze.mockResolvedValueOnce({ understood: true, status: 'ok', caption: 'pop', lyrics: 'la', bpm: 100, duration: 60, key_scale: 'C major', language: 'en', time_signature: '4' });
     const body = (await (await post({ audioUrl: '/audio/a.mp3' })).json()) as { saved: boolean };
     expect(body.saved).toBe(true);
     expect(findTrackIdByUrl).toHaveBeenCalledWith('u1', '/audio/a.mp3');
@@ -54,14 +54,14 @@ describe('POST /api/audio-analysis', () => {
   });
   it('still answers when saving fails, and saves nothing for a song that is not an import', async () => {
     findTrackIdByUrl.mockRejectedValueOnce(new Error('db'));
-    predict.mockResolvedValue({ data: ['c', 'ok', 'pop', 'la', 100, 60, 'C major', 'en', '4', true] });
+    analyze.mockResolvedValue({ understood: true, status: 'ok', caption: 'pop', lyrics: 'la', bpm: 100, duration: 60, key_scale: 'C major', language: 'en', time_signature: '4' });
     expect(((await (await post({ audioUrl: '/a.mp3' })).json()) as { saved: boolean }).saved).toBe(false);
     expect(((await (await post({ audioUrl: '/b.mp3' })).json()) as { saved: boolean }).saved).toBe(false);
     expect(saveTrackAnalysis).not.toHaveBeenCalled();
   });
   it('puts Whisper\'s lyrics in place of the model\'s when it is installed', async () => {
     transcribe.mockResolvedValue({ text: 'Dieu est Esprit', language: 'fr' });
-    predict.mockResolvedValueOnce({ data: ['c', 'ok', 'pop', 'invented english', 100, 60, 'C major', 'en', '4', true] });
+    analyze.mockResolvedValueOnce({ understood: true, status: 'ok', caption: 'pop', lyrics: 'invented english', bpm: 100, duration: 60, key_scale: 'C major', language: 'en', time_signature: '4' });
     const body = (await (await post({ audioUrl: '/audio/a.mp3' })).json()) as { analysis: { lyrics: string; language: string; lyricsSource: string } };
     expect(body.analysis).toMatchObject({ lyrics: 'Dieu est Esprit', language: 'fr', lyricsSource: 'whisper' });
   });
@@ -71,12 +71,12 @@ describe('POST /api/audio-analysis', () => {
   it('refuses while a generation runs (same card)', async () => {
     hasUnfinishedGeneration.mockReturnValue(true);
     expect((await post({ audioUrl: '/a.mp3' })).status).toBe(409);
-    expect(predict).not.toHaveBeenCalled();
+    expect(analyze).not.toHaveBeenCalled();
   });
   it('reports an engine failure and frees the slot', async () => {
-    predict.mockRejectedValueOnce(new Error('boom'));
+    analyze.mockRejectedValueOnce(new Error('boom'));
     expect((await post({ audioUrl: '/a.mp3' })).status).toBe(500);
-    predict.mockResolvedValueOnce({ data: ['c', 's', 'x', '', null, null, '', '', '', false] });
+    analyze.mockResolvedValueOnce({ caption: 'x' });
     expect((await post({ audioUrl: '/a.mp3' })).status).toBe(200);
   });
 });

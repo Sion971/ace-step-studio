@@ -5,18 +5,18 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 // The engine and the authentication are replaced: what is under test is what the route does with the engine's ANSWER.
-const predict = vi.fn();
-vi.mock('../services/gradio-client.js', () => ({
-  getGradioClient: async () => ({ predict }),
-  callInitServiceWrapper: vi.fn(),
-  fetchCurrentInitServiceValues: vi.fn(),
-  QUANTIZATION_COMPONENT_ID: 1,
-  MAIN_MODEL_PATH_COMPONENT_ID: 2,
+const loadLora = vi.fn();
+const unload = vi.fn(async () => '✅ LoRA unloaded');
+const reloadEngine = vi.fn(async (_changes: object) => '✅ loaded');
+const readEngineSettings = vi.fn(async () => ({ quantization: true }));
+vi.mock('../services/engine-service.js', () => ({
+  engineLora: { load: loadLora, unload, setScale: vi.fn(async () => 'ok'), setEnabled: vi.fn(async () => 'ok') },
+  reloadEngine, readEngineSettings,
 }));
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: unknown, next: () => void) => next() }));
 
 const { default: router } = await import('./lora.js');
-const gradioClient = await import('../services/gradio-client.js');
+const { getActiveLoadedModel } = await import('./generate.js');
 
 describe('POST /api/lora/load: what the engine answered', () => {
   let server: Server;
@@ -24,13 +24,14 @@ describe('POST /api/lora/load: what the engine answered', () => {
 
   beforeEach(async () => {
     vi.stubEnv('HW_MODE', 'gpu'); // the machine running the tests may itself be a small-card install
-    predict.mockReset();
+    loadLora.mockReset();
+    reloadEngine.mockClear();
+    readEngineSettings.mockClear();
     const app = express();
     app.use(express.json());
     app.use('/api/lora', router);
     await new Promise<void>((resolve) => (server = app.listen(0, '127.0.0.1', () => resolve())));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/lora`;
-    predict.mockResolvedValueOnce({ data: ['✅ LoRA unloaded'] });
     await fetch(`${base}/unload`, { method: 'POST' }); // start every test from "nothing loaded"
   });
   afterEach(async () => {
@@ -42,7 +43,7 @@ describe('POST /api/lora/load: what the engine answered', () => {
   });
 
   const load = async (lora_path: unknown, engineAnswer?: unknown) => {
-    if (engineAnswer !== undefined) predict.mockResolvedValueOnce({ data: [engineAnswer] });
+    if (engineAnswer !== undefined) loadLora.mockResolvedValueOnce(engineAnswer);
     const response = await fetch(`${base}/load`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lora_path }) });
     return { status: response.status, body: (await response.json()) as Record<string, unknown> };
   };
@@ -50,24 +51,38 @@ describe('POST /api/lora/load: what the engine answered', () => {
 
   it('loads a LoRA in small-card mode like anywhere else: the engine adds it to each block as it passes through the card', async () => {
     vi.stubEnv('HW_MODE', 'stream');
-    predict.mockClear();
+    loadLora.mockClear();
     const { status } = await load('./lora_output/final', '✅ LoRA \'final\' loaded from ./lora_output/final');
     expect(status).toBe(200);
-    expect(predict).toHaveBeenCalledWith('/load_lora', ['./lora_output/final']);
+    expect(loadLora).toHaveBeenCalledWith('./lora_output/final');
     expect(await state()).toMatchObject({ loaded: true, small_gpu: true });
   });
 
   it('reports quantization as off in small-card mode, without asking the engine, and refuses to switch it', async () => {
     vi.stubEnv('HW_MODE', 'stream');
-    vi.mocked(gradioClient.fetchCurrentInitServiceValues).mockClear();
-    vi.mocked(gradioClient.callInitServiceWrapper).mockClear();
     const status = await (await fetch(`${base}/quantization-status`)).json();
     expect(status).toEqual({ quantization_enabled: false, small_gpu: true });
     const toggle = await fetch(`${base}/toggle-quantization`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: true }) });
     expect(toggle.status).toBe(409);
     expect(((await toggle.json()) as { code: string }).code).toBe('small_gpu');
-    expect(gradioClient.fetchCurrentInitServiceValues).not.toHaveBeenCalled();
-    expect(gradioClient.callInitServiceWrapper).not.toHaveBeenCalled();
+    expect(readEngineSettings).not.toHaveBeenCalled();
+    expect(reloadEngine).not.toHaveBeenCalled();
+  });
+
+  const toggleQuantization = (enabled: boolean) =>
+    fetch(`${base}/toggle-quantization`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }) });
+
+  it('reads the quantization the engine runs with, and names only the model in use beside it when it switches it', async () => {
+    expect(await (await fetch(`${base}/quantization-status`)).json()).toEqual({ quantization_enabled: true });
+    expect((await toggleQuantization(false)).status).toBe(200);
+    expect(reloadEngine).toHaveBeenCalledWith({ config_path: getActiveLoadedModel(), quantization: false });
+  });
+
+  it('reports a quantization change the engine refused (it was taken for done)', async () => {
+    reloadEngine.mockRejectedValueOnce(new Error('Error initializing model: boom'));
+    const refused = await toggleQuantization(true);
+    expect(refused.status).toBe(500);
+    expect(((await refused.json()) as { error: string }).error).toContain('boom');
   });
 
   it('says small_gpu is false in the other modes', async () => {
@@ -81,7 +96,7 @@ describe('POST /api/lora/load: what the engine answered', () => {
     expect(status).toBe(200);
     expect(body).toMatchObject({ loaded: true, lora_path: './lora_output/final' });
     expect(await state()).toMatchObject({ loaded: true, path: './lora_output/final' });
-    expect(predict).toHaveBeenLastCalledWith('/load_lora', ['./lora_output/final']);
+    expect(loadLora).toHaveBeenLastCalledWith('./lora_output/final');
   });
 
   it('does NOT record it as loaded when the engine refused, and says why', async () => {
@@ -108,7 +123,7 @@ describe('POST /api/lora/load: what the engine answered', () => {
   it('is unchanged for the cases that were already handled', async () => {
     expect((await load(undefined)).status).toBe(400);
     expect((await load(42)).status).toBe(400);
-    predict.mockRejectedValueOnce(new Error('engine is not running'));
+    loadLora.mockRejectedValueOnce(new Error('engine is not running'));
     const down = await load('./lora_output/final');
     expect(down.status).toBe(500);
     expect(down.body.error).toBe('engine is not running');

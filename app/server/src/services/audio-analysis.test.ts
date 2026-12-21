@@ -3,17 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { analyzeAudio, parseAnalysis, withWhisperLyrics } from './audio-analysis.js';
 import { parseWhisperJson } from './whisper.js';
 
-const answer = ['<|audio_code_1|>', 'ok', 'dreamy synth pop', '[Verse]\nla', 96, 187.4, 'A minor', 'fr', '4', true];
+const answer = {
+  understood: true, status: 'ok', caption: 'dreamy synth pop', lyrics: '[Verse]\nla', bpm: 96, duration: 187.4,
+  key_scale: 'A minor', language: 'fr', time_signature: '4',
+};
 
 describe('parseAnalysis', () => {
-  it('reads the engine\'s ten values', () => {
+  it('reads the engine\'s named values', () => {
     expect(parseAnalysis(answer)).toEqual({
       available: true, status: 'ok', caption: 'dreamy synth pop', lyrics: '[Verse]\nla', bpm: 96, duration: 187.4,
       keyScale: 'A minor', language: 'fr', timeSignature: '4',
     });
   });
   it('treats N/A, empty and missing values as nothing', () => {
-    const a = parseAnalysis(['c', 'st', '', '', null, null, 'N/A', 'N/A', '', false]);
+    const a = parseAnalysis({ status: 'st', bpm: null, duration: null, key_scale: 'N/A', language: 'N/A' });
     expect(a).toMatchObject({ available: false, bpm: null, duration: null, keyScale: '', language: '', timeSignature: '', status: 'st' });
   });
   it('does not fail on a strange answer', () => {
@@ -21,21 +24,19 @@ describe('parseAnalysis', () => {
     expect(parseAnalysis('x').available).toBe(false);
   });
   it('turns a text BPM into a whole number', () => {
-    expect(parseAnalysis(['c', 's', '', '', '120.4', null, '', '', '', false]).bpm).toBe(120);
+    expect(parseAnalysis({ bpm: '120.4' }).bpm).toBe(120);
   });
 });
 
 describe('analyzeAudio', () => {
-  it('sends the prepared file to the analyze event, with the debug flag off', async () => {
-    const predict = vi.fn(async () => ({ data: answer }));
-    const prepareFile = vi.fn(async () => ({ path: '/tmp/a.mp3' }));
-    const a = await analyzeAudio('/audio/a.mp3', { prepareFile, predict });
-    expect(prepareFile).toHaveBeenCalledWith('/audio/a.mp3');
-    expect(predict).toHaveBeenCalledWith('/analyze_src_audio', [{ path: '/tmp/a.mp3' }, false]);
+  it('gives the engine the local file', async () => {
+    const analyze = vi.fn(async () => answer);
+    const a = await analyzeAudio('/audio/a.mp3', { preparePath: async () => '/tmp/a.mp3', analyze });
+    expect(analyze).toHaveBeenCalledWith('/tmp/a.mp3');
     expect(a.bpm).toBe(96);
   });
   it('fails clearly when the file is missing', async () => {
-    await expect(analyzeAudio('/x.mp3', { prepareFile: async () => null, predict: vi.fn() })).rejects.toThrow('not found');
+    await expect(analyzeAudio('/x.mp3', { preparePath: async () => null, analyze: vi.fn() })).rejects.toThrow('not found');
   });
 });
 

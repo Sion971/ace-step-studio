@@ -26,7 +26,8 @@ import {
   resolvePythonPath,
 } from '../services/acestep.js';
 import { startupLmModel } from '../services/lm-startup.js';
-import { initServiceFailed, isVaeVariant, readVaeChoice, saveVaeChoice } from '../services/vae-choice.js';
+import { noteQuantizationSwitch, quantizationForModel } from '../services/quantization-switch.js';
+import { isVaeVariant, readVaeChoice, saveVaeChoice } from '../services/vae-choice.js';
 import { getStorageProvider } from '../services/storage/factory.js';
 import { tagMp3Buffer, fetchCoverImage, updateMp3Cover } from '../services/id3-tagger.js';
 import {
@@ -1144,7 +1145,7 @@ router.get('/system-info', async (_req, res: Response) => {
   res.json(data);
 });
 
-// Hot-swap model via Gradio /v1/init API (no process restart)
+// Hot-swap the model in the engine, POST /v1/studio/service (no process restart)
 const DEFAULT_MODEL = process.env.DEFAULT_MODEL || 'acestep-v15-xl-turbo-bf16';
 let activeLoadedModel: string = DEFAULT_MODEL;
 // The engine's /health does not report its LM (its handler never records the name), so this is what the app shows until a
@@ -1173,13 +1174,7 @@ import('../services/pipeline-manager.js').then(({ pipelineManager }) => {
 let generationInProgress = false;
 export function setGenerationInProgress(v: boolean) { generationInProgress = v; }
 
-// Expose le modele reellement actif, suivi de facon fiable cote serveur —
-// contrairement au composant Gradio "Main Model Path" (/config, id 46),
-// qui reste bloque sur la valeur de demarrage et ne reflete jamais un
-// changement de modele fait en cours de route (confirme en pratique).
-// Toute autre route rappelant init_service_wrapper doit passer CETTE
-// valeur explicitement en override, plutot que de faire confiance a la
-// preservation automatique de /config pour ce champ precis.
+/** The DiT the engine runs, as the last successful switch left it. */
 export function getActiveLoadedModel(): string { return activeLoadedModel; }
 
 router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: AuthenticatedRequest, res: Response) => {
@@ -1195,7 +1190,8 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
   // The VAE goes with every switch: the requested one, or the one kept, so a DiT, LM or LoRA switch never puts it back.
   const wantedVae = vae ?? readVaeChoice();
 
-  const { resetGradioClient, callInitServiceWrapper, MAIN_MODEL_PATH_COMPONENT_ID } = await import('../services/gradio-client.js');
+  const { resetGradioClient } = await import('../services/gradio-client.js');
+  const { reloadEngine } = await import('../services/engine-service.js');
   const { pipelineManager } = await import('../services/pipeline-manager.js');
 
   // Wait for active generation to finish before switching model
@@ -1238,32 +1234,19 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
   }
 
   try {
-    // Rappelle init_service_wrapper (API Gradio native), PAS /v1/init —
-    // confirme comme non fiable pour la quantification par un rapport de
-    // bug independant sur ce meme projet (ace-step/ACE-Step#415 :
-    // "Quantization appears available in the Gradio/handler path, but
-    // support through the local REST API server startup/init path was
-    // not confirmed"). callInitServiceWrapper lit l'etat LIVE actuel via
-    // /config et ne modifie QUE le modele demande ici — la quantification
-    // (et tout le reste) reste donc celle deja active, peu importe ce
-    // qu'elle etait avant cet appel. C'est precisement ce qui manquait :
-    // /v1/init ignorait silencieusement toute tentative de preserver la
-    // quantification au fil des changements de modele.
-    const overrides = new Map<number, unknown>([[MAIN_MODEL_PATH_COMPONENT_ID, model]]);
-    // Composants LM (voir gradio-client.ts) : ne forcer que si explicitement
-    // demande par l'appelant, sinon callInitServiceWrapper preserve l'etat
-    // LM actuel automatiquement (meme principe que pour la quantification).
-    if (lmModel) {
-      overrides.set(57, true); // Initialize 5Hz LM
-      overrides.set(53, lmModel); // 5Hz LM Model Path
+    // Only what changes: the engine keeps the rest as it runs (the quantization, the language model).
+    const quantization = quantizationForModel(model);
+    const statusMessage = await reloadEngine({
+      config_path: model,
+      ...(lmModel ? { init_llm: true, lm_model_path: lmModel } : {}),
+      ...(lmBackend ? { backend: lmBackend } : {}),
+      ...quantization,
+      vae_checkpoint: wantedVae, // the engine downloads ScragVAE on first use
+    });
+    if (quantization.quantization) {
+      noteQuantizationSwitch(true);
+      console.log(`[Model] INT8 quantization on again: ${model} does not fit this card without it`);
     }
-    if (lmBackend) {
-      overrides.set(54, lmBackend); // 5Hz LM Backend
-    }
-    overrides.set(50, wantedVae); // VAE (the engine downloads ScragVAE on first use)
-    const statusMessage = await callInitServiceWrapper(overrides);
-    // The engine answers a failed reload (a download that failed, a model that does not load) with a status, not an error.
-    if (initServiceFailed(statusMessage)) throw new Error(statusMessage.split('\n')[0]);
     if (vae) saveVaeChoice(vae);
 
     // Reset Gradio client to reconnect with new model state

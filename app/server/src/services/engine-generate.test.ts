@@ -33,7 +33,7 @@ describe('runEngineGeneration', () => {
     expect(out).toEqual(result);
     expect(calls[0]).toEqual({ url: 'http://e:8001/v1/studio/generate', method: 'POST', body: { captions: 'x', seed: '1' } });
     expect(calls.slice(1).map((c) => `${c.method} ${c.url}`)).toEqual([
-      'GET http://e:8001/v1/studio/generate/t1', 'GET http://e:8001/v1/studio/generate/t1',
+      'GET http://e:8001/v1/studio/tasks/t1', 'GET http://e:8001/v1/studio/tasks/t1',
     ]);
   });
 

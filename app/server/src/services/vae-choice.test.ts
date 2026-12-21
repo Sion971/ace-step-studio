@@ -3,8 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { readFileSync as readSource } from 'node:fs';
-import { initServiceFailed, isVaeVariant, readVaeChoice, saveVaeChoice, withKeptVae } from './vae-choice.js';
+import { isVaeVariant, readVaeChoice, saveVaeChoice, withKeptVae } from './vae-choice.js';
 
 describe('the VAE choice kept between two starts', () => {
   const dirs: string[] = [];
@@ -42,20 +41,8 @@ describe('the VAE choice kept between two starts', () => {
 });
 
 describe('every reload of the engine carries the VAE', () => {
-  it('adds the kept VAE to the overrides, unless the caller chose one', () => {
-    expect(withKeptVae(new Map([[62, true]]), 'scragvae').get(50)).toBe('scragvae');
-    expect(withKeptVae(new Map<number, unknown>([[50, 'official']]), 'scragvae').get(50)).toBe('official');
-  });
-
-  it('is what callInitServiceWrapper sends, so the quantization toggle (lora.ts) keeps it too', () => {
-    const source = readSource(path.resolve(__dirname, 'gradio-client.ts'), 'utf-8');
-    expect(source).toMatch(/const sent = withKeptVae\(overrides\);/);
-  });
-
-  it('reads a failed reload in the status the engine returns', () => {
-    expect(initServiceFailed("ERROR: Failed to download VAE variant 'scragvae': x")).toBe(true);
-    expect(initServiceFailed('Error initializing model: boom')).toBe(true);
-    expect(initServiceFailed('✅ Model initialized successfully')).toBe(false);
-    expect(initServiceFailed(undefined)).toBe(false);
+  it('adds the kept VAE to the changes, unless the caller chose one', () => {
+    expect(withKeptVae({ quantization: true }, 'scragvae')).toEqual({ quantization: true, vae_checkpoint: 'scragvae' });
+    expect(withKeptVae({ vae_checkpoint: 'official' }, 'scragvae').vae_checkpoint).toBe('official');
   });
 });

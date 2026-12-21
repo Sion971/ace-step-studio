@@ -136,7 +136,7 @@ class RouteTests(unittest.TestCase):
         import time
 
         for _ in range(200):
-            r = client.get(f"/v1/studio/generate/{task_id}")
+            r = client.get(f"/v1/studio/tasks/{task_id}")
             if r.json()["status"] != "running":
                 return r
             time.sleep(0.01)
@@ -171,7 +171,7 @@ class RouteTests(unittest.TestCase):
             r = client.post("/v1/studio/generate", json=STUDIO_REQUEST)
             done = self._wait(client, r.json()["task_id"])
         self.assertEqual(done.json(), {"status": "failed", "error": "❌ out of memory"})
-        self.assertEqual(client.get("/v1/studio/generate/nope").status_code, 404)
+        self.assertEqual(client.get("/v1/studio/tasks/nope").status_code, 404)
 
 
 if __name__ == "__main__":
