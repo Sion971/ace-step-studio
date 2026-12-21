@@ -22,6 +22,7 @@ from transformers.generation.logits_process import (
     LogitsProcessorList,
     RepetitionPenaltyLogitsProcessor,
 )
+from acestep.transformers_compat import cache_kwargs, output_cache
 from acestep.llm_backend_compat import get_vllm_preflight_warning
 from acestep import lm_cuda_graph, lm_warmup
 from acestep.lm_step_profile import StepProfile
@@ -595,7 +596,7 @@ class LLMHandler:
         else:
             outputs = model(
                 input_ids=generated_ids[:, -1:],
-                past_key_values=past_key_values,
+                **cache_kwargs(model, past_key_values),
                 **model_kwargs,
                 use_cache=use_cache,
             )
@@ -2745,7 +2746,7 @@ class LLMHandler:
 
                 # Update KV cache
                 if use_cache and hasattr(outputs, 'past_key_values'):
-                    past_key_values = outputs.past_key_values
+                    past_key_values = output_cache(outputs)
                 if lm_graph is not None:
                     lm_graph.end_step(outputs, attn_mask, generated_ids)
                     if lm_graph.ready:
@@ -2949,7 +2950,7 @@ class LLMHandler:
 
                 # Update past_key_values for next iteration
                 if use_cache and hasattr(outputs, 'past_key_values'):
-                    past_key_values = outputs.past_key_values
+                    past_key_values = output_cache(outputs)
                 if lm_graph is not None:
                     lm_graph.end_step(outputs, attention_mask, generated_ids)
                     if lm_graph.ready:

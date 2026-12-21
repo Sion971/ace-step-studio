@@ -11,6 +11,8 @@ import time
 
 import torch
 
+from acestep.transformers_compat import cache_kwargs, output_cache
+
 ENV_WARMUP = "ACESTEP_LM_WARMUP"
 PROMPT_TOKENS = 24
 STEPS = 6
@@ -44,15 +46,15 @@ def run(model, device, steps: int = STEPS) -> float:
             ids = torch.randint(low, high, (batch, PROMPT_TOKENS), generator=generator).to(device)
             mask = torch.ones_like(ids)
             out = model(input_ids=ids, attention_mask=mask, use_cache=True)
-            cache = out.past_key_values
+            cache = output_cache(out)
             logits = out.logits[:, -1, :]
             for _ in range(steps):
                 _sampling_operations(logits)
                 token = logits.argmax(dim=-1, keepdim=True)
                 ids = torch.cat([ids, token], dim=1)
                 mask = torch.cat([mask, torch.ones_like(token)], dim=1)
-                out = model(input_ids=ids[:, -1:], attention_mask=mask, past_key_values=cache, use_cache=True)
-                cache = out.past_key_values
+                out = model(input_ids=ids[:, -1:], attention_mask=mask, use_cache=True, **cache_kwargs(model, cache))
+                cache = output_cache(out)
                 logits = out.logits[:, -1, :]
         if str(device).startswith("cuda") and torch.cuda.is_available():
             torch.cuda.synchronize()

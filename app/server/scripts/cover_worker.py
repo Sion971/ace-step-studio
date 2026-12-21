@@ -34,11 +34,12 @@ def send(obj):
 
 def patch_hub_for_diffusers():
     """
-    diffusers 0.40 (pinned by the installer for ACE-Step) imports two names that only exist in huggingface_hub 1.x, while
-    the installer keeps huggingface_hub below 1.0 for transformers: `get_cached_repo_tree` and
+    For installs made before 2026-12-21 (transformers 4.57, huggingface_hub 0.36.2): there, diffusers 0.40 imports two
+    names that only exist in huggingface_hub 1.x: `get_cached_repo_tree` and
     `huggingface_hub.errors.CachedRepoTreeNotFoundError`. Without them, importing ANY diffusers pipeline fails. diffusers
     only calls the first one when it is offline, to read a file listing cached by an earlier online call; a stand-in that
-    reports "nothing cached" makes it take its normal path (snapshot_download), which is what we want.
+    reports "nothing cached" makes it take its normal path (snapshot_download), which is what we want. With
+    huggingface_hub 1.x (installs from 2026-12-21 on) both names exist and nothing is replaced.
     """
     import huggingface_hub
     import huggingface_hub.errors as hub_errors

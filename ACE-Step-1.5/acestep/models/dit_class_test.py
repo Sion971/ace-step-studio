@@ -102,6 +102,18 @@ class FlashAttentionFlagTests(unittest.TestCase):
                 self.assertTrue(cls._supports_flash_attn_2)
 
 
+class NoAutoDocstringTests(unittest.TestCase):
+    def test_no_variant_uses_auto_docstring(self):
+        # transformers' @auto_docstring only writes a docstring, and logged "Config not found for acestep-v15-..." (an
+        # "[ERROR]" under transformers 5) at every import of a model file, for every model load.
+        import importlib.util
+
+        for variant, module in VARIANT_MODULES.items():
+            with self.subTest(variant=variant):
+                source = Path(importlib.util.find_spec(module).origin).read_text(encoding="utf-8")
+                self.assertNotIn("@auto_docstring", source)
+
+
 class OneProcessSeveralVariantsTests(unittest.TestCase):
     def test_each_folder_runs_its_own_class_with_its_buffers(self):
         with tempfile.TemporaryDirectory() as tmp:

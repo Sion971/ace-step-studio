@@ -30,7 +30,7 @@ from transformers.modeling_layers import GradientCheckpointingLayer
 from transformers.modeling_outputs import BaseModelOutput
 from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS, PreTrainedModel
 from transformers.processing_utils import Unpack
-from transformers.utils import auto_docstring, can_return_tuple, logging
+from transformers.utils import can_return_tuple, logging
 from transformers.models.qwen3.modeling_qwen3 import (
     Qwen3MLP,
     Qwen3RMSNorm,
@@ -577,7 +577,7 @@ class AceStepDiTLayer(GradientCheckpointingLayer):
         return outputs
 
 
-@auto_docstring
+# No auto_docstring decorator: it only writes a docstring, and logged "Config not found for acestep-v15-..." at every import.
 class AceStepPreTrainedModel(PreTrainedModel):
     config_class = AceStepConfig
     base_model_prefix = "model"

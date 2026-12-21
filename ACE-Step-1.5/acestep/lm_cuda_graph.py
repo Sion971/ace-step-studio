@@ -36,6 +36,8 @@ import torch
 import torch.nn.functional as F
 from loguru import logger
 
+from acestep.transformers_compat import cache_kwargs, output_cache
+
 ENV_GRAPH = "ACESTEP_LM_CUDA_GRAPH"
 ENV_HEAD_ROWS = "ACESTEP_LM_HEAD_ROWS"  # 0 turns the audio-code rows of the output layer off (whole vocabulary)  # 0 turns it off; 1 turns it on where it is not on by default (ROCm)
 MIN_STEPS = 48  # a generation shorter than this does not pay back the capture
@@ -251,7 +253,7 @@ class GraphDecoder:
         inputs = dict(
             input_ids=self.ids,
             attention_mask=self.mask[:, :, :, :window],
-            past_key_values=self._view(window),
+            **cache_kwargs(self.model.model, self._view(window)),
             cache_position=self.position,
             position_ids=self.position.view(1, 1).expand(self.ids.shape[0], 1),
             use_cache=True,
@@ -384,7 +386,7 @@ class LmGraph:
             return
         try:
             self.decoder = GraphDecoder.build(
-                self.model, outputs.past_key_values, attention_mask, generated_ids[:, -1:],
+                self.model, output_cache(outputs), attention_mask, generated_ids[:, -1:],
                 self.max_new_tokens, capture=self.capture, window_step=self.window_step,
             )
             self.decoder.set_head_rows(self.head_rows)

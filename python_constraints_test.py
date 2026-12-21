@@ -65,15 +65,32 @@ class ConstraintsFileTests(unittest.TestCase):
             self.assertEqual(missing, [], where)
 
     def test_the_pins_keep_the_bounds_the_installers_set(self):
+        # transformers 5.24 with huggingface-hub 1.x, checked on an RTX 5060 under Linux and Windows (same songs, bit
+        # for bit, as 4.57.6 / hub 0.36.2). gradio 6.2.0 keeps the hub under 2.0, and so transformers under 5.27.
         pins = _pins()
-        self.assertTrue(pins["transformers"].startswith("4.5") and int(pins["transformers"].split(".")[1]) < 58)
-        self.assertTrue(pins["huggingface-hub"].startswith("0."))
+        self.assertTrue(pins["transformers"].startswith("5.24."))
+        self.assertTrue(pins["huggingface-hub"].startswith("1."))
         self.assertTrue(pins["peft"].startswith("0."))
         self.assertTrue(pins["torchao"].startswith("0.17."))
         self.assertEqual(pins["gradio"], "6.2.0")
-        self.assertEqual(pins["diffusers"], "0.40.0")
+        self.assertEqual(pins["diffusers"], "0.43.0")
         major, minor = (int(x) for x in pins["opentelemetry-api"].split(".")[:2])
         self.assertLess((major, minor), (1, 46))
+
+
+class DiffusersTests(unittest.TestCase):
+    def test_diffusers_is_installed_with_its_dependencies_in_the_main_line(self):
+        # diffusers 0.40 needed huggingface-hub 1.23 or later while transformers 4.57 needed it below 1.0: it was
+        # installed apart with --no-deps, and the cover worker had to stand in for two hub functions. With hub 1.x
+        # it resolves with the rest.
+        for where, start in (("install.sh", 'uv pip install "transformers'), ("install.bat", 'uv pip install "transformers'),
+                             (".github/workflows/ci.yml", 'pip install -c python-constraints.txt "transformers')):
+            with self.subTest(where=where):
+                text = (ROOT / where).read_text(encoding="utf-8")
+                self.assertIn("diffusers", _package_line(text, start))
+                self.assertNotRegex(text, r"diffusers==[0-9.]+\"? --no-deps")
+                self.assertNotIn("<4.58", text)
+                self.assertNotIn('"huggingface-hub<1.0"', text)
 
 
 class ConstraintsUseTests(unittest.TestCase):

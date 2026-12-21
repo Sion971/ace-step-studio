@@ -419,8 +419,8 @@ echo "[5/12] PyTorch $PYTORCH_VERSION ($CUDA_NAME)..."
 # torchao 0.16 a ete retiree : sa roue flash-attn precompilee
 # (torch2.10) n'existe pas dans la release v0.9.4 (404), d'ou une
 # compilation longue a chaque installation. La combinaison
-# huggingface-hub<1.0 (voir plus bas) +
-# torchao dans la serie 0.17.x + diffusers==0.40.0 fonctionne
+# huggingface-hub 1.x (voir plus bas) +
+# torchao dans la serie 0.17.x + diffusers 0.43.0 fonctionne
 # desormais correctement, quantification comprise — confirme en
 # pratique sur 8 Go de VRAM, generation complete reussie sans erreur.
 # Aucune restriction de VRAM minimale n'est necessaire avec ces
@@ -662,42 +662,22 @@ if [ "$FLASH_ATTN_OK" = true ]; then
 fi
 
 # torch, torchaudio et torchcodec sont déjà installés plus haut depuis l'index
-# PyTorch : ils sont volontairement absents de cette liste. diffusers est
-# EGALEMENT absent d'ici — installe separement juste en dessous avec
-# --no-deps (voir ce commentaire pour le pourquoi).
-# peft < 1.0 : PEFT 1.0 retire la prise en charge de Transformers avant 5.6,
-# et transformers reste borne sous 4.58 ici. Sans cette borne, une installation
-# neuve prendrait PEFT 1.0 et les LoRA ne marcheraient plus.
+# PyTorch : ils sont volontairement absents de cette liste.
+# transformers 5.24 et huggingface-hub 1.x (2026-12-21) : memes chansons, au bit
+# pres, qu'avec transformers 4.57.6 et huggingface-hub 0.36.2 (RTX 5060, Linux et
+# Windows). gradio==6.2.0 garde huggingface-hub sous 2.0, donc transformers sous
+# 5.27. diffusers s'installe maintenant avec le reste : il exigeait un hub 1.x,
+# incompatible avec transformers 4.57, et passait a part en --no-deps.
+# peft < 1.0 : PEFT 1.0 n'a pas ete essaye avec les LoRA du Studio.
 # opentelemetry-api < 1.46 : FastAPI 0.165 appelle get_logger avec des arguments
 # positionnels, que opentelemetry-api 1.46.0 (2026-12-04) n'accepte plus. Sans
 # cette borne, chaque requete au moteur echoue (TypeError: get_logger() takes
 # 1 positional argument...). Voir TROUBLESHOOTING.md, section 65.
-uv pip install "transformers>=4.51.0,<4.58.0" "huggingface-hub<1.0" gradio==6.2.0 matplotlib \
+uv pip install "transformers>=5.24.1,<5.25" "huggingface-hub>=1.33,<2.0" "diffusers==0.43.0" gradio==6.2.0 matplotlib \
     scipy soundfile loguru einops accelerate fastapi "opentelemetry-api<1.46" diskcache "uvicorn[standard]" \
     numba vector-quantize-pytorch "torchao>=0.17.0,<0.18.0" toml "peft>=0.18.0,<1.0" modelscope \
     tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors \
     xxhash "pytorch-wavelets>=1.3.0" "pywavelets>=1.9.0" "bitsandbytes>=0.50.0"
-
-# diffusers==0.40.0 installe avec --no-deps, DELIBEREMENT : ses propres
-# metadonnees exigent huggingface-hub>=1.23.0,<2.0 (confirme directement
-# par le refus explicite d'uv, "No solution found when resolving
-# dependencies", des que diffusers est inclus dans une resolution
-# combinee avec huggingface-hub<1.0 ci-dessus — impossible a satisfaire
-# simultanement selon les regles strictes du resolveur). En pratique
-# cependant, diffusers 0.40.0 fonctionne correctement avec
-# huggingface-hub 0.36.x pour l'usage d'ACE-Step-1.5 (generation
-# complete reussie, XL Turbo BF16) — la partie de son code qui
-# necessiterait reellement huggingface-hub>=1.23.0 n'est simplement
-# jamais exercee par ce pipeline. --no-deps permet d'obtenir le code de
-# diffusers 0.40.0 sans que sa propre contrainte, plus stricte que ce
-# qui est reellement necessaire ici, ne bloque toute la resolution.
-# Ses AUTRES dependances (Pillow, safetensors, accelerate, filelock,
-# numpy, regex...) sont deja couvertes par les lignes ci-dessus et par
-# torch/transformers, installes avant ce point.
-# Meme principe deja utilise dans ce script pour nano-vllm et ace-step
-# lui-meme (voir plus haut / plus bas) — compromis de dependances
-# assume : a re-verifier si diffusers ou huggingface-hub evoluent.
-uv pip install "diffusers==0.40.0" --no-deps
 
 if [ -d "ACE-Step-1.5" ]; then
     uv pip install -e ACE-Step-1.5/ --no-deps
