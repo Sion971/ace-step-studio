@@ -4,9 +4,13 @@ import { describe, it, expect, vi } from 'vitest';
 
 const clients: Array<{ reject: (e: Error) => void }> = [];
 
+// A generation runs in the engine until the engine ends it (a cancel interrupts it there): here, until the test rejects it.
+vi.mock('./engine-generate.js', () => ({
+  runEngineGeneration: () => new Promise((_resolve, reject) => { clients.push({ reject }); }),
+}));
 vi.mock('./gradio-client.js', () => ({
   isGradioAvailable: async () => true,
-  getGradioClient: () => new Promise((_resolve, reject) => { clients.push({ reject }); }),
+  getGradioClient: async () => { throw new Error('not used for generations'); },
   resetGradioClient: () => {},
   callInitServiceWrapper: async () => {},
   fetchCurrentInitServiceValues: async () => ({}),

@@ -820,6 +820,14 @@ def setup_api_routes_to_app(app, dit_handler, llm_handler, api_key: Optional[str
     app.state.dit_handler = dit_handler
     app.state.llm_handler = llm_handler
     app.include_router(router)
+    _include_studio_routes(app)
+
+
+def _include_studio_routes(app):
+    """The Studio's JSON routes (acestep/studio_api), on the same server."""
+    from acestep.studio_api.routes import router as studio_router
+
+    app.include_router(studio_router)
 
 
 def setup_api_routes(demo, dit_handler, llm_handler, api_key: Optional[str] = None):
@@ -841,4 +849,5 @@ def setup_api_routes(demo, dit_handler, llm_handler, api_key: Optional[str] = No
     # Track initial DiT model for hot-swap skip logic
     app.state._active_dit_model = os.environ.get("ACESTEP_CONFIG_PATH") or "acestep-v15-xl-turbo"
     app.include_router(router)
+    _include_studio_routes(app)
 

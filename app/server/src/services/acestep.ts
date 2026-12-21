@@ -20,8 +20,9 @@ import { aiCover, waitForCoverBeforeGeneration } from './ai-cover.js';
 import { stemCard, waitForStemsBeforeGeneration } from './stem-card.js';
 import { pipelineManager } from './pipeline-manager.js';
 import { isModelSwitching, waitForModelSwitch } from './model-switch.js';
-import { getGradioClient, resetGradioClient, isGradioAvailable } from './gradio-client.js';
+import { resetGradioClient, isGradioAvailable } from './gradio-client.js';
 import { gradioAudioExtension } from './gradio-audio-ext.js';
+import { runEngineGeneration } from './engine-generate.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -83,7 +84,7 @@ export function resolvePythonPath(baseDir: string): string {
 const ACESTEP_DIR = resolveAceStepPath();
 
 // ---------------------------------------------------------------------------
-// Gradio generation: named args for /generation_wrapper
+// Generation: named fields for the engine's JSON route (acestep/studio_api)
 // ---------------------------------------------------------------------------
 
 /**
@@ -135,19 +136,44 @@ export async function prepareAudioFile(audioUrl: string | undefined): Promise<un
 }
 
 /**
- * Build named arguments for the Gradio /generation_wrapper endpoint.
- * Keys match the Python function signature in generation_run_wiring.py.
- * gr.State params (is_format_caption, batch states) are handled by Gradio automatically.
+ * The file the engine reads for a source or reference audio: the local file itself (the engine runs on this machine), or
+ * a download of an http URL. Null when there is no such file.
  */
-async function buildGradioArgs(params: GenerationParams): Promise<Record<string, unknown>> {
+export async function prepareAudioPath(audioUrl: string | undefined): Promise<string | null> {
+  if (!audioUrl) return null;
+  const filePath = resolveAudioPath(audioUrl);
+  if (filePath && existsSync(filePath)) return filePath;
+  if (audioUrl.startsWith('http')) {
+    try {
+      const response = await fetch(audioUrl);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const dir = path.resolve(ACESTEP_DIR, '..', 'temp', 'studio-api', `ref-${Date.now()}`);
+      await mkdir(dir, { recursive: true });
+      const dest = path.join(dir, path.basename(new URL(audioUrl).pathname) || 'audio');
+      await writeFile(dest, Buffer.from(await response.arrayBuffer()));
+      return dest;
+    } catch (error) {
+      console.warn(`[Generate] Could not download ${audioUrl}:`, error);
+      return null;
+    }
+  }
+  console.warn(`[Generate] Audio file not found: ${filePath || audioUrl}`);
+  return null;
+}
+
+/**
+ * The named fields of the engine's generation route (generation.FIELDS in acestep/studio_api/generation.py; the names of
+ * the page's generate button in generation_run_wiring.py, which the engine still runs).
+ */
+async function buildGenerationRequest(params: GenerationParams): Promise<Record<string, unknown>> {
   const caption = captionFor(params);
   const prompt = params.customMode ? caption : (params.songDescription || caption);
   const lyrics = params.instrumental ? '' : (params.lyrics || '');
   const isThinking = params.thinking ?? false;
   const isEnhance = params.enhance ?? false;
 
-  const referenceAudio = await prepareAudioFile(params.referenceAudioUrl);
-  const sourceAudio = await prepareAudioFile(params.sourceAudioUrl);
+  const referenceAudio = await prepareAudioPath(params.referenceAudioUrl);
+  const sourceAudio = await prepareAudioPath(params.sourceAudioUrl);
 
   const needsSource = params.taskType === 'cover' || params.taskType === 'audio2audio' || params.taskType === 'repaint' || isTrackTask(params.taskType);
   if (needsSource && params.sourceAudioUrl && sourceAudio === null) {
@@ -265,41 +291,21 @@ async function buildGradioArgs(params: GenerationParams): Promise<Record<string,
   };
 }
 
-/**
- * Download a Gradio audio result file to local storage.
- * Gradio returns file objects with { url, path, orig_name, ... }.
- * We copy from the server-local path (same machine) or download via URL.
- */
-async function downloadGradioAudioFile(
-  fileObj: { url?: string; path?: string; orig_name?: string },
-  destPath: string,
-): Promise<void> {
+/** Copy a song the engine wrote to the Studio's audio folder (same machine), or fetch it from the engine. */
+async function copyEngineAudioFile(enginePath: string, destPath: string): Promise<void> {
   await mkdir(path.dirname(destPath), { recursive: true });
-
-  // Prefer direct filesystem copy (both servers on same machine)
-  if (fileObj.path && existsSync(fileObj.path)) {
-    await copyFile(fileObj.path, destPath);
+  if (existsSync(enginePath)) {
+    await copyFile(enginePath, destPath);
     return;
   }
-
-  // Fall back to HTTP download via Gradio URL (use temp file for atomicity)
-  if (fileObj.url) {
-    const response = await fetch(fileObj.url);
-    if (!response.ok) {
-      throw new Error(`Failed to download Gradio audio: ${response.status}`);
-    }
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.length === 0) {
-      throw new Error('Downloaded audio file is empty');
-    }
-    const tmpPath = destPath + '.tmp';
-    await writeFile(tmpPath, buffer);
-    const { rename } = await import('fs/promises');
-    await rename(tmpPath, destPath);
-    return;
-  }
-
-  throw new Error('Gradio file object has neither path nor url');
+  const response = await fetch(`${ACESTEP_API}/v1/audio?path=${encodeURIComponent(enginePath)}`);
+  if (!response.ok) throw new Error(`Failed to fetch the song from the engine: ${response.status}`);
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.length === 0) throw new Error('The song fetched from the engine is empty');
+  const tmpPath = destPath + '.tmp';
+  await writeFile(tmpPath, buffer);
+  const { rename } = await import('fs/promises');
+  await rename(tmpPath, destPath);
 }
 
 // ---------------------------------------------------------------------------
@@ -638,19 +644,15 @@ async function processGeneration(
     }
   }
 
-  await processGenerationViaGradio(jobId, params, job);
+  await processGenerationViaEngine(jobId, params, job);
 }
 
-async function processGenerationViaGradio(
+async function processGenerationViaEngine(
   jobId: string,
   params: GenerationParams,
   job: ActiveJob,
 ): Promise<void> {
-  // Note: model switching is handled via /switch-model endpoint (Gradio pipeline restart).
-  // The /v1/init API is only available in FastAPI mode (acestep-api), not Gradio pipeline.
-
-  const client = await getGradioClient();
-  const args = await buildGradioArgs(params);
+  const args = await buildGenerationRequest(params);
   let loraSnapshot;
   try {
     loraSnapshot = (await import('../routes/lora.js')).getLoraState();
@@ -669,78 +671,30 @@ async function processGenerationViaGradio(
 
   let result;
   try {
-    result = await client.predict('/generation_wrapper', args);
+    result = await runEngineGeneration(args, { apiUrl: ACESTEP_API });
   } finally {
     setGenFlag?.(false);
   }
-  const data = result.data as unknown[];
-
-  if (!Array.isArray(data) || data.length === 0) {
-    throw new Error(`Gradio returned unexpected data format: ${typeof data}`);
+  const genDetails = result.generation_info;
+  const genStatus = result.status;
+  const genSeed = result.seed;
+  const lrcData = (result.lrcs || []).filter((lrc) => /\[\d{2}:\d{2}/.test(lrc));
+  const audioPaths = (result.audio_paths || []).filter((p) => isAudioFile(p));
+  if (audioPaths.length === 0) {
+    throw new Error(`The engine returned no audio files. Status: ${genStatus || 'unknown'}. Details: ${genDetails || 'none'}`);
   }
 
-  // Extract audio files from the result
-  // Outputs 0-7: individual audio samples (filepath objects)
-  // Output 8: "All Generated Files" as list[filepath]
-  // Output 9: "Generation Details" (string)
-  // Output 10: "Generation Status" (string)
-  // Output 11: "Seed" (string)
-  const allFiles = data[8]; // list of file objects
-  const genDetails = data[9] as string | undefined;
-  const genStatus = data[10] as string | undefined;
-  const genSeed = data[11] as string | undefined;
-  // LRC data — find in Gradio outputs
-  const lrcData: string[] = [];
-  for (let i = 12; i < data.length; i++) {
-    const val = data[i];
-    // Check string
-    if (typeof val === 'string' && /\[\d{2}:\d{2}/.test(val)) {
-      lrcData.push(val);
-    }
-    // Check Gradio update object {value: "...", ...}
-    if (val && typeof val === 'object' && (val as any).value && typeof (val as any).value === 'string') {
-      const v = (val as any).value;
-      if (/\[\d{2}:\d{2}/.test(v)) {
-        lrcData.push(v);
-      }
-    }
-  }
-
-  // Collect audio file objects — prefer the "All Generated Files" list
-  let audioFileObjects: Array<{ url?: string; path?: string; orig_name?: string }> = [];
-
-  if (Array.isArray(allFiles) && allFiles.length > 0) {
-    audioFileObjects = allFiles.filter(
-      (f: any) => f && (f.path || f.url) && isAudioFile(f.orig_name || f.path || '')
-    );
-  }
-
-  // Fallback: check individual sample outputs (indices 0-7)
-  if (audioFileObjects.length === 0) {
-    for (let i = 0; i < 8; i++) {
-      const fileObj = data[i] as any;
-      if (fileObj && (fileObj.path || fileObj.url)) {
-        audioFileObjects.push(fileObj);
-      }
-    }
-  }
-
-  if (audioFileObjects.length === 0) {
-    throw new Error(`Gradio generation returned no audio files. Status: ${genStatus || 'unknown'}. Details: ${genDetails || 'none'}`);
-  }
-
-  // Download audio files to local storage
+  // Copy the songs to local storage
   const audioUrls: string[] = [];
   let actualDuration = 0;
   const audioFormat = params.audioFormat ?? 'mp3';
 
-  for (const fileObj of audioFileObjects) {
-    const origName = fileObj.orig_name || fileObj.path || '';
-    const ext = gradioAudioExtension(origName, audioFormat);
+  for (const enginePath of audioPaths) {
+    const ext = gradioAudioExtension(enginePath, audioFormat);
     const filename = `${jobId}_${audioUrls.length}${ext}`;
     const destPath = path.join(AUDIO_DIR, filename);
 
-    await downloadGradioAudioFile(fileObj, destPath);
+    await copyEngineAudioFile(enginePath, destPath);
 
     if (audioUrls.length === 0) {
       actualDuration = getAudioDuration(destPath);
@@ -798,7 +752,6 @@ async function processGenerationViaGradio(
     status: 'succeeded',
   };
   job.rawResponse = { genDetails, genStatus };
-  // Completed via Gradio
 }
 
 function isAudioFile(name: string): boolean {
