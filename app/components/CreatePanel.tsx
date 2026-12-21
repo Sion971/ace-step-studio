@@ -614,7 +614,10 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
           : trackModeBlock;
 
   // "Apply LM settings" (useLmState): its progress shows as the model switch status.
-  const handleApplyLmSettings = () => lm.applySettings({ token, selectedModel, setStatus: setModelSwitchStatus });
+  // A LoRA the reload dropped and the server could not put back is shown unloaded (otherwise songs would come out without it).
+  const handleApplyLmSettings = () => lm.applySettings({
+    token, selectedModel, setStatus: setModelSwitchStatus, onLoraLost: () => setLoraLoaded(false),
+  });
 
   // What a click sends: the song's fields and the request of each job, once the pre-flight draft (if any) is known.
   const prepareRequest = (d: SongDraft | null) => {

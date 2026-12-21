@@ -84,10 +84,12 @@ export function useLmState({ t, tf }: Options) {
   // Extrait du bloc JSX inline d'origine (bouton "Appliquer les reglages
   // LM") lors de l'extraction de LmSettings.tsx — logique metier, transmise
   // comme simple callback. `setStatus` is the model switch status (useEngineModel), shown on the button.
-  const applySettings = async ({ token, selectedModel, setStatus }: {
+  const applySettings = async ({ token, selectedModel, setStatus, onLoraLost }: {
     token: string | null;
     selectedModel: string;
     setStatus: (status: string | null) => void;
+    /** The engine reload dropped the loaded LoRA and the server could not put it back: the LoRA panel must show it unloaded. */
+    onLoraLost?: () => void;
   }) => {
     // With OpenRouter the local LM is not what runs: only a new VAE is applied then.
     const localLm = useOpenRouter ? '' : lmModel;
@@ -110,6 +112,7 @@ export function useLmState({ t, tf }: Options) {
     setStatus('');
     if (!('stage' in result)) {
       lmEditingRef.current = false; // re-sync from server on next poll
+      if (result.loraLost) onLoraLost?.();
     } else {
       setLmApplyError(result.stage === 'download'
         ? fillTemplate(t('lmDownloadFailed'), { name: lmName })

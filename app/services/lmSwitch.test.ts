@@ -37,6 +37,12 @@ describe('applyLmSettings', () => {
     expect(JSON.parse(h.calls[0].init!.body as string)).toEqual({ model: 'acestep-v15-base', vae: 'scragvae' });
   });
 
+  it('says when the engine lost the LoRA in the reload, so that the panel stops showing it loaded', async () => {
+    expect(await harness({ switch: () => json({ success: true, lora: 'lost' }) }).run([], '', 'scragvae')).toEqual({ ok: true, loraLost: true });
+    expect(await harness({ switch: () => json({ success: true, lora: 'cleared' }) }).run([], '', 'scragvae')).toEqual({ ok: true, loraLost: true });
+    expect(await harness({ switch: () => json({ success: true, lora: 'reloaded' }) }).run([], '', 'scragvae')).toEqual({ ok: true });
+  });
+
   it('loads a language model that is on the disk without downloading anything', async () => {
     const h = harness({});
     expect(await h.run(['acestep-5Hz-lm-0.6B', 'acestep-5Hz-lm-1.7B'])).toEqual({ ok: true });

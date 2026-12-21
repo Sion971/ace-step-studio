@@ -11,7 +11,8 @@ export type VaeVariant = 'official' | 'scragvae';
 export type LmApplyProgress = { kind: 'downloading'; percent?: number } | { kind: 'applying' };
 
 export type LmApplyResult =
-  | { ok: true }
+  // loraLost: the reload dropped the loaded LoRA and the server could not put it back (lora.ts, reapplyLoraAfterReload).
+  | { ok: true; loraLost?: true }
   | { ok: false; stage: 'download' }
   | { ok: false; stage: 'switch'; reason: string };
 
@@ -85,8 +86,8 @@ export async function applyLmSettings(options: LmApplyOptions): Promise<LmApplyR
       headers: { 'Content-Type': 'application/json', ...auth },
       body: JSON.stringify({ model: selectedModel, ...(lmModel ? { lmModel, lmBackend } : {}), ...(vae ? { vae } : {}) }),
     });
-    const data = (await response.json().catch(() => ({}))) as { success?: boolean; error?: string };
-    if (data.success) return { ok: true };
+    const data = (await response.json().catch(() => ({}))) as { success?: boolean; error?: string; lora?: string };
+    if (data.success) return data.lora === 'lost' || data.lora === 'cleared' ? { ok: true, loraLost: true } : { ok: true };
     return { ok: false, stage: 'switch', reason: data.error || `HTTP ${response.status}` };
   } catch (error) {
     return { ok: false, stage: 'switch', reason: error instanceof Error ? error.message : String(error) };

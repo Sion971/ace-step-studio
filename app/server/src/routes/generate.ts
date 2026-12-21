@@ -1277,8 +1277,12 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
 
     console.log(`[Model] Switched to ${model} successfully (in-process, no restart)`);
     console.log(`[Model] Status: ${statusMessage}`);
+    // The reload dropped the engine's LoRA: put it back (same DiT) or forget it (another DiT), so that no song comes out
+    // without a LoRA the interface still shows as loaded.
+    const { reapplyLoraAfterReload } = await import('./lora.js');
+    const lora = await reapplyLoraAfterReload(ditChanging);
     pipelineManager.resumeHealthCheck();
-    res.json({ success: true, model, result: statusMessage });
+    res.json({ success: true, model, result: statusMessage, lora });
   } catch (error: any) {
     console.error(`[Model] Switch failed:`, error);
     modelLoadingStatus = { state: 'error', model: error.message };

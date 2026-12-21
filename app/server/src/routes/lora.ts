@@ -36,6 +36,36 @@ import('../services/pipeline-manager.js').then(({ pipelineManager }) => {
   });
 }).catch(() => {});
 
+/**
+ * After the engine reloaded (init_service_wrapper: a VAE or language model change reloads the DiT too), puts back the LoRA the
+ * server holds, with its strength and its on/off state: the engine forgets it on a reload, while this state and the interface
+ * went on saying it was loaded, and songs came out without it, the generation log still naming it. A DiT change only forgets it
+ * (a LoRA is made for one model; the interface unloads it then). 'lost': the engine did not take it back, so it is no longer
+ * held as loaded.
+ */
+export async function reapplyLoraAfterReload(ditChanged: boolean): Promise<'none' | 'reloaded' | 'cleared' | 'lost'> {
+  if (!loraState.loaded) return 'none';
+  const kept = { ...loraState };
+  if (ditChanged) {
+    loraState = { loaded: false, active: false, scale: 1.0, path: '' };
+    return 'cleared';
+  }
+  try {
+    const client = await getGradioClient();
+    const result = await client.predict('/load_lora', [kept.path]);
+    const status = (result.data as unknown[])[0] as string;
+    if (describeLoadFailure(status, kept.path)) throw new Error(status);
+    await client.predict('/set_lora_scale', [kept.scale]);
+    if (!kept.active) await client.predict('/set_use_lora', [false]);
+    console.log(`[LoRA] put back after the engine reload: ${kept.path} at strength ${kept.scale}${kept.active ? '' : ' (off)'}`);
+    return 'reloaded';
+  } catch (error) {
+    console.warn('[LoRA] not put back after the engine reload:', error instanceof Error ? error.message : error);
+    loraState = { loaded: false, active: false, scale: 1.0, path: '' };
+    return 'lost';
+  }
+}
+
 // POST /api/lora/load — Load a LoRA adapter
 router.post('/load', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
