@@ -3,6 +3,7 @@
 import gc
 import importlib
 import os
+import sys
 from typing import Optional
 
 import torch
@@ -65,6 +66,10 @@ class InitServiceLoaderMixin(InitServiceLoaderComponentsMixin):
         original_pack_sequences = getattr(model_module, "pack_sequences", None)
         if original_pack_sequences is None:
             return
+        # The variant modules only re-export it: patch the module whose code calls it (the shared model code).
+        defining = sys.modules.get(getattr(original_pack_sequences, "__module__", "") or "")
+        if defining is not None and getattr(defining, "pack_sequences", None) is original_pack_sequences:
+            model_module, model_module_name = defining, defining.__name__
         if getattr(original_pack_sequences, "__acestep_bool_argsort_patched__", False):
             return
 

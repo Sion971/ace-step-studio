@@ -73,10 +73,10 @@ def chunked_cross_attention(
 def _install_dispatch(attention: nn.Module) -> bool:
     """Make the module that defines ``attention`` use ``chunked_cross_attention`` for the layers marked with ``align_keep``.
 
-    The model code that runs is the one of the checkpoint (``models/modules/transformers_modules/<model>/modeling_*.py``, loaded with
-    ``trust_remote_code``), not the copy in ``acestep/models``: it cannot be edited here, so the ``eager_attention_forward`` it calls by
-    name is replaced, in that module only, by a function that sends the marked layers to the chunked version and every other call to the
-    original. Done once per module; harmless when no layer is marked.
+    The module is the engine's shared model code (``acestep/models/common/modeling_acestep_v15.py``), or, for a checkpoint the engine
+    does not know, the checkpoint's own copy (loaded with ``trust_remote_code``), which cannot be edited here. Either way the
+    ``eager_attention_forward`` it calls by name is replaced, in that module only, by a function that sends the marked layers to the
+    chunked version and every other call to the original. Done once per module; harmless when no layer is marked.
     """
     module = sys.modules.get(type(attention).__module__)
     original = getattr(module, "eager_attention_forward", None)

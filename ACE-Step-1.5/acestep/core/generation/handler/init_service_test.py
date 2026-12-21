@@ -734,6 +734,19 @@ class InitServiceMixinTests(unittest.TestCase):
         self.assertIsNot(dummy_module.pack_sequences, _pack_sequences)
         self.assertTrue(getattr(dummy_module.pack_sequences, "__acestep_bool_argsort_patched__", False))
 
+    def test_bool_argsort_workaround_reaches_the_shared_model_code(self):
+        """The variant module only re-exports ``pack_sequences``: the patch goes where the DiT code calls it."""
+        from acestep.models.common import modeling_acestep_v15 as shared
+        from acestep.models.turbo import modeling_acestep_v15_turbo as turbo
+
+        host = _Host(project_root="K:/fake_root", device="cuda")
+        host.model = object.__new__(turbo.AceStepConditionGenerationModel)
+        original = shared.pack_sequences
+        self.addCleanup(setattr, shared, "pack_sequences", original)
+        with patch.object(host, "_cuda_supports_bool_argsort", return_value=False):
+            host._apply_cuda_bool_argsort_workaround()
+        self.assertTrue(getattr(shared.pack_sequences, "__acestep_bool_argsort_patched__", False))
+
     def test_cuda_supports_bool_argsort_returns_false_for_unexpected_runtime_error(self):
         """It treats any CUDA bool argsort RuntimeError as unsupported."""
         host = _Host(project_root="K:/fake_root", device="cuda")

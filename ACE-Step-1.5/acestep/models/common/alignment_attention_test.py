@@ -71,16 +71,17 @@ class ChunkedAlignmentTests(unittest.TestCase):
 
 
 class CheckpointCodeTests(unittest.TestCase):
-    """The model code that runs is the checkpoint's own copy of the modeling file (another module): the chunked attention reaches it too."""
+    """A checkpoint the engine does not know runs its own copy of the model code (another module): the chunked attention
+    reaches it too."""
 
     def _remote_decoder(self):
         import importlib.util
         import sys
 
-        from acestep.models.xl_turbo import modeling_acestep_v15_xl_turbo as local
-        from acestep.models.xl_turbo.configuration_acestep_v15 import AceStepConfig
+        from acestep.models.common import modeling_acestep_v15 as local
+        from acestep.models.common.configuration_acestep_v15 import AceStepConfig
 
-        name = "acestep.models.xl_turbo.checkpoint_copy_for_test"
+        name = "acestep.models.common.checkpoint_copy_for_test"
         spec = importlib.util.spec_from_file_location(name, local.__file__)
         module = importlib.util.module_from_spec(spec)
         sys.modules[name] = module

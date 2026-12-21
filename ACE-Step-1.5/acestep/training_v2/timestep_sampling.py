@@ -2,9 +2,9 @@
 Correct Timestep Sampling and CFG Dropout for ACE-Step Training V2
 
 Reimplements ``sample_t_r()`` exactly as defined in the model's own
-``forward()`` method (``modeling_acestep_v15_turbo.py`` lines 169-194).
+``forward()`` method (``sample_t_r`` in ``acestep/models/common/modeling_acestep_v15.py``).
 
-Also provides ``apply_cfg_dropout()`` matching lines 1691-1699 of the
+Also provides ``apply_cfg_dropout()`` matching the CFG dropout in the
 same file.
 """
 
@@ -29,8 +29,7 @@ def sample_timesteps(
     """Sample timestep ``t`` and ``r`` for flow matching training.
 
     This is a faithful reimplementation of ``sample_t_r()`` from
-    ``checkpoints/acestep-v15-turbo/modeling_acestep_v15_turbo.py``
-    lines 169-194.
+    ``acestep/models/common/modeling_acestep_v15.py``.
 
     All ACE-Step model variants call this with ``use_meanflow=False``
     during training, which forces ``data_proportion=1.0`` and therefore
@@ -84,8 +83,8 @@ def apply_cfg_dropout(
 ) -> torch.Tensor:
     """Apply classifier-free guidance dropout to condition embeddings.
 
-    Faithful reimplementation of lines 1691-1699 of
-    ``modeling_acestep_v15_turbo.py``:
+    Faithful reimplementation of the CFG dropout in
+    ``acestep/models/common/modeling_acestep_v15.py``:
 
     .. code-block:: python
 
