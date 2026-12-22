@@ -18,6 +18,7 @@ import { trainingApi } from '../../services/api';
 import { Section, FieldRow, ParamSlider } from './TrainingUIComponents';
 import { fillTemplate } from '../../utils/fillTemplate';
 import { markLogLines } from './logLines';
+import { initialTensorFolder, rememberedTensorFolder, rememberTensorFolder } from './tensorFolder';
 import {
   ATTENTION_TYPES, DEFAULT_PRESET_VALUES, SCHEDULER_TYPES, TRAINING_PRESETS, findPreset, presetForVram, smallCardByDefault, type PresetValues,
 } from '../../services/training-presets';
@@ -169,11 +170,11 @@ const LossChart: React.FC<{ points: { epoch: number; loss: number }[]; ariaLabel
 export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
 
   /* -- 5.1 Paramètres ----------------------------------------------------- */
-  const [params, setParams] = useState({
+  const [params, setParams] = useState(() => ({
     // Données / modèle
     checkpointDir: './checkpoints',
     modelVariant: 'base',
-    tensorDir: './datasets/preprocessed_tensors',
+    tensorDir: initialTensorFolder(),
     outputDir: './lora_output',
 
     // Adaptateur
@@ -207,7 +208,7 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
     // Le serveur Gradio garde le DiT résident (~6,8 Go). Sur une carte 8 Go
     // l'entraînement ne passe pas sans l'arrêter.
     freeVram: true,
-  });
+  }));
 
   // Préréglage : choisi tout seul selon la mémoire de la carte, tant que l'utilisateur n'a rien touché.
   const [presetId, setPresetId] = useState<string>(DEFAULT_PRESET);
@@ -357,6 +358,18 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
     }
   }, [token, params.tensorDir, t]);
 
+  // What the remembered folder holds is shown at once: the "Load" button only reads it, the training does
+  // not need the click.
+  useEffect(() => {
+    const folder = rememberedTensorFolder();
+    if (!token || !folder) return;
+    let cancelled = false;
+    trainingApi.loadTensors(folder, token)
+      .then((result) => { if (!cancelled) setTensorInfo((shown) => shown || result.status); })
+      .catch(() => { /* server unreachable: the button says why */ });
+    return () => { cancelled = true; };
+  }, [token]);
+
   const handleStart = useCallback(async () => {
     if (!token) return;
     setActionError('');
@@ -432,7 +445,7 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
           <input
             type="text"
             value={params.tensorDir}
-            onChange={e => set('tensorDir', e.target.value)}
+            onChange={e => { set('tensorDir', e.target.value); rememberTensorFolder(e.target.value); }}
             disabled={isActive}
             className={`flex-1 ${INPUT_CLASS} disabled:opacity-50`}
           />

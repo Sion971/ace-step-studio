@@ -4,6 +4,7 @@ import { trainingApi, getTrainingAudioUrl, TrainingSample, DatasetSettings } fro
 import { Section, FieldRow } from './TrainingUIComponents';
 import { fillTemplate } from '../../utils/fillTemplate';
 import { savePathForName } from './datasetPaths';
+import { initialTensorFolder, rememberTensorFolder } from './tensorFolder';
 import { formatTimeSignature } from '../../services/timeSignature';
 import type { TranslationKey } from '../../i18n/translations';
 
@@ -136,7 +137,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
   const [preprocessDatasetPath, setPreprocessDatasetPath] = useState('./datasets/my_lora_dataset.json');
   const [preprocessDatasetLoading, setPreprocessDatasetLoading] = useState(false);
   const [preprocessDatasetStatus, setPreprocessDatasetStatus] = useState('');
-  const [preprocessOutputDir, setPreprocessOutputDir] = useState('./datasets/preprocessed_tensors');
+  const [preprocessOutputDir, setPreprocessOutputDir] = useState(initialTensorFolder);
   const [preprocessing, setPreprocessing] = useState(false);
   const [preprocessStatus, setPreprocessStatus] = useState('');
 
@@ -847,7 +848,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
                 {preprocessDatasetStatus && <p className="text-[10px] text-zinc-400 break-words">{preprocessDatasetStatus}</p>}
               </div>
               <FieldRow label={t('outputDir')}>
-                <input type="text" value={preprocessOutputDir} onChange={e => setPreprocessOutputDir(e.target.value)} className="flex-1 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200" />
+                <input type="text" value={preprocessOutputDir} onChange={e => { setPreprocessOutputDir(e.target.value); rememberTensorFolder(e.target.value); }} className="flex-1 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200" />
               </FieldRow>
               <button onClick={handlePreprocess} disabled={preprocessing} className="w-full mt-2 py-2 bg-purple-500/20 hover:bg-purple-500/30 text-purple-400 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-50">
                 {preprocessing ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
