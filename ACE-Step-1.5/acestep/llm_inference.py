@@ -29,7 +29,7 @@ from acestep.lm_step_profile import StepProfile
 from acestep.constrained_logits_processor import MetadataConstrainedLogitsProcessor
 from acestep.lyrics_repair import repair_lm_lyrics
 from acestep.caption_language import align_caption_language
-from acestep.constants import DEFAULT_LM_INSTRUCTION, DEFAULT_LM_UNDERSTAND_INSTRUCTION, DEFAULT_LM_INSPIRED_INSTRUCTION, DEFAULT_LM_REWRITE_INSTRUCTION, DURATION_MIN, DURATION_MAX
+from acestep.constants import BPM_MAX, PLAUSIBLE_BPM, DEFAULT_LM_INSTRUCTION, DEFAULT_LM_UNDERSTAND_INSTRUCTION, DEFAULT_LM_INSPIRED_INSTRUCTION, DEFAULT_LM_REWRITE_INSTRUCTION, DURATION_MIN, DURATION_MAX
 from acestep.gpu_config import get_lm_gpu_memory_ratio, get_gpu_memory_gb, get_lm_model_size, get_global_gpu_config
 
 # Minimum free VRAM (GB) required to attempt vLLM initialization.
@@ -547,6 +547,40 @@ class LLMHandler:
         except (TypeError, ValueError):
             return None
         return seed if seed is not None and seed >= 0 else None
+
+    @staticmethod
+    def _tempo_is_a_fallback(metadata: Dict[str, Any]) -> bool:
+        """Whether the plan's tempo is an answer the LM gives when it has none, rather than the tempo of a song.
+
+        On 276 texts of a library, 31 % of the 0.6B's plans said 40, 300, 30 or another tempo under 55; about 2 % of the
+        1.7B's songs were planned under 55, none at 300.
+        """
+        if os.environ.get("ACESTEP_LM_TEMPO_REDRAW", "1") == "0":
+            return False
+        try:
+            bpm = int(metadata.get("bpm"))
+        except (TypeError, ValueError):
+            return False
+        return bpm < PLAUSIBLE_BPM[0] or bpm >= BPM_MAX
+
+    def _with_a_plausible_tempo(self, draw_plan, metadata: Dict[str, Any]) -> Dict[str, Any]:
+        """The plan drawn again from the same seed, its tempo held to ``PLAUSIBLE_BPM``; ``metadata`` if that fails.
+
+        The whole plan and not the tempo alone: the description, the length and the audio codes are written after it.
+        """
+        processor = self.constrained_processor
+        if processor is None:
+            return metadata
+        processor.plausible_tempo_only = True
+        try:
+            text, _ = draw_plan()
+        finally:
+            processor.plausible_tempo_only = False
+        again = self.parse_lm_output(text)[0] if text else {}
+        if not again.get("bpm"):
+            return metadata
+        logger.info(f"[tempo] the plan said {metadata['bpm']} BPM, drawn again: {again['bpm']}")
+        return again
 
     @staticmethod
     def _seed_lm_sampling(seed: Optional[int]) -> None:
@@ -1487,37 +1521,39 @@ class LLMHandler:
 
             # Build formatted prompt for CoT phase
             formatted_prompt = self.build_formatted_prompt(caption, lyrics, generation_phase="cot")
-            self._seed_lm_sampling(first_seed)
-
             logger.info(f"generate_with_stop_condition: formatted_prompt={formatted_prompt}")
-            # Generate CoT (stop at </think>)
-            cot_output_text, status = self.generate_from_formatted_prompt(
-                formatted_prompt=formatted_prompt,
-                cfg={
-                    "temperature": temperature,
-                    # CFG must not be applied during CoT (text generation) phase.
-                    # cfg_scale > 1 distorts text logits during reasoning, causing
-                    # premature newlines and truncated captions.
-                    "cfg_scale": 1.0,
-                    "negative_prompt": negative_prompt,
-                    "top_k": top_k,
-                    "top_p": top_p,
-                    "repetition_penalty": repetition_penalty,
-                    "target_duration": None,  # No duration constraint for CoT phase
-                    "user_metadata": user_metadata,
-                    "skip_caption": not use_cot_caption,
-                    "skip_language": not use_cot_language,
-                    "skip_genres": True,  # Generate genres
-                    "generation_phase": "cot",
-                    # Pass context for building unconditional prompt in CoT phase
-                    "caption": caption,
-                    "lyrics": lyrics,
-                },
-                use_constrained_decoding=use_constrained_decoding,
-                constrained_decoding_debug=constrained_decoding_debug,
-                stop_at_reasoning=True,  # Always stop at </think> in Phase 1
-            )
 
+            def draw_plan():
+                # Generate CoT (stop at </think>)
+                self._seed_lm_sampling(first_seed)
+                return self.generate_from_formatted_prompt(
+                    formatted_prompt=formatted_prompt,
+                    cfg={
+                        "temperature": temperature,
+                        # CFG must not be applied during CoT (text generation) phase.
+                        # cfg_scale > 1 distorts text logits during reasoning, causing
+                        # premature newlines and truncated captions.
+                        "cfg_scale": 1.0,
+                        "negative_prompt": negative_prompt,
+                        "top_k": top_k,
+                        "top_p": top_p,
+                        "repetition_penalty": repetition_penalty,
+                        "target_duration": None,  # No duration constraint for CoT phase
+                        "user_metadata": user_metadata,
+                        "skip_caption": not use_cot_caption,
+                        "skip_language": not use_cot_language,
+                        "skip_genres": True,  # Generate genres
+                        "generation_phase": "cot",
+                        # Pass context for building unconditional prompt in CoT phase
+                        "caption": caption,
+                        "lyrics": lyrics,
+                    },
+                    use_constrained_decoding=use_constrained_decoding,
+                    constrained_decoding_debug=constrained_decoding_debug,
+                    stop_at_reasoning=True,  # Always stop at </think> in Phase 1
+                )
+
+            cot_output_text, status = draw_plan()
             phase1_time = time.time() - phase1_start
 
             if not cot_output_text:
@@ -1531,6 +1567,9 @@ class LLMHandler:
 
             # Parse metadata from CoT output
             metadata, _ = self.parse_lm_output(cot_output_text)
+            if use_constrained_decoding and not (user_metadata or {}).get("bpm") and self._tempo_is_a_fallback(metadata):
+                metadata = self._with_a_plausible_tempo(draw_plan, metadata)
+                phase1_time = time.time() - phase1_start
             if is_batch:
                 logger.info(f"Batch Phase 1 completed in {phase1_time:.2f}s. Generated metadata: {list(metadata.keys())}")
             else:

@@ -51,6 +51,9 @@ for note in KEYSCALE_NOTES:
 # 300 BPM: Fast electronic dance music, extreme metal
 BPM_MIN = 30
 BPM_MAX = 300
+# What a second draw of the plan's tempo is held to, when the first gave less than the low end or BPM_MAX itself: the
+# language model's fallback answers (llm_inference.py, generate_with_stop_condition).
+PLAUSIBLE_BPM = (55, 200)
 
 # Duration range (in seconds) - balances quality vs. computational cost
 # 10s: Short loops, musical excerpts

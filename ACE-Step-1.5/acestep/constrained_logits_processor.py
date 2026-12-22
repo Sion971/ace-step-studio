@@ -35,6 +35,7 @@ from acestep.constants import (
     VALID_KEYSCALES,
     BPM_MIN,
     BPM_MAX,
+    PLAUSIBLE_BPM,
     DURATION_MIN,
     DURATION_MAX,
     VALID_TIME_SIGNATURES,
@@ -223,6 +224,13 @@ class MetadataConstrainedLogitsProcessor(LogitsProcessor):
             context_prefix_for_matching="bpm:",
             context_prefix_for_tokenization="bpm: "
         )
+        self.plausible_bpm_prefix_tree = self._build_numeric_prefix_tree(
+            [str(v) for v in range(PLAUSIBLE_BPM[0], PLAUSIBLE_BPM[1] + 1)],
+            context_prefix_for_matching="bpm:",
+            context_prefix_for_tokenization="bpm: "
+        )
+        # Set by LLMHandler for a second draw of the plan; reset() leaves it alone.
+        self.plausible_tempo_only = False
         self.duration_prefix_tree = self._build_numeric_prefix_tree(
             self.valid_duration_values,
             context_prefix_for_matching="duration:",
@@ -1816,11 +1824,12 @@ class MetadataConstrainedLogitsProcessor(LogitsProcessor):
                     return scores
             
             # Allow valid numeric tokens using prefix tree (supports multi-digit tokens like "120")
-            allowed = self._get_allowed_numeric_tokens(self.bpm_prefix_tree)
+            bpm_tree = self.plausible_bpm_prefix_tree if self.plausible_tempo_only else self.bpm_prefix_tree
+            allowed = self._get_allowed_numeric_tokens(bpm_tree)
             
             # Also allow newline if current token sequence prefix allows it
             token_prefix = tuple(self.accumulated_token_ids)
-            if token_prefix in self.bpm_prefix_tree and self.newline_token in self.bpm_prefix_tree[token_prefix]:
+            if self.newline_token in bpm_tree.get(token_prefix, ()):
                 allowed = allowed + [self.newline_token]
             
             self._apply_whitelist_inplace(scores, allowed)
