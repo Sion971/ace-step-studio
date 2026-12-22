@@ -2,6 +2,8 @@ from typing import Optional, Tuple
 
 from loguru import logger
 
+from acestep import audio_tempo
+
 from .label_utils import get_audio_codes, parse_int
 from .models import AudioSample
 
@@ -59,7 +61,7 @@ class LabelSingleMixin:
                 sample.caption = result.caption or ""
                 if not skip_metas:
                     if not has_csv_bpm:
-                        sample.bpm = result.bpm
+                        sample.bpm = audio_tempo.bpm_of(sample.audio_path, result.bpm)
                     if not has_csv_key:
                         sample.keyscale = result.keyscale or ""
                     sample.timesignature = result.timesignature or ""
@@ -84,7 +86,7 @@ class LabelSingleMixin:
 
                 if not skip_metas:
                     if not has_csv_bpm:
-                        sample.bpm = parse_int(metadata.get("bpm"))
+                        sample.bpm = audio_tempo.bpm_of(sample.audio_path, parse_int(metadata.get("bpm")))
                     if not has_csv_key:
                         sample.keyscale = metadata.get("keyscale", "")
                     sample.timesignature = metadata.get("timesignature", "")
