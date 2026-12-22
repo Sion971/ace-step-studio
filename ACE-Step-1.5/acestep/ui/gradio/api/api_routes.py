@@ -805,22 +805,31 @@ def _add_cors_middleware_post_launch(app):
         _add_cors_middleware(app)
 
 
-def setup_api_routes_to_app(app, dit_handler, llm_handler, api_key: Optional[str] = None):
+def setup_api_routes_to_app(app, dit_handler, llm_handler, api_key: Optional[str] = None, init_params=None):
     """
-    Mount API routes to a FastAPI application (for use with gr.mount_gradio_app)
+    Mount API routes to a FastAPI application not started yet (acestep/studio_api/server.py, or gr.mount_gradio_app)
 
     Args:
         app: FastAPI application instance
         dit_handler: DiT handler
         llm_handler: LLM handler
         api_key: Optional API key for authentication
+        init_params: What the engine was launched with (the settings the Studio's first reload starts from)
     """
     set_api_key(api_key)
     _add_cors_middleware(app)
+    _mount_routes(app, dit_handler, llm_handler, init_params, (init_params or {}).get("config_path"))
+
+
+def _mount_routes(app, dit_handler, llm_handler, init_params, active_dit_model):
+    """The routes and what they read, on the page's application or on a plain one."""
     app.state.dit_handler = dit_handler
     app.state.llm_handler = llm_handler
+    # Track initial DiT model for hot-swap skip logic
+    app.state._active_dit_model = active_dit_model or "acestep-v15-xl-turbo"
     app.include_router(router)
-    _include_studio_routes(app, dit_handler, llm_handler)
+    # Read now, like the page's form: the models on the disk may change later.
+    _include_studio_routes(app, dit_handler, llm_handler, init_params).current()
 
 
 def _include_studio_routes(app, dit_handler, llm_handler, init_params=None):
@@ -850,11 +859,5 @@ def setup_api_routes(demo, dit_handler, llm_handler, api_key: Optional[str] = No
     set_api_key(api_key)
     app = demo.app
     _add_cors_middleware_post_launch(app)
-    app.state.dit_handler = dit_handler
-    app.state.llm_handler = llm_handler
-    # Track initial DiT model for hot-swap skip logic
-    app.state._active_dit_model = os.environ.get("ACESTEP_CONFIG_PATH") or "acestep-v15-xl-turbo"
-    app.include_router(router)
-    # Read now, like the page's form: the models on the disk may change later.
-    _include_studio_routes(app, dit_handler, llm_handler, init_params).current()
+    _mount_routes(app, dit_handler, llm_handler, init_params, os.environ.get("ACESTEP_CONFIG_PATH"))
 

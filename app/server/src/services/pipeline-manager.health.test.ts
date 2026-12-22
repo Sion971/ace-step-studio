@@ -52,6 +52,24 @@ describe('pipelineManager health check', () => {
     expect(manager.handleUnhealthy).toHaveBeenCalledTimes(1);
   });
 
+  it('asks the /health route, not the page', async () => {
+    await load();
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal('fetch', fetchMock);
+    manager.startHealthCheck();
+    await vi.advanceTimersByTimeAsync(10_500);
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/:\d+\/health$/);
+  });
+
+  // The page's address used to be asked, and any answer under 500 passed: another program on the port did too.
+  it('does not take a 404 for a healthy engine', async () => {
+    await load();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }));
+    manager.startHealthCheck();
+    await vi.advanceTimersByTimeAsync(130_000);
+    expect(manager.handleUnhealthy).toHaveBeenCalledTimes(1);
+  });
+
   it('follows ACESTEP_GENERATION_TIMEOUT on a CPU (3600 s)', async () => {
     process.env.ACESTEP_GENERATION_TIMEOUT = '3600';
     await load();

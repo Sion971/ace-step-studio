@@ -45,6 +45,27 @@ describe('pipelineManager start-up delay', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
+  // Nothing in the Studio uses the engine's Gradio page: the engine serves its JSON routes alone, unless the page is asked for.
+  it('starts the engine without its page, or with it on ENGINE_PAGE=true', async () => {
+    const argsOfStart = async () => {
+      const proc = fakeEngine();
+      await load(proc);
+      void manager.start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      const { spawn } = await import('child_process');
+      const args = vi.mocked(spawn).mock.calls[0][1] as string[];
+      proc.stdout.emit('data', Buffer.from('Running on local URL:  http://127.0.0.1:8001\n'));
+      manager.stopHealthCheck();
+      return args;
+    };
+    delete process.env.ENGINE_PAGE;
+    expect(await argsOfStart()).toContain('--no-page');
+    process.env.ENGINE_PAGE = 'true';
+    const withPage = await argsOfStart();
+    expect(withPage).not.toContain('--no-page');
+    expect(withPage).toContain('--enable-api');
+  });
+
   it('still warns when the engine really is too slow to start', async () => {
     await load(fakeEngine());
     const started = manager.start();

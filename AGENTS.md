@@ -15,7 +15,7 @@ ace-step-studio/
 ├── install.sh / install.bat   # First-time setup
 ├── .venv/                     # Python virtual environment (created by install)
 ├── models/                    # HuggingFace model cache
-├── ACE-Step-1.5/              # ML pipeline (Gradio + FastAPI on port 8001)
+├── ACE-Step-1.5/              # ML pipeline (FastAPI on port 8001)
 │   ├── acestep/               # Python package
 │   │   ├── acestep_v15_pipeline.py  # Main entry point
 │   │   ├── llm_inference.py         # 5Hz LM (vLLM/nanovllm)
@@ -42,7 +42,7 @@ ace-step-studio/
         ├── src/routes/        # API routes (songs, generate, pipeline, etc.)
         ├── src/services/
         │   ├── pipeline-manager.ts  # Spawns/monitors/restarts Python process
-        │   ├── acestep.ts           # Gradio client, job queue, generation logic
+        │   ├── acestep.ts           # Job queue, generation logic
         │   ├── engine-task.ts        # Tasks of the engine (JSON routes)
         │   └── storage/             # Local file storage
         └── src/db/            # SQLite migrations + connection pool
@@ -53,13 +53,13 @@ ace-step-studio/
 Express is the supervisor. One `run.bat` → one terminal window:
 
 1. **Express** (port 3001) — API server + serves Vite build as static files
-2. **Python/Gradio** (port 8001) — ML pipeline, spawned as child process by Express
+2. **Python engine** (port 8001) — ML pipeline, spawned as child process by Express
 3. **Vite** — NOT running in prod. Only in dev mode (`run-dev.bat`)
 
 Pipeline Manager (`pipeline-manager.ts`):
-- Spawns Python with `child_process.spawn()`, pipes stdout/stderr with `[Gradio]` prefix
+- Spawns Python with `child_process.spawn()`, pipes stdout/stderr with `[Engine]` prefix
 - Parses stdout for readiness: `"Running on local URL"` → state becomes `ready`
-- Health check: polls `GET /gradio_api/info` every 10s, 3 consecutive failures → restart
+- Health check: polls `GET /health` every 10s, 3 consecutive failures → restart
 - Auto-restart with exponential backoff (500ms → 15s, max 10 attempts)
 - Graceful shutdown: `taskkill /pid PID /T /F` on Windows
 - Opens browser automatically when pipeline is ready (first start only)
@@ -67,7 +67,7 @@ Pipeline Manager (`pipeline-manager.ts`):
 
 ## Studio → engine
 
-The server calls the engine through its own JSON routes (`ACE-Step-1.5/acestep/studio_api/`), mounted beside the page:
+The server calls the engine through its own JSON routes (`ACE-Step-1.5/acestep/studio_api/`):
 
 | Route | What for | Server side |
 |-------|----------|-------------|
@@ -78,8 +78,9 @@ The server calls the engine through its own JSON routes (`ACE-Step-1.5/acestep/s
 | `/v1/studio/dataset/...` | the training dataset, held by the engine (`GET /v1/studio/dataset` gives it back to a tab that comes back): load, samples, edit, settings, save, tensors, label (task), preprocess (task) | `services/engine-dataset.ts` |
 | `GET /v1/studio/tasks/<id>` | where a task stands | `services/engine-task.ts` |
 
-Generations, reloads, analyses, labelling and preprocessing run one at a time (`tasks.engine_lock`). Nothing in the server
-calls the Gradio page any more; the engine still builds it at start. A training is a separate process
+Generations, reloads, analyses, labelling and preprocessing run one at a time (`tasks.engine_lock`). The engine is
+started with `--no-page` (`studio_api/server.py`): the routes alone, the Gradio page is not built. Its Python code stays in use, the
+routes call its handlers. `ENGINE_PAGE=true` builds the page too, on the same port; `run.sh --gradio-only` runs it alone. A training is a separate process
 (`services/training-runner.ts`), the engine being stopped meanwhile.
 
 ## Model Switching
@@ -178,7 +179,8 @@ When a change to the engine breaks a test, decide which is right: the test descr
 | `ACESTEP_PATH` | `./ACE-Step-1.5` | Path to ML pipeline directory |
 | `DEFAULT_MODEL` | `marcorez8/acestep-v15-xl-turbo-bf16` | DiT model to load on startup |
 | `PORT` | `3001` | Express server port |
-| `ACESTEP_PORT` | `8001` | Gradio pipeline port |
+| `ACESTEP_PORT` | `8001` | Engine port |
+| `ENGINE_PAGE` | `false` | Set `true` to also build the engine's own Gradio page (http://127.0.0.1:8001) |
 | `PYTORCH_CUDA_ALLOC_CONF` | `expandable_segments:True` | VRAM fragmentation mitigation |
 
 ## Development

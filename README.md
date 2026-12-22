@@ -190,7 +190,7 @@ Covers of imported audio in ACE Music v1 Flash and YuE2 Studio go through **Shee
 |-------|-------------|
 | **Frontend** | React 18, TypeScript, TailwindCSS, Vite |
 | **Backend** | Express.js, SQLite, better-sqlite3 |
-| **AI Engine** | [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) (Gradio API) |
+| **AI Engine** | [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) (its own JSON routes) |
 | **Audio Tools** | AudioMass (multitrack), Demucs, basic-pitch, FFmpeg |
 | **Python tooling** | [`uv`](https://github.com/astral-sh/uv) — faster, more reliable dependency resolution than plain `pip`, same tool on both Linux and Windows |
 
@@ -346,7 +346,7 @@ Models download automatically on first run (~5GB).
 | Flag | Effect |
 |------|--------|
 | `--no-lm` | Skip the local 5Hz LM (0.6B) — frees ~1GB VRAM, good for LoRA training |
-| `--gradio-only` | ACE-Step's own Gradio UI only (port 8001), no Express/React frontend — needed for dataset labeling |
+| `--gradio-only` | ACE-Step's own Gradio UI only (port 8001), no Express/React frontend. The Studio itself no longer builds this page |
 | `--no-browser` | Don't auto-open a browser tab |
 | `--port <n>` | Web server port (default 3001) |
 | `--mode <normal\|flux>` | NVIDIA card of 4 to 8 GB (RTX 20-series and newer): choose the normal or the stream mode; the choice is saved |
@@ -404,7 +404,7 @@ On the training page, **Small-card mode (weights by blocks)** lets a card of 2 G
 
 | Issue | Solution |
 |-------|----------|
-| **ACE-Step not reachable** | Ensure Gradio server is running with `--enable-api` (handled automatically by the launcher) |
+| **ACE-Step not reachable** | The engine is started by the launcher; its log lines begin with `[Engine]` in the terminal |
 | **CUDA out of memory** | Set batch size to **1**, reduce duration, or disable Thinking Mode |
 | **4GB GPU — Out of memory** | Batch size **1**, Thinking Mode **off**. The language model is off by default under 6 GB (the 0.6B model runs from 6 GB; larger ones need more). On RTX 20-series and newer, `./run.sh --mode flux` may help |
 | **`flash-attn` build fails or errors at runtime (Linux)** | Check your `nvcc` version supports your GPU's compute capability — see `install.sh` step 6, or fall back to `--no-lm` if you just need generation working now |

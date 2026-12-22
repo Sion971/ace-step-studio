@@ -98,7 +98,7 @@ class PipelineManager {
     const { passthrough, events } = this.router.push(chunk);
     for (const event of events) this.onDownloadEvent(event);
     if (passthrough) {
-      process.stdout.write(`[Gradio] ${passthrough}`);
+      process.stdout.write(`[Engine] ${passthrough}`);
       this.parseStdout(passthrough);
     }
   }
@@ -163,8 +163,8 @@ class PipelineManager {
     // INIT_LLM ci-dessus. Vide par defaut : preserve la detection
     // automatique existante pour qui n'a pas besoin de LoRA.
     const quantization = process.env.ACESTEP_QUANTIZATION || '';
-    // Gradio ne sert que les fichiers de son répertoire de travail. Sans ce
-    // chemin, construire un dataset depuis un dossier personnel échoue avec
+    // Ne sert qu'à la page (ENGINE_PAGE=true). Gradio ne sert que les fichiers
+    // de son répertoire de travail. Sans ce chemin, y construire un dataset depuis un dossier personnel échoue avec
     // InvalidPathError. GRADIO_ALLOWED_PATHS est inopérant ici : le pipeline
     // passe toujours allowed_paths à launch(), ce qui court-circuite la
     // variable d'environnement (gradio/blocks.py l. 2625).
@@ -182,6 +182,8 @@ class PipelineManager {
       '--init_llm', String(initLlm),
       ...(initLlm ? ['--lm_model_path', lmModel, '--backend', lmBackend] : []),
       '--enable-api',
+      // The JSON routes alone: the Studio uses nothing of the Gradio page. ENGINE_PAGE=true builds it too, on the same port.
+      ...(process.env.ENGINE_PAGE === 'true' ? [] : ['--no-page']),
       ...extraAllowedPaths.flatMap(p => ['--allowed-path', p]),
       '--offload_to_cpu', 'true',
       ...(quantization ? ['--quantization', quantization] : []),
@@ -201,7 +203,7 @@ class PipelineManager {
     this.process.on('exit', (code, signal) => {
       console.log(`[Pipeline] Process exited: code=${code} signal=${signal}`);
       const leftover = this.router.flush();
-      if (leftover) process.stdout.write(`[Gradio] ${leftover}`);
+      if (leftover) process.stdout.write(`[Engine] ${leftover}`);
       this.process = null;
       this.clearStartupTimer();
       this.stopHealthCheck();
@@ -338,11 +340,11 @@ class PipelineManager {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 5000);
         const res = await fetch(
-          `http://localhost:${config.pipeline.port}/gradio_api/info`,
+          `http://localhost:${config.pipeline.port}/health`,
           { signal: controller.signal },
         );
         clearTimeout(timer);
-        if (res.ok || res.status < 500) {
+        if (res.ok) {
           if (consecutiveFailures >= quietProbes) {
             console.log(`[Pipeline] Engine answering again after ${consecutiveFailures * intervalSec} s`);
           }

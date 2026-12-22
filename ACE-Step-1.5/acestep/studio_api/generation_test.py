@@ -158,8 +158,10 @@ class RouteTests(unittest.TestCase):
 
         from acestep.ui.gradio.api.api_routes import setup_api_routes_to_app
 
+        from acestep.studio_api.service_test import FakeDit, FakeLm
+
         app = FastAPI()
-        setup_api_routes_to_app(app, "dit", "llm")
+        setup_api_routes_to_app(app, FakeDit(), FakeLm())
         self.assertIn("/v1/studio/generate", app.openapi()["paths"])
 
     def test_a_bad_request_is_a_422_and_a_failed_generation_gives_its_message(self):

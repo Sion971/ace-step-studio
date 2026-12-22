@@ -95,6 +95,9 @@ numéros. Cosmétique.
 
 ## 5. Sauvegarde et étiquetage de dataset : Gradio obligatoire
 
+> **Résolu (décembre 2026).** Le Studio importe, étiquette, corrige et enregistre les jeux de données par les routes JSON du
+> moteur (`/v1/studio/dataset/...`), et le moteur ne construit plus sa page Gradio. La suite décrit l'ancien fonctionnement.
+
 **Symptôme.** Depuis l'UI React : `Erreur: 500: Not Found` à l'enregistrement
 du dataset.
 

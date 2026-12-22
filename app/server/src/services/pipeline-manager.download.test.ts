@@ -73,14 +73,14 @@ describe('pipelineManager download status', () => {
 
   it('still echoes and parses ordinary engine output exactly as before', () => {
     manager.ingestStdout('GPU Memory: 1.95 GB\n');
-    expect(written).toContain('[Gradio] GPU Memory: 1.95 GB\n');
+    expect(written).toContain('[Engine] GPU Memory: 1.95 GB\n');
     expect(status().message).toBe('GPU detected, configuring...');
   });
 
   it('separates a marked line from the text around it', () => {
     manager.ingestStdout(`one\n${marked({ event: 'start', component: 'main' })}two\n`);
-    const echoed = written.filter((w) => w.startsWith('[Gradio]')).join('');
-    expect(echoed).toBe('[Gradio] one\ntwo\n');
+    const echoed = written.filter((w) => w.startsWith('[Engine]')).join('');
+    expect(echoed).toBe('[Engine] one\ntwo\n');
     expect(byId().main.state).toBe('downloading');
   });
 

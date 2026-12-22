@@ -400,6 +400,11 @@ def main():
         action="store_true",
         help="Enable API endpoints (default: False)",
     )
+    parser.add_argument(
+        "--no-page",
+        action="store_true",
+        help="Serve the API endpoints alone, without building the Gradio page (implies --enable-api)",
+    )
 
     # Authentication arguments
     parser.add_argument(
@@ -422,6 +427,8 @@ def main():
     )
 
     args = parser.parse_args()
+    if args.no_page:
+        args.enable_api = True
 
     # Enable API requires init_service
     if args.enable_api:
@@ -649,6 +656,14 @@ def main():
 
             print("Service initialization completed successfully!")
 
+        # The Studio's way: the routes alone (acestep/studio_api/server.py)
+        if args.no_page:
+            from acestep.studio_api import server
+
+            print(f"Serving the API without the page on {args.server_name}:{args.port}...")
+            server.serve(dit_handler, llm_handler, args.server_name, args.port, api_key=args.api_key, init_params=init_params)
+            return
+
         # Create and launch demo
         print(f"Creating Gradio interface with language: {args.language}...")
 
@@ -732,7 +747,7 @@ def main():
                 allowed_paths=allowed_paths,  # include output_dir + user-provided
             )
     except Exception as e:
-        print(f"Error launching Gradio: {e}", file=sys.stderr)
+        print(f"Error launching the engine: {e}", file=sys.stderr)
         import traceback
 
         traceback.print_exc()
