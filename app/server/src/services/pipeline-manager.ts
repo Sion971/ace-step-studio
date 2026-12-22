@@ -31,6 +31,16 @@ interface PipelineStatus {
 const KILL_GRACE_MS = 5000;
 const KILL_WAIT_MAX_MS = 2000;
 
+/**
+ * ENGINE_PAGE=true: the packages only the engine's Gradio page needs (gradio-page.py puts them in page-packages/) go before
+ * those of the engine's environment. The engine started without its page never sees them.
+ */
+function pagePackagesEnv(): Record<string, string> {
+  const packages = path.join(config.pipeline.aceStepDir, '..', 'page-packages');
+  if (process.env.ENGINE_PAGE !== 'true' || !existsSync(packages)) return {};
+  return { PYTHONPATH: [packages, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
+}
+
 class PipelineManager {
   private process: ChildProcess | null = null;
   private state: PipelineState = 'stopped';
@@ -478,6 +488,7 @@ class PipelineManager {
         ...(isStreamMode() ? { ACESTEP_SMALL_GPU_STREAM: '1' } : {}),
         // Processor mode is a choice, not a failure: the engine then skips its "GPU NOT DETECTED" advice block.
         ...(isCpuMode() ? { ACESTEP_CPU_MODE: '1' } : {}),
+        ...pagePackagesEnv(),
       },
     };
   }

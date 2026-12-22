@@ -27,6 +27,9 @@ hardware_profile.env
 
 # --- Portage Linux ---
 .venv/
+# Gradio, installe a la demande pour la page du moteur (gradio-page.py)
+page-packages/
+page-packages.part/
 output/
 lora_output/
 datasets/

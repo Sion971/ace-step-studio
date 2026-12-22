@@ -10,10 +10,10 @@
 #                    de prompt et les métadonnées automatiques (compensable
 #                    avec une clé OpenRouter dans les réglages).
 #
-#    --gradio-only   Lance uniquement le moteur ACE-Step (UI Gradio, port 8001),
-#                    sans Express ni frontend React. Utile pour la préparation
-#                    de dataset : l'étiquetage et la sauvegarde ne fonctionnent
-#                    que dans Gradio (voir TROUBLESHOOTING.md).
+#    --gradio-only   Lance uniquement le moteur ACE-Step avec sa propre page
+#                    (Gradio, port 8001), sans Express ni frontend React. Le
+#                    Studio n'en a pas besoin : Gradio est proposé au premier
+#                    lancement de cette option (dossier page-packages).
 #
 #    --no-browser    N'ouvre pas automatiquement le navigateur.
 #
@@ -163,7 +163,7 @@ mkdir -p "$TEMP"
 # reference duplique jusqu'a huit fois. Videe au demarrage plutot qu'a
 # l'arret : survit a un plantage ou un Ctrl+C brutal qui sauterait un
 # nettoyage en sortie.
-if [ -d "$TEMP/gradio" ]; then
+if [ -n "$(ls -A "$TEMP/gradio" 2>/dev/null)" ]; then
     GRADIO_CACHE_SIZE=$(du -sh "$TEMP/gradio" 2>/dev/null | cut -f1)
     rm -rf "${TEMP:?}/gradio"/*
     echo "Cache Gradio vide (etait : ${GRADIO_CACHE_SIZE:-inconnu})"
@@ -327,6 +327,12 @@ fi
 if $GRADIO_ONLY; then
     INIT_LLM_ARG="true"
     $NO_LM && INIT_LLM_ARG="false"
+
+    # Gradio, installé à la demande dans page-packages : ce dossier passe devant le .venv, pour cette page seulement.
+    "$PYTHON_PATH" "$SCRIPT_DIR/gradio-page.py" || exit 1
+    export PYTHONPATH="$SCRIPT_DIR/page-packages${PYTHONPATH:+:$PYTHONPATH}"
+    # Mode flux : le serveur du Studio le demande au moteur (pipeline-manager.ts) ; ici, c'est au lanceur de le faire.
+    [ "${HW_MODE:-}" = "stream" ] && export ACESTEP_SMALL_GPU_STREAM="${ACESTEP_SMALL_GPU_STREAM:-1}"
 
     echo ""
     echo "========================================"

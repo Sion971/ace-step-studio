@@ -21,9 +21,9 @@ REM                      pure DiT generation. Generation loses prompt expansion
 REM                      and automatic metadata (can compensate with an
 REM                      OpenRouter key in settings).
 REM
-REM     --gradio-only   Launch only the ACE-Step engine (Gradio UI, port 8001),
-REM                      no Express or React frontend. Needed for dataset
-REM                      preparation - labeling and saving only work in Gradio.
+REM     --gradio-only   Launch only the ACE-Step engine with its own page (Gradio,
+REM                      port 8001), no Express or React frontend. The Studio does
+REM                      not need it: Gradio is offered at the first use (page-packages).
 REM
 REM     --no-browser    Do not automatically open a browser tab.
 REM
@@ -348,6 +348,16 @@ REM === Gradio-only mode =======================================================
 if "%GRADIO_ONLY%"=="true" (
     set "INIT_LLM_ARG=true"
     if "%NO_LM%"=="true" set "INIT_LLM_ARG=false"
+
+    REM Gradio, installed on demand in page-packages: that folder goes before the .venv, for this page only.
+    "%PYTHON_PATH%" "%SCRIPT_DIR%gradio-page.py"
+    if errorlevel 1 (
+        pause
+        exit /b 1
+    )
+    if defined PYTHONPATH (set "PYTHONPATH=%SCRIPT_DIR%page-packages;!PYTHONPATH!") else set "PYTHONPATH=%SCRIPT_DIR%page-packages"
+    REM Flux mode: the Studio's server asks the engine for it ^(pipeline-manager.ts^); here the launcher does.
+    if /i "!HW_MODE!"=="stream" if not defined ACESTEP_SMALL_GPU_STREAM set "ACESTEP_SMALL_GPU_STREAM=1"
 
     echo.
     echo ========================================

@@ -665,15 +665,16 @@ fi
 # PyTorch : ils sont volontairement absents de cette liste.
 # transformers 5.24 et huggingface-hub 1.x (2026-12-21) : memes chansons, au bit
 # pres, qu'avec transformers 4.57.6 et huggingface-hub 0.36.2 (RTX 5060, Linux et
-# Windows). gradio==6.2.0 garde huggingface-hub sous 2.0, donc transformers sous
-# 5.27. diffusers s'installe maintenant avec le reste : il exigeait un hub 1.x,
+# Windows). Gradio n'est plus installe ici : le Studio n'en a pas besoin, et la page
+# du moteur l'installe a part, a la demande (gradio-page.py). python-multipart, qu'il
+# apportait, sert aux formulaires des routes du moteur. diffusers s'installe maintenant avec le reste : il exigeait un hub 1.x,
 # incompatible avec transformers 4.57, et passait a part en --no-deps.
 # peft < 1.0 : PEFT 1.0 n'a pas ete essaye avec les LoRA du Studio.
 # opentelemetry-api < 1.46 : FastAPI 0.165 appelle get_logger avec des arguments
 # positionnels, que opentelemetry-api 1.46.0 (2026-12-04) n'accepte plus. Sans
 # cette borne, chaque requete au moteur echoue (TypeError: get_logger() takes
 # 1 positional argument...). Voir TROUBLESHOOTING.md, section 65.
-uv pip install "transformers>=5.24.1,<5.25" "huggingface-hub>=1.33,<2.0" "diffusers==0.43.0" gradio==6.2.0 matplotlib \
+uv pip install "transformers>=5.24.1,<5.25" "huggingface-hub>=1.33,<2.0" "diffusers==0.43.0" python-multipart matplotlib \
     scipy soundfile loguru einops accelerate fastapi "opentelemetry-api<1.46" diskcache "uvicorn[standard]" \
     numba vector-quantize-pytorch "torchao>=0.17.0,<0.18.0" toml "peft>=0.18.0,<1.0" modelscope \
     tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors \

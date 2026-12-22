@@ -66,13 +66,13 @@ class ConstraintsFileTests(unittest.TestCase):
 
     def test_the_pins_keep_the_bounds_the_installers_set(self):
         # transformers 5.24 with huggingface-hub 1.x, checked on an RTX 5060 under Linux and Windows (same songs, bit
-        # for bit, as 4.57.6 / hub 0.36.2). gradio 6.2.0 keeps the hub under 2.0, and so transformers under 5.27.
+        # for bit, as 4.57.6 / hub 0.36.2).
         pins = _pins()
         self.assertTrue(pins["transformers"].startswith("5.24."))
         self.assertTrue(pins["huggingface-hub"].startswith("1."))
         self.assertTrue(pins["peft"].startswith("0."))
         self.assertTrue(pins["torchao"].startswith("0.17."))
-        self.assertEqual(pins["gradio"], "6.2.0")
+        self.assertNotIn("gradio", pins)  # page-requirements.txt
         self.assertEqual(pins["diffusers"], "0.43.0")
         major, minor = (int(x) for x in pins["opentelemetry-api"].split(".")[:2])
         self.assertLess((major, minor), (1, 46))

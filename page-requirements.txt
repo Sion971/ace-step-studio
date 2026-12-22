@@ -1,0 +1,18 @@
+# What the engine's own Gradio page needs on top of the Studio's .venv (run.sh / run.bat --gradio-only).
+#
+# The Studio does not use Gradio, so the installers leave it out. gradio-page.py puts these packages in page-packages/ the
+# first time the page is asked for, with --no-deps: everything else (PyTorch, transformers, FastAPI...) is the Studio's.
+# page-packages/ comes first on the page's PYTHONPATH: a package the page needs older than the Studio goes here too.
+aiofiles==24.1.0
+brotli==1.2.0
+ffmpy==1.0.0
+gradio==6.2.0
+gradio-client==2.0.2
+groovy==0.1.2
+orjson==3.13.0
+pandas==2.3.3
+pydub==0.25.1
+pytz==2026.5
+safehttpx==0.1.7
+semantic-version==2.10.0
+tzdata==2026.5

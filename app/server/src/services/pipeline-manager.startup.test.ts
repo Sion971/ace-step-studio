@@ -66,6 +66,23 @@ describe('pipelineManager start-up delay', () => {
     expect(withPage).toContain('--enable-api');
   });
 
+  it('gives the page its own packages, and never to the engine alone', async () => {
+    // Gradio is installed apart (gradio-page.py): page-packages goes before the engine's .venv, for the page only.
+    const packages = path.join(root, 'page-packages');
+    const pythonPath = async () => {
+      await load(fakeEngine());
+      return manager.engineSpawnOptions(path.join(root, 'ACE-Step-1.5')).env.PYTHONPATH;
+    };
+    delete process.env.PYTHONPATH;
+    mkdirSync(packages);
+    delete process.env.ENGINE_PAGE;
+    expect(await pythonPath()).toBeUndefined();
+    process.env.ENGINE_PAGE = 'true';
+    expect(await pythonPath()).toBe(packages);
+    process.env.PYTHONPATH = '/mine';
+    expect(await pythonPath()).toBe(`${packages}${path.delimiter}/mine`);
+  });
+
   it('still warns when the engine really is too slow to start', async () => {
     await load(fakeEngine());
     const started = manager.start();

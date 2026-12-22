@@ -68,7 +68,7 @@ jobs:
       - name: PyTorch (CPU) and the engine's packages
         run: |
           pip install torch==2.11.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install -c python-constraints.txt "transformers>=5.24.1,<5.25" "huggingface-hub>=1.33,<2.0" "diffusers==0.43.0" gradio==6.2.0 matplotlib \
+          pip install -c python-constraints.txt "transformers>=5.24.1,<5.25" "huggingface-hub>=1.33,<2.0" "diffusers==0.43.0" python-multipart matplotlib \
             scipy soundfile loguru einops accelerate fastapi "opentelemetry-api<1.46" diskcache "uvicorn[standard]" \
             numba vector-quantize-pytorch "torchao>=0.17.0,<0.18.0" toml "peft>=0.18.0,<1.0" modelscope \
             tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors \
@@ -76,13 +76,21 @@ jobs:
           pip install -e ACE-Step-1.5/ --no-deps
           python patch-pytorch-wavelets.py
           python -c "import torch; print('torch', torch.__version__); assert torch.__version__.startswith('2.11.0'), 'torch was replaced'"
+      # The installers leave Gradio out (the Studio does not use it): the engine must load without it.
+      - name: The engine without Gradio
+        working-directory: ACE-Step-1.5
+        run: python -c "import importlib.util as u; assert u.find_spec('gradio') is None; import acestep.acestep_v15_pipeline, acestep.api_server"
+      # Then the engine's own page, added as run.sh --gradio-only does, for its tests.
+      - name: Gradio, for the tests of the engine's page
+        run: pip install --no-deps --target page-packages -r page-requirements.txt
       # pytest also runs the unittest classes; the MLX tests skip themselves off Apple Silicon.
       - name: Installer helper tests
-        run: python -m pytest -q -p no:cacheprovider patch_resampy_test.py app/server/scripts/basic_pitch_convert_test.py app/server/scripts/demucs_separate_test.py audio_tools_install_test.py check_flash_attn_test.py hardware_mode_test.py merge_dit_test.py python_constraints_test.py write_hardware_profile_test.py
+        run: python -m pytest -q -p no:cacheprovider patch_resampy_test.py app/server/scripts/basic_pitch_convert_test.py app/server/scripts/demucs_separate_test.py audio_tools_install_test.py check_flash_attn_test.py gradio_page_test.py hardware_mode_test.py merge_dit_test.py python_constraints_test.py write_hardware_profile_test.py
       - name: Engine tests
         working-directory: ACE-Step-1.5
         env:
           CUDA_VISIBLE_DEVICES: ""
+          PYTHONPATH: ${{ github.workspace }}/page-packages
         run: python -m pytest -q -p no:cacheprovider -o python_files="*_test.py test_*.py" acestep
 
   studio-e2e:

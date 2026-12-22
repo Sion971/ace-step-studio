@@ -17,7 +17,7 @@ MODULES = {
         ("torch", False), ("torchaudio", False), ("regex", False), ("numba", False),
         ("soundfile", False), ("safetensors", False), ("tokenizers", False),
         ("transformers", False), ("peft", False), ("lightning", False),
-        ("scipy", False), ("diffusers", False), ("gradio", False), ("flash_attn", True),
+        ("scipy", False), ("diffusers", False), ("flash_attn", True),
     ],
     # Outils audio du moteur (audio-tools-requirements.txt) : Demucs et basic-pitch, avec leurs fichiers natifs.
     # Leur installation est facultative : seul un refus de Smart App Control fait attendre (voir TOLERANT).

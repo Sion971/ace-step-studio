@@ -82,7 +82,8 @@ Generations, reloads, analyses, labelling and preprocessing run one at a time (`
 started with `--no-page` (`studio_api/server.py`): the routes alone, Gradio is not even imported. What
 the routes do is not in the page's code: `studio_api/song.py` (generation), `reload.py` (models), `analysis.py` and
 `training/dataset_actions.py` (datasets). These must not import gradio (`studio_api/no_gradio_test.py`); the page's handlers call them.
-`ENGINE_PAGE=true` builds the page too, on the same port; `run.sh --gradio-only` runs it alone. A training is a separate process
+`ENGINE_PAGE=true` builds the page too, on the same port; `run.sh --gradio-only` runs it alone. Gradio is not in the `.venv`:
+`gradio-page.py` puts `page-requirements.txt` in `page-packages/` when the page is asked for, first on its `PYTHONPATH`. A training is a separate process
 (`services/training-runner.ts`), the engine being stopped meanwhile.
 
 ## Model Switching
@@ -182,7 +183,7 @@ When a change to the engine breaks a test, decide which is right: the test descr
 | `DEFAULT_MODEL` | `marcorez8/acestep-v15-xl-turbo-bf16` | DiT model to load on startup |
 | `PORT` | `3001` | Express server port |
 | `ACESTEP_PORT` | `8001` | Engine port |
-| `ENGINE_PAGE` | `false` | Set `true` to also build the engine's own Gradio page (http://127.0.0.1:8001) |
+| `ENGINE_PAGE` | `false` | Set `true` to also build the engine's own Gradio page (http://127.0.0.1:8001); needs `page-packages/`, made by `gradio-page.py` |
 | `PYTORCH_CUDA_ALLOC_CONF` | `expandable_segments:True` | VRAM fragmentation mitigation |
 
 ## Development

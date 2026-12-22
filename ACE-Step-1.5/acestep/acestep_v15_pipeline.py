@@ -3,6 +3,7 @@ ACE-Step V1.5 Pipeline
 Handler wrapper connecting model and UI
 """
 
+import importlib.util
 import os
 import sys
 
@@ -430,6 +431,10 @@ def main():
     args = parser.parse_args()
     if args.no_page:
         args.enable_api = True
+    elif importlib.util.find_spec("gradio") is None:
+        # Said before the models are loaded, which takes a minute.
+        sys.exit("The engine's page needs Gradio, which the Studio does not install: start it with run.sh --gradio-only "
+                 "(run.bat on Windows), which offers to add it.")
 
     # Enable API requires init_service
     if args.enable_api:

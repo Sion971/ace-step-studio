@@ -346,7 +346,7 @@ Models download automatically on first run (~5GB).
 | Flag | Effect |
 |------|--------|
 | `--no-lm` | Skip the local 5Hz LM (0.6B) — frees ~1GB VRAM, good for LoRA training |
-| `--gradio-only` | ACE-Step's own Gradio UI only (port 8001), no Express/React frontend. The Studio itself no longer builds this page |
+| `--gradio-only` | ACE-Step's own Gradio UI only (port 8001), no Express/React frontend. The Studio does not need it, so Gradio is not installed: the first use offers to add it (110 MB, in `page-packages/`) |
 | `--no-browser` | Don't auto-open a browser tab |
 | `--port <n>` | Web server port (default 3001) |
 | `--mode <normal\|flux>` | NVIDIA card of 4 to 8 GB (RTX 20-series and newer): choose the normal or the stream mode; the choice is saved |
