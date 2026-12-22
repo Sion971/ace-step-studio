@@ -1,7 +1,7 @@
 """The engine's routes on their own, without the Gradio page (``--no-page``, how the Studio starts the engine).
 
 The page was the server: it was built and launched first, then the routes were added to it. Here they are served by a plain
-FastAPI application. The page's Python code stays in use: the routes call its handlers.
+FastAPI application, and Gradio is not loaded (``no_gradio_test.py``).
 """
 import sys
 import threading

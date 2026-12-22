@@ -65,7 +65,6 @@ try:
     from .handler import AceStepHandler
     from .llm_inference import LLMHandler
     from .dataset_handler import DatasetHandler
-    from .ui.gradio import create_gradio_interface
     from acestep.ui.gradio.i18n import get_i18n, available_languages_info
     from .gpu_config import (
         get_gpu_config,
@@ -87,7 +86,6 @@ except ImportError:
     from acestep.handler import AceStepHandler
     from acestep.llm_inference import LLMHandler
     from acestep.dataset_handler import DatasetHandler
-    from acestep.ui.gradio import create_gradio_interface
     from acestep.ui.gradio.i18n import get_i18n, available_languages_info
     from acestep.gpu_config import (
         get_gpu_config,
@@ -119,6 +117,9 @@ def create_demo(init_params=None, language="en"):
     Returns:
         Gradio Blocks instance
     """
+    # Here and not at the top: the Studio starts the engine without the page (--no-page), and Gradio is not loaded then.
+    from acestep.ui.gradio import create_gradio_interface
+
     # Use pre-initialized handlers if available, otherwise create new ones
     if (
         init_params

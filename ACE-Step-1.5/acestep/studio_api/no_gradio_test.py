@@ -1,4 +1,4 @@
-"""What the Studio asks of the engine runs without Gradio: each script runs in a process where importing it is an error."""
+"""The engine starts and does all the Studio asks without Gradio: each script runs in a process where importing it is an error."""
 import subprocess
 import sys
 import unittest
@@ -54,12 +54,35 @@ with tempfile.TemporaryDirectory() as d:
 print("DONE", ["Loaded dataset" in said[0], "Updated" in said[1], "saved" in said[2], said[3], said[4], "No .pt" in said[5]])
 """
 
+START = """
+from unittest import mock
+from fastapi.testclient import TestClient
+from acestep.acestep_v15_pipeline_test import PipelineStartupBackendTests
+from acestep.studio_api import server
+from acestep.studio_api.service_test import FakeDit, FakeLm
+def serve(dit, llm, host, port, **kw):
+    print("DONE", TestClient(server.create_app(FakeDit(), FakeLm())).get("/health").json()["data"]["status"])
+with mock.patch.object(server, "serve", serve):
+    PipelineStartupBackendTests()._run_main(["acestep", "--no-page", "--init_llm", "true", "--config_path", "acestep-v15-turbo"])
+"""
+
+API_SERVER = """
+import acestep.api_server
+print("DONE True")
+"""
+
 
 class NoGradioTests(unittest.TestCase):
     def run_script(self, script):
         done = subprocess.run([sys.executable, "-c", 'import sys\nsys.modules["gradio"] = None\n' + script], cwd=ENGINE,
                               capture_output=True, text=True, timeout=300)
         return next((line for line in done.stdout.splitlines() if line.startswith("DONE")), done.stderr[-2000:])
+
+    def test_the_start_without_the_page(self):
+        self.assertEqual(self.run_script(START), "DONE ok")
+
+    def test_the_engine_s_own_api_server(self):
+        self.assertEqual(self.run_script(API_SERVER), "DONE True")
 
     def test_a_model_reload(self):
         self.assertEqual(self.run_script(RELOAD), "DONE True")
