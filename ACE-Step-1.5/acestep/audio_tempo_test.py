@@ -6,6 +6,8 @@ from unittest.mock import patch
 
 import numpy as np
 import soundfile as sf
+import torch
+from scipy import signal
 
 from acestep import audio_tempo
 from acestep.audio_tempo import Tempo, bpm_of, choose_bpm, measure, measure_file
@@ -52,6 +54,24 @@ class MeasureTests(unittest.TestCase):
             sf.write(path, np.stack([drums(100)] * 2, axis=1), RATE)
             self.assertAlmostEqual(measure_file(str(path)).bpm, 100, delta=1)
             self.assertIsNone(measure_file(str(Path(folder) / "missing.wav")))
+
+    def test_needs_neither_torchcodec_nor_ffmpeg(self):
+        """As on a computer without them (GitHub's, or Windows without ffmpeg): soundfile reads the usual formats."""
+        with tempfile.TemporaryDirectory() as folder, patch(
+                "acestep.training.dataset_builder_modules.preprocess_audio.load_audio_stereo",
+                side_effect=RuntimeError("Could not decode")):
+            for name in ("song.wav", "song.flac", "song.mp3"):
+                with self.subTest(name=name):
+                    path = Path(folder) / name
+                    sf.write(path, np.stack([signal.resample_poly(drums(100), 320, 147)] * 2, axis=1), 48000)
+                    self.assertAlmostEqual(measure_file(str(path)).bpm, 100, delta=1)
+
+    def test_the_other_reader_takes_what_soundfile_cannot(self):
+        with patch("soundfile.read", side_effect=RuntimeError("Format not recognised")), patch(
+                "acestep.training.dataset_builder_modules.preprocess_audio.load_audio_stereo",
+                return_value=(torch.from_numpy(np.stack([drums(100)] * 2)), RATE)) as other:
+            self.assertAlmostEqual(measure_file("/song.m4a").bpm, 100, delta=1)
+        other.assert_called_once()
 
 
 class ChoiceTests(unittest.TestCase):

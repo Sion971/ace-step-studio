@@ -4,9 +4,11 @@ The language model gives a tempo when it describes a song, but it is a guess: 30
 described at 76, 199 for a gentle ballad. Here the tempo is read from the sound: the attacks (sudden rises of level) in the
 bass, the middle and the treble, and the interval at which they come back.
 """
+import math
 from typing import Any, NamedTuple, Optional
 
 import numpy as np
+import soundfile as sf
 from loguru import logger
 from scipy import signal
 
@@ -98,13 +100,25 @@ def measure(mono: np.ndarray) -> Optional[Tempo]:
     return Tempo(_sharpen(attacks, float(SEARCHED[best])), float(pulse[best]))
 
 
+def _read_mono(path: str) -> np.ndarray:
+    """The start of an audio file, mono at ``RATE``. soundfile reads wav, flac, ogg and mp3 with nothing else installed;
+    the engine's reader (torchcodec or ffmpeg) takes the others."""
+    try:
+        with sf.SoundFile(path) as file:
+            rate = file.samplerate
+        audio, rate = sf.read(path, frames=MAX_SECONDS * rate, dtype="float32", always_2d=True)
+        common = math.gcd(rate, RATE)
+        return signal.resample_poly(audio.mean(1), RATE // common, rate // common)
+    except Exception:
+        from acestep.training.dataset_builder_modules.preprocess_audio import load_audio_stereo
+
+        return load_audio_stereo(path, RATE, MAX_SECONDS)[0].mean(0).cpu().numpy()
+
+
 def measure_file(path: str) -> Optional[Tempo]:
     """The tempo of an audio file; None when it cannot be read or has no steady pulse."""
     try:
-        from acestep.training.dataset_builder_modules.preprocess_audio import load_audio_stereo
-
-        audio, _ = load_audio_stereo(path, RATE, MAX_SECONDS)
-        return measure(audio.mean(0).cpu().numpy())
+        return measure(_read_mono(path))
     except Exception as exc:
         logger.warning(f"[tempo] not measured, {path}: {exc}")
         return None
