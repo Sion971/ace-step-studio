@@ -8,12 +8,16 @@
 // keeps the Studio alive even if the tab is closed meanwhile.
 import { Router, Request, Response } from 'express';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { config } from '../config/index.js';
 import { db } from '../db/pool.js';
 import { writeLibraryBackup } from '../services/library-backup.js';
 import { PROJECTS_DIR } from './studio-projects.js';
+
+// The server's own package.json, two folders up from src/routes as from dist/routes.
+const STUDIO_VERSION: string = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf-8')).version;
 
 const TICKET_TTL_MS = 60_000;
 
@@ -51,7 +55,7 @@ export function createBackupRouter(options: BackupRouterOptions = {}): Router {
     try {
       await writeLibraryBackup({
         db,
-        version: process.env.npm_package_version || '2.0.0',
+        version: STUDIO_VERSION,
         dbPath: config.database.path,
         audioDir: config.storage.audioDir,
         projectsDir: PROJECTS_DIR,

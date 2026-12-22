@@ -239,7 +239,7 @@ export const zh = {
     settings: '设置',
 
     // Username Modal
-    welcomeTitle: '欢迎使用 ACE-Step UI',
+    welcomeTitle: '欢迎使用 ACE-Step Studio',
     welcomeSubtitle: '输入您的名字开始创作 AI 音乐',
     yourName: '您的名字',
     enterYourName: '请输入您的名字',
@@ -354,7 +354,7 @@ export const zh = {
     failedToDeleteSong: '删除歌曲失败',
 
     // Sidebar
-    aceStepUI: 'ACE-Step UI',
+    aceStepUI: 'ACE-Step Studio',
     collapseSidebar: '收起侧边栏',
     expandSidebar: '展开侧边栏',
     monitoring: '监控',
@@ -881,7 +881,7 @@ export const zh = {
     shareViaEmail: '通过邮件分享',
     copyLink: '复制链接',
     emailSubject: '来听听这首AI歌曲',
-    emailBody: '嘿！\n\n我创作了这首AI生成的歌曲，觉得你会喜欢：\n\n《{title}》- {creator}\n{style}\n\n点击收听：{url}\n\n使用 ACE-Step UI 制作 - 免费开源的本地AI音乐生成工具！',
+    emailBody: '嘿！\n\n我创作了这首AI生成的歌曲，觉得你会喜欢：\n\n《{title}》- {creator}\n{style}\n\n点击收听：{url}\n\n使用 ACE-Step Studio 制作 - 免费开源的本地AI音乐生成工具！',
 
     // Reference Modal
     referenceModalTitle: '参考音频',

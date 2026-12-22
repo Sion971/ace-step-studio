@@ -246,7 +246,7 @@ export const fr = {
     settings: 'Paramètres',
 
     // Username Modal
-    welcomeTitle: 'Bienvenue sur ACE-Step UI',
+    welcomeTitle: 'Bienvenue sur ACE-Step Studio',
     welcomeSubtitle: 'Entrez votre nom pour commencer à créer de la musique par IA',
     yourName: 'Votre nom',
     enterYourName: 'Saisissez votre nom',
@@ -367,7 +367,7 @@ export const fr = {
     failedToDeleteSong: 'Échec de la suppression de la chanson',
 
     // Sidebar
-    aceStepUI: 'ACE-Step UI',
+    aceStepUI: 'ACE-Step Studio',
     collapseSidebar: 'Réduire la barre latérale',
     expandSidebar: 'Agrandir la barre latérale',
     monitoring: 'Surveillance',
@@ -918,7 +918,7 @@ export const fr = {
     shareViaEmail: 'Partager par e-mail',
     copyLink: 'Copier le lien',
     emailSubject: 'Découvre cette chanson générée par IA',
-    emailBody: 'Salut !\n\nJ’ai créé cette chanson grâce à l’IA et je pensais qu’elle te plairait :\n\n"{title}" par {creator}\n{style}\n\nÉcoute ici : {url}\n\nRéalisé avec ACE-Step UI - générateur de musique IA local gratuit et open-source !',
+    emailBody: 'Salut !\n\nJ’ai créé cette chanson grâce à l’IA et je pensais qu’elle te plairait :\n\n"{title}" par {creator}\n{style}\n\nÉcoute ici : {url}\n\nRéalisé avec ACE-Step Studio - générateur de musique IA local gratuit et open-source !',
 
     // Reference Modal
     referenceModalTitle: 'Référence',

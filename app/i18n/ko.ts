@@ -239,7 +239,7 @@ export const ko = {
     settings: '설정',
 
     // Username Modal
-    welcomeTitle: 'ACE-Step UI에 오신 것을 환영합니다',
+    welcomeTitle: 'ACE-Step Studio에 오신 것을 환영합니다',
     welcomeSubtitle: 'AI 음악 제작을 시작하려면 이름을 입력하세요',
     yourName: '이름',
     enterYourName: '이름 입력',
@@ -354,7 +354,7 @@ export const ko = {
     failedToDeleteSong: '곡 삭제에 실패했습니다',
 
     // Sidebar
-    aceStepUI: 'ACE-Step UI',
+    aceStepUI: 'ACE-Step Studio',
     collapseSidebar: '사이드바 접기',
     expandSidebar: '사이드바 펼치기',
     monitoring: '모니터링',
@@ -881,7 +881,7 @@ export const ko = {
     shareViaEmail: '이메일로 공유',
     copyLink: '링크 복사',
     emailSubject: '이 AI 곡을 들어보세요',
-    emailBody: '안녕하세요!\n\n제가 만든 이 AI 생성 곡을 들어보세요. 마음에 드실 거예요:\n\n"{title}" - {creator}\n{style}\n\n여기서 들으세요: {url}\n\nACE-Step UI로 제작 - 무료 오픈 소스 로컬 AI 음악 생성!',
+    emailBody: '안녕하세요!\n\n제가 만든 이 AI 생성 곡을 들어보세요. 마음에 드실 거예요:\n\n"{title}" - {creator}\n{style}\n\n여기서 들으세요: {url}\n\nACE-Step Studio로 제작 - 무료 오픈 소스 로컬 AI 음악 생성!',
 
     // Reference Modal
     referenceModalTitle: '참조 음악',

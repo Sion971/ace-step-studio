@@ -238,7 +238,7 @@ export const en = {
     settings: 'Settings',
 
     // Username Modal
-    welcomeTitle: 'Welcome to ACE-Step UI',
+    welcomeTitle: 'Welcome to ACE-Step Studio',
     welcomeSubtitle: 'Enter your name to get started creating AI music',
     yourName: 'Your Name',
     enterYourName: 'Enter your name',
@@ -357,7 +357,7 @@ export const en = {
     failedToDeleteSong: 'Failed to delete song',
 
     // Sidebar
-    aceStepUI: 'ACE-Step UI',
+    aceStepUI: 'ACE-Step Studio',
     collapseSidebar: 'Collapse Sidebar',
     expandSidebar: 'Expand Sidebar',
     monitoring: 'Monitoring',
@@ -889,7 +889,7 @@ export const en = {
     shareViaEmail: 'Share via Email',
     copyLink: 'Copy Link',
     emailSubject: 'Check out this AI song',
-    emailBody: 'Hey!\n\nI created this AI-generated song and thought you\'d love it:\n\n"{title}" by {creator}\n{style}\n\nListen here: {url}\n\nMade with ACE-Step UI - free and open source local AI music generation!',
+    emailBody: 'Hey!\n\nI created this AI-generated song and thought you\'d love it:\n\n"{title}" by {creator}\n{style}\n\nListen here: {url}\n\nMade with ACE-Step Studio - free and open source local AI music generation!',
 
     // Reference Modal
     referenceModalTitle: 'Reference',

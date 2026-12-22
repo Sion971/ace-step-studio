@@ -302,7 +302,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <AnimatedLogo size={40} loop={isGenerating} replayOnHover className="block w-full h-full" />
           </div>
           {isOpen && (
-            <span className="text-sm font-bold text-zinc-900 dark:text-white whitespace-nowrap">ACE Step 1.5 XL</span>
+            <span className="text-sm font-bold text-zinc-900 dark:text-white whitespace-nowrap">ACE-Step Studio</span>
           )}
         </div>
         {/* Collapse/Expand Button */}
