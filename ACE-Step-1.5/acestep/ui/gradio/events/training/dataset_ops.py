@@ -268,11 +268,7 @@ def save_dataset(
     if not save_path.lower().endswith(".json"):
         save_path = save_path + ".json"
 
-    labeled_count = builder_state.get_labeled_count()
-    if labeled_count == 0:
-        return (
-            "⚠️ Warning: No samples have been labeled. Consider auto-labeling first.\nSaving anyway...",
-            gr.update(value=save_path),
-        )
-
-    return builder_state.save_dataset(save_path, dataset_name), gr.update(value=save_path)
+    status = builder_state.save_dataset(save_path, dataset_name)
+    if builder_state.get_labeled_count() == 0:
+        status += "\n⚠️ Warning: No samples have been labeled. Consider auto-labeling first."
+    return status, gr.update(value=save_path)

@@ -43,7 +43,7 @@ ace-step-studio/
         ├── src/services/
         │   ├── pipeline-manager.ts  # Spawns/monitors/restarts Python process
         │   ├── acestep.ts           # Gradio client, job queue, generation logic
-        │   ├── gradio-client.ts     # Gradio connection management
+        │   ├── engine-task.ts        # Tasks of the engine (JSON routes)
         │   └── storage/             # Local file storage
         └── src/db/            # SQLite migrations + connection pool
 ```
@@ -75,10 +75,12 @@ The server calls the engine through its own JSON routes (`ACE-Step-1.5/acestep/s
 | `GET` / `POST /v1/studio/service` | the settings in use / reload the models with some of them changed (task) | `services/engine-service.ts` |
 | `POST /v1/studio/lora/{load,unload,scale,enabled}` | the LoRA; the answer is the engine's own sentence | `services/engine-service.ts` |
 | `POST /v1/studio/analyze` | audio analysis (task) | `services/engine-service.ts` |
+| `/v1/studio/dataset/...` | the training dataset, held by the engine: load, samples, edit, settings, save, tensors, label (task), preprocess (task) | `services/engine-dataset.ts` |
 | `GET /v1/studio/tasks/<id>` | where a task stands | `services/engine-task.ts` |
 
-Generations, reloads and analyses run one at a time (`tasks.engine_lock`). Only the datasets and the training
-(`routes/training.ts`) still go through the Gradio page (`services/gradio-client.ts`).
+Generations, reloads, analyses, labelling and preprocessing run one at a time (`tasks.engine_lock`). Nothing in the server
+calls the Gradio page any more; the engine still builds it at start. A training is a separate process
+(`services/training-runner.ts`), the engine being stopped meanwhile.
 
 ## Model Switching
 

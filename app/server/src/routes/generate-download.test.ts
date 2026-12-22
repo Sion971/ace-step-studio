@@ -14,7 +14,6 @@ vi.mock('../db/pool.js', () => ({ pool: {} }));
 vi.mock('../db/sqlite.js', () => ({ generateUUID: () => 'id' }));
 vi.mock('../config/index.js', () => ({ config: { acestep: { apiUrl: 'http://127.0.0.1:9' }, storage: {} } }));
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: unknown, next: () => void) => next() }));
-vi.mock('../services/gradio-client.js', () => ({ getGradioClient: vi.fn() }));
 vi.mock('../services/acestep.js', () => ({
   generateMusicViaAPI: vi.fn(), getJobStatus: vi.fn(), getAudioStream: vi.fn(), discoverEndpoints: vi.fn(), checkSpaceHealth: vi.fn(), cleanupJob: vi.fn(),
   cancelJob: vi.fn(), cancelAllJobs: vi.fn(), getJobRawResponse: vi.fn(), downloadAudioToBuffer: vi.fn(), resolvePythonPath: vi.fn(() => 'python'),

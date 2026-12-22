@@ -1009,7 +1009,7 @@ export const trainingApi = {
     audioDir: string;
   }> => api('/api/training/scan-directory', { method: 'POST', body: params, token }),
 
-  // Auto-label dataset samples (requires model loaded in Gradio)
+  // Auto-label dataset samples (requires the engine's models)
   autoLabel: (params: {
     skipMetas?: boolean;
     formatLyrics?: boolean;
@@ -1108,8 +1108,6 @@ export const trainingApi = {
   }, token: string): Promise<{ status: string }> =>
     api('/api/training/export', { method: 'POST', body: params, token }),
 
-  importDataset: (datasetType: string, token: string): Promise<{ status: string }> =>
-    api('/api/training/import-dataset', { method: 'POST', body: { datasetType }, token }),
 };
 
 

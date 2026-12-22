@@ -1157,7 +1157,7 @@ let activeChunkedFfn: number = 2;
 let activePinnedMemory: boolean = false;
 
 // Reset model state when pipeline restarts after crash
-// Only reset variables — do NOT call resetGradioClient or switch-model here,
+// Only reset variables — do NOT call switch-model here,
 // Gradio isn't ready yet. The next health poll will reconnect automatically.
 import('../services/pipeline-manager.js').then(({ pipelineManager }) => {
   pipelineManager.onRestart(() => {
@@ -1190,7 +1190,6 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
   // The VAE goes with every switch: the requested one, or the one kept, so a DiT, LM or LoRA switch never puts it back.
   const wantedVae = vae ?? readVaeChoice();
 
-  const { resetGradioClient } = await import('../services/gradio-client.js');
   const { reloadEngine } = await import('../services/engine-service.js');
   const { pipelineManager } = await import('../services/pipeline-manager.js');
 
@@ -1248,9 +1247,6 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
       console.log(`[Model] INT8 quantization on again: ${model} does not fit this card without it`);
     }
     if (vae) saveVaeChoice(vae);
-
-    // Reset Gradio client to reconnect with new model state
-    resetGradioClient();
 
     activeLoadedModel = model;
     if (lmModel) activeLmModel = lmModel;

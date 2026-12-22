@@ -93,7 +93,7 @@ describe('the settings, the LoRA and the analysis', () => {
 describe('the engine page', () => {
   it('is no longer read by component number, nor called for the models, the LoRA or an analysis', async () => {
     const { readFileSync } = await import('node:fs');
-    for (const file of ['./gradio-client.ts', '../routes/lora.ts', '../routes/generate.ts', '../routes/audio-analysis.ts', './acestep.ts']) {
+    for (const file of ['../routes/lora.ts', '../routes/generate.ts', '../routes/audio-analysis.ts', './acestep.ts']) {
       const source = readFileSync(new URL(file, import.meta.url), 'utf-8');
       expect(source, file).not.toMatch(/\.predict\(|\/config`|COMPONENT_ID|handle_file/);
     }

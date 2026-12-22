@@ -3,9 +3,11 @@ import { pipelineManager } from '../services/pipeline-manager.js';
 
 import { Router, Request, Response } from 'express';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
-import { getGradioClient, resetGradioClient } from '../services/gradio-client.js';
+import {
+  applyDatasetSettings, datasetSample, describeTensors, editDatasetSample, labelDataset, loadDataset, preprocessDataset, saveDataset,
+} from '../services/engine-dataset.js';
 import { parseDatasetSettings } from '../services/dataset-settings.js';
-import { gv, dataframeRowCount, gradioErrorMessage, engineDownMessage } from '../services/gradio-value.js';
+import { engineDownMessage, engineErrorMessage } from '../services/engine-error.js';
 import { healDatasetAudioPaths } from '../services/dataset-paths.js';
 import { exportLora, LoraExportError } from '../services/lora-export.js';
 import { recordTrainingStart } from '../services/training-info.js';
@@ -25,12 +27,7 @@ const router = Router();
 
 /** Error text for the browser: a clear sentence when the engine is simply stopped (training), the engine's own text otherwise. */
 function trainingErrorMessage(error: unknown, fallback: string): string {
-  const down = engineDownMessage(error);
-  if (down) {
-    resetGradioClient(); // the cached connection points at the engine that was stopped
-    return down;
-  }
-  return gradioErrorMessage(error, fallback);
+  return engineDownMessage(error) ?? engineErrorMessage(error, fallback);
 }
 
 /** The engine is stopped to free the VRAM while a LoRA trains: bring it back once the run is over. */
@@ -145,7 +142,7 @@ router.post('/build-dataset', authMiddleware, async (req: AuthenticatedRequest, 
       res.status(400).json({ error: 'No audio files found in directory' });
       return;
     }
-    // Build samples in Gradio's exact format
+    // Build samples in the engine's format
     const samples = audioFiles.map(filename => {
       const audioPath = path.join(audioDir, filename);
       const duration = getAudioDuration(audioPath);
@@ -202,44 +199,12 @@ router.post('/build-dataset', authMiddleware, async (req: AuthenticatedRequest, 
     const jsonPath = path.join(config.datasets.dir, `${datasetName}.json`);
     await writeFile(jsonPath, JSON.stringify(dataset, null, 2), 'utf-8');
 
-    // Now load into Gradio state via the existing endpoint
+    // Now load it in the engine, for the preview and the labels
     try {
-      const client = await getGradioClient();
-      const result = await client.predict('/load_existing_dataset_for_preprocess', [jsonPath]);
-      const data = result.data as unknown[];
-
-      res.json({
-        status: gv(data[0]),
-        dataframe: gv(data[1]),
-        sampleCount: samples.length,
-        sample: {
-          index: gv(data[2]),
-          audio: gv(data[3]),
-          filename: gv(data[4]),
-          caption: gv(data[5]),
-          genre: gv(data[6]),
-          promptOverride: gv(data[7]),
-          lyrics: gv(data[8]),
-          bpm: gv(data[9]),
-          key: gv(data[10]),
-          timeSignature: gv(data[11]),
-          duration: gv(data[12]),
-          language: gv(data[13]),
-          instrumental: gv(data[14]),
-          rawLyrics: gv(data[15]),
-        },
-        settings: {
-          datasetName: gv(data[16]),
-          customTag: gv(data[17]),
-          tagPosition: gv(data[18]),
-          allInstrumental: gv(data[19]),
-          genreRatio: gv(data[20]),
-        },
-        datasetPath: jsonPath,
-      });
-    } catch (gradioError) {
-      // Gradio may not be running — still return dataset info
-      console.warn('[Training] Gradio load failed, returning dataset JSON only:', gradioError);
+      res.json({ ...(await loadDataset(jsonPath)), sampleCount: samples.length, datasetPath: jsonPath });
+    } catch (engineError) {
+      // The engine may not be running — still return dataset info
+      console.warn('[Training] The engine did not load the dataset, returning the file only:', engineError);
       res.json({
         status: `Dataset saved (${samples.length} samples). The engine is not running (it is stopped while a LoRA trains), so there is no preview.`,
         dataframe: null,
@@ -324,7 +289,7 @@ router.get('/audio', (req, _res, next) => {
   }
 });
 
-// POST /api/training/preprocess — Convertit le dataset en tenseurs via le moteur (Gradio)
+// POST /api/training/preprocess — Convertit le dataset en tenseurs via le moteur
 router.post('/preprocess', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { datasetPath, outputDir } = req.body;
@@ -347,20 +312,10 @@ router.post('/preprocess', authMiddleware, async (req: AuthenticatedRequest, res
       : path.join(config.datasets.dir, 'preprocessed_tensors');
     await mkdir(resolvedOutput, { recursive: true });
 
-    // Le pretraitement passe par le moteur deja demarre (session Gradio), comme l'etiquetage et la
-    // sauvegarde : pas de second python.exe (Smart App Control pouvait le refuser : "spawn UNKNOWN"),
-    // pas de second modele en memoire sur une carte de 8 Go. Le dataset est recharge dans la session
-    // pour que son etat existe meme apres un redemarrage du serveur.
-    const client = await getGradioClient();
-    const loaded = await client.predict('/load_existing_dataset_for_preprocess', [datasetPath]);
-    const loadStatus = String(gv((loaded.data as unknown[])[0]) ?? '');
-    if (loadStatus.startsWith('\u274c')) {
-      res.status(500).json({ error: `Preprocessing failed: ${loadStatus}` });
-      return;
-    }
-    const mode = req.body.mode === 'LoKr' ? 'LoKr' : 'LoRA';
-    const result = await client.predict('/preprocess_dataset', [resolvedOutput, mode]);
-    const message = String(gv((result.data as unknown[])[0]) ?? '');
+    // Le pretraitement passe par le moteur deja demarre, comme l'etiquetage et la sauvegarde : pas de second python.exe
+    // (Smart App Control pouvait le refuser : "spawn UNKNOWN"), pas de second modele en memoire sur une carte de 8 Go.
+    // Le moteur relit le fichier du dataset.
+    const message = await preprocessDataset(datasetPath, resolvedOutput, req.body.mode === 'LoKr' ? 'LoKr' : 'LoRA');
     if (message.startsWith('\u274c')) {
       console.error('[Training] Preprocess failed:', message);
       res.status(500).json({ error: `Preprocessing failed: ${message}` });
@@ -412,7 +367,7 @@ router.post('/scan-directory', authMiddleware, async (req: AuthenticatedRequest,
       return;
     }
 
-    // Build table data matching Gradio's format: [#, Filename, Duration, Lyrics, Labeled, BPM, Key, Caption]
+    // Build table data matching the engine's table: [#, Filename, Duration, Lyrics, Labeled, BPM, Key, Caption]
     const tableHeaders = ['#', 'Filename', 'Duration', 'Lyrics', 'Labeled', 'BPM', 'Key', 'Caption'];
     const tableData = audioFiles.map((filename, i) => {
       const audioPath = path.join(resolvedDir, filename);
@@ -447,10 +402,7 @@ router.post('/scan-directory', authMiddleware, async (req: AuthenticatedRequest,
 });
 
 // POST /api/training/auto-label — Auto-label dataset samples
-// NOTE: Auto-labeling requires the DIT model + LLM to be loaded in Gradio.
-// This endpoint attempts to call the Gradio handler. If the Gradio app does not
-// expose auto_label_all as a named API, this will fail and the user should use
-// the Gradio UI directly.
+// (the engine needs its models, the language model included; it says so in the status otherwise)
 router.post('/auto-label', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const {
@@ -460,28 +412,8 @@ router.post('/auto-label', authMiddleware, async (req: AuthenticatedRequest, res
       onlyUnlabeled = false,
     } = req.body;
 
-    // auto_label_all is a lambda-wrapped handler in Gradio, so it may not be accessible
-    // by name. We try the likely endpoint name; if it fails, return a helpful message.
-    const client = await getGradioClient();
-    try {
-      const result = await client.predict('/auto_label_all', [
-        skipMetas,
-        formatLyrics,
-        transcribeLyrics,
-        onlyUnlabeled,
-      ]);
-      const data = result.data as unknown[];
-      res.json({
-        dataframe: gv(data[0]),
-        status: gv(data[1]),
-      });
-    } catch (gradioError) {
-      // Lambda endpoints aren't named — suggest using Gradio UI
-      res.status(501).json({
-        error: 'Auto-labeling requires the Gradio UI. The model must be initialized and the dataset loaded in the Gradio training tab.',
-        hint: 'Use the Gradio UI at the ACE-Step server URL to auto-label your dataset, then reload it here.',
-      });
-    }
+    const { table, status } = await labelDataset({ skipMetas, formatLyrics, transcribeLyrics, onlyUnlabeled });
+    res.json({ dataframe: table, status });
   } catch (error) {
     console.error('[Training] Auto-label error:', error);
     res.status(500).json({ error: trainingErrorMessage(error, 'Auto-label failed') });
@@ -553,7 +485,7 @@ router.post('/load-dataset', authMiddleware, async (req: AuthenticatedRequest, r
     }
 
     // Dataset copié d'une autre installation ou machine : chemins audio absolus périmés
-    // (Gradio refuserait sinon de servir l'aperçu : InvalidPathError). Corrigés dans le JSON.
+    // (l'aperçu n'aurait pas de lecteur, le prétraitement échouerait). Corrigés dans le JSON.
     const healed = await healDatasetAudioPaths(
       datasetFile,
       { datasetsDir: config.datasets.dir, uploadsDir: config.datasets.uploadsDir, baseDir: aceDir },
@@ -565,41 +497,7 @@ router.post('/load-dataset', authMiddleware, async (req: AuthenticatedRequest, r
       console.warn(`[Training] ${healed.unresolved} fichier(s) audio introuvable(s) dans ${datasetPath}`);
     }
 
-    const client = await getGradioClient();
-    const result = await client.predict('/load_existing_dataset_for_preprocess', [datasetPath]);
-    const data = result.data as unknown[];
-
-    // Returns: [status, dataframe, sampleIdx, audioPreview, filename, caption, genre,
-    //           promptOverride, lyrics, bpm, key, timesig, duration, language, instrumental,
-    //           rawLyrics, datasetName, customTag, tagPosition, allInstrumental, genreRatio]
-    res.json({
-      status: gv(data[0]),
-      dataframe: gv(data[1]),
-      sampleCount: dataframeRowCount(data[1]),
-      sample: {
-        index: gv(data[2]),
-        audio: gv(data[3]),
-        filename: gv(data[4]),
-        caption: gv(data[5]),
-        genre: gv(data[6]),
-        promptOverride: gv(data[7]),
-        lyrics: gv(data[8]),
-        bpm: gv(data[9]),
-        key: gv(data[10]),
-        timeSignature: gv(data[11]),
-        duration: gv(data[12]),
-        language: gv(data[13]),
-        instrumental: gv(data[14]),
-        rawLyrics: gv(data[15]),
-      },
-      settings: {
-        datasetName: gv(data[16]),
-        customTag: gv(data[17]),
-        tagPosition: gv(data[18]),
-        allInstrumental: gv(data[19]),
-        genreRatio: gv(data[20]),
-      },
-    });
+    res.json(await loadDataset(datasetPath));
   } catch (error) {
     console.error('[Training] Load dataset error:', error);
     res.status(500).json({ error: trainingErrorMessage(error, 'Failed to load dataset') });
@@ -610,27 +508,7 @@ router.post('/load-dataset', authMiddleware, async (req: AuthenticatedRequest, r
 router.get('/sample-preview', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const idx = parseInt(req.query.idx as string) || 0;
-
-    const client = await getGradioClient();
-    const result = await client.predict('/get_sample_preview', [idx]);
-    const data = result.data as unknown[];
-
-    // Returns: [audio, filename, caption, genre, promptOverride, lyrics, bpm, key, timesig, duration, language, instrumental, rawLyrics]
-    res.json({
-      audio: gv(data[0]),
-      filename: gv(data[1]),
-      caption: gv(data[2]),
-      genre: gv(data[3]),
-      promptOverride: gv(data[4]),
-      lyrics: gv(data[5]),
-      bpm: gv(data[6]),
-      key: gv(data[7]),
-      timeSignature: gv(data[8]),
-      duration: gv(data[9]),
-      language: gv(data[10]),
-      instrumental: gv(data[11]),
-      rawLyrics: gv(data[12]),
-    });
+    res.json(await datasetSample(idx));
   } catch (error) {
     console.error('[Training] Sample preview error:', error);
     res.status(500).json({ error: trainingErrorMessage(error, 'Failed to get sample preview') });
@@ -642,43 +520,27 @@ router.post('/save-sample', authMiddleware, async (req: AuthenticatedRequest, re
   try {
     const { sampleIdx, caption, genre, promptOverride, lyrics, bpm, key, timeSignature, language, instrumental } = req.body;
 
-    const client = await getGradioClient();
-    const result = await client.predict('/save_sample_edit', [
-      sampleIdx ?? 0,
-      caption ?? '',
-      genre ?? '',
-      promptOverride ?? 'Use Global Ratio',
-      lyrics ?? '',
-      bpm ?? 120,
-      key ?? '',
-      timeSignature ?? '',
-      language ?? 'instrumental',
-      instrumental ?? true,
-    ]);
-    const data = result.data as unknown[];
-
-    // Returns: [dataframe, editStatus]
-    res.json({
-      dataframe: gv(data[0]),
-      status: gv(data[1]),
+    const { table, status } = await editDatasetSample(sampleIdx ?? 0, {
+      caption: caption ?? '',
+      genre: genre ?? '',
+      prompt_override: promptOverride ?? 'Use Global Ratio',
+      lyrics: lyrics ?? '',
+      bpm: bpm ?? 120,
+      key_scale: key ?? '',
+      time_signature: timeSignature ?? '',
+      language: language ?? 'instrumental',
+      instrumental: instrumental ?? true,
     });
+    res.json({ dataframe: table, status });
   } catch (error) {
     console.error('[Training] Save sample error:', error);
     res.status(500).json({ error: trainingErrorMessage(error, 'Failed to save sample edit') });
   }
 });
 
-// POST /api/training/update-settings — Appliquer les réglages du dataset (étiquette
-// d'activation, position, « tout instrumental », ratio de genre) à la session Gradio.
-//
-// Ces réglages vivent dans le builder_state de la session Python. Dans l'interface Gradio
-// d'ACE-Step, update_settings est branché sur l'événement .change de chaque champ, et
-// save_dataset ne reçoit AUCUN réglage : il écrit l'état tel quel. Cette route renvoyait
-// { success: true } sans rien faire (le commentaire d'origine supposait une écriture « via
-// REST » qui n'existe plus) : les réglages n'atteignaient donc jamais le JSON sauvegardé
-// ni le prétraitement.
-// Limites d'ACE-Step : une étiquette vide est ignorée (on ne peut pas effacer une étiquette
-// déjà posée), et sans dataset chargé il n'y a rien à mettre à jour.
+// POST /api/training/update-settings — Appliquer les réglages du dataset (étiquette d'activation, position, « tout
+// instrumental », ratio de genre) au dataset que tient le moteur : save-dataset écrit cet état tel quel.
+// Sans dataset chargé, il n'y a rien à mettre à jour.
 router.post('/update-settings', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const settings = parseDatasetSettings(req.body);
@@ -687,16 +549,7 @@ router.post('/update-settings', authMiddleware, async (req: AuthenticatedRequest
       return;
     }
 
-    // Ordre = signature de update_settings(custom_tag, tag_position, all_instrumental, genre_ratio) ;
-    // le builder_state (gr.State) n'est pas un paramètre d'API.
-    const client = await getGradioClient();
-    await client.predict('/update_settings', [
-      settings.customTag,
-      settings.tagPosition,
-      settings.allInstrumental,
-      settings.genreRatio,
-    ]);
-
+    await applyDatasetSettings(settings);
     res.json({ success: true, applied: settings });
   } catch (error) {
     console.error('[Training] Update settings error:', error);
@@ -710,22 +563,8 @@ router.post('/save-dataset', authMiddleware, async (req: AuthenticatedRequest, r
     const { savePath, datasetName } = req.body;
     const resolvedPath = (savePath ?? `./datasets/${datasetName ?? 'my_lora_dataset'}.json`).trim();
 
-    // Passe par la session Gradio d'Express : c'est elle qui détient le
-    // builder_state avec les étiquettes produites par /auto_label_all.
-    // Une écriture côté Express perdrait ces données, qui n'existent qu'en
-    // mémoire côté Python. L'ancienne version appelait /v1/dataset/save,
-    // endpoint REST qui n'existe pas (d'où le 500: Not Found).
-    const client = await getGradioClient();
-    const result = await client.predict('/save_dataset', [
-      resolvedPath,
-      datasetName ?? 'my_lora_dataset',
-    ]);
-    const data = result.data as unknown[];
-
-    res.json({
-      status: gv(data[0]),
-      path: resolvedPath,
-    });
+    // Le moteur tient le dataset, avec les étiquettes qui n'existent qu'en mémoire : c'est lui qui écrit le fichier.
+    res.json({ status: await saveDataset(resolvedPath, datasetName ?? 'my_lora_dataset'), path: resolvedPath });
   } catch (error) {
     console.error('[Training] Save dataset error:', error);
     res.status(500).json({ error: trainingErrorMessage(error, 'Failed to save dataset') });
@@ -736,14 +575,7 @@ router.post('/save-dataset', authMiddleware, async (req: AuthenticatedRequest, r
 router.post('/load-tensors', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { tensorDir } = req.body;
-
-    const client = await getGradioClient();
-    const result = await client.predict('/load_training_dataset', [
-      tensorDir ?? './datasets/preprocessed_tensors',
-    ]);
-    const data = result.data as unknown[];
-
-    res.json({ status: gv(data[0]) });
+    res.json({ status: await describeTensors(tensorDir ?? './datasets/preprocessed_tensors') });
   } catch (error) {
     console.error('[Training] Load tensors error:', error);
     res.status(500).json({ error: trainingErrorMessage(error, 'Failed to load training dataset') });
@@ -769,7 +601,7 @@ router.post('/start', authMiddleware, async (req: AuthenticatedRequest, res: Res
     const aceStepDir = getAceStepDir();
     const pythonPath = resolvePythonPath(aceStepDir);
 
-    // Libération de la VRAM : le serveur Gradio garde le DiT résident (~6,8 Go).
+    // Libération de la VRAM : le moteur garde le DiT résident (~6,8 Go).
     // Sur une carte 8 Go, l'entraînement ne passe pas sans l'arrêter.
     let pipelineStopped = false;
     if (params.freeVram !== false) {
@@ -846,7 +678,7 @@ router.get('/status', authMiddleware, (_req: AuthenticatedRequest, res: Response
   res.json(trainingRunner.getStatus());
 });
 
-// POST /api/training/restart-pipeline — relance Gradio après l'entraînement
+// POST /api/training/restart-pipeline — relance le moteur après l'entraînement
 router.post('/restart-pipeline', authMiddleware, async (_req: AuthenticatedRequest, res: Response) => {
   try {
     if (trainingRunner.isRunning()) {
@@ -866,7 +698,7 @@ router.post('/export', authMiddleware, async (req: AuthenticatedRequest, res: Re
   try {
     const { exportPath, loraOutputDir } = req.body;
 
-    // A copy of files: it works while the engine is stopped for training (it used to go through Gradio).
+    // A copy of files: it works while the engine is stopped for training (it used to go through the engine).
     const result = await exportLora({
       baseDir: getAceStepDir(),
       exportPath: typeof exportPath === 'string' ? exportPath : '', // blank: named after the dataset
@@ -886,24 +718,6 @@ router.post('/export', authMiddleware, async (req: AuthenticatedRequest, res: Re
     }
     console.error('[Training] Export LoRA error:', error);
     res.status(500).json({ error: trainingErrorMessage(error, 'Failed to export LoRA') });
-  }
-});
-
-// POST /api/training/import-dataset — Import train/test split
-router.post('/import-dataset', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const { datasetType } = req.body;
-
-    const client = await getGradioClient();
-    const result = await client.predict('/import_dataset', [
-      datasetType ?? 'train',
-    ]);
-    const data = result.data as unknown[];
-
-    res.json({ status: gv(data[0]) });
-  } catch (error) {
-    console.error('[Training] Import dataset error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to import dataset') });
   }
 });
 

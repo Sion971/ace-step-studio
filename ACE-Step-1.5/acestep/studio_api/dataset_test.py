@@ -1,0 +1,206 @@
+"""The Studio's training dataset, held by the engine: the page's own handlers, their answers by name."""
+import json
+import os
+import tempfile
+import threading
+import time
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+from acestep.studio_api import dataset, tasks
+from acestep.training import path_safety
+
+
+def a_song(folder, name, **kw):
+    path = os.path.join(folder, name)
+    with open(path, "wb") as f:
+        f.write(b"audio")
+    return dict({"id": name[:3], "audio_path": path, "filename": name, "caption": "pop", "genre": "", "lyrics": "la la",
+                 "raw_lyrics": "", "formatted_lyrics": "", "bpm": 120, "keyscale": "C major", "timesignature": "4",
+                 "duration": 61.26, "language": "sv", "is_instrumental": False, "custom_tag": "old_tag", "labeled": True,
+                 "prompt_override": "genre"}, **kw)
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = os.path.realpath(folder.name)
+        before = path_safety.get_safe_root()
+        self.addCleanup(path_safety.set_safe_root, before)
+        path_safety.set_safe_root(self.dir)
+        self.path = self.write([a_song(self.dir, "one.mp3"), a_song(self.dir, "two.mp3", bpm=None, labeled=False, prompt_override=None)])
+        self.data = dataset.StudioDataset()
+
+    def write(self, samples, name="set.json"):
+        path = os.path.join(self.dir, name)
+        meta = {"name": "mine", "custom_tag": "old_tag", "tag_position": "prepend", "all_instrumental": False, "genre_ratio": 20}
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"metadata": meta, "samples": samples}, f)
+        return path
+
+    def saved(self, name="set.json"):
+        with open(os.path.join(self.dir, name), encoding="utf-8") as f:
+            return json.load(f)
+
+
+class LoadTests(Case):
+    def test_the_first_sample_the_table_and_the_settings_by_name(self):
+        out = self.data.load(self.path)
+        self.assertIn("Loaded dataset: mine", out["status"])
+        self.assertEqual(out["count"], 2)
+        self.assertEqual(out["table"]["headers"], ["#", "Filename", "Duration", "Lyrics", "Labeled", "BPM", "Key", "Caption"])
+        self.assertEqual(out["table"]["data"][1][:2], [1, "two.mp3"])
+        self.assertEqual(out["sample"], {
+            "audio": os.path.join(self.dir, "one.mp3"), "filename": "one.mp3", "caption": "pop", "genre": "",
+            "prompt_override": "Genre", "lyrics": "la la", "bpm": 120, "key_scale": "C major", "time_signature": "4",
+            "duration": 61.3, "language": "sv", "instrumental": False, "raw_lyrics": ""})
+        self.assertEqual(out["settings"], {"name": "mine", "custom_tag": "old_tag", "tag_position": "prepend",
+                                           "all_instrumental": False, "genre_ratio": 20})
+
+    def test_the_table_has_the_headers_of_the_page(self):
+        import gradio as gr
+
+        from acestep.ui.gradio.interfaces.training_dataset_tab_scan_settings import build_dataset_scan_and_settings_controls
+        with gr.Blocks():
+            page = build_dataset_scan_and_settings_controls()
+        self.assertEqual(dataset.TABLE_HEADERS, page["audio_files_table"].headers)
+
+    def test_a_failed_load_says_why_and_keeps_the_dataset_in_hand(self):
+        self.data.load(self.path)
+        for bad in (os.path.join(self.dir, "none.json"), "/etc/x.json", ""):
+            out = self.data.load(bad)
+            self.assertTrue(out["status"].startswith("❌"), out["status"])
+            self.assertEqual((out["count"], out["settings"]), (0, None))
+        self.assertEqual(self.data.sample(1)["filename"], "two.mp3")
+
+    def test_a_song_whose_file_is_gone_loads_without_a_player(self):
+        # The page refused the whole dataset (InvalidPathError) when it could not serve one song.
+        os.remove(os.path.join(self.dir, "one.mp3"))
+        out = self.data.load(self.path)
+        self.assertEqual((out["count"], out["sample"]["audio"], out["sample"]["filename"]), (2, None, "one.mp3"))
+
+
+class EditTests(Case):
+    def edit(self, **kw):
+        return self.data.edit(**dict({"index": 1, "caption": "rock", "genre": "metal", "prompt_override": "Caption", "lyrics": "ho",
+                                      "bpm": 96.6, "key_scale": "A minor", "time_signature": "5", "language": "sv",
+                                      "instrumental": False}, **kw))
+
+    def test_an_edit_reaches_the_table_the_preview_and_the_file(self):
+        self.data.load(self.path)
+        out = self.edit()
+        self.assertEqual(out["status"], "✅ Updated: two.mp3")
+        self.assertEqual(out["table"]["data"][1][4:6], ["✅", 97])
+        self.assertEqual(self.data.sample(1)["prompt_override"], "Caption")
+        self.assertIn("Dataset saved", self.data.save(self.path, "renamed"))
+        song = self.saved()["samples"][1]
+        # A language or a time signature outside the page's menus is kept: the page refused them.
+        self.assertEqual((song["caption"], song["language"], song["timesignature"], song["bpm"]), ("rock", "sv", "5", 97))
+        self.assertEqual(self.saved()["metadata"]["name"], "renamed")
+
+    def test_the_settings_reach_the_file_an_emptied_tag_included(self):
+        self.data.load(self.path)
+        self.data.settings("new_tag", "append", False, 40)
+        self.data.save(self.path, "mine")
+        self.assertEqual([s["custom_tag"] for s in self.saved()["samples"]], ["new_tag"] * 2)
+        self.assertEqual((self.saved()["metadata"]["tag_position"], self.saved()["metadata"]["genre_ratio"]), ("append", 40))
+        # The page ignored an empty tag: the screen said "no tag" and the file kept the old one.
+        self.data.settings("", "append", False, 40)
+        self.data.save(self.path, "mine")
+        self.assertEqual([s["custom_tag"] for s in self.saved()["samples"]], [""] * 2)
+        self.assertEqual(self.saved()["metadata"]["custom_tag"], "")
+
+    def test_without_a_dataset_each_action_says_so(self):
+        self.assertTrue(self.edit()["status"].startswith("❌"))
+        self.assertTrue(self.data.save(self.path, "x").startswith("❌"))
+        self.data.settings("t", "prepend", True, 0)
+        self.assertEqual(self.data.sample(0)["filename"], "")
+
+
+class EngineWorkTests(Case):
+    def setUp(self):
+        super().setUp()
+        self.dit, self.llm = SimpleNamespace(model=object()), SimpleNamespace(llm_initialized=True)
+
+    def test_labelling_changes_the_dataset_in_hand(self):
+        self.data.load(self.path)
+
+        def label(builder, dit_handler, llm_handler, only_unlabeled, skip_metas, **kw):
+            self.assertIs(dit_handler, self.dit)
+            self.assertEqual((only_unlabeled, skip_metas), (True, False))
+            builder.samples[1].caption, builder.samples[1].labeled = "heard", True
+            return builder.samples, "✅ Labeled 1"
+
+        with mock.patch("acestep.training.dataset_builder.DatasetBuilder.label_all_samples", label):
+            out = self.data.label(self.dit, self.llm, skip_metas=False, format_lyrics=False, transcribe_lyrics=False, only_unlabeled=True)
+        self.assertEqual(out["status"], "✅ Labeled 1")
+        self.assertEqual(out["table"]["data"][1][4], "✅")
+        self.assertEqual(self.data.sample(1)["caption"], "heard")
+
+    def test_labelling_without_a_language_model_says_so_and_keeps_the_table(self):
+        self.data.load(self.path)
+        out = self.data.label(self.dit, SimpleNamespace(llm_initialized=False), False, False, False, False)
+        self.assertIn("LLM not initialized", out["status"])
+        self.assertEqual(len(out["table"]["data"]), 2)
+
+    def test_preprocessing_reads_the_file_and_waits_for_the_engine(self):
+        seen = []
+
+        def work(builder, dit_handler, output_dir, preprocess_mode, **kw):
+            seen.append((len(builder.samples), output_dir, preprocess_mode))
+            return [], "✅ Preprocessed 1/1 samples"
+
+        with mock.patch("acestep.training.dataset_builder.DatasetBuilder.preprocess_to_tensors", work):
+            out = []
+            thread = threading.Thread(target=lambda: out.append(self.data.preprocess(self.dit, self.path, "/out", "LoKr")))
+            with tasks.engine_lock:
+                thread.start()
+                time.sleep(0.05)
+                self.assertEqual(seen, [])
+            thread.join(5)
+            self.assertEqual(out, ["✅ Preprocessed 1/1 samples"])
+        self.assertEqual(seen, [(2, "/out", "lokr")])
+        self.assertTrue(self.data.preprocess(self.dit, os.path.join(self.dir, "none.json"), "/out", "LoRA").startswith("❌ Dataset not found"))
+
+
+class RouteTests(Case):
+    def test_the_routes(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+
+        from acestep.studio_api.routes import router
+        app = FastAPI()
+        app.state.dit_handler, app.state.llm_handler = SimpleNamespace(model=None), None
+        app.state.studio_dataset = self.data
+        app.include_router(router)
+        client = TestClient(app)
+
+        def post(route, **body):
+            r = client.post(f"/v1/studio/dataset/{route}", json=body)
+            self.assertEqual(r.status_code, 200, r.text)
+            return r.json()
+
+        def done(route, **body):
+            task = post(route, **body)["task_id"]
+            for _ in range(200):
+                r = client.get(f"/v1/studio/tasks/{task}").json()
+                if r["status"] != "running":
+                    return r["result"]
+                time.sleep(0.01)
+
+        self.assertEqual(post("load", path=self.path)["count"], 2)
+        self.assertEqual(client.get("/v1/studio/dataset/samples/1").json()["filename"], "two.mp3")
+        self.assertIn("Updated", post("edit", index=0, caption="x", genre="", prompt_override="Genre", lyrics="", bpm=None,
+                                      key_scale="", time_signature="", language="fr", instrumental=False)["status"])
+        self.assertEqual(post("settings", custom_tag="t", tag_position="replace", all_instrumental=False, genre_ratio=0), {"ok": True})
+        self.assertIn("saved", post("save", path=self.path, name="n")["status"])
+        self.assertIn("Model not initialized", done("label")["status"])
+        self.assertIn("Model not initialized", done("preprocess", path=self.path, output_dir="/out", mode="LoRA")["status"])
+        self.assertIn("Directory not found", post("tensors", path=os.path.join(self.dir, "t"))["status"])
+        self.assertEqual(client.post("/v1/studio/dataset/load", json={}).status_code, 422)
+
+
+if __name__ == "__main__":
+    unittest.main()

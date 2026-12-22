@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { engineDownMessage } from './gradio-value.js';
+import { engineDownMessage } from './engine-error.js';
 
 describe('engineDownMessage', () => {
-  it('recognises the Gradio client error seen when the engine is stopped', () => {
+  it('recognises an error object with a message', () => {
     const err = { type: 'status', stage: 'error', broken: true, message: 'Connection errored out. ', endpoint: '/export_lora' };
     expect(engineDownMessage(err)).toMatch(/engine is not reachable/);
   });

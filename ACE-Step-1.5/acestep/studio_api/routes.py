@@ -1,8 +1,10 @@
 """The engine's JSON routes for the Studio (``/v1/studio/...``), served beside the page or without it."""
+from typing import Optional
+
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from acestep.studio_api import analysis, generation, tasks
+from acestep.studio_api import analysis, dataset, generation, tasks
 from acestep.ui.gradio.api.api_routes import verify_api_key
 
 router = APIRouter(dependencies=[Depends(verify_api_key)])
@@ -102,3 +104,98 @@ def analyze(request: Request, body: AudioPath):
         raise HTTPException(status_code=422, detail=str(e))
     dit_handler, llm_handler = _handlers(request)
     return {"task_id": tasks.start("analyze", lambda: analysis.run_analysis(dit_handler, llm_handler, path))}
+
+
+class DatasetPath(BaseModel):
+    path: str
+
+
+class DatasetSave(BaseModel):
+    path: str
+    name: str
+
+
+class DatasetSettings(BaseModel):
+    custom_tag: str
+    tag_position: str
+    all_instrumental: bool
+    genre_ratio: int
+
+
+class DatasetEdit(BaseModel):
+    index: int
+    caption: str
+    genre: str
+    prompt_override: str
+    lyrics: str
+    bpm: Optional[float]
+    key_scale: str
+    time_signature: str
+    language: str
+    instrumental: bool
+
+
+class DatasetLabel(BaseModel):
+    skip_metas: bool = False
+    format_lyrics: bool = False
+    transcribe_lyrics: bool = False
+    only_unlabeled: bool = False
+
+
+class DatasetPreprocess(BaseModel):
+    path: str
+    output_dir: str
+    mode: str
+
+
+# The training dataset (dataset.StudioDataset). Its handlers answer in words, a refusal included ("❌ ...").
+@router.post("/v1/studio/dataset/load")
+def dataset_load(request: Request, body: DatasetPath):
+    """Load a dataset file: status, table, count, first sample, settings."""
+    return request.app.state.studio_dataset.load(body.path)
+
+
+@router.get("/v1/studio/dataset/samples/{index}")
+def dataset_sample(request: Request, index: int):
+    """One sample of the dataset in hand."""
+    return request.app.state.studio_dataset.sample(index)
+
+
+@router.post("/v1/studio/dataset/edit")
+def dataset_edit(request: Request, body: DatasetEdit):
+    """Write the fields of a sample."""
+    return request.app.state.studio_dataset.edit(**body.model_dump())
+
+
+@router.post("/v1/studio/dataset/settings")
+def dataset_settings(request: Request, body: DatasetSettings):
+    """Apply the trigger tag, its place, the instrumental box and the genre share to the dataset."""
+    request.app.state.studio_dataset.settings(**body.model_dump())
+    return {"ok": True}
+
+
+@router.post("/v1/studio/dataset/save")
+def dataset_save(request: Request, body: DatasetSave):
+    """Write the dataset file."""
+    return {"status": request.app.state.studio_dataset.save(body.path, body.name)}
+
+
+@router.post("/v1/studio/dataset/tensors")
+def dataset_tensors(body: DatasetPath):
+    """What a folder of preprocessed tensors holds."""
+    return {"status": dataset.tensors_info(body.path)}
+
+
+@router.post("/v1/studio/dataset/label")
+def dataset_label(request: Request, body: DatasetLabel):
+    """Start labelling the dataset in hand. Answer: ``{"task_id": ...}``."""
+    data, handlers, options = request.app.state.studio_dataset, _handlers(request), body.model_dump()
+    return {"task_id": tasks.start("label", lambda: data.label(*handlers, **options))}
+
+
+@router.post("/v1/studio/dataset/preprocess")
+def dataset_preprocess(request: Request, body: DatasetPreprocess):
+    """Start making the training tensors of a dataset file. Answer: ``{"task_id": ...}``."""
+    data, dit_handler = request.app.state.studio_dataset, _handlers(request)[0]
+    return {"task_id": tasks.start(
+        "preprocess", lambda: {"status": data.preprocess(dit_handler, body.path, body.output_dir, body.mode)})}

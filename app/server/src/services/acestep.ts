@@ -19,7 +19,7 @@ import { aiCover, waitForCoverBeforeGeneration } from './ai-cover.js';
 import { stemCard, waitForStemsBeforeGeneration } from './stem-card.js';
 import { pipelineManager } from './pipeline-manager.js';
 import { isModelSwitching, waitForModelSwitch } from './model-switch.js';
-import { resetGradioClient, isGradioAvailable } from './gradio-client.js';
+import { isEngineAvailable } from './engine-available.js';
 import { gradioAudioExtension } from './gradio-audio-ext.js';
 import { runEngineGeneration } from './engine-generate.js';
 
@@ -446,19 +446,14 @@ export function generationActive(): boolean {
 const cudaFailures = new CudaFailureTracker();
 const ENGINE_RESTART_WAIT_MAX_MS = 5 * 60_000;
 
-// Health check - verify Gradio app is reachable
+// Health check - verify the engine is reachable
 export async function checkSpaceHealth(): Promise<boolean> {
-  return isGradioAvailable();
+  return isEngineAvailable();
 }
 
 // Discover endpoints (for compatibility)
 export async function discoverEndpoints(): Promise<unknown> {
   return { provider: 'acestep-gradio', endpoint: ACESTEP_API };
-}
-
-// Reset client — forces Gradio reconnection on next request
-export function resetClient(): void {
-  resetGradioClient();
 }
 
 // ---------------------------------------------------------------------------
@@ -504,7 +499,6 @@ async function processQueue(): Promise<void> {
         if (cudaFailures.failed(msg)) {
           job.error = friendlyCudaRestartMessage(msg);
           if (pipelineManager.restartEngine('CUDA context lost')) {
-            resetGradioClient();
             console.log('[queue] the engine restarts after a CUDA error: the next generation waits for it');
             const back = await pipelineManager.whenReady(ENGINE_RESTART_WAIT_MAX_MS);
             console.log(back ? '[queue] the engine is back' : '[queue] the engine is not back yet: the next generations may fail');
@@ -576,18 +570,18 @@ async function processGeneration(
     return;
   }
 
-  // Wait for Gradio if it's loading/switching
-  let gradioUp = await isGradioAvailable();
-  if (!gradioUp) {
+  // Wait for the engine if it's loading/switching
+  let engineUp = await isEngineAvailable();
+  if (!engineUp) {
     job.stage = 'modelLoading'; // i18n key (SongList shows t(stage)): "Chargement du modèle..."
     for (let i = 0; i < 60; i++) {
       await new Promise(r => setTimeout(r, 2000));
-      gradioUp = await isGradioAvailable();
-      if (gradioUp) break;
+      engineUp = await isEngineAvailable();
+      if (engineUp) break;
     }
-    if (!gradioUp) {
+    if (!engineUp) {
       job.status = 'failed';
-      job.error = 'Gradio pipeline not available after 2 minutes';
+      job.error = 'The engine is not available after 2 minutes';
       return;
     }
   }

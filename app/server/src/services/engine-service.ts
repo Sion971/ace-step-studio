@@ -38,7 +38,8 @@ export interface EngineAnalysis {
   time_signature: string;
 }
 
-async function call<T>(route: string, body?: object): Promise<T> {
+/** One quick call to a JSON route of the engine; throws its reason when it refuses. */
+export async function callEngine<T>(route: string, body?: object): Promise<T> {
   const response = await fetch(`${config.acestep.apiUrl}${route}`, body && {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -49,7 +50,7 @@ async function call<T>(route: string, body?: object): Promise<T> {
 }
 
 /** The settings the engine runs with. */
-export const readEngineSettings = (): Promise<EngineSettings> => call('/v1/studio/service');
+export const readEngineSettings = (): Promise<EngineSettings> => callEngine('/v1/studio/service');
 
 /**
  * Loads the engine's models again with these changes, the rest as it runs (and the VAE kept by the Studio). Returns the
@@ -63,7 +64,7 @@ export async function reloadEngine(changes: Partial<EngineSettings>, pollMs?: nu
 }
 
 const lora = async (action: string, body: object): Promise<string> =>
-  (await call<{ message: string }>(`/v1/studio/lora/${action}`, body)).message;
+  (await callEngine<{ message: string }>(`/v1/studio/lora/${action}`, body)).message;
 
 /** The LoRA actions. Each returns what the engine says, a refusal included ("❌ …", read by lora-engine-status.ts). */
 export const engineLora = {

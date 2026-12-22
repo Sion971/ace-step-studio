@@ -8,11 +8,7 @@ const clients: Array<{ reject: (e: Error) => void }> = [];
 vi.mock('./engine-generate.js', () => ({
   runEngineGeneration: () => new Promise((_resolve, reject) => { clients.push({ reject }); }),
 }));
-vi.mock('./gradio-client.js', () => ({
-  isGradioAvailable: async () => true,
-  getGradioClient: async () => { throw new Error('not used for generations'); },
-  resetGradioClient: () => {},
-}));
+vi.mock('./engine-available.js', () => ({ isEngineAvailable: async () => true }));
 vi.mock('./ai-cover.js', () => ({ aiCover: {}, waitForCoverBeforeGeneration: async () => {} }));
 vi.mock('./model-switch.js', () => ({ isModelSwitching: () => false, waitForModelSwitch: async () => true }));
 vi.mock('./pipeline-manager.js', () => ({ pipelineManager: { restartEngine: () => false, whenReady: async () => true } }));

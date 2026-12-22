@@ -20,7 +20,6 @@ vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: 
 vi.mock('../middleware/training-busy.js', () => ({ blockWhileTraining: (_req: unknown, _res: unknown, next: () => void) => next() }));
 const initCalls: Record<string, unknown>[] = [];
 let initError = '';
-vi.mock('../services/gradio-client.js', () => ({ resetGradioClient: vi.fn() }));
 vi.mock('../services/engine-service.js', () => ({
   reloadEngine: vi.fn(async (changes: Record<string, unknown>) => {
     initCalls.push(changes);

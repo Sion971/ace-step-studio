@@ -98,6 +98,17 @@ class TestSaveDataset(unittest.TestCase):
         status, _ = save_dataset("", "name", builder)
         self.assertIn("❌", status)
 
+    def test_a_dataset_without_labels_is_saved_with_the_warning(self):
+        # "Saving anyway..." was all it did: nothing was written.
+        builder = MagicMock()
+        builder.samples = [MagicMock()]
+        builder.get_labeled_count.return_value = 0
+        builder.save_dataset.return_value = "✅ Dataset saved to x.json"
+        status, _ = save_dataset("x", "name", builder)
+        builder.save_dataset.assert_called_once_with("x.json", "name")
+        self.assertIn("No samples have been labeled", status)
+        self.assertIn("✅ Dataset saved", status)
+
 
 if __name__ == "__main__":
     unittest.main()

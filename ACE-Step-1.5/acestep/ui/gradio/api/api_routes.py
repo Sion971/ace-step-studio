@@ -826,9 +826,11 @@ def setup_api_routes_to_app(app, dit_handler, llm_handler, api_key: Optional[str
 def _include_studio_routes(app, dit_handler, llm_handler, init_params=None):
     """The Studio's JSON routes (acestep/studio_api), on the same server; returns the service they reload the models with."""
     from acestep.studio_api.routes import router as studio_router
+    from acestep.studio_api.dataset import StudioDataset
     from acestep.studio_api.service import EngineService
 
     app.state.studio_service = EngineService(dit_handler, llm_handler, init_params)
+    app.state.studio_dataset = StudioDataset()
     app.include_router(studio_router)
     return app.state.studio_service
 
