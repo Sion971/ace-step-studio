@@ -79,9 +79,10 @@ The server calls the engine through its own JSON routes (`ACE-Step-1.5/acestep/s
 | `GET /v1/studio/tasks/<id>` | where a task stands | `services/engine-task.ts` |
 
 Generations, reloads, analyses, labelling and preprocessing run one at a time (`tasks.engine_lock`). The engine is
-started with `--no-page` (`studio_api/server.py`): the routes alone, the Gradio page is not built. A generation
-no longer goes through its code (`studio_api/song.py`, which must not import gradio, a test checks it); the other routes still call
-its handlers. `ENGINE_PAGE=true` builds the page too, on the same port; `run.sh --gradio-only` runs it alone. A training is a separate process
+started with `--no-page` (`studio_api/server.py`): the routes alone, the Gradio page is not built. What
+the routes do is not in the page's code: `studio_api/song.py` (generation), `reload.py` (models), `analysis.py` and
+`training/dataset_actions.py` (datasets). These must not import gradio (`studio_api/no_gradio_test.py`); the page's handlers call them.
+`ENGINE_PAGE=true` builds the page too, on the same port; `run.sh --gradio-only` runs it alone. A training is a separate process
 (`services/training-runner.ts`), the engine being stopped meanwhile.
 
 ## Model Switching

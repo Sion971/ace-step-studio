@@ -1,4 +1,4 @@
-"""The Studio's audio analysis: the page's own code, its answer by name."""
+"""The Studio's audio analysis: what the models hear, by name."""
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -20,7 +20,7 @@ class AnalysisTests(unittest.TestCase):
         self.addCleanup(self.file.close)
 
     def run_it(self, heard=HEARD):
-        with mock.patch("acestep.ui.gradio.events.generation.llm_analysis_actions.understand_music", return_value=heard):
+        with mock.patch("acestep.studio_api.analysis.understand_music", return_value=heard):
             return analysis.run_analysis(self.dit, self.llm, self.file.name)
 
     def test_what_the_engine_understood_by_name(self):
@@ -39,8 +39,16 @@ class AnalysisTests(unittest.TestCase):
         self.llm.llm_initialized = False
         out = self.run_it()
         self.assertFalse(out["understood"])
-        self.assertTrue(out["status"])
+        self.assertIn("language model", out["status"])  # it was the name of a sentence that did not exist
         self.assertEqual((out["caption"], out["bpm"]), ("", None))
+
+    def test_a_song_the_engine_could_not_read_says_why(self):
+        # The page showed a warning, which the Studio never saw: its answer was empty.
+        self.dit.convert_src_audio_to_codes.side_effect = RuntimeError("no card")
+        self.assertIn("no card", self.run_it()["status"])
+        self.dit.model = None
+        self.assertIn("model", self.run_it()["status"])
+        self.assertNotIn("messages.", self.run_it()["status"])
 
     def test_a_missing_file_is_refused(self):
         for path in (None, "", 3, "/no/such/file.mp3"):

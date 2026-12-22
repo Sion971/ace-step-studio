@@ -3,12 +3,14 @@
 The Studio used to read 15 components of the engine page by their number and send them all back to its "Initialize"
 button. The page kept its start values, so a reload undid what an earlier one had changed (the quantization after a model
 change, the language model after a quantization change). Here the engine holds the settings it runs with, by name, and
-runs the page's own reload code (``init_service_wrapper``).
+loads the models with ``reload.load_models``, as the page does.
 """
 import threading
 from typing import Any, Dict, Optional
 
+from acestep.gpu_config import get_global_gpu_config
 from acestep.studio_api import tasks
+from acestep.studio_api.reload import card_limits, compute_init_defaults, load_models
 from acestep.studio_api.tasks import RequestError
 
 _TEXT = ("config_path", "device", "lm_model_path", "backend", "vae_checkpoint")
@@ -29,7 +31,6 @@ def startup_settings(dit_handler, llm_handler, init_params: Optional[Dict[str, A
 
     from acestep.gpu_config import find_best_lm_model_on_disk
     from acestep.model_downloader import DEFAULT_VAE_VARIANT, list_available_vae_variants
-    from acestep.ui.gradio.interfaces.generation_defaults import compute_init_defaults
 
     try:
         from acestep.models.mlx import mlx_available
@@ -92,14 +93,13 @@ class EngineService:
 
     def reload(self, changes: Dict[str, Any]) -> Dict[str, Any]:
         """Load the models again with ``changes``, everything else as it runs. ServiceError when the DiT did not load."""
-        from acestep.ui.gradio.events.generation.service_init import init_service_wrapper
-
         self.check(changes)
         with tasks.engine_lock:
             wanted = {**self.current(), **changes}
-            status = str(init_service_wrapper(self._dit, self._llm, None, **wanted)[0])
+            status, _ = load_models(self._dit, self._llm, get_global_gpu_config(), **wanted)
             if self._dit.model is None:
-                raise ServiceError(status.strip().split("\n")[0])
+                raise ServiceError(str(status).strip().split("\n")[0])
             with self._guard:
                 self._settings = wanted
+            status = f"{status}\n{card_limits(self._llm, get_global_gpu_config())[2]}"
         return {"status": status, "settings": dict(wanted)}

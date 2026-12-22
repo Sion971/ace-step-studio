@@ -4,37 +4,15 @@ Contains functions for clamping, parsing, and validating user inputs
 such as duration limits, timesteps, and uploaded audio files.
 """
 
-import re
 import gradio as gr
 import soundfile
 from typing import Any, Optional, List, Tuple
 
-from acestep.gpu_config import get_global_gpu_config
+from acestep.studio_api.analysis import (  # noqa: F401  (imported from here by the page)
+    clamp_duration_to_gpu_limit, contains_audio_code_tokens as _contains_audio_code_tokens,
+)
 from acestep.studio_api.song import read_timesteps
 from acestep.ui.gradio.i18n import t
-
-
-def clamp_duration_to_gpu_limit(duration_value: Optional[float], llm_handler=None) -> Optional[float]:
-    """Clamp duration value to GPU memory limit.
-
-    Args:
-        duration_value: Duration in seconds (can be None or -1 for no limit).
-        llm_handler: LLM handler instance (to check if LM is initialized).
-
-    Returns:
-        Clamped duration value, or original value if within limits.
-    """
-    if duration_value is None or duration_value <= 0:
-        return duration_value
-
-    gpu_config = get_global_gpu_config()
-    lm_initialized = llm_handler.llm_initialized if llm_handler else False
-    max_duration = gpu_config.max_duration_with_lm if lm_initialized else gpu_config.max_duration_without_lm
-
-    if duration_value > max_duration:
-        return float(max_duration)
-
-    return duration_value
 
 
 def parse_and_validate_timesteps(
@@ -111,10 +89,3 @@ def validate_uploaded_audio_file(audio_value: Any, audio_role: str = "reference"
         # the backend's own decode path will surface a clearer error
         # if the file is genuinely unreadable.
         return gr.skip()
-
-
-def _contains_audio_code_tokens(codes_string: str) -> bool:
-    """Return True when a string contains at least one serialized audio-code token."""
-    if not isinstance(codes_string, str):
-        return False
-    return bool(re.search(r"<\|audio_code_\d+\|>", codes_string))

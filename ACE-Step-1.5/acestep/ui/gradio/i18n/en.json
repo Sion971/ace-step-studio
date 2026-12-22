@@ -304,6 +304,11 @@
     "generation_details": "Generation Details"
   },
   "messages": {
+    "no_source_audio": "⚠️ No source audio",
+    "model_not_initialized": "❌ The model is not loaded",
+    "audio_conversion_failed": "❌ The audio could not be read: {error}",
+    "no_audio_codes_generated": "❌ Nothing could be read in this audio",
+    "codes_ready_no_lm": "⚠️ The language model is not loaded: it is the one that describes the audio",
     "no_audio_to_save": "❌ No audio to save",
     "save_success": "✅ Saved audio and metadata to {filename}",
     "save_failed": "❌ Failed to save: {error}",

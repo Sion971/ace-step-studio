@@ -61,7 +61,7 @@ class GenerationHandlersTests(unittest.TestCase):
         warning_mock.assert_called_once()
 
     @patch("acestep.ui.gradio.events.generation.llm_analysis_actions.gr.Warning")
-    @patch("acestep.ui.gradio.events.generation.llm_analysis_actions.understand_music")
+    @patch("acestep.studio_api.analysis.understand_music")
     def test_analyze_src_audio_allows_valid_audio_code_output(
         self,
         understand_music_mock,

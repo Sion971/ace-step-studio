@@ -1,4 +1,4 @@
-"""The Studio's training dataset, held by the engine: the page's own handlers, their answers by name."""
+"""The Studio's training dataset, held by the engine: each action, its answer by name."""
 import json
 import os
 import tempfile
