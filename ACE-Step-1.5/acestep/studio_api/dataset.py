@@ -42,6 +42,7 @@ class StudioDataset:
 
     def __init__(self):
         self._builder = None
+        self._path = ""  # the file it was loaded from, or last saved to
         self._guard = threading.Lock()
 
     def load(self, path: str) -> Dict[str, Any]:
@@ -52,11 +53,22 @@ class StudioDataset:
             out = load_existing_dataset_for_preprocess(path, self._builder)
             status, rows, _, builder = out[:4]
             if rows:
-                self._builder = builder
+                self._builder, self._path = builder, path
         return {
             "status": status, "table": _table(rows), "count": len(rows), "sample": _named_sample(out[4:17]),
             "settings": dict(zip(_SETTINGS, (_value(v) for v in out[18:23]))) if rows else None,
         }
+
+    def current(self) -> Dict[str, Any]:
+        """The dataset in hand with its changes not saved yet, as ``load`` gives it, and its file: for a tab that comes back."""
+        with self._guard:
+            builder = self._builder
+            samples = builder.samples if builder else []
+            return {
+                "status": "", "path": self._path, "count": len(samples), "sample": self.sample(0),
+                "table": _table(builder.get_samples_dataframe_data() if samples else []),
+                "settings": {name: getattr(builder.metadata, name) for name in _SETTINGS} if samples else None,
+            }
 
     def sample(self, index: int) -> Dict[str, Any]:
         """One sample, empty when there is none at that place."""
@@ -90,7 +102,10 @@ class StudioDataset:
         from acestep.ui.gradio.events.training.dataset_ops import save_dataset
 
         with self._guard:
-            return save_dataset(path, name, self._builder)[0]
+            status = save_dataset(path, name, self._builder)[0]
+            if status.startswith("✅"):
+                self._path = path
+            return status
 
     def label(self, dit_handler, llm_handler, skip_metas: bool, format_lyrics: bool, transcribe_lyrics: bool,
               only_unlabeled: bool) -> Dict[str, Any]:

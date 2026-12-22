@@ -97,6 +97,12 @@ describe('loading a dataset', () => {
     expect(await play(path.join(songs, 'other.wav'))).toBe(403);
   });
 
+  it('gives back the dataset the engine holds, for a tab that comes back', async () => {
+    answers = { dataset: { ...loaded, path: datasetFile } };
+    const r = await fetch(`${base}/current-dataset`);
+    expect(await r.json()).toMatchObject({ datasetPath: datasetFile, sampleCount: 1, sample: shown, settings: { customTag: 'tag' }, dataframe: table });
+  });
+
   it('builds a dataset and loads it', async () => {
     answers = { 'dataset/load': loaded };
     const r = await post('build-dataset', { datasetName: 'mine', sourceDir: songs });

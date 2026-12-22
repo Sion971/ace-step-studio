@@ -155,6 +155,12 @@ def dataset_load(request: Request, body: DatasetPath):
     return request.app.state.studio_dataset.load(body.path)
 
 
+@router.get("/v1/studio/dataset")
+def dataset_current(request: Request):
+    """The dataset in hand, its changes not saved included (``count`` 0: none)."""
+    return request.app.state.studio_dataset.current()
+
+
 @router.get("/v1/studio/dataset/samples/{index}")
 def dataset_sample(request: Request, index: int):
     """One sample of the dataset in hand."""

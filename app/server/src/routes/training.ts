@@ -4,7 +4,7 @@ import { pipelineManager } from '../services/pipeline-manager.js';
 import { Router, Request, Response } from 'express';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import {
-  applyDatasetSettings, datasetSample, describeTensors, editDatasetSample, labelDataset, loadDataset, preprocessDataset, saveDataset,
+  applyDatasetSettings, currentDataset, datasetSample, describeTensors, editDatasetSample, labelDataset, loadDataset, preprocessDataset, saveDataset,
 } from '../services/engine-dataset.js';
 import { parseDatasetSettings } from '../services/dataset-settings.js';
 import { engineDownMessage, engineErrorMessage } from '../services/engine-error.js';
@@ -501,6 +501,16 @@ router.post('/load-dataset', authMiddleware, async (req: AuthenticatedRequest, r
   } catch (error) {
     console.error('[Training] Load dataset error:', error);
     res.status(500).json({ error: trainingErrorMessage(error, 'Failed to load dataset') });
+  }
+});
+
+// GET /api/training/current-dataset — the dataset the engine holds, for a Train tab that comes back
+router.get('/current-dataset', authMiddleware, async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json(await currentDataset());
+  } catch (error) {
+    // No console error: the tab asks each time it opens, the engine being stopped or not.
+    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to read the current dataset') });
   }
 });
 

@@ -1046,6 +1046,15 @@ export const trainingApi = {
     settings: DatasetSettings;
   }> => api('/api/training/load-dataset', { method: 'POST', body: { datasetPath }, token }),
 
+  /** The dataset the engine holds, its changes not saved included (sampleCount 0: none). */
+  currentDataset: (token: string): Promise<{
+    dataframe: unknown;
+    sampleCount: number;
+    sample: TrainingSample;
+    settings?: DatasetSettings;
+    datasetPath: string;
+  }> => api('/api/training/current-dataset', { token }),
+
   getSamplePreview: (idx: number, token: string): Promise<TrainingSample> =>
     api(`/api/training/sample-preview?idx=${idx}`, { token }),
 

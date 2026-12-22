@@ -75,7 +75,7 @@ The server calls the engine through its own JSON routes (`ACE-Step-1.5/acestep/s
 | `GET` / `POST /v1/studio/service` | the settings in use / reload the models with some of them changed (task) | `services/engine-service.ts` |
 | `POST /v1/studio/lora/{load,unload,scale,enabled}` | the LoRA; the answer is the engine's own sentence | `services/engine-service.ts` |
 | `POST /v1/studio/analyze` | audio analysis (task) | `services/engine-service.ts` |
-| `/v1/studio/dataset/...` | the training dataset, held by the engine: load, samples, edit, settings, save, tensors, label (task), preprocess (task) | `services/engine-dataset.ts` |
+| `/v1/studio/dataset/...` | the training dataset, held by the engine (`GET /v1/studio/dataset` gives it back to a tab that comes back): load, samples, edit, settings, save, tensors, label (task), preprocess (task) | `services/engine-dataset.ts` |
 | `GET /v1/studio/tasks/<id>` | where a task stands | `services/engine-task.ts` |
 
 Generations, reloads, analyses, labelling and preprocessing run one at a time (`tasks.engine_lock`). Nothing in the server

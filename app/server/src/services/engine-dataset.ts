@@ -47,8 +47,15 @@ function shownSample(s: EngineSample) {
 }
 
 /** Loads a dataset file. A refusal is a status ("❌ …") with no sample counted and no settings. */
-export async function loadDataset(path: string) {
-  const { status, table, count, sample, settings } = await callEngine<EngineLoad>('/v1/studio/dataset/load', { path });
+export const loadDataset = async (path: string) => shownDataset(await callEngine<EngineLoad>('/v1/studio/dataset/load', { path }));
+
+/** The dataset the engine holds, its changes not saved included. No sample counted: there is none. */
+export async function currentDataset() {
+  const held = await callEngine<EngineLoad & { path: string }>('/v1/studio/dataset');
+  return { ...shownDataset(held), datasetPath: held.path };
+}
+
+function shownDataset({ status, table, count, sample, settings }: EngineLoad) {
   return {
     status, dataframe: table, sampleCount: count,
     sample: { index: 0, ...shownSample(sample) },

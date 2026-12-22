@@ -82,6 +82,31 @@ class LoadTests(Case):
         self.assertEqual((out["count"], out["sample"]["audio"], out["sample"]["filename"]), (2, None, "one.mp3"))
 
 
+class CurrentTests(Case):
+    def test_nothing_in_hand(self):
+        out = self.data.current()
+        self.assertEqual((out["count"], out["path"], out["settings"]), (0, "", None))
+
+    def test_the_dataset_in_hand_with_its_changes_not_saved(self):
+        self.data.load(self.path)
+        self.data.edit(0, "TEST5C", "", "Caption", "la", 100, "C major", "4", "fr", False)
+        self.data.settings("new_tag", "append", False, 40)
+        out = self.data.current()
+        self.assertEqual((out["path"], out["count"], out["sample"]["caption"]), (self.path, 2, "TEST5C"))
+        self.assertEqual((out["settings"]["custom_tag"], out["settings"]["genre_ratio"]), ("new_tag", 40))
+        self.assertEqual(out["table"]["data"][0][5], 100)
+        self.assertNotIn("TEST5C", json.dumps(self.saved()))
+
+    def test_its_path_follows_a_save_not_a_refused_one(self):
+        self.data.load(self.path)
+        other = os.path.join(self.dir, "other.json")
+        self.data.save(other, "x")
+        self.assertEqual(self.data.current()["path"], other)
+        self.data.save("", "x")
+        self.data.load(os.path.join(self.dir, "none.json"))
+        self.assertEqual(self.data.current()["path"], other)
+
+
 class EditTests(Case):
     def edit(self, **kw):
         return self.data.edit(**dict({"index": 1, "caption": "rock", "genre": "metal", "prompt_override": "Caption", "lyrics": "ho",
@@ -191,6 +216,7 @@ class RouteTests(Case):
                 time.sleep(0.01)
 
         self.assertEqual(post("load", path=self.path)["count"], 2)
+        self.assertEqual(client.get("/v1/studio/dataset").json()["path"], self.path)
         self.assertEqual(client.get("/v1/studio/dataset/samples/1").json()["filename"], "two.mp3")
         self.assertIn("Updated", post("edit", index=0, caption="x", genre="", prompt_override="Genre", lyrics="", bpm=None,
                                       key_scale="", time_signature="", language="fr", instrumental=False)["status"])

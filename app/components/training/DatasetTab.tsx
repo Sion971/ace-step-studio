@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { Upload, FileAudio, X, Search, Loader2, FolderOpen, Wand2, Volume2, Edit3, Save, Zap } from 'lucide-react';
 import { trainingApi, getTrainingAudioUrl, TrainingSample, DatasetSettings } from '../../services/api';
 import { Section, FieldRow } from './TrainingUIComponents';
@@ -248,6 +248,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
 
   const handleUploadAndBuild = useCallback(async () => {
     if (!token || queuedFiles.length === 0) return;
+    datasetAskedRef.current = true;
     setUploading(true);
     setUploadStatus(t('uploadingFiles') || 'Envoi des fichiers en cours...');
     try {
@@ -286,6 +287,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
 
   const handleScanDirectory = useCallback(async () => {
     if (!token || !scanDir) return;
+    datasetAskedRef.current = true;
     setScanning(true);
     setScanStatus(t('scanning'));
     try {
@@ -331,35 +333,57 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     }
   }, [token, scanDir, datasetSettings, markStep, t]);
 
+  const showDataset = useCallback((result: { sampleCount: number; sample?: TrainingSample; settings?: DatasetSettings; dataframe: unknown }, path: string) => {
+    sampleRequestRef.current++;
+    setDatasetLoaded(true);
+    setSampleCount(result.sampleCount || 0);
+    setCurrentSampleIdx(0);
+    shownSampleIdxRef.current = 0;
+    if (result.sample) {
+      setCurrentSample(result.sample);
+      populateSampleFields(result.sample);
+    } else {
+      setCurrentSample(null);
+    }
+    if (result.settings) setDatasetSettings(sanitizeSettings(result.settings));
+    parseDataframe(result.dataframe);
+    setSavePath(path);
+    setPreprocessDatasetPath(path);
+  }, []);
+
+  // Leaving the tab (for Create, or for "Train the LoRA") unmounts it, while the engine keeps the dataset: it is shown again,
+  // with the labels and edits not saved yet, unless another one was asked for before the answer.
+  const datasetAskedRef = useRef(false);
+  useEffect(() => {
+    if (!token) return;
+    let left = false;
+    trainingApi.currentDataset(token).then((held) => {
+      if (left || datasetAskedRef.current || !held?.sampleCount) return;
+      showDataset(held, held.datasetPath);
+      setDatasetPath(held.datasetPath);
+      setDatasetStatus(fillTemplate(t('datasetSamplesLoaded'), { count: held.sampleCount }));
+    }).catch(() => { /* engine stopped: the tab stays empty */ });
+    return () => { left = true; };
+    // When the tab opens only: a new `t` or a render must not put the first sample back on screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
   const handleLoadDataset = useCallback(async () => {
     if (!token || !datasetPath) return;
+    datasetAskedRef.current = true;
     setDatasetLoading(true);
     setDatasetStatus(t('loadingDataset'));
     try {
       const result = await trainingApi.loadDataset(datasetPath, token);
-      sampleRequestRef.current++;
-      setDatasetLoaded(true);
-      setSampleCount(result.sampleCount || 0);
-      setCurrentSampleIdx(0);
-      shownSampleIdxRef.current = 0;
-      if (result.sample) {
-        setCurrentSample(result.sample);
-        populateSampleFields(result.sample);
-      } else {
-        setCurrentSample(null);
-      }
-      if (result.settings) setDatasetSettings(sanitizeSettings(result.settings));
-      parseDataframe(result.dataframe);
+      showDataset(result, datasetPath);
       setDatasetStatus(safeString(result.status));
-      setSavePath(datasetPath);
-      setPreprocessDatasetPath(datasetPath);
       markStep('upload');
     } catch (error) {
       setDatasetStatus(`${t('error')}: ${error instanceof Error ? error.message : safeString(error)}`);
     } finally {
       setDatasetLoading(false);
     }
-  }, [token, datasetPath, t, markStep]);
+  }, [token, datasetPath, showDataset, t, markStep]);
 
   const handleAutoLabel = useCallback(async () => {
     if (!token) return;
@@ -396,6 +420,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     setCurrentSampleIdx(idx);
     // Until the answer comes, the number is the new one and the fields the old ones: saving would mix them.
     setLoadingSample(true);
+    setEditSaveStatus(''); // it names the sample just left
     let loaded = false;
     try {
       const sample = await trainingApi.getSamplePreview(idx, token);
