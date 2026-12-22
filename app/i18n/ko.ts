@@ -1212,6 +1212,8 @@ export const ko = {
     durationFromSource: "원곡 길이 ({{time}})",
     durationFromSourcePending: "원곡 길이",
     tempoFollowsSource: "템포는 원곡을 따릅니다",
+    lyricsNeedRoom: "이 가사에는 짧은 길이입니다. 끝부분이 불리지 않을 수 있습니다.",
+    lyricsGiveRoom: "{{time}}(으)로 변경",
     audioModeInspirationDesc: "느슨하게 영감을 얻습니다. 디테일이 아니라 분위기를",
     audioModeMelody: "멜로디",
     audioModeMelodyDesc: "MIDI 멜로디(.mid 파일 또는 피아노 롤)를 내 가사와 스타일로 노래하게 합니다",

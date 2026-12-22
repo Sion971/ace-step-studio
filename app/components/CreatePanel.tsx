@@ -21,6 +21,7 @@ import { useI18n } from '../context/I18nContext';
 import type { TranslationKey } from '../i18n/translations';
 import { generateApi, settingsApi } from '../services/api';
 import { fillTemplate } from '../utils/fillTemplate';
+import { roomForLyrics } from '../utils/lyricsFit';
 import { EditableSlider } from './EditableSlider';
 import { GenerationStatusPanel } from './GenerationStatusPanel';
 import { llmStorage } from '../services/llm/storage';
@@ -507,6 +508,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
 
   // A cover, a repaint or a track task keeps the source's length: the slider would have no effect.
   const durationLockedBySource = isDurationLockedBySource(taskType, !!sourceAudioUrl);
+  const lyricsRoom = instrumental || durationLockedBySource ? null : roomForLyrics(lyrics, duration, bpm, activeMaxDuration);
   const isRepaintMode = audioMode === 'repaint';
   // Extend mode: a repaint that starts EXTEND_OVERLAP s before the end of the source and goes extendSeconds past it
   // (the engine pads the source with silence and fills it).
@@ -1022,6 +1024,14 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
             autoLabel={t('auto')}
             helpText={`${t('auto')} - ${Math.round(activeMaxDuration / 60)} ${t('min')}`}
           />
+          )}
+          {lyricsRoom !== null && (
+            <div className="flex items-center justify-between gap-2 text-xs text-amber-600 dark:text-amber-400" data-testid="lyrics-need-room">
+              <span>{t('lyricsNeedRoom')}</span>
+              <button type="button" onClick={() => setDuration(lyricsRoom)} className="shrink-0 font-medium underline hover:no-underline">
+                {fillTemplate(t('lyricsGiveRoom'), { time: formatTime(lyricsRoom) })}
+              </button>
+            </div>
           )}
 
           <EditableSlider

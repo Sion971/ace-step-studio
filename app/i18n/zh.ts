@@ -1212,6 +1212,8 @@ export const zh = {
     durationFromSource: "与原曲相同（{{time}}）",
     durationFromSourcePending: "与原曲相同",
     tempoFollowsSource: "速度跟随原曲",
+    lyricsNeedRoom: "时长对这些歌词来说偏短：结尾可能唱不到。",
+    lyricsGiveRoom: "改为 {{time}}",
     audioModeInspirationDesc: "自由取材——借鉴氛围，而非细节",
     audioModeMelody: "旋律",
     audioModeMelodyDesc: "用你的歌词和风格演唱一段 MIDI 旋律（.mid 文件或钢琴卷帘）",

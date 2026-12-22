@@ -1213,6 +1213,8 @@ export const ja = {
     durationFromSource: "元の曲の長さ（{{time}}）",
     durationFromSourcePending: "元の曲の長さ",
     tempoFollowsSource: "テンポは元の曲に従います",
+    lyricsNeedRoom: "この歌詞には短い長さです。最後まで歌われない可能性があります。",
+    lyricsGiveRoom: "{{time}} にする",
     audioModeInspirationDesc: "ゆるやかに着想を得ます。細部ではなく雰囲気を",
     audioModeMelody: "メロディ",
     audioModeMelodyDesc: "MIDI のメロディ（.mid ファイルまたはピアノロール）を、あなたの歌詞とスタイルで歌わせます",

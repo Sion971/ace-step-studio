@@ -1223,6 +1223,8 @@ export const ru = {
     durationFromSource: "Как у исходного трека ({{time}})",
     durationFromSourcePending: "Как у исходного трека",
     tempoFollowsSource: "Темп следует исходному треку",
+    lyricsNeedRoom: "Для этого текста мало времени: конец может быть не спет.",
+    lyricsGiveRoom: "Поставить {{time}}",
     audioModeInspirationDesc: "Вдохновляется свободно — берёт колорит, а не детали",
     audioModeMelody: "Мелодия",
     audioModeMelodyDesc: "Исполняет MIDI-мелодию (файл .mid или пиано-ролл) с вашим текстом и в вашем стиле",

@@ -1296,6 +1296,8 @@ export const fr = {
     durationFromSource: "Celle du morceau source ({{time}})",
     durationFromSourcePending: "Celle du morceau source",
     tempoFollowsSource: "Le tempo suit le morceau source",
+    lyricsNeedRoom: "Durée courte pour ces paroles : la fin risque de ne pas être chantée.",
+    lyricsGiveRoom: "Passer à {{time}}",
     audioModeInspirationDesc: "S'inspire librement — la couleur, pas les détails",
     audioModeMelody: "Mélodie",
     audioModeMelodyDesc: "Fait chanter une mélodie MIDI (fichier .mid ou piano roll) avec vos paroles et votre style",
