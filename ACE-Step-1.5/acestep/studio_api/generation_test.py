@@ -1,13 +1,16 @@
-"""The Studio's generation route: named fields in, named results out, the same engine code as the page's button."""
-import os
+"""The Studio's generation route: named fields in, named results out."""
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import torch
 
 from acestep.studio_api import generation as gen
+from acestep.studio_api import song
 
 # What the Studio sends (services/acestep.ts, buildGradioArgs), for a song with lyric timing.
 STUDIO_REQUEST = {
@@ -34,22 +37,11 @@ STUDIO_REQUEST = {
 
 class RequestTests(unittest.TestCase):
     def test_the_engine_gets_what_the_page_handed_it(self):
-        # Measured with the page itself (gradio 6.2.0, @gradio/client as the Studio calls it): it hands the values on as
-        # sent, but the retake seed as text (a Textbox) and the page's own state (no formatted caption, an empty queue).
-        seen = {}
-
-        def fake(dit_handler, llm_handler, **kw):
-            seen.update(kw)
-            yield ()
-
-        with mock.patch.object(gen, "_batch_generation", return_value=fake):
-            with self.assertRaises(gen.GenerationError):
-                gen.run_generation("dit", "llm", dict(STUDIO_REQUEST, retake_seed=5))
-        expected = dict(STUDIO_REQUEST, retake_seed="5", is_format_caption=False, current_batch_index=0,
-                        total_batches=1, batch_queue={}, generation_params_state={})
-        progress = seen.pop("progress")
-        self.assertEqual(seen, expected)
-        self.assertIsNone(progress(0.5, desc="x"))
+        # Measured with the page itself (gradio 6.2.0, @gradio/client as the Studio called it): it handed the values on as
+        # sent, but the retake seed as text (a Textbox).
+        with mock.patch("acestep.studio_api.song.generate", return_value={}) as generate:
+            gen.run_generation("dit", "llm", dict(STUDIO_REQUEST, retake_seed=5))
+        generate.assert_called_once_with("dit", "llm", dict(STUDIO_REQUEST, retake_seed="5"))
 
     def test_a_missing_or_unknown_field_is_refused_by_name(self):
         body = dict(STUDIO_REQUEST)
@@ -87,18 +79,19 @@ def _fake_generate_music(dit_handler, llm_handler, params=None, config=None, pro
                             status_message="ok", extra_outputs=extra, success=True)
 
 
-class RunThroughThePageCodeTests(unittest.TestCase):
-    """The route drives the page's own generation code: its last output, read by name."""
+class SongTests(unittest.TestCase):
+    """From the request to the files: ``song.generate``, the model aside."""
+
+    def _run(self, generate_music, tmp="/nowhere", **request):
+        with mock.patch.object(song, "DEFAULT_RESULTS_DIR", tmp), \
+                mock.patch.object(song, "generate_music", generate_music), \
+                mock.patch("acestep.core.generation.handler.small_gpu_stream.give_card_back_if_active") as given_back:
+            out = gen.run_generation(_FakeDit(), None, dict(STUDIO_REQUEST, **request))
+        return out, given_back
 
     def test_files_details_seed_and_lyric_timing(self):
-        from acestep.ui.gradio.events.results import generation_progress as gp
-
-        with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.object(gp, "DEFAULT_RESULTS_DIR", tmp), \
-                mock.patch.object(gp, "generate_music", _fake_generate_music), \
-                mock.patch.object(gp, "lrc_to_vtt_file", return_value=None), \
-                mock.patch("acestep.core.generation.handler.small_gpu_stream.give_card_back_if_active"):
-            out = gen.run_generation(_FakeDit(), None, dict(STUDIO_REQUEST))
+        with tempfile.TemporaryDirectory() as tmp:
+            out, given_back = self._run(_fake_generate_music, tmp)
             self.assertEqual(len(out["audio_paths"]), 1)
             self.assertTrue(out["audio_paths"][0].endswith("/song.wav"))
             self.assertTrue(Path(out["audio_paths"][0]).is_file())
@@ -107,16 +100,56 @@ class RunThroughThePageCodeTests(unittest.TestCase):
         self.assertEqual(out["status"], "Generation Complete")
         self.assertIn("DiT", out["generation_info"])
         self.assertEqual(out["lrcs"], ["[00:01.00]la la la"])
+        self.assertEqual(out["scores"], ["Done!"])
+        given_back.assert_called_once_with()  # the timing ran the DiT again
 
     def test_a_failed_generation_raises_with_the_engine_status(self):
         from acestep.inference import GenerationResult
-        from acestep.ui.gradio.events.results import generation_progress as gp
 
         failed = GenerationResult(audios=[], status_message="❌ Model not fully initialized", success=False)
-        with mock.patch.object(gp, "generate_music", return_value=failed):
-            with self.assertRaises(gen.GenerationError) as e:
-                gen.run_generation(_FakeDit(), None, dict(STUDIO_REQUEST, auto_lrc=False))
+        with self.assertRaises(gen.GenerationError) as e:
+            self._run(lambda *a, **k: failed, auto_lrc=False)
         self.assertIn("Model not fully initialized", str(e.exception))
+
+    def test_a_failed_export_keeps_the_wav_and_says_so(self):
+        from acestep.audio_utils import AudioExportDegradedError
+
+        error = AudioExportDegradedError("no encoder", "/x/song.wav", "mp3")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(song, "save_audio", side_effect=error):
+            out, _ = self._run(_fake_generate_music, tmp, audio_format="mp3")
+        self.assertEqual(out["audio_paths"], ["/x/song.wav"])
+        self.assertIn("mp3 export unavailable", out["status"])
+
+    def test_length_and_count_are_kept_within_the_card(self):
+        seen = {}
+
+        def generate_music(dit, llm, params, config, progress):
+            seen.update(duration=params.duration, batch=config.batch_size)
+            return _fake_generate_music(dit, llm, progress=progress)
+
+        limits = SimpleNamespace(save_memory_mode=False, max_duration_with_lm=20, max_duration_without_lm=30,
+                                 max_batch_size_with_lm=1, max_batch_size_without_lm=2, tier="t", gpu_memory_gb=4)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(song, "get_global_gpu_config", return_value=limits):
+            self._run(generate_music, tmp, audio_duration=99, batch_size_input=5)
+        self.assertEqual(seen, {"duration": 30, "batch": 2})
+
+
+class WithoutGradioTests(unittest.TestCase):
+    def test_a_song_is_generated_without_loading_gradio(self):
+        """In a process of its own, where importing gradio is an error."""
+        script = """
+import sys, tempfile
+sys.modules["gradio"] = None
+from unittest import mock
+from acestep.studio_api import generation, generation_test as t, song
+with tempfile.TemporaryDirectory() as tmp, mock.patch.object(song, "DEFAULT_RESULTS_DIR", tmp), \\
+        mock.patch.object(song, "generate_music", t._fake_generate_music):
+    out = generation.run_generation(t._FakeDit(), None, dict(t.STUDIO_REQUEST, auto_score=True))
+print("STATUS", out["status"], len(out["audio_paths"]))
+"""
+        root = Path(__file__).resolve().parents[2]
+        done = subprocess.run([sys.executable, "-c", script], cwd=root, capture_output=True, text=True, timeout=300)
+        self.assertIn("STATUS Generation Complete 1", done.stdout, done.stderr[-2000:])
 
 
 class RouteTests(unittest.TestCase):

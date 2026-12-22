@@ -2,25 +2,7 @@
 Gradio UI Event Handlers Module
 Main entry point for setting up all event handlers
 """
-# Import handler modules
-from .wiring import (
-    GenerationWiringContext,
-    TrainingWiringContext,
-    build_mode_ui_outputs,
-    register_generation_batch_navigation_handlers,
-    register_generation_metadata_file_handlers,
-    register_generation_metadata_handlers,
-    register_generation_mode_handlers,
-    register_generation_run_handlers,
-    register_results_aux_handlers,
-    register_results_restore_and_lrc_handlers,
-    register_results_save_button_handlers,
-    register_generation_service_handlers,
-    register_training_dataset_builder_handlers,
-    register_training_dataset_load_handler,
-    register_training_preprocess_handler,
-    register_training_run_handlers,
-)
+# The wiring is imported by the functions that use it: importing a handler of this package must not load Gradio.
 
 
 def setup_event_handlers(demo, dit_handler, llm_handler, dataset_handler, dataset_section, generation_section, results_section):
@@ -53,6 +35,20 @@ def setup_event_handlers(demo, dit_handler, llm_handler, dataset_handler, datase
     Returns:
         None: Registers event handlers in-place on the supplied components.
     """
+    from .wiring import (
+        GenerationWiringContext,
+        build_mode_ui_outputs,
+        register_generation_batch_navigation_handlers,
+        register_generation_metadata_file_handlers,
+        register_generation_metadata_handlers,
+        register_generation_mode_handlers,
+        register_generation_run_handlers,
+        register_results_aux_handlers,
+        register_results_restore_and_lrc_handlers,
+        register_results_save_button_handlers,
+        register_generation_service_handlers,
+    )
+
     wiring_context = GenerationWiringContext(
         demo=demo,
         dit_handler=dit_handler,
@@ -97,6 +93,14 @@ def setup_event_handlers(demo, dit_handler, llm_handler, dataset_handler, datase
 
 def setup_training_event_handlers(demo, dit_handler, llm_handler, training_section):
     """Setup event handlers for the training tab (dataset builder and LoRA training)"""
+    from .wiring import (
+        TrainingWiringContext,
+        register_training_dataset_builder_handlers,
+        register_training_dataset_load_handler,
+        register_training_preprocess_handler,
+        register_training_run_handlers,
+    )
+
     training_context = TrainingWiringContext(
         demo=demo,
         dit_handler=dit_handler,

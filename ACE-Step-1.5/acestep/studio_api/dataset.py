@@ -8,13 +8,19 @@ import threading
 from typing import Any, Dict, Optional
 
 from acestep.studio_api import tasks
-from acestep.studio_api.generation import _value
 
 # The table of the page (ui/gradio/interfaces/training_dataset_tab_scan_settings.py), read by header in the Studio.
 TABLE_HEADERS = ["#", "Filename", "Duration", "Lyrics", "Labeled", "BPM", "Key", "Caption"]
 _SAMPLE = ("audio", "filename", "caption", "genre", "prompt_override", "lyrics", "bpm", "key_scale", "time_signature",
            "duration", "language", "instrumental", "raw_lyrics")
 _SETTINGS = ("name", "custom_tag", "tag_position", "all_instrumental", "genre_ratio")
+
+
+def _value(item: Any) -> Any:
+    """The value of an output: the page's updates are dicts with a ``value`` (or a skip without one)."""
+    if isinstance(item, dict) and item.get("__type__") == "update":
+        return item.get("value")
+    return item
 
 
 def _table(rows) -> Dict[str, Any]:

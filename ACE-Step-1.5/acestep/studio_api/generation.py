@@ -2,13 +2,12 @@
 
 The Studio used to call the engine page's button (``/generation_wrapper``) through Gradio's client: 79 values sent in a
 fixed order, and the result read by position (``data[8]`` to ``data[11]``), the lyric timing found with a regular
-expression among 46 outputs. This runs the page's own code (``generate_with_batch_management``), so the songs are the
-same, and returns its last output by name.
+expression among 46 outputs. The work itself is in ``song.py``.
 """
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 from acestep.studio_api import tasks
 from acestep.studio_api.tasks import RequestError
@@ -37,16 +36,6 @@ FIELDS = (
     "autogen_checkbox",
 )
 FILE_FIELDS = ("reference_audio", "src_audio")
-
-# The page's state at a first generation (gr.State values the button also takes).
-PAGE_STATE = {"is_format_caption": False, "current_batch_index": 0, "total_batches": 1, "batch_queue": {},
-              "generation_params_state": {}}
-
-# Positions in the page's 46 generation outputs (generate_with_progress, last yield).
-_FILES, _INFO, _STATUS, _SEED = 8, 9, 10, 11
-_SCORES, _LRCS = slice(12, 20), slice(36, 44)
-
-_AUDIO_EXTS = (".mp3", ".flac", ".wav", ".ogg", ".m4a", ".opus", ".aac")
 
 
 class GenerationError(RuntimeError):
@@ -77,48 +66,16 @@ def normalize_request(body: Dict[str, Any]) -> Dict[str, Any]:
     return request
 
 
-def _batch_generation():
-    from acestep.ui.gradio.events.results.batch_management_wrapper import generate_with_batch_management
-
-    return generate_with_batch_management
-
-
-def _no_progress(*args, **kwargs):
-    return None
-
-
-def _value(item: Any) -> Any:
-    """The value of an output: the page's updates are dicts with a ``value`` (or a skip without one)."""
-    if isinstance(item, dict) and item.get("__type__") == "update":
-        return item.get("value")
-    return item
-
-
 def run_generation(dit_handler, llm_handler, body: Dict[str, Any]) -> Dict[str, Any]:
-    """Generate as the page's button did; returns the files, the details text, the status, the seed and the lyric timing."""
+    """Generate; returns the files, the details text, the status, the seed, the lyric timing and the scores."""
+    from acestep.studio_api import song
+
     request = normalize_request(body)
-    with tasks.engine_lock:  # one at a time, as the page's queue did
-        last = None
-        for last in _batch_generation()(dit_handler, llm_handler, **request, **PAGE_STATE, progress=_no_progress):
-            pass
-    if not last or len(last) <= _SEED:
-        raise GenerationError("The engine produced no result")
-    files = last[_FILES]
-    if not files:
-        raise GenerationError(str(_value(last[_STATUS]) or "The engine produced no song"))
-    files = [str(f) for f in files]
-    count = sum(1 for f in files if f.lower().endswith(_AUDIO_EXTS))
-    lrcs: List[str] = [str(_value(x) or "") for x in last[_LRCS]][:count]
-    scores: List[str] = [str(_value(x) or "") for x in last[_SCORES]][:count]
-    return {
-        "audio_paths": [f for f in files if f.lower().endswith(_AUDIO_EXTS)],
-        "files": files,
-        "generation_info": str(_value(last[_INFO]) or ""),
-        "status": str(_value(last[_STATUS]) or ""),
-        "seed": str(_value(last[_SEED]) or ""),
-        "lrcs": lrcs,
-        "scores": scores,
-    }
+    with tasks.engine_lock:  # one at a time
+        result = song.generate(dit_handler, llm_handler, request)
+    if result.get("files") == []:
+        raise GenerationError(result["status"] or "The engine produced no song")
+    return result
 
 
 def start_generation(dit_handler, llm_handler, body: Dict[str, Any]) -> str:

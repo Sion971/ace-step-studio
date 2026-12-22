@@ -10,6 +10,7 @@ import soundfile
 from typing import Any, Optional, List, Tuple
 
 from acestep.gpu_config import get_global_gpu_config
+from acestep.studio_api.song import read_timesteps
 from acestep.ui.gradio.i18n import t
 
 
@@ -49,32 +50,10 @@ def parse_and_validate_timesteps(
     Returns:
         Tuple of (parsed_timesteps, has_warning, warning_message).
     """
-    if not timesteps_str or not timesteps_str.strip():
-        return None, False, ""
-
-    values = [v.strip() for v in timesteps_str.split(",") if v.strip()]
-    if not values:
-        return None, False, ""
-
-    if values[-1] != "0":
-        values.append("0")
-
-    try:
-        timesteps = [float(v) for v in values]
-    except ValueError:
-        gr.Warning(t("messages.invalid_timesteps_format"))
-        return None, True, "Invalid format"
-
-    if any(ts < 0 or ts > 1 for ts in timesteps):
-        gr.Warning(t("messages.timesteps_out_of_range"))
-        return None, True, "Out of range"
-
-    actual_steps = len(timesteps) - 1
-    if actual_steps != inference_steps:
-        gr.Warning(t("messages.timesteps_count_mismatch", actual=actual_steps, expected=inference_steps))
-        return timesteps, True, f"Using {actual_steps} steps from timesteps"
-
-    return timesteps, False, ""
+    timesteps, message, warning = read_timesteps(timesteps_str, inference_steps)
+    if warning:
+        gr.Warning(warning)
+    return timesteps, bool(warning), message
 
 
 def _has_reference_audio(reference_audio) -> bool:
