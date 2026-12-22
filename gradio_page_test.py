@@ -72,10 +72,33 @@ def test_gradio_is_not_in_the_studio_s_install():
     pins = (ROOT / "python-constraints.txt").read_text()
     needed = [l for l in (ROOT / "page-requirements.txt").read_text().splitlines() if l and l[0] != "#"]
     assert all(re.fullmatch(r"[a-z0-9-]+==[0-9][0-9a-z.]*", l) for l in needed)
-    for line in needed:
-        assert not re.search(rf"^{re.escape(line.split('==')[0])}==", pins, re.M), line
+    assert not re.search(r"^gradio", pins, re.M)
+    for line in needed:  # a package on both sides (tomlkit, which hatchling brings too) has one version
+        both = re.search(rf"^{re.escape(line.split('==')[0])}==.*$", pins, re.M)
+        assert both is None or both.group(0) == line
     for name in ("install.sh", "install.bat"):
         assert not re.search(r"^\s*(uv )?pip install .*gradio|^[^#\n]*gradio==", re.sub(r"(?im)^\s*(rem|#).*$", "", (ROOT / name).read_text(encoding="utf-8")), re.M), name
+
+
+def test_everything_the_page_s_packages_need_is_there():
+    """Installed with --no-deps: what one of them needs must be in the list, or in the Studio's environment."""
+    from importlib import metadata
+
+    from packaging.requirements import Requirement
+
+    packages = ROOT / "page-packages"
+    if not packages.is_dir():
+        pytest.skip("page-packages is not installed here (the CI installs it)")
+    installed = {re.sub(r"[-_.]+", "-", d.metadata["Name"]).lower(): d.version
+                 for path in (sys.path, [str(packages)]) for d in metadata.distributions(path=path)}
+    missing = []
+    for dist in metadata.distributions(path=[str(packages)]):
+        for need in map(Requirement, dist.requires or []):
+            if need.marker is None or need.marker.evaluate({"extra": ""}):
+                version = installed.get(re.sub(r"[-_.]+", "-", need.name).lower())
+                if version is None or not need.specifier.contains(version, prereleases=True):
+                    missing.append(f"{dist.metadata['Name']} needs {need}, here: {version}")
+    assert missing == []
 
 
 def test_both_launchers_prepare_the_page_then_put_it_first():

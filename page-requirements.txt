@@ -15,4 +15,5 @@ pydub==0.25.1
 pytz==2026.5
 safehttpx==0.1.7
 semantic-version==2.10.0
+tomlkit==0.13.3
 tzdata==2026.5
