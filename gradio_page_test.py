@@ -108,3 +108,13 @@ def test_both_launchers_prepare_the_page_then_put_it_first():
         assert block.index("PYTHONPATH") < block.index("-m acestep.acestep_v15_pipeline"), name
         assert "page-packages" in block, name
         assert 0 < block.index("ACESTEP_SMALL_GPU_STREAM") < block.index("-m acestep.acestep_v15_pipeline"), name
+
+
+def test_run_bat_reads_what_it_sets_in_the_gradio_only_block():
+    # cmd replaces %VAR% when it reads the whole ( ... ) block: a variable set inside is still empty there, !VAR! is not.
+    # --init_llm "%INIT_LLM_ARG%" reached the engine as "", so the page started without its language model.
+    text = (ROOT / "run.bat").read_text(encoding="utf-8")
+    block = text[text.index("REM === Gradio-only mode"):text.index("goto :end", text.index("REM === Gradio-only mode"))]
+    set_here = set(re.findall(r'\bset "(\w+)=', block))
+    assert "INIT_LLM_ARG" in set_here
+    assert not set_here & set(re.findall(r"%(\w+)%", block))

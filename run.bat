@@ -371,7 +371,7 @@ if "%GRADIO_ONLY%"=="true" (
         --config_path "%DEFAULT_MODEL%" ^
         --port 8001 ^
         --init_service true ^
-        --init_llm "%INIT_LLM_ARG%" ^
+        --init_llm "!INIT_LLM_ARG!" ^
         --enable-api ^
         --allowed-path "%USERPROFILE%\Music" ^
         --allowed-path "%EXTRA_ALLOWED_PATHS%" ^
