@@ -6,6 +6,7 @@
  * now holds the settings it runs with, and a reload names only what changes.
  */
 import { config } from '../config/index.js';
+import { engineFetch } from './engine-door.js';
 import { engineDetail, runEngineTask } from './engine-task.js';
 import { withKeptVae } from './vae-choice.js';
 
@@ -40,7 +41,7 @@ export interface EngineAnalysis {
 
 /** One quick call to a JSON route of the engine; throws its reason when it refuses. */
 export async function callEngine<T>(route: string, body?: object): Promise<T> {
-  const response = await fetch(`${config.acestep.apiUrl}${route}`, body && {
+  const response = await engineFetch(route, body && {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

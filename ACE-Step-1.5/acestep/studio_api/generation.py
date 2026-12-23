@@ -72,6 +72,10 @@ def run_generation(dit_handler, llm_handler, body: Dict[str, Any]) -> Dict[str, 
 
     request = normalize_request(body)
     with tasks.engine_lock:  # one at a time
+        # A cancel come after the last song ended would stop this one at its first step.
+        model = getattr(dit_handler, "model", None)
+        if getattr(model, "_cancel_generation", False):
+            model._cancel_generation = False
         result = song.generate(dit_handler, llm_handler, request)
     if result.get("files") == []:
         raise GenerationError(result["status"] or "The engine produced no song")

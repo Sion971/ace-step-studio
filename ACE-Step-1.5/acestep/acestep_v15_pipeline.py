@@ -424,8 +424,8 @@ def main():
     parser.add_argument(
         "--api-key",
         type=str,
-        default=None,
-        help="API key for API endpoints authentication",
+        default=os.environ.get("ACESTEP_API_KEY") or None,
+        help="API key for API endpoints authentication (default: ACESTEP_API_KEY, unseen by the other programs)",
     )
 
     args = parser.parse_args()

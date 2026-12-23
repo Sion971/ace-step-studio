@@ -8,12 +8,14 @@ const clients: Array<{ reject: (e: Error) => void }> = [];
 vi.mock('./engine-generate.js', () => ({
   runEngineGeneration: () => new Promise((_resolve, reject) => { clients.push({ reject }); }),
 }));
+const asked: string[] = [];
+vi.mock('./engine-door.js', () => ({ engineFetch: async (route: string) => { asked.push(route); return new Response('{}'); } }));
 vi.mock('./engine-available.js', () => ({ isEngineAvailable: async () => true }));
 vi.mock('./ai-cover.js', () => ({ aiCover: {}, waitForCoverBeforeGeneration: async () => {} }));
 vi.mock('./model-switch.js', () => ({ isModelSwitching: () => false, waitForModelSwitch: async () => true }));
 vi.mock('./pipeline-manager.js', () => ({ pipelineManager: { restartEngine: () => false, whenReady: async () => true } }));
 
-const { generateMusicViaAPI, cancelJob, cancelAllJobs, getJobStatus } = await import('./acestep.js');
+const { generateMusicViaAPI, cancelJob, cancelAllJobs, getJobStatus, stopJob, stopAllJobs } = await import('./acestep.js');
 
 const until = async (check: () => boolean) => {
   for (let i = 0; i < 300 && !check(); i++) await new Promise((r) => setTimeout(r, 10));
@@ -43,5 +45,29 @@ describe('the generation queue', () => {
 
     cancelAllJobs();
     clients[1].reject(new Error('Cancelled by user'));
+  });
+
+  it('stops the engine too for the song being made, and leaves it alone for one that waits', async () => {
+    clients.length = 0;
+    const { jobId: a } = await generateMusicViaAPI(params);
+    const { jobId: b } = await generateMusicViaAPI(params);
+    await until(() => clients.length === 1);
+
+    expect(await stopJob(b)).toBe(true);
+    expect(asked).toEqual([]);
+    expect(await stopJob(a)).toBe(true);
+    expect(asked).toEqual(['/v1/cancel']); // before, the card finished the song for nobody, and the next one waited for it
+    clients[0].reject(new Error('Generation cancelled'));
+    await until(() => (clients.length === 1));
+    expect(await stopJob(a)).toBe(true); // a second click: nothing runs any more
+    expect(asked).toEqual(['/v1/cancel']);
+
+    const { jobId: c } = await generateMusicViaAPI(params);
+    await until(() => clients.length === 2);
+    expect(await stopAllJobs()).toBe(1);
+    expect(asked).toEqual(['/v1/cancel', '/v1/cancel']);
+    clients[1].reject(new Error('Generation cancelled'));
+    await until(() => clients.length === 2);
+    expect((await getJobStatus(c)).status).toBe('failed');
   });
 });

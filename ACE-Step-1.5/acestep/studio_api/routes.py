@@ -5,9 +5,9 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from acestep.studio_api import analysis, dataset, generation, tasks
-from acestep.ui.gradio.api.api_routes import verify_api_key
+from acestep.ui.gradio.api.api_routes import refuse_other_sites, verify_api_key
 
-router = APIRouter(dependencies=[Depends(verify_api_key)])
+router = APIRouter(dependencies=[Depends(refuse_other_sites), Depends(verify_api_key)])
 
 
 def _handlers(request: Request):
@@ -16,11 +16,8 @@ def _handlers(request: Request):
 
 
 @router.post("/v1/studio/generate")
-async def generate(request: Request):
+def generate(request: Request, body: dict = Body(...)):
     """Start a generation. Body: the named fields of ``generation.FIELDS``. Answer: ``{"task_id": ...}``."""
-    body = await request.json()
-    if not isinstance(body, dict):
-        raise HTTPException(status_code=422, detail="the body must be a JSON object")
     try:
         return {"task_id": generation.start_generation(*_handlers(request), body)}
     except tasks.RequestError as e:

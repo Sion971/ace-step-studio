@@ -4,6 +4,8 @@
  * it is done.
  */
 
+import { engineFetch } from './engine-door.js';
+
 export interface EngineTaskOptions {
   apiUrl: string;
   /** What the task is, for the messages: "generation", "model change"... */
@@ -28,14 +30,14 @@ export async function engineDetail(response: Response): Promise<string> {
 
 export async function runEngineTask<T>(route: string, body: object, options: EngineTaskOptions): Promise<T> {
   const { apiUrl, what } = options;
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const engine = { apiUrl, fetchImpl: options.fetchImpl };
   const pollMs = options.pollMs ?? 1000;
   const maxMissed = options.maxMissed ?? 60;
-  const start = await fetchImpl(`${apiUrl}${route}`, {
+  const start = await engineFetch(route, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-  });
+  }, engine);
   if (!start.ok) throw new Error(`The engine refused the ${what}: ${await engineDetail(start)}`);
   const { task_id: taskId } = await start.json() as { task_id: string };
 
@@ -44,7 +46,7 @@ export async function runEngineTask<T>(route: string, body: object, options: Eng
     await new Promise((r) => setTimeout(r, pollMs));
     let response: Response;
     try {
-      response = await fetchImpl(`${apiUrl}/v1/studio/tasks/${taskId}`);
+      response = await engineFetch(`/v1/studio/tasks/${taskId}`, {}, engine);
     } catch (error) {
       if (++missed >= maxMissed) {
         throw new Error(`The engine no longer answers (${(error as Error)?.message || error})`);
@@ -55,7 +57,7 @@ export async function runEngineTask<T>(route: string, body: object, options: Eng
     if (response.status === 404) throw new Error(`The engine lost the ${what} (it restarted?)`);
     if (!response.ok) throw new Error(`The engine could not report the ${what}: ${await engineDetail(response)}`);
     const task = await response.json() as { status: string; result?: T; error?: string };
-    if (task.status === 'succeeded' && task.result) return task.result;
+    if (task.status === 'succeeded') return task.result as T; // an empty result is an answer too
     if (task.status === 'failed') throw new Error(task.error || `The ${what} failed`);
   }
 }

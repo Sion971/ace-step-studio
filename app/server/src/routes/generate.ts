@@ -19,13 +19,16 @@ import {
   getJobStatus,
   discoverEndpoints,
   cleanupJob,
-  cancelJob,
   cancelAllJobs,
+  interruptEngine,
+  stopAllJobs,
+  stopJob,
   hasUnfinishedGeneration,
   downloadAudioToBuffer,
   resolvePythonPath,
 } from '../services/acestep.js';
 import { startupLmModel } from '../services/lm-startup.js';
+import { engineFetch } from '../services/engine-door.js';
 import { noteQuantizationSwitch, quantizationForModel } from '../services/quantization-switch.js';
 import { isVaeVariant, readVaeChoice, saveVaeChoice } from '../services/vae-choice.js';
 import { getStorageProvider } from '../services/storage/factory.js';
@@ -921,7 +924,7 @@ router.post('/cancel/:jobId', authMiddleware, async (req: AuthenticatedRequest, 
     const { jobId } = req.params;
 
     // Cancel in the acestep queue
-    const cancelled = cancelJob(jobId);
+    const cancelled = await stopJob(jobId);
 
     // Drop any in-flight cover-gen entry — without this the entry stays in the
     // map forever (memory leak) and a stale Promise.then() may still write a
@@ -946,7 +949,7 @@ router.post('/cancel/:jobId', authMiddleware, async (req: AuthenticatedRequest, 
 router.post('/cancel-all', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     // Cancel all in the acestep queue
-    const count = cancelAllJobs();
+    const count = await stopAllJobs();
 
     // Drop in-flight cover-gen entries for this user's jobs so we don't leak
     // map slots. Read pending/running jobs first so we know which keys to drop.
@@ -996,17 +999,7 @@ router.post('/reset', authMiddleware, async (req: AuthenticatedRequest, res: Res
     );
 
     // 3. Send cancel to Gradio to interrupt DiT diffusion loop
-    let gradioCancel = false;
-    if (somethingToInterrupt) {
-      try {
-        const r = await fetch(`${config.acestep.apiUrl}/v1/cancel`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(3000),
-        });
-        if (r.ok) gradioCancel = true;
-      } catch {}
-    }
+    const gradioCancel = somethingToInterrupt && await interruptEngine();
 
     console.log(`[Reset] ${somethingToInterrupt ? (gradioCancel ? 'engine interrupted (/v1/cancel sent)' : 'engine did not answer /v1/cancel') : 'no generation running, engine not touched'}`);
     res.json({ reset: true, gradioCancel });
@@ -1066,7 +1059,7 @@ router.get('/model-status', async (_req, res: Response) => {
   // Check real Gradio health (includes LM info)
   let gradioAlive = false;
   try {
-    const r = await fetch(`${config.acestep.apiUrl}/health`, { signal: AbortSignal.timeout(2000) });
+    const r = await engineFetch('/health', { signal: AbortSignal.timeout(2000) });
     if (r.ok) {
       gradioAlive = true;
       const health = await r.json() as any;
@@ -1394,7 +1387,7 @@ router.get('/models', async (_req, res: Response) => {
     // Query Gradio /v1/models to get the currently loaded/active model
     let activeModel: string | null = null;
     try {
-      const apiRes = await fetch(`${config.acestep.apiUrl}/v1/models`);
+      const apiRes = await engineFetch('/v1/models');
       if (apiRes.ok) {
         const data = await apiRes.json() as any;
         const gradioModels = data?.data?.models || data?.models || [];
@@ -1553,7 +1546,7 @@ router.get('/random-description', authMiddleware, async (_req: AuthenticatedRequ
       }
     }
 
-    const r = await fetch(`${config.acestep.apiUrl}/create_random_sample`, {
+    const r = await engineFetch('/create_random_sample', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sample_type: 'simple_mode' }),
@@ -1585,7 +1578,7 @@ router.post('/create-sample', authMiddleware, blockWhileTraining, async (req: Au
       return;
     }
 
-    const r = await fetch(`${config.acestep.apiUrl}/v1/create_sample_from_query`, {
+    const r = await engineFetch('/v1/create_sample_from_query', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1633,8 +1626,6 @@ router.post('/format', authMiddleware, blockWhileTraining, async (req: Authentic
       return;
     }
 
-    const ACESTEP_API_URL = config.acestep.apiUrl;
-
     // Build param_obj for the REST API
     const paramObj: Record<string, unknown> = {};
     if (bpm && bpm > 0) paramObj.bpm = bpm;
@@ -1646,7 +1637,7 @@ router.post('/format', authMiddleware, blockWhileTraining, async (req: Authentic
     // with a single endpoint that returns caption + lyrics + metadata in one call).
     try {
       console.log('[Format] Calling /format_input...');
-      const r = await fetch(`${ACESTEP_API_URL}/format_input`, {
+      const r = await engineFetch('/format_input', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -6,6 +6,7 @@ import atexit
 import json
 import os
 import random
+import re
 import time
 from threading import Lock
 from typing import Any, Dict, List, Optional
@@ -191,7 +192,19 @@ def get_result(task_id: str) -> Optional[dict]:
         return _result_cache.get(key)
 
 
-router = APIRouter()
+# The pages allowed to call the engine: those of this computer. Not "null": it is also the origin of an isolated frame, which
+# any web site can make.
+_LOCAL_PAGE = r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
+
+
+async def refuse_other_sites(origin: Optional[str] = Header(None)):
+    """403 for a request sent by a page of another site. The CORS rule only hides the answer: a plain POST is sent, and
+    would be obeyed. The Studio's server and scripts give no Origin."""
+    if origin and not re.fullmatch(_LOCAL_PAGE, origin):
+        raise HTTPException(status_code=403, detail="Requests from other sites are refused")
+
+
+router = APIRouter(dependencies=[Depends(refuse_other_sites)])
 
 
 @router.get("/health")
@@ -774,12 +787,11 @@ async def release_task(request: Request, authorization: Optional[str] = Header(N
 
 
 # Origins that are expected to call the API:
-#  - "null"                    → local files opened via file:// protocol
 #  - http://localhost:*        → local dev servers / Gradio UI
 #  - http://127.0.0.1:*        → same, numeric form
 _CORS_KWARGS = dict(
-    allow_origins=["null", "http://localhost", "http://127.0.0.1"],
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_origins=["http://localhost", "http://127.0.0.1"],
+    allow_origin_regex=_LOCAL_PAGE,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
 )
@@ -805,7 +817,7 @@ def _add_cors_middleware_post_launch(app):
         _add_cors_middleware(app)
 
 
-def setup_api_routes_to_app(app, dit_handler, llm_handler, api_key: Optional[str] = None, init_params=None):
+def setup_api_routes_to_app(app, dit_handler, llm_handler, api_key: Optional[str] = None, init_params=None, for_pages=True):
     """
     Mount API routes to a FastAPI application not started yet (acestep/studio_api/server.py, or gr.mount_gradio_app)
 
@@ -815,9 +827,11 @@ def setup_api_routes_to_app(app, dit_handler, llm_handler, api_key: Optional[str
         llm_handler: LLM handler
         api_key: Optional API key for authentication
         init_params: What the engine was launched with (the settings the Studio's first reload starts from)
+        for_pages: Let the pages of this computer call the routes (CORS); the Studio calls them from its server
     """
     set_api_key(api_key)
-    _add_cors_middleware(app)
+    if for_pages:
+        _add_cors_middleware(app)
     _mount_routes(app, dit_handler, llm_handler, init_params, (init_params or {}).get("config_path"))
 
 

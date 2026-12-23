@@ -20,6 +20,7 @@ import { stemCard, waitForStemsBeforeGeneration } from './stem-card.js';
 import { pipelineManager } from './pipeline-manager.js';
 import { isModelSwitching, waitForModelSwitch } from './model-switch.js';
 import { isEngineAvailable } from './engine-available.js';
+import { engineFetch } from './engine-door.js';
 import { gradioAudioExtension } from './gradio-audio-ext.js';
 import { runEngineGeneration } from './engine-generate.js';
 
@@ -257,7 +258,7 @@ async function copyEngineAudioFile(enginePath: string, destPath: string): Promis
     await copyFile(enginePath, destPath);
     return;
   }
-  const response = await fetch(`${ACESTEP_API}/v1/audio?path=${encodeURIComponent(enginePath)}`);
+  const response = await engineFetch(`/v1/audio?path=${encodeURIComponent(enginePath)}`);
   if (!response.ok) throw new Error(`Failed to fetch the song from the engine: ${response.status}`);
   const buffer = Buffer.from(await response.arrayBuffer());
   if (buffer.length === 0) throw new Error('The song fetched from the engine is empty');
@@ -595,6 +596,7 @@ async function processGeneration(
       job.error = 'The model was still loading after 5 minutes';
       return;
     }
+    if (activeJobs.get(jobId)?.status === 'failed') throw new Error('Cancelled by user'); // cancelled during the wait
   }
 
   await processGenerationViaEngine(jobId, params, job);
@@ -865,8 +867,7 @@ export async function getAudioStream(audioPath: string): Promise<Response> {
     }
   }
 
-  const url = `${ACESTEP_API}/v1/audio?path=${encodeURIComponent(audioPath)}`;
-  return fetch(url);
+  return engineFetch(`/v1/audio?path=${encodeURIComponent(audioPath)}`);
 }
 
 export async function downloadAudio(remoteUrl: string, songId: string): Promise<string> {
@@ -934,8 +935,7 @@ export function cancelAllJobs(): number {
     }
   }
 
-  // Mark running jobs as failed too (Gradio predict can't be aborted mid-flight,
-  // but the job will be marked as cancelled so the frontend stops polling)
+  // Mark running jobs as failed too, so the frontend stops polling; stopAllJobs stops the engine as well.
   for (const job of activeJobs.values()) {
     if (job.status === 'running') {
       job.status = 'failed';
@@ -944,6 +944,33 @@ export function cancelAllJobs(): number {
     }
   }
 
+  return cancelled;
+}
+
+/** Stops the song on the card at its next step. False when the engine did not take it. */
+export async function interruptEngine(): Promise<boolean> {
+  try {
+    return (await engineFetch('/v1/cancel', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(3000),
+    })).ok;
+  } catch {
+    return false;
+  }
+}
+
+/** cancelJob, and the engine too when this song is the one on the card: it held it to the end, with the next one behind. */
+export async function stopJob(jobId: string): Promise<boolean> {
+  const onTheCard = activeJobs.get(jobId)?.status === 'running';
+  const cancelled = cancelJob(jobId);
+  if (onTheCard) await interruptEngine();
+  return cancelled;
+}
+
+/** cancelAllJobs, and the engine too when a song is on the card. */
+export async function stopAllJobs(): Promise<number> {
+  const onTheCard = [...activeJobs.values()].some((job) => job.status === 'running');
+  const cancelled = cancelAllJobs();
+  if (onTheCard) await interruptEngine();
   return cancelled;
 }
 

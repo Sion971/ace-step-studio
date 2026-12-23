@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 3.0.1 (22 December 2026)
+
+### Security
+- **A web site open in the browser could drive the engine while the Studio was running.** The engine listens on this computer without a key, and its rule for browsers accepted the origin `null`, that of an isolated frame any site can make: such a page could start songs, load models or a LoRA, and read the dataset in hand. A plain POST was even obeyed from any site. The rule came with the official engine. Now the Studio draws a key at each start, gives it to the engine by its environment (`ACESTEP_API_KEY`) and sends it with each request (`services/engine-door.ts`); without it only `/health` answers, `/v1/cancel`, `/v1/init` and `/v1/create_sample_from_query`, which never asked for a key, included. No browser page is invited any more, and without a key (the engine started by hand, `--gradio-only`) requests from other sites are refused.
+
+### Fixed
+- **Cancelling a song stops it on the card.** The cancel button of a card only marked the song as cancelled: the engine finished it for nobody, and the next one waited. "Cancel all" stops it too. A cancel that comes just after the end of a song no longer stops the next one.
+- An engine task that ends with an empty result is over; the Studio kept asking for it.
 
 ### Engine
 - **int8 is kept after a change of model on 12 to 20 GB cards.** The setting of `torch.compile` was missing from the launch settings, so the first reload took the card tier's default (on) although the start had it off. The wrapper then put `_orig_mod.` before every layer's name and the int8 filter kept none: the DiT ran unquantized, while the log said "DiT quantized". Cards up to 12 GB (DiT offloaded to the processor) and the flux mode never compile the DiT and were not concerned. The start setting is now kept, and int8 applies under the wrapper too (`ACESTEP_COMPILE_MODEL=1`). That setting has no other effect today: the wrapper only compiles a direct call of the model, and a generation goes through `generate_audio`.

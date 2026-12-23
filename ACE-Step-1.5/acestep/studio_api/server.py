@@ -3,22 +3,41 @@
 The page was the server: it was built and launched first, then the routes were added to it. Here they are served by a plain
 FastAPI application, and Gradio is not loaded (``no_gradio_test.py``).
 """
+import secrets
 import sys
 import threading
 import time
 
 import uvicorn
 from fastapi import FastAPI
+from starlette.responses import JSONResponse
 
 from acestep.ui.gradio.api.api_routes import setup_api_routes_to_app
 
 START_TIMEOUT_SEC = 30
 
 
+class KeyDoor:
+    """Every address wants the key the Studio draws at each start, ``/health`` apart: some routes never asked for it."""
+
+    def __init__(self, app, key: str):
+        self.app, self.expected = app, f"Bearer {key}".encode()
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"] != "/health":
+            given = dict(scope["headers"]).get(b"authorization", b"")
+            if not secrets.compare_digest(given, self.expected):
+                await JSONResponse({"detail": "Missing or wrong key"}, status_code=401)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 def create_app(dit_handler, llm_handler, api_key=None, init_params=None) -> FastAPI:
-    """The application: the same routes as beside the page."""
+    """The application: the same routes as beside the page, for the Studio's server alone (no CORS, a key)."""
     app = FastAPI(title="ACE-Step engine")
-    setup_api_routes_to_app(app, dit_handler, llm_handler, api_key=api_key, init_params=init_params)
+    setup_api_routes_to_app(app, dit_handler, llm_handler, api_key=api_key, init_params=init_params, for_pages=False)
+    if api_key:
+        app.add_middleware(KeyDoor, key=api_key)
     return app
 
 
