@@ -150,6 +150,20 @@ class PipelineStartupBackendTests(unittest.TestCase):
         # The Studio's first reload starts from the launch settings (acestep/studio_api/service.py).
         self.assertIs(captured["init_params"], api_routes_module.setup_api_routes.call_args.kwargs["init_params"])
 
+    def test_a_reload_keeps_the_compile_setting_of_the_start(self) -> None:
+        """Left out of the launch settings, it became the tier's default (on) at the first change of model."""
+        from acestep.studio_api.service import startup_settings
+
+        argv = ["acestep", "--init_service", "true", "--config_path", "acestep-v15-turbo"]
+        for env, expected in (({}, False), ({"ACESTEP_COMPILE_MODEL": "1"}, True)):
+            _, captured = self._run_main(argv, env=env)
+            dit, llm = MagicMock(), MagicMock()
+            dit.get_available_acestep_v15_models.return_value = ["acestep-v15-turbo"]
+            llm.get_available_5hz_lm_models.return_value = ["acestep-5Hz-lm-0.6B"]
+            from acestep.gpu_config import get_gpu_config_for_tier
+            params = dict(captured["init_params"], gpu_config=get_gpu_config_for_tier("tier5"))
+            self.assertIs(startup_settings(dit, llm, params)["compile_model"], expected)
+
 
 class AllowedPathsTests(unittest.TestCase):
     """--allowed-path values may hold several folders separated by commas."""

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Engine
+- **int8 is kept after a change of model on 12 to 20 GB cards.** The setting of `torch.compile` was missing from the launch settings, so the first reload took the card tier's default (on) although the start had it off. The wrapper then put `_orig_mod.` before every layer's name and the int8 filter kept none: the DiT ran unquantized, while the log said "DiT quantized". Cards up to 12 GB (DiT offloaded to the processor) and the flux mode never compile the DiT and were not concerned. The start setting is now kept, and int8 applies under the wrapper too (`ACESTEP_COMPILE_MODEL=1`). That setting has no other effect today: the wrapper only compiles a direct call of the model, and a generation goes through `generate_audio`.
+
 ## 3.0.0 (4 to 22 December 2026)
 
 The Studio talks to the engine through its own JSON routes, and Gradio is no longer installed. transformers 5, one copy of the model code instead of six, one Python environment instead of several. New since 2.0.0: sing a melody, an editable piano roll, more audio modes, an export of the library, a benchmark, experimental AMD and Intel installers.

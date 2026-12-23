@@ -209,6 +209,27 @@ def _toy_model():
     return Toy()
 
 
+@unittest.skipUnless(_HAS_TORCHAO, "needs torchao")
+class QuantizedUnderCompileTests(unittest.TestCase):
+    def test_a_model_wrapped_by_torch_compile_is_quantized_too(self):
+        """The wrapper puts "_orig_mod." before every layer's name: none was taken for the DiT's, and int8 did nothing."""
+        loader = importlib.import_module(f"{_PKG}.init_service_loader")
+        catalog = importlib.import_module(f"{_PKG}.init_service_catalog")
+
+        class Host(catalog.InitServiceCatalogMixin, loader.InitServiceLoaderMixin):
+            """The two pieces that quantize."""
+
+        for wrap in (lambda model: model, torch.compile):
+            model = _toy_model()
+            before = {name: type(module.weight) for name, module in model.named_modules() if isinstance(module, torch.nn.Linear)}
+            host = Host()
+            host.model = wrap(model)
+            host._apply_dit_quantization("int8_weight_only")
+            after = {name: type(module.weight) for name, module in model.named_modules() if isinstance(module, torch.nn.Linear)}
+            self.assertTrue(before)
+            self.assertFalse([name for name in before if name.startswith("decoder") and after[name] is before[name]])
+
+
 @unittest.skipUnless(_HAS_TORCHAO and _HAS_CUDA, "needs torchao and a CUDA device")
 class QuantizedMoveOnCudaTests(unittest.TestCase):
     """Move quantized weights CPU -> CUDA -> CPU -> CUDA inside ``torch.inference_mode()``."""

@@ -650,6 +650,7 @@ def main():
                 "offload_to_cpu": args.offload_to_cpu,
                 "offload_dit_to_cpu": args.offload_dit_to_cpu,
                 "quantization": args.quantization,
+                "compile_model": compile_model,
                 "init_status": init_status,
                 "enable_generate": enable_generate,
                 "dit_handler": dit_handler,

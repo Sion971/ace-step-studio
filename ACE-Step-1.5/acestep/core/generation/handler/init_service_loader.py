@@ -123,7 +123,8 @@ class InitServiceLoaderMixin(InitServiceLoaderComponentsMixin):
                     return False
             return True
 
-        quantize_(self.model, quant_config, filter_fn=_dit_filter_fn)
+        # torch.compile wraps the model and puts "_orig_mod." before every name: the filter would keep no layer.
+        quantize_(getattr(self.model, "_orig_mod", self.model), quant_config, filter_fn=_dit_filter_fn)
         logger.info(f"[initialize_service] DiT quantized with: {quantization}")
 
     def _load_main_model_from_checkpoint(
