@@ -923,8 +923,13 @@ router.post('/cancel/:jobId', authMiddleware, async (req: AuthenticatedRequest, 
   try {
     const { jobId } = req.params;
 
-    // Cancel in the acestep queue
-    const cancelled = await stopJob(jobId);
+    // The page knows the song by the id of its row, the queue by its own (acestep_task_id)
+    const found = await pool.query('SELECT acestep_task_id FROM generation_jobs WHERE id = ? AND user_id = ?', [jobId, req.user!.id]);
+    if (found.rows.length === 0) {
+      res.json({ cancelled: false });
+      return;
+    }
+    const cancelled = await stopJob(found.rows[0].acestep_task_id);
 
     // Drop any in-flight cover-gen entry — without this the entry stays in the
     // map forever (memory leak) and a stale Promise.then() may still write a

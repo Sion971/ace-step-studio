@@ -66,6 +66,19 @@ describe('resetSingleJob on a job being followed', () => {
   });
 });
 
+describe('Cancel, then Reset, on a card', () => {
+  it('asks the server to stop the job, then takes the card away', async () => {
+    failAs = { status: 'running', progress: 10 };
+    await act(async () => { await jobs.handleGenerate({ customMode: true, style: 'pop', lyrics: '' } as GenerationParams); });
+    // What the list sends for both buttons: the job's id, not the card's
+    await act(async () => { await jobs.cancelGeneration(songs[0].jobId!); });
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url) === '/api/generate/cancel/job1')).toBe(true);
+    expect(songs.map(s => s.stage)).toEqual(['cancelled']);
+    await act(async () => { await jobs.resetSingleJob(songs[0].jobId!); });
+    expect(songs).toEqual([]);
+  });
+});
+
 describe('a job followed across a language change', () => {
   it('says that it failed in the language chosen since it started', async () => {
     failAs = { status: 'running', progress: 10 };

@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.2 (22 December 2026)
+
+### Fixed
+- **The cancel button of a song really stops it on the card.** 3.0.1 announced it, but the button sends the id the page knows and the server looked for it among the queue's own ids: it found nothing, the card said "cancelled" and the engine went on to the last step. "Cancel all" and Reset were not concerned. The whole trip is now tested, from the button's request to the engine (`routes/generate.cancel.test.ts`).
+- Reset on a cancelled song takes its card away; for the same reason, it stayed.
+
 ## 3.0.1 (22 December 2026)
 
 ### Security

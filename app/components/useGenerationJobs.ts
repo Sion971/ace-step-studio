@@ -252,7 +252,8 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
         preflightAbortersRef.current.delete(id);
       }
       tempWorkspaceRef.current.delete(id);
-      setSongs(prev => prev.filter(s => s.id !== id));
+      // A card cancelled once its job was known sends the job's id, not its own
+      setSongs(prev => prev.filter(s => s.id !== id && !(s.jobId === id && s.stage === 'cancelled')));
       drainQueueWaiters();
       return;
     }
