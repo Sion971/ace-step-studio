@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { ShareModal, ModalSlot } from './lazyModals';
 import { Song } from '../types';
-import { Play, Pause, SkipBack, SkipForward, Repeat, Shuffle, Download, Heart, MoreVertical, Volume2, VolumeX, Maximize2, Repeat1, ChevronDown, ChevronUp } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, Repeat, Shuffle, Download, Heart, MoreVertical, Volume2, VolumeX, Maximize2, Repeat1, Video, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useResponsive } from '../context/ResponsiveContext';
 import { useI18n } from '../context/I18nContext';
@@ -272,11 +272,9 @@ export const Player: React.FC<PlayerProps> = ({
 
                     {/* Extra Actions */}
                     <div className="flex items-center justify-center gap-6 px-6 pb-6 text-zinc-400 dark:text-white/50">
-                        {onOpenVideo && (
-                            <button onClick={onOpenVideo} className="p-3 tap-highlight-none">
-                                <Maximize2 size={20} />
-                            </button>
-                        )}
+                        <button onClick={onOpenVideo} className="p-3 tap-highlight-none" title={t('createVideo')}>
+                            <Video size={20} />
+                        </button>
                         <button
                             onClick={handleDownload}
                             className="p-3 tap-highlight-none"
@@ -571,14 +569,13 @@ export const Player: React.FC<PlayerProps> = ({
                                 >
                                     <Heart size={22} fill={isLiked ? "currentColor" : "none"} />
                                 </button>
-                                {onOpenVideo && (
-                                    <button
-                                        onClick={onOpenVideo}
-                                        className="p-3 rounded-full hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors"
-                                    >
-                                        <Maximize2 size={20} />
-                                    </button>
-                                )}
+                                <button
+                                    onClick={onOpenVideo}
+                                    className="p-3 rounded-full hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors"
+                                    title={t('createVideo')}
+                                >
+                                    <Video size={20} />
+                                </button>
                                 <button
                                     onClick={handleDownload}
                                     className="p-3 rounded-full hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors"

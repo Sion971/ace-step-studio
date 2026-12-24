@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- The full-screen player opened the Video Studio with the arrows of "full screen", the icon that opens this very view from the player bar. The button now shows a camera and its name, on phones too.
+
 ## 3.0.5 (24 December 2026)
 
 ### Fixed

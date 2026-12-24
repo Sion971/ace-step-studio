@@ -39,3 +39,28 @@ describe('muting and unmuting the player', () => {
     expect(onVolumeChange).toHaveBeenLastCalledWith(0.35);
   });
 });
+
+describe('the buttons of the full-screen player', () => {
+  // Break: give the video button the arrows of the player bar's full-screen button again.
+  it('shows a camera, named, for the video; the arrows stay for full screen alone', () => {
+    const container = document.createElement('div'); document.body.appendChild(container);
+    const root = createRoot(container);
+    const onOpenVideo = vi.fn();
+    act(() => root.render(
+      <I18nProvider>
+        <Player onOpenVideo={onOpenVideo} onAddToPlaylist={() => {}} onAddToWorkspace={() => {}} onDelete={() => {}} currentSong={song} isPlaying={false} onTogglePlay={vi.fn()} currentTime={0} duration={60} onSeek={vi.fn()}
+          onNext={vi.fn()} onPrevious={vi.fn()} volume={0.5} onVolumeChange={vi.fn()} playbackRate={1}
+          onPlaybackRateChange={vi.fn()} isShuffle={false} onToggleShuffle={vi.fn()} repeatMode="none" onToggleRepeat={vi.fn()}
+          isLiked={false} onToggleLike={vi.fn()} />
+      </I18nProvider>,
+    ));
+    act(() => { container.querySelector('.lucide-maximize-2')!.closest('button')!.click(); });
+    expect(container.querySelector('.lucide-maximize-2')).toBeNull();
+    expect(onOpenVideo).not.toHaveBeenCalled();
+    const video = container.querySelector('.lucide-video')!.closest('button')!;
+    expect(video.title).toBe('Create Video');
+    act(() => { video.click(); });
+    expect(onOpenVideo).toHaveBeenCalledTimes(1);
+    act(() => root.unmount()); container.remove();
+  });
+});
