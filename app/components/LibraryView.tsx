@@ -34,7 +34,7 @@ interface LibraryViewProps {
   onAddToPlaylist: (song: Song) => void;
   // Manquaient completement — les actions correspondantes du menu
   // deroulant etaient silencieusement muettes depuis la Bibliotheque.
-  onAddToWorkspace?: (song: Song) => void;
+  onAddToWorkspace: (song: Song) => void;
   onCoverSong?: (song: Song) => void;
   onUseAsReference?: (song: Song) => void;
   onOpenVideo?: (song: Song) => void;
@@ -183,7 +183,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                         onCreateVideo={() => onOpenVideo?.(song)}
                                         onReusePrompt={() => onReusePrompt?.(song)}
                                         onAddToPlaylist={() => onAddToPlaylist(song)}
-                                        onAddToWorkspace={onAddToWorkspace ? () => onAddToWorkspace(song) : undefined}
+                                        onAddToWorkspace={() => onAddToWorkspace(song)}
                                         onCoverSong={onCoverSong ? () => onCoverSong(song) : undefined}
                                         onUseAsReference={onUseAsReference ? () => onUseAsReference(song) : undefined}
                                         onDelete={() => onDeleteSong?.(song)}
@@ -254,7 +254,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                         onCreateVideo={() => onOpenVideo?.(song)}
                                         onReusePrompt={() => onReusePrompt?.(song)}
                                         onAddToPlaylist={() => onAddToPlaylist(song)}
-                                        onAddToWorkspace={onAddToWorkspace ? () => onAddToWorkspace(song) : undefined}
+                                        onAddToWorkspace={() => onAddToWorkspace(song)}
                                         onCoverSong={onCoverSong ? () => onCoverSong(song) : undefined}
                                         onUseAsReference={onUseAsReference ? () => onUseAsReference(song) : undefined}
                                         onDelete={() => onDeleteSong?.(song)}

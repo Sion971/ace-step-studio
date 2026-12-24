@@ -48,6 +48,7 @@ export interface LibraryActionsDeps {
   setSongForVideo: SetState<Song | null>;
   setConfirmDialog: SetState<ConfirmDialogState | null>;
   showToast: (message: string, type?: ToastType) => void;
+  onSongsDeleted?: (ids: string[]) => void;
 }
 
 export function useLibraryActions({
@@ -55,7 +56,7 @@ export function useLibraryActions({
   setSelectedSong, selectedSongRef, currentSong, setCurrentSong, setIsPlaying, setPlayQueue, audioRef,
   activeWorkspaceFilter, setActiveWorkspaceFilter, setActiveWorkspaceSongIds, refreshWorkspaceSongIds,
   refreshActiveWorkspaceSongIds, setCurrentView, setLibraryInitialTab, setMobileShowList, setSongForVideo,
-  setConfirmDialog, showToast,
+  setConfirmDialog, showToast, onSongsDeleted,
 }: LibraryActionsDeps) {
   // Refresh songs list (called when any job completes successfully)
   // True once the list has been read; false when it could not be (the caller may try again).
@@ -200,6 +201,7 @@ export function useLibraryActions({
           }
 
           setPlayQueue(prev => prev.filter(s => !idsToDelete.has(s.id) || failed.includes(s.id)));
+          onSongsDeleted?.(succeeded);
         }
 
         if (failed.length > 0) {

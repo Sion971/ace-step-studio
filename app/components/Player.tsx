@@ -29,10 +29,11 @@ interface PlayerProps {
     isLiked: boolean;
     onToggleLike: () => void;
     onNavigateToSong?: (songId: string) => void;
-    onOpenVideo?: () => void;
+    onOpenVideo: () => void;
     onReusePrompt?: () => void;
-    onAddToPlaylist?: () => void;
-    onDelete?: () => void;
+    onAddToPlaylist: () => void;
+    onAddToWorkspace: () => void;
+    onDelete: () => void;
 }
 
 export const Player: React.FC<PlayerProps> = ({
@@ -58,6 +59,7 @@ export const Player: React.FC<PlayerProps> = ({
     onOpenVideo,
     onReusePrompt,
     onAddToPlaylist,
+    onAddToWorkspace,
     onDelete,
 }) => {
     const { user } = useAuth();
@@ -302,6 +304,7 @@ export const Player: React.FC<PlayerProps> = ({
                                 onCreateVideo={onOpenVideo}
                                 onReusePrompt={onReusePrompt}
                                 onAddToPlaylist={onAddToPlaylist}
+                                onAddToWorkspace={onAddToWorkspace}
                                 onDelete={onDelete}
                                 onShare={() => setShareModalOpen(true)}
                             />
@@ -601,6 +604,7 @@ export const Player: React.FC<PlayerProps> = ({
                                             onCreateVideo={onOpenVideo}
                                             onReusePrompt={onReusePrompt}
                                             onAddToPlaylist={onAddToPlaylist}
+                                            onAddToWorkspace={onAddToWorkspace}
                                             onDelete={onDelete}
                                             onShare={() => setShareModalOpen(true)}
                                         />
@@ -816,6 +820,7 @@ export const Player: React.FC<PlayerProps> = ({
                             onCreateVideo={onOpenVideo}
                             onReusePrompt={onReusePrompt}
                             onAddToPlaylist={onAddToPlaylist}
+                            onAddToWorkspace={onAddToWorkspace}
                             onDelete={onDelete}
                             onShare={() => setShareModalOpen(true)}
                         />

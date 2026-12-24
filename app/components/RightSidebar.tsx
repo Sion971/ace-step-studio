@@ -14,7 +14,7 @@ import { openInStudio, songItem } from './openInStudio';
 interface RightSidebarProps {
     song: Song | null;
     onClose?: () => void;
-    onOpenVideo?: () => void;
+    onOpenVideo: () => void;
     onOpenCoverRegen?: () => void;
     onReuse?: (song: Song) => void;
     onSongUpdate?: (song: Song) => void;
@@ -22,14 +22,15 @@ interface RightSidebarProps {
     onNavigateToSong?: (songId: string) => void;
     isLiked?: boolean;
     onToggleLike?: (songId: string) => void;
-    onDelete?: (song: Song) => void;
-    onAddToPlaylist?: (song: Song) => void;
+    onDelete: (song: Song) => void;
+    onAddToPlaylist: (song: Song) => void;
+    onAddToWorkspace: (song: Song) => void;
     onPlay?: (song: Song) => void;
     isPlaying?: boolean;
     currentSong?: Song | null;
 }
 
-export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpenVideo, onOpenCoverRegen, onReuse, onSongUpdate, onNavigateToProfile, onNavigateToSong, isLiked, onToggleLike, onDelete, onAddToPlaylist, onPlay, isPlaying, currentSong }) => {
+export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpenVideo, onOpenCoverRegen, onReuse, onSongUpdate, onNavigateToProfile, onNavigateToSong, isLiked, onToggleLike, onDelete, onAddToPlaylist, onAddToWorkspace, onPlay, isPlaying, currentSong }) => {
     const { token, user } = useAuth();
     const { t } = useI18n();
     const [showMenu, setShowMenu] = useState(false);
@@ -276,8 +277,9 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                                     isOwner={isOwner}
                                     onCreateVideo={onOpenVideo}
                                     onReusePrompt={() => onReuse?.(song)}
-                                    onDelete={() => onDelete?.(song)}
-                                    onAddToPlaylist={() => onAddToPlaylist?.(song)}
+                                    onDelete={() => onDelete(song)}
+                                    onAddToPlaylist={() => onAddToPlaylist(song)}
+                                    onAddToWorkspace={() => onAddToWorkspace(song)}
                                     onShare={() => setShareModalOpen(true)}
                                 />
                             </div>

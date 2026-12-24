@@ -207,6 +207,8 @@ function AppContent() {
   // Reuse Handler
   const handleReuse = (song: Song) => {
     setReuseData({ song, timestamp: Date.now() });
+    // The address follows: left on /song/<id>, a reload went back there.
+    if (currentView !== 'create') window.history.pushState({}, '', '/create');
     setCurrentView('create');
     setMobileShowList(false);
   };
@@ -256,6 +258,8 @@ function AppContent() {
     activeWorkspaceFilter, setActiveWorkspaceFilter, setActiveWorkspaceSongIds, refreshWorkspaceSongIds,
     refreshActiveWorkspaceSongIds, setCurrentView, setLibraryInitialTab, setMobileShowList, setSongForVideo,
     setConfirmDialog, showToast,
+    // The page of a song that is no longer there closes.
+    onSongsDeleted: (ids) => { if (currentView === 'song' && viewingSongId && ids.includes(viewingSongId)) handleBackFromSong(); },
   });
 
   // The generations (components/useGenerationJobs.ts).
@@ -448,6 +452,11 @@ function AppContent() {
             isPlaying={isPlaying}
             likedSongIds={likedSongIds}
             onToggleLike={toggleLike}
+            onOpenVideo={openVideoGenerator}
+            onReusePrompt={handleReuse}
+            onAddToPlaylist={openAddToPlaylistModal}
+            onAddToWorkspace={openAddToWorkspaceModal}
+            onDelete={handleDeleteSong}
           />
         );
 
@@ -597,6 +606,8 @@ function AppContent() {
                   onOpenVideo={() => selectedSong && openVideoGenerator(selectedSong)}
                   onOpenCoverRegen={() => selectedSong && openCoverRegen(selectedSong)}
                   onReuse={handleReuse}
+                  onAddToPlaylist={openAddToPlaylistModal}
+                  onAddToWorkspace={openAddToWorkspaceModal}
                   onSongUpdate={handleSongUpdate}
                   onNavigateToProfile={handleNavigateToProfile}
                   onNavigateToSong={handleNavigateToSong}
@@ -733,6 +744,7 @@ function AppContent() {
         onOpenVideo={() => currentSong && openVideoGenerator(currentSong)}
         onReusePrompt={() => currentSong && handleReuse(currentSong)}
         onAddToPlaylist={() => currentSong && openAddToPlaylistModal(currentSong)}
+        onAddToWorkspace={() => currentSong && openAddToWorkspaceModal(currentSong)}
         onDelete={() => currentSong && handleDeleteSong(currentSong)}
       />}
 
@@ -815,6 +827,8 @@ function AppContent() {
               onOpenVideo={() => selectedSong && openVideoGenerator(selectedSong)}
               onOpenCoverRegen={() => selectedSong && openCoverRegen(selectedSong)}
               onReuse={handleReuse}
+              onAddToPlaylist={openAddToPlaylistModal}
+              onAddToWorkspace={openAddToWorkspaceModal}
               onSongUpdate={handleSongUpdate}
               onNavigateToProfile={handleNavigateToProfile}
               onNavigateToSong={handleNavigateToSong}

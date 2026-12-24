@@ -18,7 +18,11 @@ interface SongProfileProps {
     isPlaying?: boolean;
     likedSongIds?: Set<string>;
     onToggleLike?: (songId: string) => void;
-    onDelete?: (song: Song) => void;
+    onOpenVideo: (song: Song) => void;
+    onReusePrompt: (song: Song) => void;
+    onAddToPlaylist: (song: Song) => void;
+    onAddToWorkspace: (song: Song) => void;
+    onDelete: (song: Song) => void;
 }
 
 const updateMetaTags = (song: Song) => {
@@ -84,7 +88,7 @@ const resetMetaTags = () => {
     updateMeta('meta[name="twitter:image"]', defaultImage);
 };
 
-export const SongProfile: React.FC<SongProfileProps> = ({ songId, onBack, onPlay, onNavigateToProfile, currentSong, isPlaying, likedSongIds = new Set(), onToggleLike, onDelete }) => {
+export const SongProfile: React.FC<SongProfileProps> = ({ songId, onBack, onPlay, onNavigateToProfile, currentSong, isPlaying, likedSongIds = new Set(), onToggleLike, onOpenVideo, onReusePrompt, onAddToPlaylist, onAddToWorkspace, onDelete }) => {
     const { user, token } = useAuth();
     const { t } = useI18n();
     const [song, setSong] = useState<Song | null>(null);
@@ -284,9 +288,11 @@ export const SongProfile: React.FC<SongProfileProps> = ({ songId, onBack, onPlay
                                         isOpen={showDropdown}
                                         onClose={() => setShowDropdown(false)}
                                         isOwner={user?.id === song.userId}
-                                        onReusePrompt={() => {}}
-                                        onAddToPlaylist={() => {}}
-                                        onDelete={() => onDelete?.(song)}
+                                        onCreateVideo={() => onOpenVideo(song)}
+                                        onReusePrompt={() => onReusePrompt(song)}
+                                        onAddToPlaylist={() => onAddToPlaylist(song)}
+                                        onAddToWorkspace={() => onAddToWorkspace(song)}
+                                        onDelete={() => onDelete(song)}
                                         onShare={() => setShareModalOpen(true)}
                                     />
                                 )}

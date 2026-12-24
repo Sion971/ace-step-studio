@@ -534,6 +534,83 @@ describe('library', () => {
 
 describe('studio', () => {
   // Break: in the studio-open listener, drop setCurrentView('studio').
+  // Break: leave out one of the handlers given to SongProfile (the entries were there and did nothing).
+  it('M1: every entry of the "..." menu of a song page does its job', async () => {
+    const click = async (label: string) => {
+      const dots = Array.from(container.querySelectorAll('svg')).find(s => /lucide-(ellipsis|more-horizontal)( |$)/.test(s.getAttribute('class') || ''))!;
+      await act(async () => { dots.closest('button')!.click(); });
+      const entry = Array.from(container.querySelectorAll('button')).filter(b => b.textContent?.trim() === label).pop();
+      if (!entry) throw new Error(`no entry ${label}`);
+      await act(async () => { entry.click(); });
+      await settle();
+    };
+    const page = async () => {
+      act(() => root.unmount()); root = createRoot(container); calls = [];
+      await open('/song/s2');
+      await until(() => text().includes('la la la'), 'song page');
+    };
+    server.songs[1] = song('s2', 'Second song', { lyrics: 'la la la' });
+    const pick = async (name: string) => {
+      await until(() => Array.from(container.querySelectorAll('button')).some(b => b.textContent?.includes(name)), `${name} offered`);
+      await act(async () => { Array.from(container.querySelectorAll('button')).filter(b => b.textContent?.includes(name)).pop()!.click(); });
+    };
+
+    await page();
+    await click(en.addToPlaylist);
+    await pick('Road trip');
+    await until(() => calls.some(c => c.method === 'POST' && c.url === '/api/playlists/p1/songs' && c.body?.songId === 's2'), 'added to the playlist');
+
+    await page();
+    await click(en.addToWorkspace);
+    await pick('Album');
+    await until(() => calls.some(c => c.method === 'POST' && c.url === '/api/playlists/w1/songs' && c.body?.songId === 's2'), 'added to the workspace');
+
+    await page();
+    await click(en.createVideo);
+    await until(() => text().includes(en.videoStudio), 'video window');
+
+    await page();
+    await click(en.reusePrompt);
+    await until(() => Array.from(container.querySelectorAll('textarea')).some(x => x.value === 'la la la'), 'lyrics back in Create');
+    expect(window.location.pathname).toBe('/create'); // a reload stays on Create
+
+    await page();
+    await click(en.deleteSong);
+    await until(() => text().includes(en.confirmDeleteTitle), 'confirmation');
+    expect(text()).toContain('By tester'); // still on the song's page
+    await act(async () => { Array.from(container.querySelectorAll('button')).filter(b => b.textContent?.trim() === en.delete).pop()!.click(); });
+    await until(() => calls.some(c => c.method === 'DELETE' && c.url === '/api/songs/s2'), 'deleted');
+    await until(() => window.location.pathname === '/' && !text().includes('By tester'), 'the page of a deleted song closes');
+  });
+
+  // Break: leave out a playlist or workspace handler given to RightSidebar or Player (theirs did nothing either).
+  it('M2: the details panel and the player file the song in a playlist and in a workspace', async () => {
+    await open('/create');
+    await playInList('Second song');
+    await until(() => playingId() === 's2', 's2 playing');
+    const menus = () => Array.from(container.querySelectorAll('svg')).filter(s => /lucide-(ellipsis|more-)/.test(s.getAttribute('class') || '') && s.closest('button'));
+    const rows = new Set(['First song', 'Second song', 'Third song'].map(name => buttonWith(rowOf(name), 'ellipsis')));
+    let filed = 0;
+    for (const place of menus().map((_, i) => i)) {
+      const dots = menus()[place]?.closest('button') as HTMLButtonElement | undefined;
+      if (!dots || rows.has(dots)) continue;
+      for (const [label, name, url] of [[en.addToPlaylist, 'Road trip', '/api/playlists/p1/songs'], [en.addToWorkspace, 'Album', '/api/playlists/w1/songs']]) {
+        await act(async () => { dots.click(); });
+        await settle();
+        const entry = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim() === label);
+        if (!entry) break; // not a song menu
+        calls = [];
+        await act(async () => { entry.click(); });
+        await until(() => Array.from(container.querySelectorAll('button')).some(b => b.textContent?.includes(name)), `${name} offered by menu ${place}`);
+        await act(async () => { Array.from(container.querySelectorAll('button')).filter(b => b.textContent?.includes(name)).pop()!.click(); });
+        await until(() => calls.some(c => c.method === 'POST' && c.url === url && c.body?.songId === 's2'), `added by menu ${place}`);
+        filed += 1;
+        await settle();
+      }
+    }
+    expect(filed).toBe(4); // two places, two entries
+  });
+
   it('S1: audio sent to the editor from a menu opens the Studio page at /studio', async () => {
     const { STUDIO_OPEN_EVENT } = await import('./components/openInStudio');
     await open('/library');

@@ -14,6 +14,7 @@ import {
     Trash2,
     Share2
 } from 'lucide-react';
+import { downloadSongAudio } from '../utils/downloadSong';
 import { openInStudio, songItem } from './openInStudio';
 
 interface SongDropdownMenuProps {
@@ -23,18 +24,19 @@ interface SongDropdownMenuProps {
     isOwner?: boolean;
     position?: 'left' | 'right';
     direction?: 'up' | 'down';
-    onCreateVideo?: () => void;
+    // Required: an entry always shown must do something. Optional, the song page left four of them without effect.
+    onCreateVideo: () => void;
     onEditAudio?: () => void;
     onExtractStems?: () => void;
     onReusePrompt?: () => void;
-    onAddToPlaylist?: () => void;
+    onAddToPlaylist: () => void;
     // Distinct de onAddToPlaylist : "Playlist" et "Espace de travail" sont
     // desormais separes cote donnees (voir migration_playlists_kind.sql),
     // chacun avec son propre selecteur cote App.tsx.
-    onAddToWorkspace?: () => void;
+    onAddToWorkspace: () => void;
     onDownload?: () => void;
-    onShare?: () => void;
-    onDelete?: () => void;
+    onShare: () => void;
+    onDelete: () => void;
     onUseAsReference?: () => void;
     onCoverSong?: () => void;
 }
@@ -150,20 +152,7 @@ export const SongDropdownMenu: React.FC<SongDropdownMenuProps> = ({
     const handleDownload = async () => {
         if (!song.audioUrl) return;
         try {
-            // Fetch as blob to handle cross-origin
-            const response = await fetch(song.audioUrl);
-            const blob = await response.blob();
-            const url = URL.createObjectURL(blob);
-
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `${song.title || 'song'}.mp3`;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-
-            // Clean up blob URL
-            URL.revokeObjectURL(url);
+            await downloadSongAudio(song);
         } catch (error) {
             console.error('Download failed:', error);
         }

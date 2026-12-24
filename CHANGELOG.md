@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.4 (24 December 2026)
+
+### Fixed
+- **The "..." menu of a song's page works.** Create a video, Reuse the prompt, Add to a playlist, Add to a workspace and Delete were shown there without being connected to anything. After a deletion the page closes; after Reuse the address is that of Create, so a reload stays there. In the same menu, "Add to a workspace" did nothing in the player and the details panel either, nor "Add to a playlist" in the details panel. These entries are now compulsory for the compiler (`SongDropdownMenu.tsx`), so a screen can no longer show one without effect, and two tests click them in the whole app.
+- Download in this menu gave every song the name `.mp3`, a FLAC one too: it keeps the extension of the audio.
+
 ## 3.0.3 (24 December 2026)
 
 ### Fixed

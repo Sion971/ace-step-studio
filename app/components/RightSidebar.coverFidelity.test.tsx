@@ -23,7 +23,7 @@ describe('the Sources line of a cover', () => {
   beforeEach(() => { container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container); });
   afterEach(() => { act(() => root.unmount()); container.remove(); });
 
-  const render = (s: Song) => act(() => root.render(<I18nProvider><RightSidebar song={s} /></I18nProvider>));
+  const render = (s: Song) => act(() => root.render(<I18nProvider><RightSidebar onOpenVideo={() => {}} onAddToPlaylist={() => {}} onAddToWorkspace={() => {}} onDelete={() => {}} song={s} /></I18nProvider>));
 
   it('shows the fidelity next to the cover strength', () => {
     render(cover({ audioCoverStrength: 0.15, coverNoiseStrength: 0.12 }));

@@ -28,7 +28,7 @@ describe('realigning the lyrics, then opening another song', () => {
     let answer: (r: { lrcContent: string; heardLines: number; totalLines: number }) => void = () => {};
     vi.spyOn(songsApi, 'realignLyrics').mockImplementation(() => new Promise(r => { answer = r; }) as never);
     const onSongUpdate = vi.fn();
-    const render = (s: Song) => act(() => root.render(<I18nProvider><RightSidebar song={s} onSongUpdate={onSongUpdate} /></I18nProvider>));
+    const render = (s: Song) => act(() => root.render(<I18nProvider><RightSidebar onOpenVideo={() => {}} onAddToPlaylist={() => {}} onAddToWorkspace={() => {}} onDelete={() => {}} song={s} onSongUpdate={onSongUpdate} /></I18nProvider>));
     render(song('a', 'First'));
     const button = () => [...container.querySelectorAll('button')].find(b => b.textContent?.includes(en.realignLyrics) || b.textContent?.includes(en.realignLyricsRunning))!;
     await act(async () => { button().click(); });

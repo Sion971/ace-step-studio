@@ -20,7 +20,7 @@ describe('the tabs of the library', () => {
     <I18nProvider>
       <LibraryView
         allSongs={[]} likedSongs={[]} playlists={[]} workspaces={[]} referenceTracks={[]}
-        onPlaySong={vi.fn()} onCreatePlaylist={vi.fn()} onCreateWorkspace={vi.fn()} onSelectPlaylist={vi.fn()} onSelectWorkspace={vi.fn()} onAddToPlaylist={vi.fn()}
+        onPlaySong={vi.fn()} onCreatePlaylist={vi.fn()} onCreateWorkspace={vi.fn()} onSelectPlaylist={vi.fn()} onSelectWorkspace={vi.fn()} onAddToPlaylist={vi.fn()} onAddToWorkspace={vi.fn()}
       />
     </I18nProvider>,
   ));
