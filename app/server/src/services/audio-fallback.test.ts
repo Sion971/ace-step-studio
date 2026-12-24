@@ -44,6 +44,29 @@ describe.skipIf(!hasTools)('audio_fallback.py (no ffmpeg)', () => {
     expect(wav.readUInt32LE(24)).toBe(48000);
   }));
 
+  it('reaches the target when a few peaks stand in the way, and keeps the quiet passage quiet', () => tmp(async (dir) => {
+    // As ffmpeg does (loudnorm.mastering.test.ts): the gain used to stop at the first peak, 8 dB under the target here.
+    const rate = 48000;
+    const wav = music(24, rate);
+    const frames = (wav.length - 44) / 4;
+    const at = (t: number) => (t < 12 ? 0.05 : 0.16) * Math.sin(2 * Math.PI * 330 * t) + (t % 1 < 0.004 ? 0.8 * Math.sin(2 * Math.PI * 1000 * t) : 0);
+    for (let i = 0; i < frames; i++) for (const c of [0, 2]) wav.writeInt16LE(Math.round(at(i / rate) * 32000), 44 + i * 4 + c);
+    await writeFile(path.join(dir, 'in.wav'), wav);
+    const out = await py(['loudnorm', '--input', path.join(dir, 'in.wav'), '--out', path.join(dir, 'out.wav'), '--target-i', '-14', '--target-tp', '-1']);
+    expect(Math.abs(JSON.parse(out.trim().split('\n').pop()!).result + 14)).toBeLessThan(0.7);
+    const made = await readFile(path.join(dir, 'out.wav'));
+    const level = (b: Buffer, second: number) => { // between two peaks
+      let sum = 0;
+      for (let i = 0; i < rate / 2; i++) sum += (b.readInt16LE(44 + (Math.round((second + 0.25) * rate) + i) * 4) / 32768) ** 2;
+      return 10 * Math.log10(sum / (rate / 2));
+    };
+    const gain = (second: number) => level(made, second) - level(wav, second);
+    expect(Math.abs(gain(4) - gain(16))).toBeLessThan(0.2);
+    let peak = 0;
+    for (let i = 44; i + 1 < made.length; i += 2) peak = Math.max(peak, Math.abs(made.readInt16LE(i)) / 32768);
+    expect(peak).toBeLessThanOrEqual(Math.pow(10, -1 / 20) + 0.005);
+  }));
+
   it('with mastering, still reaches the loudness and never passes the ceiling', () => tmp(async (dir) => {
     await writeFile(path.join(dir, 'in.wav'), music(10, 44100, 0.7));
     const out = await py(['loudnorm', '--input', path.join(dir, 'in.wav'), '--out', path.join(dir, 'out.wav'), '--target-i', '-9', '--target-tp', '-1',

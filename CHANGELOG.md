@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.3 (24 December 2026)
+
+### Fixed
+- **Normalize keeps the song's dynamics.** The window asked ffmpeg's `loudnorm` for one linear gain, but the filter leaves that mode without a word when the gain would push a peak over the ceiling, which most songs do, and then rides the volume: on a ballad the intro came up 10 dB and the end 2, so the build-up was gone. The same gain is now applied from start to end, and a limiter holds the few peaks that pass the ceiling (`gainFilter` in `services/mastering.ts`). The song videos, which used the same filter, are fixed too. The Python road used when ffmpeg cannot run stopped at the first peak, under the target: it now does the same.
+
 ## 3.0.2 (22 December 2026)
 
 ### Fixed

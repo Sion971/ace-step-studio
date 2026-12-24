@@ -87,6 +87,19 @@ export function buildMasteringFilter(s: MasteringSettings): string {
   return parts.join(',');
 }
 
+/**
+ * The filter that brings a measured song to its target at 48 kHz: the same gain from start to end, and a limiter for the
+ * few peaks this gain takes over the ceiling. ffmpeg's loudnorm does not do it: asked for a linear gain that would pass the
+ * ceiling, it leaves its linear mode without a word and rides the volume (a soft intro came up 10 dB, the end 2).
+ */
+export function gainFilter(measured: { lufs: number; peak: number }, target: { lufs: number; peak: number }): string {
+  const gain = Number.isFinite(measured.lufs) ? target.lufs - measured.lufs : 0; // silence stays silence
+  const volume = `volume=${n2(gain)}dB`;
+  if (measured.peak + gain <= target.peak) return `${volume},aresample=48000`;
+  // Limited at 192 kHz, where the peaks between two samples show.
+  return `${volume},aresample=192000,alimiter=limit=${limiterCeiling(target.peak).toFixed(4)}:level=disabled,aresample=48000`;
+}
+
 /** Peak ceiling (linear) for the final limiter, from a true-peak target in dBTP. */
 export function limiterCeiling(targetTP: number): number {
   return clamp(Math.pow(10, targetTP / 20), 0.0625, 1);

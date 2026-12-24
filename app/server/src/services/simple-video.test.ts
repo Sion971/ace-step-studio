@@ -109,15 +109,21 @@ describe('loudness for YouTube', () => {
 
   it('applies one linear gain from the measure, at 48 kHz', () => {
     const f = loudnessFilter(parseLoudnorm(stderr));
-    expect(f).toMatch(/^loudnorm=I=-14:TP=-1:LRA=11:measured_I=-8.73:.*linear=true,aresample=48000$/);
+    // Louder than the target: one gain down, and no peak left above -1 dBTP.
+    expect(f).toBe('volume=-5.27dB,aresample=48000');
+    // Quieter, with peaks the gain would push over the ceiling: the same gain everywhere, and a limiter for the peaks alone.
+    const quiet = loudnessFilter({ ...parseLoudnorm(stderr)!, input_i: '-17.40', input_tp: '-1.50' });
+    expect(quiet).toBe('volume=3.40dB,aresample=192000,alimiter=limit=0.8913:level=disabled,aresample=48000');
     expect(loudnessFilter(null)).toBe('loudnorm=I=-14:TP=-1:LRA=11,aresample=48000');
   });
 
   it('masters first, measures after the mastering, and limits the peaks', () => {
     expect(loudnessMeasureArgs('a.flac', 'highpass=f=25')).toContain('highpass=f=25,loudnorm=I=-14:TP=-1:LRA=11:print_format=json');
     const f = loudnessFilter(parseLoudnorm(stderr), 'highpass=f=25');
-    expect(f.startsWith('highpass=f=25,loudnorm=')).toBe(true);
-    expect(f).toMatch(/alimiter=limit=0\.8913:level=disabled$/);
+    expect(f.startsWith('highpass=f=25,volume=')).toBe(true);
+    // The peaks are measured after the mastering too: here the gain leaves them under the ceiling.
+    expect(f).not.toContain('alimiter');
+    expect(loudnessFilter(null, 'highpass=f=25')).toMatch(/alimiter=limit=0\.8913:level=disabled$/);
   });
 
   it('passes the audio filter and the YouTube settings to ffmpeg', () => {

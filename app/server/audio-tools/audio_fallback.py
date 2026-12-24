@@ -294,14 +294,20 @@ def cmd_loudnorm(a):
     y = resample(y, rate, OUT_RATE)
     gain_db = a.target_i - measured
     ceiling = 10 ** (a.target_tp / 20)
-    if mastering_active(s):
-        y = limit(y * (10 ** (gain_db / 20)), min(1.0, max(0.0625, ceiling)), OUT_RATE)
-    else:
-        # Linear normalisation like loudnorm's: the gain stops where the true peak would pass the ceiling.
-        tp = true_peak_db(y, OUT_RATE)
-        if math.isfinite(tp):
-            gain_db = min(gain_db, a.target_tp - tp)
-        y = (y * (10 ** (gain_db / 20))).astype('float32')
+    # One gain from start to end, and a limiter for the few peaks it takes over the ceiling, as with ffmpeg (services/mastering.ts).
+    tp = true_peak_db(y, OUT_RATE)
+    loud, extra = y, 0.0
+    for _ in range(2):  # the limiter takes a little loudness away: a second try gives it back
+        loud = (y * (10 ** ((gain_db + extra) / 20))).astype('float32')
+        if tp + gain_db + extra <= a.target_tp:
+            break
+        # Limited at four times the rate, where the peaks between two samples show.
+        loud = resample(limit(resample(loud, OUT_RATE, 4 * OUT_RATE), min(1.0, ceiling), 4 * OUT_RATE), 4 * OUT_RATE, OUT_RATE)
+        short = a.target_i - integrated_loudness(loud, OUT_RATE)
+        if short < 0.3:
+            break
+        extra = short
+    y = loud
     write(a.out, y, OUT_RATE)
     print(json.dumps({'original': None if not math.isfinite(original) else round(original, 2), 'result': round(integrated_loudness(y, OUT_RATE), 2)}))
 

@@ -1,11 +1,9 @@
 // routes/loudnorm.ts
 //
-// Normalisation de loudness (LUFS) via le filtre loudnorm de ffmpeg, en
-// DEUX passes pour un resultat precis : une premiere passe mesure les
-// vraies caracteristiques du fichier (loudnorm ne peut pas bien corriger
-// sans les avoir mesurees au prealable), la seconde applique la
-// correction avec ces valeurs mesurees plutot que des estimations.
-// Nettement plus fidele qu'une normalisation en une seule passe.
+// Normalisation de loudness (LUFS) par ffmpeg, en DEUX passes : la premiere
+// mesure le fichier (filtre loudnorm), la seconde applique un gain unique,
+// le meme du debut a la fin, et un limiteur pour les seules cretes qui
+// passeraient le plafond (services/mastering.ts, gainFilter).
 //
 // Avant la normalisation, un mastering facultatif (services/mastering.ts) : chaleur
 // (saturation douce), harmoniques, tonalite, compression « glue », largeur stereo.
@@ -22,7 +20,7 @@ import { existsSync, mkdtempSync, rmSync } from 'fs';
 import path from 'path';
 import os from 'os';
 import { oneLine, runFallbackTool } from '../services/audio-fallback.js';
-import { buildMasteringFilter, isMasteringActive, limiterCeiling, parseMasteringSettings } from '../services/mastering.js';
+import { buildMasteringFilter, gainFilter, isMasteringActive, parseMasteringSettings } from '../services/mastering.js';
 
 const router = Router();
 
@@ -31,10 +29,6 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 250
 interface LoudnormMeasurement {
   input_i: string;
   input_tp: string;
-  input_lra: string;
-  input_thresh: string;
-  target_offset: string;
-  output_i?: string;
 }
 
 /** Lance ffmpeg et capture sa sortie stderr complete — c'est la ou
@@ -117,29 +111,18 @@ router.post('/normalize', upload.single('audio'), async (req: Request, res: Resp
       const analysisOutput = await runFfmpeg(analysisArgs);
       const measured = extractLoudnormJson(analysisOutput);
 
-      // Passe 2 : application, avec les valeurs reellement mesurees et
-      // linear=true — une correction lineaire simple plutot qu'un
-      // limiteur dynamique, coherente avec l'objectif de preserver le
-      // caractere du mix plutot que de l'ecraser.
-      const applyArgs = [
-        '-i', inputPath,
-        '-af', [
-          `${chainPrefix}loudnorm=I=${targetI}:TP=${targetTP}:LRA=${targetLRA}`,
-          `measured_I=${measured.input_i}`,
-          `measured_TP=${measured.input_tp}`,
-          `measured_LRA=${measured.input_lra}`,
-          `measured_thresh=${measured.input_thresh}`,
-          `offset=${measured.target_offset}`,
-          'linear=true',
-          'print_format=json',
-        ].join(':') + (isMasteringActive(mastering)
-          // loudnorm sort a 192 kHz : on revient a 48 kHz puis un limiteur tient le plafond de crete choisi apres la saturation.
-          ? `,aresample=48000,alimiter=limit=${limiterCeiling(targetTP).toFixed(4)}:level=disabled`
-          : ''),
-        '-ar', '48000',
-        '-y', outputPath,
-      ];
-      const applyOutput = await runFfmpeg(applyArgs);
+      // Passe 2 : le gain, puis la mesure de ce qui sort. Le limiteur enleve un peu de volume : s'il en manque, un second essai le rend.
+      const source = { lufs: parseFloat(measured.input_i), peak: parseFloat(measured.input_tp) };
+      let resultLufs = targetI;
+      for (let extra = 0, attempt = 0; attempt < 2; attempt++) {
+        const gain = gainFilter(source, { lufs: targetI + extra, peak: targetTP });
+        const output = await runFfmpeg(['-i', inputPath, '-af', `${chainPrefix}${gain},ebur128=framelog=verbose`, '-ar', '48000', '-y', outputPath]);
+        const reached = parseFloat(/Integrated loudness:\s*I:\s*(-?[\d.]+) LUFS/.exec(output.slice(output.lastIndexOf('Summary:')))?.[1] ?? '');
+        if (!Number.isFinite(reached)) break;
+        resultLufs = reached;
+        if (targetI - reached < 0.3 || !gain.includes('alimiter')) break;
+        extra = targetI - reached;
+      }
 
       // Niveaux mesures, renvoyes en en-tetes : l'ecoute avant/apres s'en sert pour comparer a volume egal. L'original est mesure tel quel
       // (avec un mastering, la passe 1 a deja traite le son : une passe de plus est necessaire).
@@ -149,11 +132,6 @@ router.post('/normalize', upload.single('audio'), async (req: Request, res: Resp
           originalLufs = parseFloat(extractLoudnormJson(await runFfmpeg(['-i', inputPath, '-af', 'loudnorm=I=-14:TP=-1:LRA=11:print_format=json', '-f', 'null', '-'])).input_i);
         } catch { originalLufs = NaN; }
       }
-      let resultLufs = targetI;
-      try {
-        const out = parseFloat(extractLoudnormJson(applyOutput).output_i ?? '');
-        if (Number.isFinite(out)) resultLufs = out;
-      } catch { /* la cible est une bonne valeur de remplacement */ }
       return { originalLufs, resultLufs };
     };
 

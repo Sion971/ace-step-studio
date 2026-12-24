@@ -5,6 +5,7 @@
 // itself (libass), so nothing is drawn frame by frame in the browser and nothing is sent but one picture: a few tens of
 // seconds for a whole song instead of several minutes.
 
+import { gainFilter, limiterCeiling } from './mastering.js';
 import type { TimedWord } from './lyrics-structure.js';
 import { wordStartsPerLine } from './word-timing.js';
 
@@ -184,9 +185,6 @@ export const LOUDNESS = { I: -14, TP: -1, LRA: 11 } as const;
 export interface LoudnessMeasure {
   input_i: string;
   input_tp: string;
-  input_lra: string;
-  input_thresh: string;
-  target_offset: string;
 }
 
 /** The JSON block that ffmpeg's loudnorm filter prints at the end of a measuring pass, or null. */
@@ -196,7 +194,7 @@ export function parseLoudnorm(stderr: string): LoudnessMeasure | null {
   if (start < 0 || end < start) return null;
   try {
     const o = JSON.parse(stderr.slice(start, end + 1));
-    const keys: (keyof LoudnessMeasure)[] = ['input_i', 'input_tp', 'input_lra', 'input_thresh', 'target_offset'];
+    const keys: (keyof LoudnessMeasure)[] = ['input_i', 'input_tp'];
     if (!keys.every((k) => typeof o[k] === 'string' && Number.isFinite(Number(o[k])))) return null;
     return o as LoudnessMeasure;
   } catch {
@@ -214,17 +212,15 @@ export function loudnessMeasureArgs(audioPath: string, mastering = ''): string[]
 }
 
 /**
- * The audio filter that brings the song to -14 LUFS with peaks under -1 dBTP. With a measure, one linear gain (the
- * song's dynamics are kept); without one, loudnorm's own single pass.
+ * The audio filter that brings the song to -14 LUFS with peaks under -1 dBTP. With a measure, the same gain from start to
+ * end as in the Normalize window (the song's dynamics are kept); without one, loudnorm's own single pass.
  */
 export function loudnessFilter(m: LoudnessMeasure | null, mastering = ''): string {
-  const base = `${mastering ? `${mastering},` : ''}loudnorm=I=${LOUDNESS.I}:TP=${LOUDNESS.TP}:LRA=${LOUDNESS.LRA}`;
-  const measured = m
-    ? `:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`
-    : '';
-  // After the mastering's saturation a limiter holds the -1 dBTP ceiling, as in the Mastering window.
-  const limiter = mastering ? `,alimiter=limit=${Math.pow(10, LOUDNESS.TP / 20).toFixed(4)}:level=disabled` : '';
-  return `${base}${measured},aresample=48000${limiter}`;
+  const prefix = mastering ? `${mastering},` : '';
+  if (m) return prefix + gainFilter({ lufs: Number(m.input_i), peak: Number(m.input_tp) }, { lufs: LOUDNESS.I, peak: LOUDNESS.TP });
+  // After the mastering's saturation a limiter holds the -1 dBTP ceiling.
+  const limiter = mastering ? `,alimiter=limit=${limiterCeiling(LOUDNESS.TP).toFixed(4)}:level=disabled` : '';
+  return `${prefix}loudnorm=I=${LOUDNESS.I}:TP=${LOUDNESS.TP}:LRA=${LOUDNESS.LRA},aresample=48000${limiter}`;
 }
 
 export interface SimpleVideoArgs {
