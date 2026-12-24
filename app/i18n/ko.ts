@@ -867,7 +867,6 @@ export const ko = {
     // SongProfile
     loadingSong: '곡 로딩 중...',
     songNotFound: '곡을 찾을 수 없습니다',
-    similar: '유사',
     by: '제작자',
 
     // ShareModal

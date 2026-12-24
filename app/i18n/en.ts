@@ -875,7 +875,6 @@ export const en = {
     // SongProfile
     loadingSong: 'Loading song...',
     songNotFound: 'Song not found',
-    similar: 'Similar',
     by: 'By',
 
     // ShareModal

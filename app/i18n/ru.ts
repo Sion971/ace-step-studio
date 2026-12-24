@@ -871,7 +871,6 @@ export const ru = {
     // SongProfile
     loadingSong: 'Загрузка песни...',
     songNotFound: 'Песня не найдена',
-    similar: 'Похожие',
     by: 'Автор',
 
     // ShareModal

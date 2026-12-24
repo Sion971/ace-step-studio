@@ -27,7 +27,6 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
     // oubliait le francais (repli sur l'anglais), l'autre oubliait le
     // chinois — un utilisateur francophone ou sinophone selon l'endroit
     // voyait des dates dans une langue qu'il n'avait pas choisie.
-    const dateLocale = language === 'zh' ? 'zh-CN' : language === 'fr' ? 'fr-FR' : 'en-US';
     const { user: currentUser, token, refreshUser } = useAuth();
     const [profileUser, setProfileUser] = useState<UserProfileType | null>(null);
     const [publicSongs, setPublicSongs] = useState<Song[]>([]);
@@ -480,7 +479,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
 
                                     {profileUser.supporter_since && profileUser.accountTier && profileUser.accountTier !== 'free' && (
                                         <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-3">
-                                            {t('supportingSince')} {new Date(profileUser.supporter_since).toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })}
+                                            {t('supportingSince')} {new Date(profileUser.supporter_since).toLocaleDateString(language, { month: 'long', year: 'numeric' })}
                                         </p>
                                     )}
 
@@ -492,7 +491,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
                                     )}
 
                                     <p className="text-zinc-500 text-xs md:text-sm mb-4">
-                                        {t('joined')} {parseServerDate(profileUser.created_at).toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })}
+                                        {t('joined')} {parseServerDate(profileUser.created_at).toLocaleDateString(language, { month: 'long', year: 'numeric' })}
                                     </p>
                                 </div>
 

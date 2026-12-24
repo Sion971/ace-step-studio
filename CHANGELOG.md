@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.5 (24 December 2026)
+
+### Fixed
+- **A song's page speaks the language chosen.** "By", "Lyrics", "Private" and the date were always in English there, and so was the title of the browser tab ("by"). The profile and the settings wrote their dates in English in Japanese, Korean and Russian.
+- The "Similar" button of this page is gone: it had never done anything.
+
 ## 3.0.4 (24 December 2026)
 
 ### Fixed

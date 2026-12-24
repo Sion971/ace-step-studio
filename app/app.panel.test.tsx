@@ -534,6 +534,21 @@ describe('library', () => {
 
 describe('studio', () => {
   // Break: in the studio-open listener, drop setCurrentView('studio').
+  // Break: write a label of SongProfile in English again.
+  it('M3: the page of a song speaks the language chosen, date included, and shows no button without effect', async () => {
+    const { loadLanguage } = await import('./i18n/translations');
+    await loadLanguage('fr');
+    localStorage.setItem('language', 'fr');
+    server.songs[1] = song('s2', 'Second song', { lyrics: 'la la la', is_public: false, created_at: '2026-12-24T14:47:00Z' });
+    await open('/song/s2');
+    await until(() => text().includes('la la la'), 'song page');
+    const page = Array.from(container.querySelectorAll('h1')).find(h => h.textContent === 'Second song')!.closest('.overflow-hidden')!;
+    expect(page.textContent).toMatch(/24 décembre 2026 à \d\d:\d\d/);
+    for (const word of ['Par tester', 'PAROLES', 'Privé']) expect(page.textContent).toContain(word);
+    for (const word of ['Similar', 'By ', 'Lyrics', 'Private', 'December']) expect(page.textContent).not.toContain(word);
+    expect(document.title).toBe('Second song – tester | ACE-Step Studio');
+  });
+
   // Break: leave out one of the handlers given to SongProfile (the entries were there and did nothing).
   it('M1: every entry of the "..." menu of a song page does its job', async () => {
     const click = async (label: string) => {

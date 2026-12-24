@@ -904,7 +904,6 @@ export const fr = {
     // SongProfile
     loadingSong: 'Chargement de la chanson...',
     songNotFound: 'Chanson introuvable',
-    similar: 'Similaires',
     by: 'Par',
 
     // ShareModal

@@ -28,7 +28,7 @@ interface SongProfileProps {
 const updateMetaTags = (song: Song) => {
     const baseUrl = window.location.origin;
     const songUrl = `${baseUrl}/song/${song.id}`;
-    const title = `${song.title} by ${song.creator || 'Unknown Artist'} | ACE-Step Studio`;
+    const title = `${song.title}${song.creator ? ` – ${song.creator}` : ''} | ACE-Step Studio`;
     const description = `Listen to "${song.title}" - ${song.style}. ${song.viewCount || 0} plays, ${song.likeCount || 0} likes. Create your own AI music with ACE-Step Studio.`;
 
     document.title = title;
@@ -90,7 +90,7 @@ const resetMetaTags = () => {
 
 export const SongProfile: React.FC<SongProfileProps> = ({ songId, onBack, onPlay, onNavigateToProfile, currentSong, isPlaying, likedSongIds = new Set(), onToggleLike, onOpenVideo, onReusePrompt, onAddToPlaylist, onAddToWorkspace, onDelete }) => {
     const { user, token } = useAuth();
-    const { t } = useI18n();
+    const { t, language } = useI18n();
     const [song, setSong] = useState<Song | null>(null);
     const [loading, setLoading] = useState(true);
     const [shareModalOpen, setShareModalOpen] = useState(false);
@@ -172,12 +172,12 @@ export const SongProfile: React.FC<SongProfileProps> = ({ songId, onBack, onPlay
                             >
                                 <div className="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-xs font-bold text-white overflow-hidden">
                                     {song.creator_avatar ? (
-                                        <img src={song.creator_avatar} alt={song.creator || 'Creator'} className="w-full h-full object-cover" />
+                                        <img src={song.creator_avatar} alt={song.creator || t('artist')} className="w-full h-full object-cover" />
                                     ) : (
                                         song.creator ? song.creator[0].toUpperCase() : 'A'
                                     )}
                                 </div>
-                                <span className="text-zinc-900 dark:text-white font-semibold">{song.creator || 'Anonymous'}</span>
+                                <span className="text-zinc-900 dark:text-white font-semibold">{song.creator || t('anonymous')}</span>
                             </div>
                         </div>
 
@@ -191,23 +191,20 @@ export const SongProfile: React.FC<SongProfileProps> = ({ songId, onBack, onPlay
                         </div>
 
                         <div className="text-xs text-zinc-500">
-                            {new Date(song.createdAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })} at {new Date(song.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                            {new Date(song.createdAt).toLocaleString(language, { dateStyle: 'long', timeStyle: 'short' })}
                             {!song.isPublic && song.userId === user?.id && (
-                                <span className="ml-2 px-2 py-0.5 bg-zinc-200 dark:bg-zinc-800 rounded text-xs text-zinc-600 dark:text-zinc-400">Private</span>
+                                <span className="ml-2 px-2 py-0.5 bg-zinc-200 dark:bg-zinc-800 rounded text-xs text-zinc-600 dark:text-zinc-400">{t('private')}</span>
                             )}
                         </div>
                     </div>
 
-                    {/* Related Songs Tab - Hidden on mobile */}
+                    {/* The creator's page - hidden on mobile */}
                     <div className="hidden md:flex items-center gap-2">
-                        <button className="px-4 py-2 bg-zinc-900 dark:bg-white text-white dark:text-black rounded-full text-sm font-semibold">
-                            Similar
-                        </button>
                         <button
                             onClick={() => song.creator && onNavigateToProfile(song.creator)}
                             className="px-4 py-2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white text-sm font-semibold transition-colors"
                         >
-                            By {song.creator || 'Artist'}
+                            {t('by')} {song.creator || t('artist')}
                         </button>
                     </div>
                 </div>
@@ -302,7 +299,7 @@ export const SongProfile: React.FC<SongProfileProps> = ({ songId, onBack, onPlay
                         {/* Lyrics */}
                         {song.lyrics && (
                             <div className="bg-white dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
-                                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-3">Lyrics</h3>
+                                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-3">{t('lyrics')}</h3>
                                 <div className="text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-line leading-relaxed max-h-72 md:max-h-96 overflow-y-auto">
                                     {song.lyrics}
                                 </div>

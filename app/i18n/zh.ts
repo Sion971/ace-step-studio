@@ -867,7 +867,6 @@ export const zh = {
     // SongProfile
     loadingSong: '加载歌曲中...',
     songNotFound: '歌曲未找到',
-    similar: '相似',
     by: '由',
 
     // ShareModal

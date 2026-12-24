@@ -868,7 +868,6 @@ export const ja = {
   // SongProfile
   loadingSong: '曲を読み込み中...',
   songNotFound: '曲が見つかりません',
-  similar: '類似',
   by: '作成者',
 
   // ShareModal
