@@ -740,7 +740,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                 <ModalSlot>
                     <StemSeparationModal
                         audioUrl={song.audioUrl}
-                        songTitle={song.title}
+                        song={song}
                         onClose={() => setShowStemModal(false)}
                     />
                 </ModalSlot>

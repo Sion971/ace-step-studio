@@ -51,7 +51,7 @@ Several open-source projects generate music locally, each for different hardware
 | **Minimum GPU** | **2 GB** (GTX 1050, 2B model, no language model); **XL 4B on an 8 GB card** thanks to block streaming | About 8 GB (INT4 language model for 8 GB cards); larger cards for the bigger formats | 6 GB of VRAM; LoRA training: RTX 30-series or newer with 11 GB |
 | **Systems** | Linux and Windows 10/11 | macOS (Apple silicon), Windows, Linux | Windows 10/11; Linux experimental; macOS built from source |
 | **GPU vendors** | NVIDIA (CUDA); AMD (ROCm) and Intel (XPU) experimental | Apple silicon (MLX), NVIDIA (vLLM); AMD, Intel and others through Vulkan, with its C++ port (Linux and Windows builds) | NVIDIA (CUDA); AMD and Intel (Vulkan) experimental |
-| **Tools in the app** | Multitrack editor, 4- or 6-stem separation, editable MIDI piano roll whose melody can be sung with your lyrics, LUFS mastering, lyrics realigned with Whisper, karaoke video, local AI covers, accounts and LAN mode | Plays while generating, editable ABC score, covers, retake from a point in the song | Sheet music and multitrack MIDI editor, covers, 6-stem separation, VST3 plugin chain, mastering to a reference track, karaoke, MP4 video, MCP server |
+| **Tools in the app** | Multitrack editor, 4- or 6-stem separation, editable MIDI piano roll whose melody can be sung with your lyrics or printed as sheet music, LUFS mastering, lyrics realigned with Whisper, karaoke video, local AI covers, accounts and LAN mode | Plays while generating, editable ABC score, covers, retake from a point in the song | Sheet music and multitrack MIDI editor, covers, 6-stem separation, VST3 plugin chain, mastering to a reference track, karaoke, MP4 video, MCP server |
 | **Training** | **LoRA and LoKr in the interface**, from 2 GB of VRAM | None (inference only) | LoRA (NVIDIA RTX 30+, 11 GB) |
 | **Stack** | Python engine (uv) + React / Express, about 2,700 automated tests in CI | Local service and HTTP API (vLLM / MLX); desktop app, CLI, agent skill | Rust + React in Tauri, yue2.cpp (C++/CUDA) engine |
 | **Licenses** | MIT (code); ACE-Step 1.5 weights | Apache 2.0 (code); ACE Music v1 Flash Community License (weights) | MIT (code); YuE2 weights CC BY-NC 4.0 with a permission for individual creators |
@@ -388,7 +388,7 @@ Generate several variations of the same prompt in one pass to compare results qu
 
 **Stem Extraction (Demucs)** — runs server-side, on the NVIDIA card when it is free (about 10 s for a 4-minute song on an RTX 5060, against about a minute on the processor), otherwise on the processor; while a song is being generated it stays on the processor, and the next generation waits for a separation that holds the card. Separates into 4 stems (vocals, drums, bass, other) or 6 (adding guitar and piano) — 4 is generally cleaner, 6 is for when there's a real guitar or piano worth isolating. One play button starts every stem in sync, each stem has its own mute, and each can be downloaded, converted to MIDI, or sent straight to the editor.
 
-**MIDI Conversion (basic-pitch)** — runs server-side in the same environment as Demucs, converts any stem to MIDI in seconds. A piano roll shows the notes and a built-in synthesizer plays them back; the `.mid` file can be downloaded.
+**MIDI Conversion (basic-pitch)** — runs server-side in the same environment as Demucs, converts any stem to MIDI in seconds. A piano roll shows the notes and a built-in synthesizer plays them back; the `.mid` file can be downloaded. "Sheet music" writes the notes as a score to print or download (`.abc`): best with the vocals or the bass, one voice, in 2/4, 3/4 or 4/4. If the bar lines fall in the wrong place, change the shift.
 
 **Loudness Normalization** — in a song's menu, **Télécharger normalisé…** adjusts the track to a platform's integrated-LUFS target using a two-pass `ffmpeg` loudnorm (measure, then apply an exact linear correction that preserves dynamics). Presets for Spotify, YouTube, Tidal, Amazon Music, Deezer and Apple Music, or a custom target. An optional mastering step runs first (soft saturation for warmth, high-frequency harmonics, tone, glue compression, stereo width, with Light, Warm, Bright and Punchy presets), so the target is reached on the mastered sound and a limiter holds the peak ceiling. Before/after listening uses one player with an Original / Mastered switch that keeps the position, shows both measured loudnesses and can play them at the same volume.
 
@@ -431,6 +431,7 @@ More detail in `TROUBLESHOOTING.md`.
 - **[AudioMass](https://github.com/pkalogiros/AudioMass)** — web audio editor
 - **[Demucs](https://github.com/facebookresearch/demucs)** — audio source separation
 - **[basic-pitch](https://github.com/spotify/basic-pitch)** — audio-to-MIDI conversion
+- **[abcjs](https://github.com/paulrosen/abcjs)** — sheet music drawing
 
 Built with [Claude](https://claude.ai) (Anthropic) as a development pair — most of this project's Linux port, features, and this very README were worked through together, session by session.
 

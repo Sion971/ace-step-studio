@@ -269,7 +269,7 @@ export const SongDropdownMenu: React.FC<SongDropdownMenuProps> = ({
             <ModalSlot>
                 <StemSeparationModal
                     audioUrl={song.audioUrl}
-                    songTitle={song.title}
+                    song={song}
                     onClose={() => setShowStemModal(false)}
                 />
             </ModalSlot>

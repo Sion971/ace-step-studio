@@ -7,15 +7,15 @@
  * gesture), sideways to move it, its right end to change its length;
  * double-click to add, Delete to remove, Clean to drop the transcription's
  * debris, Ctrl+Z / Ctrl+Y to undo and redo. Playback (Tone.js), "Sing this
- * melody" and Download use the edited notes. Nothing is kept on the server
+ * melody", Sheet music (ScoreView.tsx) and Download use the edited notes. Nothing is kept on the server
  * besides the conversion; the edits live while the window is open.
  *
  * The notes and their history: pianoRollModel.ts. Geometry and drags:
  * pianoRollView.ts.
  * ==========================================================================*/
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { X, Music, Loader2, Play, Pause, Download, Mic, Undo2, Redo2, ZoomIn, ZoomOut, Eraser } from 'lucide-react';
+import React, { useState, useRef, useEffect, useCallback, lazy, Suspense } from 'react';
+import { X, Music, Loader2, Play, Pause, Download, Mic, Undo2, Redo2, ZoomIn, ZoomOut, Eraser, FileMusic } from 'lucide-react';
 import * as Tone from 'tone';
 import { Midi } from '@tonejs/midi';
 import { useI18n } from '../context/I18nContext';
@@ -32,9 +32,17 @@ import {
   type DragMode, type RollView,
 } from './pianoRollView';
 
+import type { ScoreSong } from './ScoreView';
+import { retryOnce } from './lazyPages';
+import { PageErrorBoundary } from './PageErrorBoundary';
+
+const ScoreView = lazy(retryOnce(() => import('./ScoreView').then(m => ({ default: m.ScoreView }))));
+
 interface MidiPianoRollProps {
   audioUrl: string;
   stemName: string;
+  /** The song the stem comes from: its title, tempo, key and meter are those of the score. */
+  song?: ScoreSong;
   onClose: () => void;
 }
 
@@ -55,10 +63,12 @@ const ZOOM_STEP = 1.5;
 export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   audioUrl,
   stemName,
+  song,
   onClose,
 }) => {
   const { t } = useI18n();
   const { token } = useAuth();
+  const [showScore, setShowScore] = useState(false);
   const [isSinging, setIsSinging] = useState(false);
   const [singError, setSingError] = useState<string | null>(null);
   const [isConverting, setIsConverting] = useState(true);
@@ -433,6 +443,15 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
       className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4"
       onClick={requestClose}
     >
+      {showScore && (
+        <div className="contents" onClick={(e) => e.stopPropagation()}>
+          <PageErrorBoundary resetKey={stemName}>
+            <Suspense fallback={null}>
+              <ScoreView notes={history.present} stemName={stemName} song={song} onClose={() => setShowScore(false)} />
+            </Suspense>
+          </PageErrorBoundary>
+        </div>
+      )}
       <div
         className="bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-white/10 w-full max-w-6xl"
         onClick={(e) => e.stopPropagation()}
@@ -550,6 +569,13 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
                 >
                   {isSinging ? <Loader2 size={13} className="animate-spin" /> : <Mic size={13} />}
                   {isSinging ? t('melodyRendering') : t('singThisMelody')}
+                </button>
+                <button
+                  onClick={() => { stopPlayback(); setShowScore(true); }}
+                  className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                >
+                  <FileMusic size={13} />
+                  {t('scoreButton')}
                 </button>
                 <button
                   onClick={handleDownloadMidi}

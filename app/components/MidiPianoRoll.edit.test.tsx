@@ -26,6 +26,8 @@ vi.mock('../services/melodyRender', async (importOriginal) => {
   // The real melodyFile (its errors included), with the audio rendering replaced: no Web Audio in happy-dom.
   return { ...real, melodyFile: vi.fn((m: Midi, name: string, suffix: string) => real.melodyFile(m, name, suffix, renderSpy)) };
 });
+const scoreProps = vi.hoisted(() => ({ last: null as null | { notes: { midi: number }[]; song?: { title?: string }; onClose: () => void } }));
+vi.mock('./ScoreView', () => ({ ScoreView: (p: NonNullable<typeof scoreProps.last>) => { scoreProps.last = p; return <div>the score</div>; } }));
 const { melodyFile } = await import('../services/melodyRender');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -66,7 +68,7 @@ describe('editing in the piano roll', () => {
     document.body.appendChild(container);
     root = createRoot(container);
     onClose.mockReset();
-    await act(async () => { root.render(<I18nProvider><MidiPianoRoll audioUrl="/a.flac" stemName="vocals" onClose={onClose} /></I18nProvider>); });
+    await act(async () => { root.render(<I18nProvider><MidiPianoRoll audioUrl="/a.flac" stemName="vocals" song={{ id: 's', title: 'Song' }} onClose={onClose} /></I18nProvider>); });
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -138,6 +140,18 @@ describe('editing in the piano roll', () => {
     await act(async () => { button(en.singThisMelody).click(); });
     const sung = vi.mocked(melodyFile).mock.calls[0][0] as Midi;
     expect(sung.tracks.flatMap(tr => tr.notes).map(n => n.midi).sort()).toEqual([60, 62, 64]);
+  });
+
+  it('Sheet music opens on the edited notes with the song, and closing it leaves the roll', async () => {
+    act(() => { button(en.pianoRollClean).click(); });
+    await act(async () => { button(en.scoreButton).click(); });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(text()).toContain('the score');
+    expect(scoreProps.last!.notes.map(n => n.midi)).toEqual([60, 64]);
+    expect(scoreProps.last!.song?.title).toBe('Song');
+    act(() => { scoreProps.last!.onClose(); });
+    expect(text()).not.toContain('the score');
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('with every note gone, Sing says there is no melody', async () => {

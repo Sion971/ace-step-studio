@@ -425,24 +425,12 @@ echo   OK - Windows a accepte les fichiers.
 :sac_wait_done
 
 REM === npm dependencies ===========================================================
-if not exist "app\node_modules" (
-    echo Installing npm dependencies ^(frontend^)...
-    for /f "tokens=*" %%v in ('"%SCRIPT_DIR%node\node.exe" -v') do set "NODE_VER=%%v"
-    set "NODE_VER=!NODE_VER:~1!"
-    set "npm_config_target=!NODE_VER!"
-    set "npm_config_target_arch=x64"
-    set "npm_config_runtime=node"
-    cd /d "%SCRIPT_DIR%app"
-    "%SCRIPT_DIR%node\npm.cmd" install
-    cd /d "%SCRIPT_DIR%"
-)
-
-if not exist "app\server\node_modules" (
-    echo Installing npm dependencies ^(server^)...
-    cd /d "%SCRIPT_DIR%app\server"
-    "%SCRIPT_DIR%node\npm.cmd" install
-    cd /d "%SCRIPT_DIR%"
-)
+REM Avant, ces paquets n'etaient installes que si node_modules MANQUAIT : apres un git pull qui apporte un nouveau
+REM paquet, la compilation ne le trouvait pas. On compare la liste du depot a celle de la derniere installation.
+call :npm_packages "app"
+if errorlevel 1 exit /b 1
+call :npm_packages "app\server"
+if errorlevel 1 exit /b 1
 
 REM === Compilation du frontend : app\dist manque, ou la version du depot a change ===
 REM Avant, l'interface n'etait compilee que si app\dist MANQUAIT : apres un git pull, l'ancienne interface
@@ -500,3 +488,24 @@ if errorlevel 1 (
 :end
 if "%QUIT_ON_CLOSE%"=="true" exit /b 0
 pause
+exit /b 0
+
+REM === Installe les paquets npm du dossier %1 si leur liste a change ===
+REM --no-save : package-lock.json est suivi par git, npm ne doit pas le reecrire (le git pull suivant serait refuse).
+:npm_packages
+set "NPM_HAD="
+if exist "%SCRIPT_DIR%%~1\node_modules" set "NPM_HAD=1"
+fc /b "%SCRIPT_DIR%%~1\package-lock.json" "%SCRIPT_DIR%%~1\node_modules\.studio-lock.json" >nul 2>&1
+if not errorlevel 1 exit /b 0
+echo Installing npm dependencies: %~1
+cd /d "%SCRIPT_DIR%%~1"
+call "%SCRIPT_DIR%node\npm.cmd" install --no-save --no-audit --no-fund
+set "NPM_RC=!errorlevel!"
+cd /d "%SCRIPT_DIR%"
+if "!NPM_RC!"=="0" (
+    copy /y "%SCRIPT_DIR%%~1\package-lock.json" "%SCRIPT_DIR%%~1\node_modules\.studio-lock.json" >nul
+    exit /b 0
+)
+if not defined NPM_HAD exit /b 1
+echo ATTENTION : l'installation a echoue ^(reseau ?^). Les paquets en place sont gardes, nouvel essai au prochain lancement.
+exit /b 0

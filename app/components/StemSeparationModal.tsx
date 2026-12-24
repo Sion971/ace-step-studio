@@ -19,10 +19,12 @@ import { AudioWaveform } from './AudioWaveform';
 const MidiPianoRoll = lazy(retryOnce(() => import('./MidiPianoRoll').then(m => ({ default: m.MidiPianoRoll }))));
 import { openInStudio } from './openInStudio';
 import { SING_MELODY_EVENT } from './singMelody';
+import type { ScoreSong } from './ScoreView';
 
 interface StemSeparationModalProps {
   audioUrl: string;
-  songTitle?: string;
+  /** The song separated: its title names the files, and its tempo, key and meter go to the piano roll's score. */
+  song?: ScoreSong;
   onClose: () => void;
 }
 
@@ -45,7 +47,7 @@ const STEM_LABELS: Record<string, string> = {
 
 export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
   audioUrl,
-  songTitle,
+  song,
   onClose,
 }) => {
   const { t } = useI18n();
@@ -180,7 +182,7 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
   const handleDownload = (stemName: string, url: string) => {
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${songTitle || 'stem'}-${stemName}.wav`;
+    link.download = `${song?.title || 'stem'}-${stemName}.wav`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -200,7 +202,7 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
     // Sent to the Studio tab (the integrated editor), one track per stem, named after the song.
     openInStudio(Object.entries(result.stems).map(([name, url]) => ({
       url,
-      name: `${songTitle || 'Stems'} - ${STEM_LABELS[name] || name}`,
+      name: `${song?.title || 'Stems'} - ${STEM_LABELS[name] || name}`,
       track: STEM_LABELS[name] || name,
     })));
   };
@@ -392,6 +394,7 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
         <MidiPianoRoll
           audioUrl={result.stems[midiStemName]}
           stemName={STEM_LABELS[midiStemName] || midiStemName}
+          song={song}
           onClose={() => setMidiStemName(null)}
         />
       </Suspense>

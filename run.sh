@@ -354,15 +354,23 @@ if $GRADIO_ONLY; then
 fi
 
 # === 8. Dépendances npm ======================================================
-if [ ! -d "app/node_modules" ]; then
-    echo "Installation des dépendances npm (frontend)..."
-    (cd app && npm install)
-fi
-
-if [ ! -d "app/server/node_modules" ]; then
-    echo "Installation des dépendances npm (serveur)..."
-    (cd app/server && npm install)
-fi
+# Installés seulement si node_modules MANQUAIT : après un « git pull » qui apporte un nouveau paquet, la compilation ne le trouvait
+# pas et l'ancienne interface restait. On compare la liste du dépôt (package-lock.json) à celle de la dernière installation.
+# --no-save : package-lock.json est suivi par git, npm ne doit pas le réécrire (le « git pull » suivant serait refusé).
+npm_packages() {
+    local dir="$1" label="$2" stamp="$1/node_modules/.studio-lock.json" had=""
+    cmp -s "$dir/package-lock.json" "$stamp" && return 0
+    [ -d "$dir/node_modules" ] && had=1
+    echo "Installation des dépendances npm ($label)..."
+    if (cd "$dir" && npm install --no-save --no-audit --no-fund); then
+        cp "$dir/package-lock.json" "$stamp"
+        return 0
+    fi
+    [ -n "$had" ] || return 1
+    echo "ATTENTION : l'installation a échoué (réseau ?) ; les paquets en place sont gardés, nouvel essai au prochain lancement."
+}
+npm_packages app interface
+npm_packages app/server serveur
 
 # === 9. Compilation du frontend ==============================================
 # L'interface n'etait compilee que si app/dist MANQUAIT : apres un « git pull », l'ancienne interface restait servie et les

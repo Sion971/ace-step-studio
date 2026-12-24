@@ -2,7 +2,11 @@
 
 ## Unreleased
 
+### Project
+- **Sheet music from the piano roll.** The "Sheet music" button writes the notes of a stem, edits included, as a score that can be printed or downloaded as `.abc`. The exact tempo is found in the notes (a song at "85" plays at 84.66, almost a beat off at the end otherwise), the octave ghosts of the transcription are left out, the spelling follows the key, and a bass guitar is written an octave higher under its clef, as on paper. Best with the vocals or the bass: one voice, in 2/4, 3/4 or 4/4. If the bar lines fall in the wrong place, the shift moves them by half a beat; it is kept for the whole song. New package: [abcjs](https://github.com/paulrosen/abcjs) (MIT), loaded when a score opens.
+
 ### Fixed
+- `run.sh` and `run.bat` install the npm packages again when their list changes. They only did when `node_modules` was missing: after a `git pull` that brings a new package, the interface could not be built and the old one stayed.
 - The full-screen player opened the Video Studio with the arrows of "full screen", the icon that opens this very view from the player bar. The button now shows a camera and its name, on phones too.
 
 ## 3.0.5 (24 December 2026)
