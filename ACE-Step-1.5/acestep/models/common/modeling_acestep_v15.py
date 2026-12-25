@@ -1343,7 +1343,8 @@ class AceStepDiTModel(AceStepPreTrainedModel):
                 stride=patch_size,
                 padding=0,
             ),
-            Lambda(lambda x: x.transpose(1, 2)),  # [B, C, T//patch_size] -> [B, T//patch_size, C]
+            # Stored in order: the blocks keep the layout they are given, and work slower on a transposed one.
+            Lambda(lambda x: x.transpose(1, 2).contiguous()),  # [B, C, T//patch_size] -> [B, T//patch_size, C]
         )
 
         # Timestep embeddings for diffusion conditioning

@@ -81,6 +81,26 @@ class PlanSwitchMemoryTests(unittest.TestCase):
                 self.assertEqual(max(alive), 1, "two caches at once")
 
 
+class BlockLayoutTests(unittest.TestCase):
+    """The patches come out of a convolution transposed: without a copy, every block works on scattered values."""
+
+    def test_the_blocks_get_and_return_values_stored_in_order(self):
+        # The first block's layout is kept by the additions of all the others. On an RTX 5060, a 220 s song took 2.40 s a
+        # step in flux mode, against 1.72 s for the same blocks fed with values in order (XL, guidance 5).
+        for variant in VARIANT_MODULES:
+            with self.subTest(variant=variant):
+                model = _build(variant)
+                seen = []
+                for layer in model.decoder.layers:
+                    layer.register_forward_hook(
+                        lambda _m, args, out: seen.extend([args[0].is_contiguous(), out[0].is_contiguous()]))
+                steps = dict(fix_nfe=8, shift=3.0) if "turbo" in variant else dict(infer_steps=2, shift=1.0)
+                with torch.no_grad():
+                    model.generate_audio(**_inputs(model.config, frames=14), seed=7, dcw_enabled=False, **steps)
+                self.assertTrue(seen)
+                self.assertTrue(all(seen))
+
+
 class XlDifferencesTests(unittest.TestCase):
     """XL prepends a token in the timbre encoder and runs the quantizer in float32; the 2B models do neither."""
 
