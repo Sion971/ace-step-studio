@@ -20,10 +20,11 @@ from pathlib import Path
 from typing import Union, Optional, List, Tuple
 import torch
 import numpy as np
+import soundfile as sf
 import torchaudio
 from loguru import logger
 
-from acestep.audio_ffmpeg_export import encode_with_ffmpeg
+from acestep.audio_ffmpeg_export import encode_with_ffmpeg, tensor_to_soundfile_array
 
 
 class AudioExportDegradedError(RuntimeError):
@@ -162,6 +163,10 @@ class AudioSaver:
     # libsndfile 1.2.2 (celui de soundfile 0.14) : 0.0 -> 320k, 0.15 -> 256k, 0.42 -> 192k, 0.65 -> 128k.
     _MP3_SOUNDFILE_LEVELS = {"128k": 0.65, "192k": 0.42, "256k": 0.15, "320k": 0.0}
 
+    # Set when ffmpeg could not even be started (missing, or blocked by Windows): it is not tried again until the engine
+    # restarts, since Windows can show a message at each attempt.
+    _ffmpeg_cannot_start = False
+
     def _save_mp3_soundfile(
         self,
         audio_tensor: torch.Tensor,
@@ -169,15 +174,13 @@ class AudioSaver:
         sample_rate: int,
         bitrate: str,
     ) -> bool:
-        """Encode le MP3 directement avec libsndfile (soundfile), sans ffmpeg ni torchcodec.
+        """Encode le MP3 avec libsndfile (soundfile), quand ffmpeg ne le peut pas.
 
-        Retourne True si le fichier est ecrit, False si l'appelant doit se rabattre sur ffmpeg.
-        Sous Windows, Smart App Control peut empecher ffmpeg.exe de demarrer (TROUBLESHOOTING.md) ;
-        libsndfile est deja charge pour le FLAC.
+        Retourne True si le fichier est ecrit. Sous Windows, Smart App Control peut empecher ffmpeg.exe de demarrer
+        (docs/troubleshooting) ; libsndfile est deja charge pour le FLAC. Meme encodeur (LAME) et meme son que ffmpeg,
+        mais deux fois plus lent : d'ou l'ordre.
         """
         try:
-            import soundfile as sf
-
             if "MP3" not in sf.available_formats():
                 return False
             data = audio_tensor.detach().cpu().float().transpose(0, 1).contiguous().numpy()
@@ -192,7 +195,7 @@ class AudioSaver:
             logger.debug(f"[AudioSaver] Saved audio to {output_path} (mp3 via soundfile, {sample_rate}Hz, {bitrate})")
             return True
         except Exception as e:
-            logger.warning(f"[AudioSaver] MP3 via soundfile indisponible ({e}) ; essai avec ffmpeg")
+            logger.warning(f"[AudioSaver] MP3 via soundfile indisponible ({e})")
             try:
                 Path(output_path).unlink(missing_ok=True)
             except Exception:
@@ -207,7 +210,7 @@ class AudioSaver:
         mp3_bitrate: Optional[str] = None,
         mp3_sample_rate: Optional[int] = None,
     ) -> None:
-        """Save MP3 (128k/48k by default): soundfile first, ffmpeg as fallback."""
+        """Save MP3 (128k/48k by default): ffmpeg, else soundfile, else the song is kept as a WAV."""
         bitrate = str(mp3_bitrate or self.MP3_DEFAULT_BITRATE).strip().lower()
         if bitrate not in self.MP3_ALLOWED_BITRATES:
             bitrate = self.MP3_DEFAULT_BITRATE
@@ -223,20 +226,18 @@ class AudioSaver:
         if int(input_sample_rate) != int(target_sample_rate):
             tensor_to_save = torchaudio.functional.resample(audio_tensor, int(input_sample_rate), int(target_sample_rate))
 
-        if self._save_mp3_soundfile(tensor_to_save, output_path, int(target_sample_rate), bitrate):
+        if AudioSaver._ffmpeg_cannot_start and self._save_mp3_soundfile(
+            tensor_to_save, output_path, int(target_sample_rate), bitrate
+        ):
             return
 
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp_wav:
             temp_wav_path = Path(temp_wav.name)
 
         try:
-            torchaudio.save(
-                str(temp_wav_path),
-                tensor_to_save,
-                int(target_sample_rate),
-                channels_first=True,
-                backend='soundfile',
-            )
+            # soundfile and not torchaudio.save, which needs torchcodec since torchaudio 2.9.
+            sf.write(str(temp_wav_path), tensor_to_soundfile_array(tensor_to_save.float()), int(target_sample_rate),
+                     format="WAV", subtype="FLOAT")
             cmd = [
                 'ffmpeg', '-nostdin', '-y', '-hide_banner', '-loglevel', 'error',
                 '-i', str(temp_wav_path),
@@ -247,14 +248,22 @@ class AudioSaver:
             ]
             subprocess.run(cmd, check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
             logger.debug(f"[AudioSaver] Saved audio to {output_path} (mp3, {target_sample_rate}Hz, {bitrate})")
-        except (FileNotFoundError, subprocess.TimeoutExpired, subprocess.CalledProcessError) as e:
+        except (OSError, subprocess.TimeoutExpired, subprocess.CalledProcessError) as e:
+            if isinstance(e, OSError):
+                AudioSaver._ffmpeg_cannot_start = True
             if isinstance(e, FileNotFoundError):
                 reason = "ffmpeg executable not found. Install ffmpeg or add it to PATH to export MP3 files."
             elif isinstance(e, subprocess.TimeoutExpired):
                 reason = "ffmpeg MP3 export timed out after 120 seconds."
+            elif isinstance(e, OSError):
+                reason = f"ffmpeg could not be started: {e}"
             else:
                 stderr = e.stderr.decode("utf-8", errors="ignore") if e.stderr else str(e)
                 reason = f"ffmpeg MP3 export failed: {stderr}"
+
+            logger.info(f"[AudioSaver] {reason} Encoding the MP3 with soundfile instead.")
+            if self._save_mp3_soundfile(tensor_to_save, output_path, int(target_sample_rate), bitrate):
+                return
 
             # The WAV was already synthesized successfully before the ffmpeg
             # step -- preserve it instead of discarding a valid result.

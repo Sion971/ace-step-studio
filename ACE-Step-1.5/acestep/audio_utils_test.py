@@ -1,6 +1,7 @@
 """Unit tests for audio_utils module, focusing on format support."""
 
 import os
+import shutil
 import tempfile
 import subprocess
 import unittest
@@ -12,19 +13,53 @@ import numpy as np
 
 from acestep.audio_utils import AudioSaver, AudioExportDegradedError, apply_fade, save_audio
 
-# This copy encodes MP3 with libsndfile first and only falls back to ffmpeg when that fails
-# (see AudioSaver._save_mp3_soundfile). The ffmpeg tests below simulate a libsndfile without MP3.
+# This copy falls back to libsndfile when ffmpeg cannot encode the MP3 (see AudioSaver._save_mp3_soundfile). The tests of
+# the last resort below, the song kept as a WAV, simulate a libsndfile without MP3.
 _ffmpeg_path = patch.object(AudioSaver, "_save_mp3_soundfile", new=lambda *a, **k: False)
 
 
-def _soundfile_wav_save(path, tensor, sample_rate, channels_first=True, **_kwargs):
-    """Write the temporary WAV with soundfile (recent torchaudio needs torchcodec for save)."""
-    import soundfile as sf
-    data = tensor.detach().cpu().numpy()
-    sf.write(str(path), data.T if channels_first else data, int(sample_rate))
+class Mp3EncoderOrderTests(unittest.TestCase):
+    """ffmpeg first: the LAME inside libsndfile takes twice as long for the same sound (11 s for a 290 s song)."""
 
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "song.mp3"
+        time = torch.arange(96000) / 48000
+        self.audio = torch.stack([torch.sin(2 * torch.pi * 440 * time), torch.sin(2 * torch.pi * 660 * time)]) * 0.5
+        remembered = patch.object(AudioSaver, "_ffmpeg_cannot_start", False)
+        remembered.start()
+        self.addCleanup(remembered.stop)
 
-_wav_via_soundfile = patch("acestep.audio_utils.torchaudio.save", new=_soundfile_wav_save)
+    def _is_the_song(self, rate=48000):
+        import soundfile as sf
+        info = sf.info(str(self.path))
+        self.assertEqual((info.format, info.samplerate, info.channels), ("MP3", rate, 2))
+        self.assertAlmostEqual(info.duration, 2.0, delta=0.1)
+        self.assertEqual([p.name for p in self.path.parent.iterdir()], ["song.mp3"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_ffmpeg_encodes_the_song(self):
+        with patch.object(AudioSaver, "_save_mp3_soundfile") as slow:
+            AudioSaver()._save_mp3(self.audio, self.path, 48000, mp3_bitrate="320k", mp3_sample_rate=44100)
+        slow.assert_not_called()
+        self._is_the_song(44100)
+
+    def test_libsndfile_takes_over_when_windows_blocks_ffmpeg_which_is_not_tried_again(self):
+        blocked = OSError(22, "An Application Control policy has blocked this file")
+        with patch("acestep.audio_utils.subprocess.run", side_effect=blocked) as run:
+            AudioSaver()._save_mp3(self.audio, self.path, 48000)
+            self._is_the_song()
+            AudioSaver()._save_mp3(self.audio, self.path, 48000)
+        self.assertEqual(run.call_count, 1)
+        self._is_the_song()
+
+    def test_an_ffmpeg_without_the_mp3_encoder_leaves_it_to_libsndfile(self):
+        error = subprocess.CalledProcessError(1, "ffmpeg", stderr=b"Unknown encoder 'libmp3lame'")
+        with patch("acestep.audio_utils.subprocess.run", side_effect=error):
+            AudioSaver()._save_mp3(self.audio, self.path, 48000)
+        self._is_the_song()
+
 
 class AudioSaverFormatTests(unittest.TestCase):
     """Tests for AudioSaver format support, especially new Opus and AAC formats."""
@@ -34,6 +69,9 @@ class AudioSaverFormatTests(unittest.TestCase):
         self.temp_dir = tempfile.mkdtemp()
         self.sample_audio = torch.randn(2, 48000)  # 2 channels, 1 second at 48kHz
         self.sample_rate = 48000
+        remembered = patch.object(AudioSaver, "_ffmpeg_cannot_start", False)  # kept for the whole session otherwise
+        remembered.start()
+        self.addCleanup(remembered.stop)
 
     def tearDown(self):
         """Clean up temporary directory."""
@@ -140,15 +178,8 @@ class AudioSaverFormatTests(unittest.TestCase):
         saver = AudioSaver()
         output_path = Path(self.temp_dir) / "test.mp3"
 
-        with (
-            patch('acestep.audio_utils.torchaudio.save') as mock_torchaudio_save,
-            patch('acestep.audio_utils.subprocess.run') as mock_subprocess_run,
-        ):
+        with patch('acestep.audio_utils.subprocess.run') as mock_subprocess_run:
             saver._save_mp3(self.sample_audio, output_path, self.sample_rate)
-
-            mock_torchaudio_save.assert_called_once()
-            save_args = mock_torchaudio_save.call_args[0]
-            self.assertEqual(save_args[2], 48000)
 
             cmd = mock_subprocess_run.call_args[0][0]
             self.assertIn('libmp3lame', cmd)
@@ -164,7 +195,6 @@ class AudioSaverFormatTests(unittest.TestCase):
 
         with (
             patch('acestep.audio_utils.torchaudio.functional.resample', return_value=self.sample_audio) as mock_resample,
-            patch('acestep.audio_utils.torchaudio.save') as mock_torchaudio_save,
             patch('acestep.audio_utils.subprocess.run') as mock_subprocess_run,
         ):
             saver._save_mp3(
@@ -176,10 +206,6 @@ class AudioSaverFormatTests(unittest.TestCase):
             )
 
             mock_resample.assert_called_once_with(self.sample_audio, 48000, 44100)
-            mock_torchaudio_save.assert_called_once()
-            save_args = mock_torchaudio_save.call_args[0]
-            self.assertEqual(save_args[2], 44100)
-
             cmd = mock_subprocess_run.call_args[0][0]
             self.assertIn('320k', cmd)
             self.assertIn('44100', cmd)
@@ -387,7 +413,6 @@ class AudioSaverFormatTests(unittest.TestCase):
         saver = AudioSaver()
         with (
             patch.object(AudioSaver, '_save_mp3_soundfile', return_value=False),
-            patch('acestep.audio_utils.torchaudio.save'),  # the temporary WAV (torchcodec is missing here)
             patch('acestep.audio_utils.subprocess.run') as mock_run,
         ):
             saver.save_audio(self.sample_audio, Path(self.temp_dir) / "x.mp3", sample_rate=self.sample_rate, format="mp3")
@@ -411,7 +436,6 @@ class AudioSaverFormatTests(unittest.TestCase):
                 )
 
     @_ffmpeg_path
-    @_wav_via_soundfile
     def test_save_mp3_missing_ffmpeg_preserves_wav_fallback(self):
         """When ffmpeg is missing, the already-synthesized WAV must be preserved.
 
@@ -435,7 +459,6 @@ class AudioSaverFormatTests(unittest.TestCase):
         self.assertIn("ffmpeg", str(exc).lower())
 
     @_ffmpeg_path
-    @_wav_via_soundfile
     def test_save_mp3_fallback_does_not_overwrite_existing_wav(self):
         """Fallback WAV should use a unique name if the default <stem>.wav already exists."""
         saver = AudioSaver()
@@ -460,7 +483,6 @@ class AudioSaverFormatTests(unittest.TestCase):
         self.assertTrue(Path(exc.wav_fallback_path).name.startswith("test_fallback_"))
 
     @_ffmpeg_path
-    @_wav_via_soundfile
     def test_save_mp3_timeout_preserves_wav_fallback(self):
         """An ffmpeg timeout also preserves the already-synthesized WAV."""
         import subprocess as subprocess_module
@@ -478,7 +500,6 @@ class AudioSaverFormatTests(unittest.TestCase):
         self.assertTrue(os.path.exists(ctx.exception.wav_fallback_path))
 
     @_ffmpeg_path
-    @_wav_via_soundfile
     def test_save_audio_mp3_missing_ffmpeg_raises_degraded_error_with_valid_wav(self):
         """save_audio() propagates AudioExportDegradedError with a playable WAV fallback."""
         saver = AudioSaver()
@@ -501,7 +522,6 @@ class AudioSaverFormatTests(unittest.TestCase):
         self.assertGreater(os.path.getsize(wav_path), 0)
 
     @_ffmpeg_path
-    @_wav_via_soundfile
     def test_save_mp3_temp_file_cleaned_up_when_fallback_move_fails(self):
         """If even the WAV fallback move fails, the original ffmpeg reason still surfaces."""
         saver = AudioSaver()

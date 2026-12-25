@@ -4,6 +4,7 @@
 
 ### Changed
 - **The benchmark stops at once.** "Stop" replaces "Stop after this song": it cuts the song under way and keeps the ones already measured. The page says that the run is stopping until the engine has let the song go.
+- **MP3 songs are saved about twice as fast** (11 s before for a song of nearly 5 minutes). ffmpeg encodes them again, with the same encoder and the same sound. If it is missing or blocked by Windows, the previous way takes over.
 
 ## 3.2.1 (25 December 2026)
 
