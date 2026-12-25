@@ -179,7 +179,7 @@ export const StudioInstrumentPanel: React.FC<Props> = ({ sources, tf, onGenerate
           <div className="flex gap-1.5">
             <div className="w-14">
               <label className={label}>{tf('studioInstrumentBpm', 'BPM')}</label>
-              <input type="text" inputMode="numeric" className={field} value={bpm} onChange={(e) => setBpm(e.target.value)} placeholder="auto" disabled={busy} />
+              <input type="text" inputMode="numeric" className={field} value={bpm} onChange={(e) => setBpm(e.target.value)} placeholder={tf('auto', 'Auto')} disabled={busy} />
             </div>
             <div className="flex-1 min-w-0">
               <label className={label}>{tf('studioInstrumentKey', 'Key')}</label>

@@ -24,27 +24,26 @@ interface SongDropdownMenuProps {
     isOwner?: boolean;
     position?: 'left' | 'right';
     direction?: 'up' | 'down';
-    // Required: an entry always shown must do something. Optional, the song page left four of them without effect.
+    // All required, so that tsc names every place that forgets one. Optional, the song page left four entries without effect, and
+    // two menus lacked "reference" and "cover". Where an entry has no meaning, pass null: it is then not shown, on purpose.
     onCreateVideo: () => void;
-    onEditAudio?: () => void;
-    onExtractStems?: () => void;
-    onReusePrompt?: () => void;
+    onReusePrompt: (() => void) | null;
     onAddToPlaylist: () => void;
     // Distinct de onAddToPlaylist : "Playlist" et "Espace de travail" sont
     // desormais separes cote donnees (voir migration_playlists_kind.sql),
     // chacun avec son propre selecteur cote App.tsx.
     onAddToWorkspace: () => void;
-    onDownload?: () => void;
     onShare: () => void;
-    onDelete: () => void;
-    onUseAsReference?: () => void;
-    onCoverSong?: () => void;
+    /** Shown to the owner only. */
+    onDelete: (() => void) | null;
+    onUseAsReference: () => void;
+    onCoverSong: () => void;
 }
 
 interface MenuItemProps {
     icon: React.ReactNode;
     label: string;
-    onClick?: () => void;
+    onClick: () => void;
     danger?: boolean;
     disabled?: boolean;
 }
@@ -77,12 +76,9 @@ export const SongDropdownMenu: React.FC<SongDropdownMenuProps> = ({
     position = 'right',
     direction = 'down',
     onCreateVideo,
-    onEditAudio,
-    onExtractStems,
     onReusePrompt,
     onAddToPlaylist,
     onAddToWorkspace,
-    onDownload,
     onShare,
     onDelete,
     onUseAsReference,
@@ -123,10 +119,8 @@ export const SongDropdownMenu: React.FC<SongDropdownMenuProps> = ({
     // branche de retour anticipe.
     if (!isOpen && !showStemModal && !showLoudnormModal) return null;
 
-    const handleAction = (action?: () => void) => {
-        if (action) {
-            action();
-        }
+    const handleAction = (action: () => void) => {
+        action();
         onClose();
     };
 
@@ -187,13 +181,13 @@ export const SongDropdownMenu: React.FC<SongDropdownMenuProps> = ({
                 <MenuItem
                     icon={<Edit3 size={14} />}
                     label={t('editAudio')}
-                    onClick={onEditAudio ? () => handleAction(onEditAudio) : handleEditAudio}
+                    onClick={handleEditAudio}
                 />
             )}
             <MenuItem
                 icon={<Layers size={14} />}
                 label={t('extractStems')}
-                onClick={onExtractStems ? () => handleAction(onExtractStems) : handleExtractStems}
+                onClick={handleExtractStems}
             />
             {onReusePrompt && (
                 <MenuItem
@@ -202,22 +196,18 @@ export const SongDropdownMenu: React.FC<SongDropdownMenuProps> = ({
                     onClick={() => handleAction(onReusePrompt)}
                 />
             )}
-            {onUseAsReference && (
-                <MenuItem
-                    icon={<Layers size={14} />}
-                    label={t('useAsReference')}
-                    onClick={() => handleAction(onUseAsReference)}
-                    disabled={!song.audioUrl}
-                />
-            )}
-            {onCoverSong && (
-                <MenuItem
-                    icon={<Layers size={14} />}
-                    label={t('coverSong')}
-                    onClick={() => handleAction(onCoverSong)}
-                    disabled={!song.audioUrl}
-                />
-            )}
+            <MenuItem
+                icon={<Layers size={14} />}
+                label={t('useAsReference')}
+                onClick={() => handleAction(onUseAsReference)}
+                disabled={!song.audioUrl}
+            />
+            <MenuItem
+                icon={<Layers size={14} />}
+                label={t('coverSong')}
+                onClick={() => handleAction(onCoverSong)}
+                disabled={!song.audioUrl}
+            />
 
             <MenuDivider />
 
@@ -235,7 +225,7 @@ export const SongDropdownMenu: React.FC<SongDropdownMenuProps> = ({
             <MenuItem
                 icon={<Download size={14} />}
                 label={t('download')}
-                onClick={onDownload ? () => handleAction(onDownload) : handleDownload}
+                onClick={handleDownload}
             />
             {/* Action d'export, pas de creation : placee sous "Telecharger"
                 plutot que parmi les actions creatives. */}
@@ -252,7 +242,7 @@ export const SongDropdownMenu: React.FC<SongDropdownMenuProps> = ({
             />
 
             {/* Owner-only Actions */}
-            {isOwner && (
+            {isOwner && onDelete && (
                 <>
                     <MenuDivider />
                     <MenuItem

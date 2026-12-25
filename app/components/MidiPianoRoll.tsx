@@ -540,7 +540,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
 
               <input
                 type="range"
-                aria-label="scroll"
+                aria-label={t('pianoRollScroll')}
                 className="w-full accent-pink-500"
                 min={0}
                 max={Math.max(0, songEnd - visibleSeconds)}

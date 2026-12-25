@@ -240,11 +240,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, t
                                             className="inline-flex items-center gap-2 px-4 py-2 bg-zinc-800 dark:bg-zinc-700 text-white rounded-lg text-sm font-medium hover:bg-zinc-700 dark:hover:bg-zinc-600 transition-colors"
                                         >
                                             <GitBranch size={16} />
-                                            GitHub Repo
+                                            {t('githubRepo')}
                                         </a>
                                     </div>
                                     <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-2">
-                                        Report issues or request features on GitHub
+                                        {t('reportIssues')}
                                     </p>
                                     <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-1">
                                         {t('basedOnAceStepUi')}{' '}

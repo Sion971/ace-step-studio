@@ -174,7 +174,7 @@ export const LmSettings: React.FC<LmSettingsProps> = ({
       */}
       {(useOpenRouter || activeLmModel !== '') && (
         <div className="flex items-center justify-between py-2 border-t border-zinc-100 dark:border-white/5">
-          <span className={`text-xs font-medium ${loraLoaded ? 'text-zinc-400 dark:text-zinc-600' : 'text-zinc-600 dark:text-zinc-400'}`} title={useOpenRouter ? 'Forwards reasoning hint to OpenRouter (honored by reasoning-capable models, ignored by others).' : (tf('hintThinkingCot', 'Lets the lyric model reason about structure and metadata. Slightly slower.'))}>
+          <span className={`text-xs font-medium ${loraLoaded ? 'text-zinc-400 dark:text-zinc-600' : 'text-zinc-600 dark:text-zinc-400'}`} title={useOpenRouter ? t('orThinkingHint') : (tf('hintThinkingCot', 'Lets the lyric model reason about structure and metadata. Slightly slower.'))}>
             {t('thinkingCot')}
           </span>
           <button

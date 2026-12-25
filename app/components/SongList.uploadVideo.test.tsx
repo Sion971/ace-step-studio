@@ -26,6 +26,7 @@ describe('an imported audio in the song list', () => {
         <SongList
           songs={[]} currentSong={null} selectedSong={null} likedSongIds={new Set()} isPlaying={false}
           onPlay={vi.fn()} onSelect={vi.fn()} onToggleLike={vi.fn()} onAddToPlaylist={vi.fn()} onDelete={vi.fn()}
+          onAddToWorkspace={vi.fn()} onReusePrompt={vi.fn()} onUseAsReference={vi.fn()} onCoverSong={vi.fn()} onUseUploadAsReference={vi.fn()} onCoverUpload={vi.fn()}
           referenceTracks={[track]} onOpenVideo={onOpenVideo}
         />
       </I18nProvider>,

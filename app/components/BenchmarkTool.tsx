@@ -143,7 +143,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
       body: JSON.stringify({ model, songIds: picked, settings, lm, repeats }),
     }).catch(() => null);
     const data = res ? await res.json().catch(() => ({})) : {};
-    if (!res?.ok) { setError((data as { error?: string }).error || 'HTTP error'); return; }
+    if (!res?.ok) { setError((data as { error?: string }).error || t('networkError')); return; }
     setLatest((data as { run: BenchRun }).run);
     await refresh();
   };
@@ -162,7 +162,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
     }).catch(() => null);
     if (!res?.ok) {
       const data = res ? await res.json().catch(() => ({})) : {};
-      setImportError((data as { error?: string }).error || 'HTTP error');
+      setImportError((data as { error?: string }).error || t('networkError'));
       return;
     }
     setCompareWith('reference');

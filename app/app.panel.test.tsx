@@ -589,6 +589,14 @@ describe('studio', () => {
     await until(() => Array.from(container.querySelectorAll('textarea')).some(x => x.value === 'la la la'), 'lyrics back in Create');
     expect(window.location.pathname).toBe('/create'); // a reload stays on Create
 
+    // Break: open Create from these two without moving the address (they were missing from this menu before).
+    for (const entry of [en.useAsReference, en.coverSong]) {
+      await page();
+      await click(entry);
+      await until(() => window.location.pathname === '/create' && !text().includes('By tester'), `${entry} opens Create`);
+      expect(Array.from(container.querySelectorAll('audio')).some(a => (a.getAttribute('src') || '').includes('/audio/s2.mp3')), entry).toBe(true);
+    }
+
     await page();
     await click(en.deleteSong);
     await until(() => text().includes(en.confirmDeleteTitle), 'confirmation');
@@ -599,6 +607,22 @@ describe('studio', () => {
   });
 
   // Break: leave out a playlist or workspace handler given to RightSidebar or Player (theirs did nothing either).
+  // Break: give the player's actions `currentSong` alone. It shows the selected song before anything is played: its menu did nothing.
+  it('M4: the menu of the player works on the song it shows, before anything is played', async () => {
+    await open('/create');
+    await act(async () => { rowOf('Third song').click(); }); // selected, not played
+    await settle();
+    const dots = Array.from(container.querySelectorAll('svg.lucide-ellipsis-vertical')).pop(); // the player's: the details panel has one too
+    if (!dots) throw new Error('no menu in the player');
+    await act(async () => { dots.closest('button')!.click(); });
+    const entry = Array.from(container.querySelectorAll('button')).filter(b => b.textContent?.trim() === en.addToPlaylist).pop()!;
+    await act(async () => { entry.click(); });
+    await settle();
+    await until(() => text().includes('Road trip'), 'playlist chooser');
+    await clickText('Road trip');
+    await until(() => calls.some(c => c.method === 'POST' && c.url === '/api/playlists/p1/songs' && c.body?.songId === 's3'), 'added to the playlist');
+  });
+
   it('M2: the details panel and the player file the song in a playlist and in a workspace', async () => {
     await open('/create');
     await playInList('Second song');

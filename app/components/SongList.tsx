@@ -24,19 +24,19 @@ interface SongListProps {
     onSelect: (song: Song) => void;
     onToggleLike: (songId: string) => void;
     onAddToPlaylist: (song: Song) => void;
-    onAddToWorkspace?: (song: Song) => void;
-    onOpenVideo?: (song: Song) => void;
+    onAddToWorkspace: (song: Song) => void;
+    onOpenVideo: (song: Song) => void;
     onOpenCoverRegen?: (song: Song) => void;
     onShowDetails?: (song: Song) => void;
     onNavigateToProfile?: (username: string) => void;
-    onReusePrompt?: (song: Song) => void;
-    onDelete?: (song: Song) => void;
+    onReusePrompt: (song: Song) => void;
+    onDelete: (song: Song) => void;
     onSongUpdate?: (updatedSong: Song) => void;
     onDeleteMany?: (songs: Song[]) => void;
-    onUseAsReference?: (song: Song) => void;
-    onCoverSong?: (song: Song) => void;
-    onUseUploadAsReference?: (track: { audio_url: string; filename: string }) => void;
-    onCoverUpload?: (track: UploadTrackLike) => void;
+    onUseAsReference: (song: Song) => void;
+    onCoverSong: (song: Song) => void;
+    onUseUploadAsReference: (track: { audio_url: string; filename: string }) => void;
+    onCoverUpload: (track: UploadTrackLike) => void;
     onCancelJob?: (jobId: string) => void;
     onResetJob?: (jobId: string) => void;
     onCancelAll?: () => void;
@@ -508,16 +508,16 @@ export const SongList: React.FC<SongListProps> = ({
                                     }}
                                     onToggleLike={() => onToggleLike(item.song.id)}
                                     onAddToPlaylist={() => onAddToPlaylist(item.song)}
-                                    onAddToWorkspace={onAddToWorkspace ? () => onAddToWorkspace(item.song) : undefined}
-                                    onOpenVideo={() => onOpenVideo && onOpenVideo(item.song)}
+                                    onAddToWorkspace={() => onAddToWorkspace(item.song)}
+                                    onOpenVideo={() => onOpenVideo(item.song)}
                                     onOpenCoverRegen={() => onOpenCoverRegen && onOpenCoverRegen(item.song)}
                                     onShowDetails={() => onShowDetails && onShowDetails(item.song)}
                                     onNavigateToProfile={onNavigateToProfile}
-                                    onReusePrompt={() => onReusePrompt?.(item.song)}
-                                    onDelete={() => onDelete?.(item.song)}
+                                    onReusePrompt={() => onReusePrompt(item.song)}
+                                    onDelete={() => onDelete(item.song)}
                                     onSongUpdate={onSongUpdate}
-                                    onUseAsReference={() => onUseAsReference?.(item.song)}
-                                    onCoverSong={() => onCoverSong?.(item.song)}
+                                    onUseAsReference={() => onUseAsReference(item.song)}
+                                    onCoverSong={() => onCoverSong(item.song)}
                                     // Cancel button is also available during pre-flight (placeholder
                                     // card with no jobId yet) — pass `song.id` (= tempId) and the
                                     // App.tsx handler routes to the registered AbortController.
@@ -542,11 +542,11 @@ export const SongList: React.FC<SongListProps> = ({
                                     isCurrent={currentSong?.id === uploadToSong(item.track).id}
                                     isPlaying={isPlaying}
                                     onPlay={() => onPlay(uploadToSong(item.track, item.createdAt))}
-                                    onUseAsReference={() => onUseUploadAsReference?.(item.track)}
-                                    onCoverSong={() => onCoverUpload?.(item.track)}
-                                    onOpenVideo={onOpenVideo ? () => onOpenVideo(uploadToSong(item.track, item.createdAt)) : undefined}
+                                    onUseAsReference={() => onUseUploadAsReference(item.track)}
+                                    onCoverSong={() => onCoverUpload(item.track)}
+                                    onOpenVideo={() => onOpenVideo(uploadToSong(item.track, item.createdAt))}
                                     onAddToPlaylist={() => onAddToPlaylist(uploadToSong(item.track, item.createdAt))}
-                                    onAddToWorkspace={onAddToWorkspace ? () => onAddToWorkspace(uploadToSong(item.track, item.createdAt)) : undefined}
+                                    onAddToWorkspace={() => onAddToWorkspace(uploadToSong(item.track, item.createdAt))}
                                 />
                             )
                         ))
@@ -575,16 +575,17 @@ interface SongItemProps {
     onToggleSelect: () => void;
     onToggleLike: () => void;
     onAddToPlaylist: () => void;
-    onAddToWorkspace?: () => void;
-    onOpenVideo?: () => void;
+    onAddToWorkspace: () => void;
+    onOpenVideo: () => void;
     onOpenCoverRegen?: () => void;
     onShowDetails?: () => void;
     onNavigateToProfile?: (username: string) => void;
-    onReusePrompt?: () => void;
-    onDelete?: () => void;
+    /** null for an import: it has no prompt, and is deleted from the Library. */
+    onReusePrompt: (() => void) | null;
+    onDelete: (() => void) | null;
     onSongUpdate?: (updatedSong: Song) => void;
-    onUseAsReference?: () => void;
-    onCoverSong?: () => void;
+    onUseAsReference: () => void;
+    onCoverSong: () => void;
     onCancelJob?: () => void;
     onResetJob?: () => void;
 }
@@ -686,7 +687,7 @@ const SongItem: React.FC<SongItemProps> = ({
                 e.dataTransfer.effectAllowed = 'copy';
                 e.dataTransfer.setData('application/x-ace-audio', JSON.stringify({
                     url: song.audioUrl,
-                    title: song.title || 'Untitled',
+                    title: song.title || t('untitled'),
                     source: 'song',
                 }));
                 const preview = createDragPreview(e.currentTarget);
@@ -801,7 +802,7 @@ const SongItem: React.FC<SongItemProps> = ({
                                     }
                                 }}
                             >
-                                {song.title || (song.isGenerating ? (song.queuePosition ? t('queued') || "Queued..." : (t(song.stage as TranslationKey) || song.stage || t('creating') || "Creating...")) : t('untitled') || "Untitled")}
+                                {song.title || (song.isGenerating ? (song.queuePosition ? t('queued') : (t(song.stage as TranslationKey) || song.stage || t('creating'))) : t('untitled'))}
                             </h3>
                         )}
                         <span
@@ -842,7 +843,7 @@ const SongItem: React.FC<SongItemProps> = ({
                                 {(song.creator?.[0] || 'U').toUpperCase()}
                             </div>
                             <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors hover:underline">
-                                {song.creator || 'Unknown'}
+                                {song.creator || t('unknown')}
                             </span>
                         </div>
                     </div>
@@ -893,7 +894,7 @@ const SongItem: React.FC<SongItemProps> = ({
 
                         <button
                             className="p-2 rounded-full hover:bg-zinc-200 dark:hover:bg-white/5 text-zinc-400 hover:text-black dark:hover:text-white transition-colors"
-                            onClick={(e) => { e.stopPropagation(); if (onOpenVideo) onOpenVideo(); }}
+                            onClick={(e) => { e.stopPropagation(); onOpenVideo(); }}
                             title={t('createVideo')}
                         >
                             <Video size={16} />
@@ -944,14 +945,14 @@ const SongItem: React.FC<SongItemProps> = ({
                                 isOpen={showDropdown}
                                 onClose={() => setShowDropdown(false)}
                                 isOwner={isOwner}
-                                onCreateVideo={() => onOpenVideo?.()}
-                                onReusePrompt={onReusePrompt ? () => onReusePrompt?.() : undefined}
-                                onAddToPlaylist={() => onAddToPlaylist?.()}
-                                onAddToWorkspace={() => onAddToWorkspace?.()}
-                                onDelete={() => onDelete?.()}
+                                onCreateVideo={onOpenVideo}
+                                onReusePrompt={onReusePrompt}
+                                onAddToPlaylist={onAddToPlaylist}
+                                onAddToWorkspace={onAddToWorkspace}
+                                onDelete={onDelete}
                                 onShare={() => setShareModalOpen(true)}
-                                onUseAsReference={() => onUseAsReference?.()}
-                                onCoverSong={() => onCoverSong?.()}
+                                onUseAsReference={onUseAsReference}
+                                onCoverSong={onCoverSong}
                             />
                         </div>
                     </div>
@@ -963,7 +964,7 @@ const SongItem: React.FC<SongItemProps> = ({
                 {song.isGenerating ? (
                     <div className="flex flex-col items-end gap-0.5">
                         <span className={song.queuePosition ? 'text-amber-500' : 'text-pink-500'}>
-                            {song.queuePosition ? `#${song.queuePosition}` : (t(song.stage as TranslationKey) || song.stage || t('creating') || 'Creating...')}
+                            {song.queuePosition ? `#${song.queuePosition}` : (t(song.stage as TranslationKey) || song.stage || t('creating'))}
                         </span>
                         {onCancelJob && (
                             <button
@@ -1004,13 +1005,13 @@ const SongItem: React.FC<SongItemProps> = ({
 const UploadItem: React.FC<{
     track: { id: string; filename: string; audio_url: string; cover_url?: string | null; duration?: number | null; analysis?: AudioAnalysis | null };
     onPlay: () => void;
-    onUseAsReference?: () => void;
-    onCoverSong?: () => void;
+    onUseAsReference: () => void;
+    onCoverSong: () => void;
     /** Video Studio for the import (its cover and its timed lyrics from the analysis). */
-    onOpenVideo?: () => void;
+    onOpenVideo: () => void;
     /** Playlists and workspaces take imports too (the server keeps them apart from the created songs). */
-    onAddToPlaylist?: () => void;
-    onAddToWorkspace?: () => void;
+    onAddToPlaylist: () => void;
+    onAddToWorkspace: () => void;
     /** The import is the song in the player (drawn as such, like a created song). */
     isCurrent?: boolean;
     isPlaying?: boolean;
@@ -1029,13 +1030,13 @@ const UploadItem: React.FC<{
             onSelect={() => onPlay()}
             onToggleSelect={() => undefined}
             onToggleLike={() => undefined}
-            onAddToPlaylist={() => onAddToPlaylist?.()}
+            onAddToPlaylist={onAddToPlaylist}
             onAddToWorkspace={onAddToWorkspace}
-            onOpenVideo={() => onOpenVideo?.()}
+            onOpenVideo={onOpenVideo}
             onShowDetails={() => undefined}
             onNavigateToProfile={() => undefined}
-            onReusePrompt={undefined}
-            onDelete={() => undefined}
+            onReusePrompt={null}
+            onDelete={null}
             onUseAsReference={onUseAsReference}
             onCoverSong={onCoverSong}
         />

@@ -500,7 +500,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
   const buildTempSongFromParams = (params: GenerationParams, tempId: string, createdAt?: string, jobId?: string) => ({
     id: tempId,
     ...(jobId ? { jobId } : {}),
-    title: params.title || t('generating') || 'Generating...',
+    title: params.title || t('generating'),
     lyrics: '',
     style: params.style || params.songDescription || '',
     coverUrl: getCoverUrl(tempId),
@@ -566,7 +566,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       const tempSong: Song = {
         id: tempId,
         workspaceId,
-        title: params.title || t('generating') || 'Generating...',
+        title: params.title || t('generating'),
         lyrics: '',
         style: params.style,
         coverUrl: getCoverUrl(tempId),
@@ -604,7 +604,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
           // Release the pending-click slot so the N/10 badge doesn't stick.
           console.error('[Simple] create_sample failed:', err);
           setSongs(prev => prev.filter(s => s.id !== tempId));
-          showToast('LLM not available — model may be loading or Gradio restarting. Wait and try again.', 'error');
+          showToast(t('llmUnavailable'), 'error');
           setIsGenerating(false);
           decrementPendingClicks(1);
           return;

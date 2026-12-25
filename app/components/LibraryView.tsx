@@ -35,12 +35,12 @@ interface LibraryViewProps {
   // Manquaient completement — les actions correspondantes du menu
   // deroulant etaient silencieusement muettes depuis la Bibliotheque.
   onAddToWorkspace: (song: Song) => void;
-  onCoverSong?: (song: Song) => void;
-  onUseAsReference?: (song: Song) => void;
-  onOpenVideo?: (song: Song) => void;
-  onReusePrompt?: (song: Song) => void;
-  onDeleteSong?: (song: Song) => void;
-  onDeleteReferenceTrack?: (trackId: string) => void;
+  onCoverSong: (song: Song) => void;
+  onUseAsReference: (song: Song) => void;
+  onOpenVideo: (song: Song) => void;
+  onReusePrompt: (song: Song) => void;
+  onDeleteSong: (song: Song) => void;
+  onDeleteReferenceTrack: (trackId: string) => void;
 }
 
 interface ReferenceTrack {
@@ -146,7 +146,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
              {activeTab === 'all' && (
                  <div className="space-y-1">
                     {allSongs.length === 0 ? (
-                        <div className="text-sm text-zinc-500 dark:text-zinc-400">No songs yet.</div>
+                        <div className="text-sm text-zinc-500 dark:text-zinc-400">{t('noSongsYet')}</div>
                     ) : (
                         allSongs.map((song, idx) => (
                             <div key={song.id} className="group flex items-center gap-4 p-2 rounded hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors" onClick={() => onPlaySong(song, allSongs)}>
@@ -180,13 +180,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                         isOpen={shareSong?.id === song.id}
                                         onClose={() => setShareSong(null)}
                                         isOwner={user ? song.userId === user.id : false}
-                                        onCreateVideo={() => onOpenVideo?.(song)}
-                                        onReusePrompt={() => onReusePrompt?.(song)}
+                                        onCreateVideo={() => onOpenVideo(song)}
+                                        onReusePrompt={() => onReusePrompt(song)}
                                         onAddToPlaylist={() => onAddToPlaylist(song)}
                                         onAddToWorkspace={() => onAddToWorkspace(song)}
-                                        onCoverSong={onCoverSong ? () => onCoverSong(song) : undefined}
-                                        onUseAsReference={onUseAsReference ? () => onUseAsReference(song) : undefined}
-                                        onDelete={() => onDeleteSong?.(song)}
+                                        onCoverSong={() => onCoverSong(song)}
+                                        onUseAsReference={() => onUseAsReference(song)}
+                                        onDelete={() => onDeleteSong(song)}
                                         onShare={() => {
                                             setShareModalOpen(true);
                                         }}
@@ -251,13 +251,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                         isOpen={shareSong?.id === song.id}
                                         onClose={() => setShareSong(null)}
                                         isOwner={user ? song.userId === user.id : false}
-                                        onCreateVideo={() => onOpenVideo?.(song)}
-                                        onReusePrompt={() => onReusePrompt?.(song)}
+                                        onCreateVideo={() => onOpenVideo(song)}
+                                        onReusePrompt={() => onReusePrompt(song)}
                                         onAddToPlaylist={() => onAddToPlaylist(song)}
                                         onAddToWorkspace={() => onAddToWorkspace(song)}
-                                        onCoverSong={onCoverSong ? () => onCoverSong(song) : undefined}
-                                        onUseAsReference={onUseAsReference ? () => onUseAsReference(song) : undefined}
-                                        onDelete={() => onDeleteSong?.(song)}
+                                        onCoverSong={() => onCoverSong(song)}
+                                        onUseAsReference={() => onUseAsReference(song)}
+                                        onDelete={() => onDeleteSong(song)}
                                         onShare={() => {
                                             setShareModalOpen(true);
                                         }}
@@ -332,7 +332,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
              {activeTab === 'uploads' && (
                  <div className="space-y-2">
                     {referenceTracks.length === 0 ? (
-                        <div className="text-sm text-zinc-500 dark:text-zinc-400">No uploads yet.</div>
+                        <div className="text-sm text-zinc-500 dark:text-zinc-400">{t('noUploadsYet')}</div>
                     ) : (
                         referenceTracks.map((track) => (
                             <div key={track.id} className="flex items-center gap-4 p-3 rounded-lg border border-zinc-200 dark:border-white/5 bg-white dark:bg-zinc-900/40">
@@ -347,7 +347,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                 </div>
                                 <button
                                     className="p-2 rounded-full hover:bg-zinc-200 dark:hover:bg-white/5 text-zinc-500 hover:text-red-600 transition-colors"
-                                    onClick={() => onDeleteReferenceTrack?.(track.id)}
+                                    onClick={() => onDeleteReferenceTrack(track.id)}
                                     title={t('deleteUpload')}
                                 >
                                     <Trash2 size={16} />

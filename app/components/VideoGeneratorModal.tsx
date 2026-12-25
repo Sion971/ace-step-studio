@@ -180,7 +180,7 @@ export const VideoGeneratorModal: React.FC<VideoGeneratorModalProps> = ({ isOpen
             <h2 className="font-bold text-white truncate">{t('videoStudio')}</h2>
             <span className="text-xs text-zinc-500 truncate">— {song.title}</span>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800" aria-label="Close">
+          <button onClick={onClose} className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800" aria-label={t('analysisClose')}>
             <X size={18} />
           </button>
         </div>

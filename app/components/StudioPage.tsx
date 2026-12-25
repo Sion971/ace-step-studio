@@ -566,7 +566,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({ songs, workspaces = [], 
         <iframe
           ref={frameRef}
           src="/editor/?multitrack=1"
-          title="Studio editor"
+          title={t('studioEditorFrame')}
           className="w-full h-full border-0 bg-black"
         />
       </section>

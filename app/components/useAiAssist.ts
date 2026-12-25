@@ -9,6 +9,7 @@ import type { SongDraft } from '../services/llm/types';
 import { useOpenRouterGeneration } from '../services/llm/useOpenRouterGeneration';
 import { llmStorage } from '../services/llm/storage';
 import { generateApi } from '../services/api';
+import type { TranslationKey } from '../i18n/translations';
 import { cleanText } from '../utils/cleanText';
 import type { GenerationSettings } from '../utils/generationSettings';
 
@@ -31,12 +32,13 @@ export interface AiAssistOptions {
   setTimeSignature: Setter<string>;
   setIsFormatCaption: Setter<boolean>;
   setLastOpenRouterModelId: Setter<string | null>;
+  t: (key: TranslationKey) => string;
 }
 
 export function useAiAssist(options: AiAssistOptions) {
   const {
     useOpenRouter, token, style, lyrics, settings, lmModel, lmBackend, setStyle, setLyrics, setBpm, setDuration,
-    setKeyScale, setTimeSignature, setIsFormatCaption, setLastOpenRouterModelId,
+    setKeyScale, setTimeSignature, setIsFormatCaption, setLastOpenRouterModelId, t,
   } = options;
   const { bpm, duration, keyScale, timeSignature, vocalLanguage, instrumental, thinking, lmTemperature, lmTopK, lmTopP } = settings;
   const [isFormattingStyle, setIsFormattingStyle] = useState(false);
@@ -230,12 +232,12 @@ export function useAiAssist(options: AiAssistOptions) {
           if (target === 'style') setIsFormatCaption(true);
         } else {
           console.error('Format failed:', result.error || result.status_message);
-          alert(result.error || result.status_message || 'Format failed. Make sure the LLM is initialized.');
+          alert(result.error || result.status_message || t('formatFailedInit'));
         }
       }
     } catch (err) {
       console.error('Format error:', err);
-      alert('Format failed. The LLM may not be available.');
+      alert(t('formatFailed'));
     } finally {
       if (target === 'style') {
         setIsFormattingStyle(false);

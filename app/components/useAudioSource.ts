@@ -60,6 +60,8 @@ export interface UseAudioSourceOptions {
   melodySuffix: string;
   /** Why a MIDI file could not become a melody, in the user's language. */
   melodyMessages: Record<MelodyErrorCode, string>;
+  /** Said to a signed-out user who imports a file, or transforms one. */
+  signInMessages: { upload: string; process: string };
   /** The fields a cover fills from its source (and gives back when the source is removed). */
   title: string;
   setTitle: Setter<string>;
@@ -82,7 +84,7 @@ export interface UseAudioSourceOptions {
 export function useAudioSource({
   token, createdSongs, importedSongs, onReferenceTracksChanged, onImportCreated, pendingAudioSelection, onAudioSelectionApplied,
   setAudioCoverStrength, setCoverNoiseStrength, offerAnalysis, analysisAuto, reversedSuffix, speedLabel, extendedSuffix,
-  melodySuffix, melodyMessages,
+  melodySuffix, melodyMessages, signInMessages,
   title, setTitle, style, setStyle, lyrics, setLyrics, bpm, setBpm, keyScale, setKeyScale, timeSignature, setTimeSignature,
   vocalLanguage, setVocalLanguage, instrumental, setInstrumental,
 }: UseAudioSourceOptions) {
@@ -257,7 +259,7 @@ export function useAudioSource({
 
   const uploadReferenceTrack = async (file: File, target?: 'reference' | 'source') => {
     if (!token) {
-      setUploadError('Please sign in to upload audio.');
+      setUploadError(signInMessages.upload);
       return;
     }
     setMelodyError(null);
@@ -529,7 +531,7 @@ export function useAudioSource({
     const name = `${base} (${label})`;
     speedOriginRef.current = kind === 'speed' ? { url, title, meta } : null;
     setProcessError(null);
-    if (!token) { setProcessError({ kind, message: 'Please sign in.' }); return false; }
+    if (!token) { setProcessError({ kind, message: signInMessages.process }); return false; }
     setProcessingKind(kind);
     try {
       const response = await fetch(`/api/reference-tracks/${kind}`, {

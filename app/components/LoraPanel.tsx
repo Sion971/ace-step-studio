@@ -100,11 +100,11 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
 
   const handleToggle = useCallback(async () => {
     if (!token) {
-      setLoraError('Please sign in to use LoRA');
+      setLoraError(t('loraSignIn'));
       return;
     }
     if (!loraPath.trim()) {
-      setLoraError('Please enter a LoRA path');
+      setLoraError(t('loraEnterPath'));
       return;
     }
 
@@ -131,7 +131,7 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [token, loraPath, loraLoaded, handleUnload, onLoadedChange]);
+  }, [token, loraPath, loraLoaded, handleUnload, onLoadedChange, t]);
 
   const handleScaleChange = useCallback(async (newScale: number) => {
     setLoraScale(newScale);

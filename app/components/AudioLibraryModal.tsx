@@ -65,11 +65,11 @@ export const AudioLibraryModal: React.FC<AudioLibraryModalProps> = ({
       .filter(song => Boolean(song.audioUrl))
       .map(song => ({
         id: song.id,
-        title: song.title || 'Untitled',
+        title: song.title || t('untitled'),
         audio_url: song.audioUrl!,
         duration: song.duration,
       }));
-  }, [createdSongs, userId]);
+  }, [createdSongs, userId, t]);
 
   const toggleModalTrack = (track: { id: string; audio_url: string; source: LibraryTab }) => {
     if (playingTrackId === track.id) {

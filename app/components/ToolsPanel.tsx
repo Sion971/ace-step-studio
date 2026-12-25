@@ -6,6 +6,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { BenchmarkTool } from './BenchmarkTool';
+import { fillTemplate } from '../utils/fillTemplate';
 
 type ToolTab = 'bf16' | 'merge' | 'bake' | 'bench';
 
@@ -159,16 +160,19 @@ const ProgressSection: React.FC<{
   doneText: string;
   runningText: string;
 }> = ({ title, status, log, logEndRef, barColor, spinnerColor, doneText, runningText }) => {
+  const { t } = useI18n();
   const isRunning = status.status === 'running';
   const isDone = status.status === 'done';
   const isError = status.status === 'error';
 
   const lastEvt = status.lastEvent;
   const progressText = lastEvt?.event === 'tensor_progress'
-    ? `${lastEvt.file}: ${lastEvt.current}/${lastEvt.total} tensors (file ${lastEvt.file_idx}/${lastEvt.total_files})`
+    ? fillTemplate(t('toolTensorProgress'), {
+        file: String(lastEvt.file ?? ''), current: String(lastEvt.current ?? 0), total: String(lastEvt.total ?? 0), index: String(lastEvt.file_idx ?? 0), files: String(lastEvt.total_files ?? 0),
+      })
     : isDone && lastEvt?.event === 'done'
-    ? `${lastEvt.source_size_mb ?? ''}MB → ${lastEvt.output_size_mb ?? ''}MB ${lastEvt.savings_pct ? `(${lastEvt.savings_pct}% saved)` : ''}`.trim()
-    : isError ? (status.error || 'Error') : runningText;
+    ? `${lastEvt.source_size_mb ?? ''}MB → ${lastEvt.output_size_mb ?? ''}MB ${lastEvt.savings_pct ? `(${fillTemplate(t('toolSaved'), { count: String(lastEvt.savings_pct) })})` : ''}`.trim()
+    : isError ? (status.error || t('error')) : runningText;
   const progressPct = lastEvt?.event === 'tensor_progress' && lastEvt.total
     ? Math.round((Number(lastEvt.current) / Number(lastEvt.total)) * 100)
     : isDone ? 100 : 0;
@@ -193,7 +197,7 @@ const ProgressSection: React.FC<{
         {isDone && <CheckCircle2 size={14} className="text-green-400" />}
         {isError && <AlertCircle size={14} className="text-red-400" />}
         <span className={`text-xs ${isDone ? 'text-green-400' : isError ? 'text-red-400' : 'text-zinc-300'}`}>
-          {isDone ? doneText : isError ? (status.error || 'Error') : runningText}
+          {isDone ? doneText : isError ? (status.error || t('error')) : runningText}
         </span>
         {status.elapsed && (
           <span className="text-[10px] text-zinc-500 ml-auto">
@@ -279,7 +283,7 @@ const BF16Tool: React.FC = () => {
           <option value="">{t('bf16SelectModel')}</option>
           {convertibleModels.map(m => (
             <option key={m.name} value={m.name}>
-              {m.name} — {m.sizeMb} MB ({m.safetensorCount} files) → ~{Math.round(m.sizeMb / 2)} MB
+              {m.name} — {m.sizeMb} MB ({fillTemplate(t('modelFileCount'), { count: m.safetensorCount })}) → ~{Math.round(m.sizeMb / 2)} MB
             </option>
           ))}
         </select>
@@ -388,7 +392,7 @@ const MergeTool: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <Section title={`${t('mergeModelA')} (base)`}>
+        <Section title={`${t('mergeModelA')} (${t('mergeRoleBase')})`}>
           <select value={modelAName} onChange={e => setModelAName(e.target.value)} className={selectClass}>
             <option value="">{t('bf16SelectModel')}</option>
             {models.map(m => (
@@ -396,7 +400,7 @@ const MergeTool: React.FC = () => {
             ))}
           </select>
         </Section>
-        <Section title={`${t('mergeModelB')} (merge)`}>
+        <Section title={`${t('mergeModelB')} (${t('mergeRoleOther')})`}>
           <select value={modelBName} onChange={e => setModelBName(e.target.value)} className={selectClass}>
             <option value="">{t('bf16SelectModel')}</option>
             {models.filter(m => m.name !== modelAName).map(m => (

@@ -12,12 +12,12 @@ import { ExportTab } from './training/ExportTab';
 type TrainingTab = 'dataset' | 'train' | 'export';
 
 const PIPELINE_STEPS = [
-  { key: 'upload', label: 'Upload', icon: Upload },
-  { key: 'edit', label: 'Edit', icon: Edit3 },
-  { key: 'save', label: 'Save', icon: Save },
-  { key: 'preprocess', label: 'Preprocess', icon: Zap },
-  { key: 'train', label: 'Train', icon: Play },
-  { key: 'export', label: 'Export', icon: Download },
+  { key: 'upload', labelKey: 'stepUpload', icon: Upload },
+  { key: 'edit', labelKey: 'stepEdit', icon: Edit3 },
+  { key: 'save', labelKey: 'stepSave', icon: Save },
+  { key: 'preprocess', labelKey: 'stepPreprocess', icon: Zap },
+  { key: 'train', labelKey: 'stepTrain', icon: Play },
+  { key: 'export', labelKey: 'stepExport', icon: Download },
 ] as const;
 
 type PipelineStepKey = typeof PIPELINE_STEPS[number]['key'];
@@ -36,7 +36,7 @@ export const TrainingPanel: React.FC = () => {
   const tabs: { id: TrainingTab; label: string; icon: React.ReactNode }[] = [
     { id: 'dataset', label: t('datasetBuilder'), icon: <Database size={16} /> },
     { id: 'train', label: t('trainLora'), icon: <Music2 size={16} /> },
-    { id: 'export', label: 'Export', icon: <Download size={16} /> },
+    { id: 'export', label: t('stepExport'), icon: <Download size={16} /> },
   ];
 
   return (
@@ -57,7 +57,7 @@ export const TrainingPanel: React.FC = () => {
               {i > 0 && <ChevronRight size={10} className="text-zinc-600 flex-shrink-0" />}
               <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] flex-shrink-0 ${done ? 'bg-green-500/15 text-green-400' : 'bg-white/5 text-zinc-500'}`}>
                 <Icon size={10} />
-                {step.label}
+                {t(step.labelKey)}
               </div>
             </React.Fragment>
           );

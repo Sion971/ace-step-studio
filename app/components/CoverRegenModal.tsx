@@ -4,6 +4,7 @@ import { useI18n } from '../context/I18nContext';
 import { songsApi, CoverApiError } from '../services/api';
 import { buildCoverPrompt } from '../services/cover/prompts';
 import type { Song } from '../types';
+import { fillTemplate } from '../utils/fillTemplate';
 
 /**
  * Manual cover regeneration modal.
@@ -196,7 +197,7 @@ export const CoverRegenModal: React.FC<Props> = ({ song, token, onClose, onCover
             type="button"
             onClick={onClose}
             className="p-1 rounded hover:bg-zinc-100 dark:hover:bg-white/5"
-            aria-label="Close"
+            aria-label={t('analysisClose')}
           >
             <X size={16} />
           </button>
@@ -277,7 +278,7 @@ export const CoverRegenModal: React.FC<Props> = ({ song, token, onClose, onCover
                 <div className="relative aspect-square h-full max-h-full max-w-full bg-zinc-100 dark:bg-black/40 rounded-lg overflow-hidden border border-zinc-200 dark:border-white/5 shadow-sm">
                   <img
                     src={current.url}
-                    alt="Generated cover"
+                    alt={t('coverGeneratedAlt')}
                     className="w-full h-full object-cover"
                   />
                   {/* Generating-overlay so iterating ("Try again") doesn't make the user stare at a blank canvas. */}
@@ -308,7 +309,7 @@ export const CoverRegenModal: React.FC<Props> = ({ song, token, onClose, onCover
             {current && (
               <div className="flex-shrink-0 space-y-2">
                 <p className="text-[10px] text-zinc-500 text-center truncate">
-                  {current.source === 'ai' ? `SDXL Turbo · seed ${current.seed}` : 'upload'}
+                  {current.source === 'ai' ? `SDXL Turbo · seed ${current.seed}` : t('upload')}
                 </p>
                 {history.length > 1 && (
                   <div className="grid grid-cols-6 gap-1.5">
@@ -322,7 +323,7 @@ export const CoverRegenModal: React.FC<Props> = ({ song, token, onClose, onCover
                             ? 'border-pink-500'
                             : 'border-transparent hover:border-zinc-300 dark:hover:border-white/10'}`}
                       >
-                        <img src={h.url} alt={`Variant ${i + 1}`} className="w-full h-full object-cover" />
+                        <img src={h.url} alt={fillTemplate(t('coverVariantAlt'), { count: i + 1 })} className="w-full h-full object-cover" />
                       </button>
                     ))}
                   </div>

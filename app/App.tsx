@@ -205,12 +205,16 @@ function AppContent() {
   };
 
   // Reuse Handler
-  const handleReuse = (song: Song) => {
-    setReuseData({ song, timestamp: Date.now() });
-    // The address follows: left on /song/<id>, a reload went back there.
+  /** The Create form, from any page. The address follows: left on /song/<id>, a reload went back there. */
+  const openCreate = () => {
     if (currentView !== 'create') window.history.pushState({}, '', '/create');
     setCurrentView('create');
     setMobileShowList(false);
+  };
+
+  const handleReuse = (song: Song) => {
+    setReuseData({ song, timestamp: Date.now() });
+    openCreate();
   };
 
   // Song Update Handler
@@ -293,8 +297,7 @@ function AppContent() {
     // Meme correctif que handleCoverSong ci-dessous : mode explicite plutot
     // que de deriver taskType du mode deja actif au moment du clic.
     setPendingAudioSelection({ target: 'reference', url: song.audioUrl, title: song.title, mode: 'inspiration' });
-    setCurrentView('create');
-    setMobileShowList(false);
+    openCreate();
   };
 
   const handleCoverSong = (song: Song) => {
@@ -306,8 +309,7 @@ function AppContent() {
     // declenchait l'action depuis un autre mode que Cover.
     // meta: the cover keeps the source's lyrics, tempo, key and language; only the style changes.
     setPendingAudioSelection({ target: 'source', url: song.audioUrl, title: song.title, mode: 'cover', meta: coverMetaFromSong(song) });
-    setCurrentView('create');
-    setMobileShowList(false);
+    openCreate();
   };
 
   const handleUseUploadAsReference = (track: { audio_url: string; filename: string }) => {
@@ -369,6 +371,9 @@ function AppContent() {
     await setupUser(username);
     setShowUsernameModal(false);
   };
+
+  // The player shows the selected song until one is played: its buttons and its menu act on the song it shows.
+  const playerSong = currentSong || selectedSong;
 
   // Render Layout Logic
   const renderContent = () => {
@@ -454,6 +459,8 @@ function AppContent() {
             onToggleLike={toggleLike}
             onOpenVideo={openVideoGenerator}
             onReusePrompt={handleReuse}
+            onUseAsReference={handleUseAsReference}
+            onCoverSong={handleCoverSong}
             onAddToPlaylist={openAddToPlaylistModal}
             onAddToWorkspace={openAddToWorkspaceModal}
             onDelete={handleDeleteSong}
@@ -606,6 +613,8 @@ function AppContent() {
                   onOpenVideo={() => selectedSong && openVideoGenerator(selectedSong)}
                   onOpenCoverRegen={() => selectedSong && openCoverRegen(selectedSong)}
                   onReuse={handleReuse}
+                  onUseAsReference={handleUseAsReference}
+                  onCoverSong={handleCoverSong}
                   onAddToPlaylist={openAddToPlaylistModal}
                   onAddToWorkspace={openAddToWorkspaceModal}
                   onSongUpdate={handleSongUpdate}
@@ -721,8 +730,8 @@ function AppContent() {
         </main>
       </div>
 
-      {(currentSong || selectedSong) && <Player
-        currentSong={currentSong || selectedSong}
+      {playerSong && <Player
+        currentSong={playerSong}
         isPlaying={isPlaying}
         onTogglePlay={togglePlay}
         currentTime={currentTime}
@@ -738,14 +747,16 @@ function AppContent() {
         onToggleShuffle={() => setIsShuffle(!isShuffle)}
         repeatMode={repeatMode}
         onToggleRepeat={() => setRepeatMode(prev => prev === 'none' ? 'all' : prev === 'all' ? 'one' : 'none')}
-        isLiked={currentSong ? likedSongIds.has(currentSong.id) : false}
-        onToggleLike={() => currentSong && toggleLike(currentSong.id)}
+        isLiked={likedSongIds.has(playerSong.id)}
+        onToggleLike={() => toggleLike(playerSong.id)}
         onNavigateToSong={handleNavigateToSong}
-        onOpenVideo={() => currentSong && openVideoGenerator(currentSong)}
-        onReusePrompt={() => currentSong && handleReuse(currentSong)}
-        onAddToPlaylist={() => currentSong && openAddToPlaylistModal(currentSong)}
-        onAddToWorkspace={() => currentSong && openAddToWorkspaceModal(currentSong)}
-        onDelete={() => currentSong && handleDeleteSong(currentSong)}
+        onOpenVideo={() => openVideoGenerator(playerSong)}
+        onReusePrompt={() => handleReuse(playerSong)}
+        onUseAsReference={() => handleUseAsReference(playerSong)}
+        onCoverSong={() => handleCoverSong(playerSong)}
+        onAddToPlaylist={() => openAddToPlaylistModal(playerSong)}
+        onAddToWorkspace={() => openAddToWorkspaceModal(playerSong)}
+        onDelete={() => handleDeleteSong(playerSong)}
       />}
 
       <CreatePlaylistModal
@@ -827,6 +838,8 @@ function AppContent() {
               onOpenVideo={() => selectedSong && openVideoGenerator(selectedSong)}
               onOpenCoverRegen={() => selectedSong && openCoverRegen(selectedSong)}
               onReuse={handleReuse}
+              onUseAsReference={handleUseAsReference}
+              onCoverSong={handleCoverSong}
               onAddToPlaylist={openAddToPlaylistModal}
               onAddToWorkspace={openAddToWorkspaceModal}
               onSongUpdate={handleSongUpdate}

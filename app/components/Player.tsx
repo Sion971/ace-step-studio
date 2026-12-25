@@ -30,7 +30,9 @@ interface PlayerProps {
     onToggleLike: () => void;
     onNavigateToSong?: (songId: string) => void;
     onOpenVideo: () => void;
-    onReusePrompt?: () => void;
+    onReusePrompt: () => void;
+    onUseAsReference: () => void;
+    onCoverSong: () => void;
     onAddToPlaylist: () => void;
     onAddToWorkspace: () => void;
     onDelete: () => void;
@@ -58,6 +60,8 @@ export const Player: React.FC<PlayerProps> = ({
     onNavigateToSong,
     onOpenVideo,
     onReusePrompt,
+    onUseAsReference,
+    onCoverSong,
     onAddToPlaylist,
     onAddToWorkspace,
     onDelete,
@@ -157,7 +161,7 @@ export const Player: React.FC<PlayerProps> = ({
                                 <img
                                     src={currentSong.coverUrl}
                                     className="w-full h-full object-cover"
-                                    alt="cover"
+                                    alt={t('coverArtAlt')}
                                     onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextElementSibling?.classList.remove('hidden'); }}
                                 />
                             ) : null}
@@ -179,7 +183,7 @@ export const Player: React.FC<PlayerProps> = ({
                                     {currentSong.title}
                                 </h2>
                                 <p className="text-sm text-zinc-500 dark:text-white/60 truncate mt-1">
-                                    {currentSong.creator || 'Unknown Artist'}
+                                    {currentSong.creator || t('unknownArtist')}
                                 </p>
                             </div>
                             <button
@@ -301,6 +305,8 @@ export const Player: React.FC<PlayerProps> = ({
                                 direction="up"
                                 onCreateVideo={onOpenVideo}
                                 onReusePrompt={onReusePrompt}
+                                onUseAsReference={onUseAsReference}
+                                onCoverSong={onCoverSong}
                                 onAddToPlaylist={onAddToPlaylist}
                                 onAddToWorkspace={onAddToWorkspace}
                                 onDelete={onDelete}
@@ -345,7 +351,7 @@ export const Player: React.FC<PlayerProps> = ({
                     >
                         <div className="w-11 h-11 rounded bg-zinc-200 dark:bg-zinc-800 overflow-hidden shadow-sm flex-shrink-0 relative">
                             {currentSong.coverUrl ? (
-                                <img src={currentSong.coverUrl} className="w-full h-full object-cover" alt="cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                                <img src={currentSong.coverUrl} className="w-full h-full object-cover" alt={t('coverArtAlt')} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                             ) : null}
                             {!currentSong.coverUrl && <AlbumCover seed={currentSong.id || currentSong.title} size="full" className="w-full h-full" />}
                             <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 active:opacity-100 transition-opacity">
@@ -357,7 +363,7 @@ export const Player: React.FC<PlayerProps> = ({
                                 {currentSong.title}
                             </h4>
                             <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                                {currentSong.creator || 'Unknown Artist'}
+                                {currentSong.creator || t('unknownArtist')}
                             </p>
                         </div>
                     </div>
@@ -422,7 +428,7 @@ export const Player: React.FC<PlayerProps> = ({
                                 <img
                                     src={currentSong.coverUrl}
                                     className="w-full h-full object-cover"
-                                    alt="cover"
+                                    alt={t('coverArtAlt')}
                                     onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextElementSibling?.classList.remove('hidden'); }}
                                 />
                             ) : null}
@@ -443,7 +449,7 @@ export const Player: React.FC<PlayerProps> = ({
                                     {currentSong.title}
                                 </h2>
                                 <p className="text-base lg:text-lg text-zinc-500 dark:text-white/60 truncate mt-2">
-                                    {currentSong.creator || 'Unknown Artist'}
+                                    {currentSong.creator || t('unknownArtist')}
                                 </p>
                             </div>
 
@@ -600,6 +606,8 @@ export const Player: React.FC<PlayerProps> = ({
                                             direction="up"
                                             onCreateVideo={onOpenVideo}
                                             onReusePrompt={onReusePrompt}
+                                            onUseAsReference={onUseAsReference}
+                                            onCoverSong={onCoverSong}
                                             onAddToPlaylist={onAddToPlaylist}
                                             onAddToWorkspace={onAddToWorkspace}
                                             onDelete={onDelete}
@@ -650,7 +658,7 @@ export const Player: React.FC<PlayerProps> = ({
                 <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 max-w-[30%] lg:max-w-[33%]">
                     <div className="w-10 h-10 lg:w-12 lg:h-12 rounded bg-zinc-200 dark:bg-zinc-800 overflow-hidden shadow-sm flex-shrink-0">
                         {currentSong.coverUrl ? (
-                            <img src={currentSong.coverUrl} className="w-full h-full object-cover" alt="cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                            <img src={currentSong.coverUrl} className="w-full h-full object-cover" alt={t('coverArtAlt')} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                         ) : null}
                         {!currentSong.coverUrl && <AlbumCover seed={currentSong.id || currentSong.title} size="full" className="w-full h-full" />}
                     </div>
@@ -661,7 +669,7 @@ export const Player: React.FC<PlayerProps> = ({
                         >
                             {currentSong.title}
                         </h4>
-                        <p className="text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-400 truncate hover:underline cursor-pointer">{currentSong.creator || 'Unknown Artist'}</p>
+                        <p className="text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-400 truncate hover:underline cursor-pointer">{currentSong.creator || t('unknownArtist')}</p>
                     </div>
                     <button
                         onClick={onToggleLike}
@@ -816,6 +824,8 @@ export const Player: React.FC<PlayerProps> = ({
                             direction="up"
                             onCreateVideo={onOpenVideo}
                             onReusePrompt={onReusePrompt}
+                            onUseAsReference={onUseAsReference}
+                            onCoverSong={onCoverSong}
                             onAddToPlaylist={onAddToPlaylist}
                             onAddToWorkspace={onAddToWorkspace}
                             onDelete={onDelete}

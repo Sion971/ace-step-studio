@@ -16,7 +16,9 @@ interface RightSidebarProps {
     onClose?: () => void;
     onOpenVideo: () => void;
     onOpenCoverRegen?: () => void;
-    onReuse?: (song: Song) => void;
+    onReuse: (song: Song) => void;
+    onUseAsReference: (song: Song) => void;
+    onCoverSong: (song: Song) => void;
     onSongUpdate?: (song: Song) => void;
     onNavigateToProfile?: (username: string) => void;
     onNavigateToSong?: (songId: string) => void;
@@ -30,7 +32,7 @@ interface RightSidebarProps {
     currentSong?: Song | null;
 }
 
-export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpenVideo, onOpenCoverRegen, onReuse, onSongUpdate, onNavigateToProfile, onNavigateToSong, isLiked, onToggleLike, onDelete, onAddToPlaylist, onAddToWorkspace, onPlay, isPlaying, currentSong }) => {
+export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpenVideo, onOpenCoverRegen, onReuse, onUseAsReference, onCoverSong, onSongUpdate, onNavigateToProfile, onNavigateToSong, isLiked, onToggleLike, onDelete, onAddToPlaylist, onAddToWorkspace, onPlay, isPlaying, currentSong }) => {
     const { token, user } = useAuth();
     const { t } = useI18n();
     const [showMenu, setShowMenu] = useState(false);
@@ -276,7 +278,9 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                                     onClose={() => setShowMenu(false)}
                                     isOwner={isOwner}
                                     onCreateVideo={onOpenVideo}
-                                    onReusePrompt={() => onReuse?.(song)}
+                                    onReusePrompt={() => onReuse(song)}
+                                    onUseAsReference={() => onUseAsReference(song)}
+                                    onCoverSong={() => onCoverSong(song)}
                                     onDelete={() => onDelete(song)}
                                     onAddToPlaylist={() => onAddToPlaylist(song)}
                                     onAddToWorkspace={() => onAddToWorkspace(song)}
@@ -331,7 +335,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                             <Edit3 size={18} strokeWidth={1.5} />
                         </button>
                         <button
-                            onClick={() => onReuse && onReuse(song)}
+                            onClick={() => onReuse(song)}
                             title={t('reusePrompt')}
                             className="p-3 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-zinc-300/50 dark:hover:bg-white/10 rounded-xl transition-all duration-200"
                         >
@@ -416,7 +420,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                                                     onPlay(previewSong);
                                                 }}
                                             >
-                                                Play
+                                                {t('play')}
                                             </button>
                                     </div>
                                 )}
@@ -426,7 +430,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                                             <Layers size={14} className="text-zinc-400" />
                                             <div className="min-w-0">
                                                 <div className="text-xs text-zinc-500">
-                                                    {song.generationParams?.taskType === 'repaint' ? 'Repaint' : t('cover')}
+                                                    {song.generationParams?.taskType === 'repaint' ? t('repaintTask') : t('cover')}
                                                     <span className="ml-1 text-zinc-400">
                                                         · {t('audioCoverStrength') || 'influence'} {Math.round((song.generationParams?.audioCoverStrength ?? 1) * 100)}%
                                                         {/* Songs made before the fidelity was saved have none: nothing shown for them. */}
@@ -466,7 +470,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                                                     onPlay(previewSong);
                                                 }}
                                             >
-                                                Play
+                                                {t('play')}
                                             </button>
                                     </div>
                                 )}
@@ -595,7 +599,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                                         )}
                                         {p.inferenceSteps && (
                                             <span className="text-[11px] px-2 py-0.5 rounded bg-zinc-200 dark:bg-white/10 text-zinc-600 dark:text-zinc-400">
-                                                {p.inferenceSteps}st
+                                                {p.inferenceSteps} {t('steps')}
                                             </span>
                                         )}
                                         {p.samplerMode && p.samplerMode !== 'euler' && (
@@ -719,7 +723,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                         </div>
                         <div className="p-4 max-h-[300px] overflow-y-auto custom-scrollbar">
                             <div className="text-sm text-zinc-700 dark:text-zinc-300 font-mono whitespace-pre-wrap leading-relaxed opacity-90">
-                                {song.lyrics || <div className="text-zinc-400 dark:text-zinc-600 italic text-center py-8">Instrumental<br /><span className="text-xs not-italic">No lyrics generated</span></div>}
+                                {song.lyrics || <div className="text-zinc-400 dark:text-zinc-600 italic text-center py-8">{t('instrumental')}<br /><span className="text-xs not-italic">{t('noLyricsGenerated')}</span></div>}
                             </div>
                         </div>
                     </div>

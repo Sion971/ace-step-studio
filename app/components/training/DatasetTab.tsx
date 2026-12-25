@@ -280,7 +280,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
       markStep('upload');
       setUploadStatus('');
     } catch (error) {
-      setUploadStatus(`Error: ${error instanceof Error ? error.message : safeString(error)}`);
+      setUploadStatus(fillTemplate(t('errorWith'), { message: error instanceof Error ? error.message : safeString(error) }));
     } finally {
       setUploading(false);
     }
@@ -328,7 +328,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
       setScanStatus(safeString(built.status));
       markStep('upload');
     } catch (error) {
-      setScanStatus(`Error: ${error instanceof Error ? error.message : safeString(error)}`);
+      setScanStatus(fillTemplate(t('errorWith'), { message: error instanceof Error ? error.message : safeString(error) }));
     } finally {
       setScanning(false);
     }
@@ -531,7 +531,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
       if (result.sampleCount) setSampleCount(result.sampleCount);
       if (result.dataframe) parseDataframe(result.dataframe);
     } catch (error) {
-      setPreprocessDatasetStatus(`Error: ${error instanceof Error ? error.message : safeString(error)}`);
+      setPreprocessDatasetStatus(fillTemplate(t('errorWith'), { message: error instanceof Error ? error.message : safeString(error) }));
     } finally {
       setPreprocessDatasetLoading(false);
     }
@@ -549,7 +549,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
       setPreprocessStatus(safeString(result.message || result.status));
       markStep('preprocess');
     } catch (error) {
-      setPreprocessStatus(`Error: ${error instanceof Error ? error.message : safeString(error)}`);
+      setPreprocessStatus(fillTemplate(t('errorWith'), { message: error instanceof Error ? error.message : safeString(error) }));
     } finally {
       setPreprocessing(false);
     }
@@ -622,7 +622,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
 
       {/* Dataframe Table */}
       {dataframeRows.length > 0 && (
-        <Section title={`Dataset (${dataframeRows.length} samples)`}>
+        <Section title={fillTemplate(t('datasetTitle'), { count: dataframeRows.length })}>
           <div className="overflow-x-auto max-h-48 overflow-y-auto rounded-lg border border-white/5">
             <table className="w-full text-[10px]">
               <thead>
@@ -679,7 +679,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
                       setDatasetSettings(s => ({ ...s, customTag: val }));
                     }}
                     className="flex-1 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200"
-                    placeholder="e.g. my_style"
+                    placeholder="my_style"
                   />
                 </FieldRow>
                 <FieldRow label={t('tagPosition')}>
@@ -774,12 +774,12 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
                 </select>
               </FieldRow>
               <div>
-                <label className="text-[11px] text-zinc-500 mb-0.5 block">Lyrics ({t('editableUsedForTraining')})</label>
+                <label className="text-[11px] text-zinc-500 mb-0.5 block">{t('analysisLyrics')} ({t('editableUsedForTraining')})</label>
                 <textarea value={editLyrics} onChange={e => setEditLyrics(e.target.value)} rows={3} className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200 resize-none" />
               </div>
               {editRawLyrics && (
                 <div>
-                  <label className="text-[11px] text-zinc-500 mb-0.5 block">Raw Lyrics (read-only)</label>
+                  <label className="text-[11px] text-zinc-500 mb-0.5 block">{t('rawLyrics')}</label>
                   <textarea value={editRawLyrics} readOnly rows={3} className="w-full bg-zinc-100 dark:bg-black/10 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-500 dark:text-zinc-400 resize-none opacity-60" />
                 </div>
               )}
@@ -789,23 +789,23 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
                   <input type="number" value={editBpm} onChange={e => setEditBpm(parseInt(e.target.value) || 0)} className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200" />
                 </div>
                 <div>
-                  <label className="text-[11px] text-zinc-500 mb-0.5 block">Key</label>
-                  <input type="text" value={editKey} onChange={e => setEditKey(e.target.value)} className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200" placeholder="e.g. C major" />
+                  <label className="text-[11px] text-zinc-500 mb-0.5 block">{t('key')}</label>
+                  <input type="text" value={editKey} onChange={e => setEditKey(e.target.value)} className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200" placeholder="C major" />
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="text-[11px] text-zinc-500 mb-0.5 block">Time Sig</label>
+                  <label className="text-[11px] text-zinc-500 mb-0.5 block">{t('timeSignature')}</label>
                   <select value={editTimeSig} onChange={e => setEditTimeSig(e.target.value)} className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200">
                     {TIME_SIGS.map(ts => <option key={ts} value={ts}>{ts ? formatTimeSignature(ts) : t('auto')}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="text-[11px] text-zinc-500 mb-0.5 block">Duration</label>
+                  <label className="text-[11px] text-zinc-500 mb-0.5 block">{t('duration')}</label>
                   <input type="number" value={editDuration} readOnly className="w-full bg-zinc-100 dark:bg-black/10 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-500 dark:text-zinc-400 opacity-60" />
                 </div>
                 <div>
-                  <label className="text-[11px] text-zinc-500 mb-0.5 block">Language</label>
+                  <label className="text-[11px] text-zinc-500 mb-0.5 block">{t('language')}</label>
                   <select value={editLanguage} onChange={e => setEditLanguage(e.target.value)} className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200">
                     {LANGUAGES.map(l => <option key={l.value} value={l.value}>{t(l.labelKey)}</option>)}
                   </select>
@@ -842,7 +842,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
                   <input type="text" value={preprocessDatasetPath} onChange={e => setPreprocessDatasetPath(e.target.value)} placeholder="./datasets/my_lora_dataset.json" className="flex-1 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200" />
                   <button onClick={handleLoadDatasetForPreprocess} disabled={preprocessDatasetLoading} className="px-3 py-1.5 bg-blue-500/20 hover:bg-blue-500/30 text-blue-400 rounded-lg text-xs font-medium flex items-center gap-1.5 disabled:opacity-50">
                     {preprocessDatasetLoading ? <Loader2 size={14} className="animate-spin" /> : <FolderOpen size={14} />}
-                    Load
+                    {t('load')}
                   </button>
                 </div>
                 {preprocessDatasetStatus && <p className="text-[10px] text-zinc-400 break-words">{preprocessDatasetStatus}</p>}

@@ -840,13 +840,13 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
 
               <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] font-mono">
                 <div className="flex justify-between">
-                  <span className="text-zinc-500">Loss</span>
+                  <span className="text-zinc-500">{t('trainingLoss')}</span>
                   <span className="text-zinc-700 dark:text-zinc-300">
                     {status.loss?.toFixed(4) ?? '--'}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-zinc-500">Best</span>
+                  <span className="text-zinc-500">{t('bestLoss')}</span>
                   <span className="text-green-600 dark:text-green-400">
                     {status.bestLoss?.toFixed(4) ?? '--'}
                   </span>

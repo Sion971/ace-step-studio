@@ -6,6 +6,7 @@ import { DEFAULT_GENERATE_PROMPT, DEFAULT_FORMAT_PROMPT } from '../services/llm/
 import { EditableSlider } from './EditableSlider';
 import { useI18n } from '../context/I18nContext';
 import type { OpenRouterConfig } from '../services/llm/types';
+import { fillTemplate } from '../utils/fillTemplate';
 
 export const LmProviderPanel: React.FC = () => {
   const { t } = useI18n();
@@ -126,7 +127,7 @@ export const LmProviderPanel: React.FC = () => {
       setTestStatus('ok');
     } catch (e: any) {
       setTestStatus('fail');
-      setTestError(e?.code || e?.message || 'failed');
+      setTestError(e?.code || e?.message || t('lmProvider.testFailed'));
     }
   };
 
@@ -188,10 +189,10 @@ export const LmProviderPanel: React.FC = () => {
   };
   const renderBadges = (m: any) => (
     <>
-      {isFreeTier(m)    && <Badge tone="green">FREE</Badge>}
-      {isFrontier(m)    && <Badge tone="amber" title="Frontier-tier pricing">FRONTIER</Badge>}
-      {hasReasoning(m)  && <Badge tone="purple" title="Reasoning model">THINK</Badge>}
-      {hasVision(m)     && <Badge tone="sky" title="Multimodal — accepts images">VISION</Badge>}
+      {isFreeTier(m)    && <Badge tone="green">{t('lmProvider.modelPicker.filterFree')}</Badge>}
+      {isFrontier(m)    && <Badge tone="amber" title={t('orFrontierHint')}>{t('orFrontier')}</Badge>}
+      {hasReasoning(m)  && <Badge tone="purple" title={t('orThinkHint')}>{t('orThink')}</Badge>}
+      {hasVision(m)     && <Badge tone="sky" title={t('orVisionHint')}>{t('orVision')}</Badge>}
     </>
   );
 
@@ -227,7 +228,7 @@ export const LmProviderPanel: React.FC = () => {
               type="button"
               onClick={() => setShowKey(!showKey)}
               className="absolute right-1 top-1/2 -translate-y-1/2 p-1 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
-              aria-label={showKey ? 'Hide' : 'Show'}
+              aria-label={showKey ? t('orHideKey') : t('orShowKey')}
             >
               {showKey ? <EyeOff size={12} /> : <Eye size={12} />}
             </button>
@@ -247,7 +248,7 @@ export const LmProviderPanel: React.FC = () => {
           )}
         </div>
         <p className="text-[10px] text-zinc-500 mt-1">
-          Stored in your browser&apos;s localStorage. Get a key at openrouter.ai/keys.
+          {fillTemplate(t('orKeyStored'), { url: 'openrouter.ai/keys' })}
         </p>
       </div>
 
@@ -261,11 +262,11 @@ export const LmProviderPanel: React.FC = () => {
             type="button"
             onClick={() => reloadModels(true)}
             disabled={!cfg.apiKey || modelsLoading}
-            title="Refresh model list (bypasses 1h cache)"
+            title={t('orRefreshHint')}
             className="flex items-center gap-1 text-[10px] text-zinc-500 hover:text-pink-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
             <RefreshCw size={10} className={modelsLoading ? 'animate-spin' : ''} />
-            {modelsLoading ? 'Refreshing…' : 'Refresh'}
+            {modelsLoading ? t('orRefreshing') : t('orRefresh')}
           </button>
         </div>
         <input
@@ -282,12 +283,12 @@ export const LmProviderPanel: React.FC = () => {
               setModelQuery('');
             }
           }}
-          placeholder={modelsLoading ? 'Loading…' : 'Pick a model from the list…'}
+          placeholder={modelsLoading ? t('orLoadingModels') : t('orPickModel')}
           className={`w-full mt-1 bg-white dark:bg-black/40 border rounded px-2 py-1 text-xs ${!cfg.model ? 'border-amber-500/60' : 'border-zinc-200 dark:border-white/10'}`}
         />
         {!cfg.model && cfg.apiKey && !modelsLoading && (
           <p className="text-[10px] text-amber-600 dark:text-amber-500 mt-1">
-            Pick a model — the list is fetched live from openrouter.ai/api/v1/models.
+            {fillTemplate(t('orPickModelHint'), { url: 'openrouter.ai/api/v1/models' })}
           </p>
         )}
         {modelPickerOpen && (
@@ -343,7 +344,7 @@ export const LmProviderPanel: React.FC = () => {
                     <div className="text-[10px] text-zinc-500 truncate">
                       {isFreeTier(m)
                         ? <>ctx {m.context_length || '—'}</>
-                        : <>ctx {m.context_length || '—'} · in {formatPrice(m.pricing?.prompt)} · out {formatPrice(m.pricing?.completion)}</>
+                        : <>ctx {m.context_length || '—'} · {fillTemplate(t('orPrices'), { sent: formatPrice(m.pricing?.prompt), received: formatPrice(m.pricing?.completion) })}</>
                       }
                     </div>
                   </button>
@@ -353,7 +354,7 @@ export const LmProviderPanel: React.FC = () => {
             {filteredModels.length > 0 && (
               <>
                 <div className="px-2 py-1 text-[10px] uppercase tracking-wide text-zinc-500 bg-zinc-50 dark:bg-zinc-800">
-                  {modelQuery ? 'Search results' : 'All models'}
+                  {modelQuery ? t('orSearchResults') : t('orAllModels')}
                 </div>
                 {filteredModels.map(m => (
                   <button
@@ -369,7 +370,7 @@ export const LmProviderPanel: React.FC = () => {
                     <div className="text-[10px] text-zinc-500 truncate">
                       {isFreeTier(m)
                         ? <>ctx {m.context_length || '—'}</>
-                        : <>ctx {m.context_length || '—'} · in {formatPrice(m.pricing?.prompt)} · out {formatPrice(m.pricing?.completion)}</>
+                        : <>ctx {m.context_length || '—'} · {fillTemplate(t('orPrices'), { sent: formatPrice(m.pricing?.prompt), received: formatPrice(m.pricing?.completion) })}</>
                       }
                     </div>
                   </button>
@@ -378,7 +379,7 @@ export const LmProviderPanel: React.FC = () => {
             )}
             {filteredModels.length === 0 && recentModels.length === 0 && (
               <div className="px-2 py-1 text-[10px] text-zinc-500">
-                {modelsLoading ? 'Loading…' : (cfg.apiKey ? 'No models found' : 'Enter API key to load models')}
+                {modelsLoading ? t('orLoadingModels') : (cfg.apiKey ? t('orNoModels') : t('orEnterKey'))}
               </div>
             )}
           </div>
@@ -411,7 +412,7 @@ export const LmProviderPanel: React.FC = () => {
         max={200}
         step={1}
         onChange={v => setCfg(c => ({ ...c, topK: v }))}
-        autoLabel="off"
+        autoLabel={t('stateOff')}
       />
       <EditableSlider
         label={t('lmProvider.minP') || 'Min P'}
@@ -420,7 +421,7 @@ export const LmProviderPanel: React.FC = () => {
         max={1}
         step={0.01}
         onChange={v => setCfg(c => ({ ...c, minP: v }))}
-        autoLabel="off"
+        autoLabel={t('stateOff')}
       />
       <EditableSlider
         label={t('lmProvider.frequencyPenalty') || 'Frequency penalty'}
@@ -496,7 +497,7 @@ export const LmProviderPanel: React.FC = () => {
               // else: keep previous value (don't update)
             }
           }}
-          placeholder="random"
+          placeholder={t('studioInstrumentSeedRandom')}
           className="w-full mt-1 bg-white dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded px-2 py-1 text-xs"
         />
       </div>
@@ -510,7 +511,7 @@ export const LmProviderPanel: React.FC = () => {
         >
           {showSysPromptGen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           {t('lmProvider.systemPromptGenerate') || 'System prompt — Generate'}
-          {cfg.systemPromptGenerate && <span className="text-[10px] text-pink-500 ml-1">(custom)</span>}
+          {cfg.systemPromptGenerate && <span className="text-[10px] text-pink-500 ml-1">{t('orCustom')}</span>}
         </button>
         {showSysPromptGen && (
           <div className="mt-1 space-y-1">
@@ -524,8 +525,8 @@ export const LmProviderPanel: React.FC = () => {
             <div className="flex justify-between items-center">
               <p className="text-[10px] text-zinc-500">
                 {cfg.systemPromptGenerate
-                  ? 'Custom prompt — overrides the default.'
-                  : 'Showing the default prompt. Edit to override.'}
+                  ? t('orCustomPrompt')
+                  : t('orDefaultPrompt')}
               </p>
               {cfg.systemPromptGenerate && (
                 <button
@@ -533,7 +534,7 @@ export const LmProviderPanel: React.FC = () => {
                   onClick={() => setCfg(c => ({ ...c, systemPromptGenerate: '' }))}
                   className="flex items-center gap-1 text-[10px] text-zinc-500 hover:text-pink-500 transition-colors"
                 >
-                  <RotateCcw size={10} /> Reset to default
+                  <RotateCcw size={10} /> {t('orResetPrompt')}
                 </button>
               )}
             </div>
@@ -550,7 +551,7 @@ export const LmProviderPanel: React.FC = () => {
         >
           {showSysPromptFmt ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           {t('lmProvider.systemPromptFormat') || 'System prompt — Format'}
-          {cfg.systemPromptFormat && <span className="text-[10px] text-pink-500 ml-1">(custom)</span>}
+          {cfg.systemPromptFormat && <span className="text-[10px] text-pink-500 ml-1">{t('orCustom')}</span>}
         </button>
         {showSysPromptFmt && (
           <div className="mt-1 space-y-1">
@@ -564,8 +565,8 @@ export const LmProviderPanel: React.FC = () => {
             <div className="flex justify-between items-center">
               <p className="text-[10px] text-zinc-500">
                 {cfg.systemPromptFormat
-                  ? 'Custom prompt — overrides the default.'
-                  : 'Showing the default prompt. Edit to override.'}
+                  ? t('orCustomPrompt')
+                  : t('orDefaultPrompt')}
               </p>
               {cfg.systemPromptFormat && (
                 <button
@@ -573,7 +574,7 @@ export const LmProviderPanel: React.FC = () => {
                   onClick={() => setCfg(c => ({ ...c, systemPromptFormat: '' }))}
                   className="flex items-center gap-1 text-[10px] text-zinc-500 hover:text-pink-500 transition-colors"
                 >
-                  <RotateCcw size={10} /> Reset to default
+                  <RotateCcw size={10} /> {t('orResetPrompt')}
                 </button>
               )}
             </div>

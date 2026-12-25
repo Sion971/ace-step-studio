@@ -213,30 +213,30 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
             <span className="text-[9px] text-zinc-600">LM</span>
           </span>
           <span className="text-[9px] truncate text-zinc-500">
-            {lmShort ? `${lmShort}${lmBackend ? ` (${lmBackend})` : ''}` : 'off'}
+            {lmShort ? `${lmShort}${lmBackend ? ` (${lmBackend})` : ''}` : t('stateOff')}
           </span>
         </div>
       )}
 
       {/* OpenRouter status */}
-      <div className="flex items-center justify-between text-zinc-600" title={orReady ? `OpenRouter ON · ${orCfg!.model}` : (orEnabled ? 'OpenRouter ON, but key/model not set' : 'OpenRouter OFF')}>
+      <div className="flex items-center justify-between text-zinc-600" title={orReady ? `OpenRouter ON · ${orCfg!.model}` : (orEnabled ? t('orNotSet') : 'OpenRouter OFF')}>
         <span className="flex items-center gap-1">
           <span className={`w-1.5 h-1.5 rounded-full ${orReady ? 'bg-green-500' : (orEnabled ? 'bg-yellow-500' : 'bg-zinc-700')}`}></span>
           <span className="text-[9px] text-zinc-600">OR</span>
         </span>
         <span className={`text-[9px] truncate max-w-[120px] ${orReady ? 'text-zinc-500' : 'text-zinc-600'}`}>
-          {orReady ? orModelShort : (orEnabled ? 'no key/model' : 'off')}
+          {orReady ? orModelShort : (orEnabled ? t('orMissing') : t('stateOff'))}
         </span>
       </div>
 
       {/* Local AI cover status */}
-      <div className="flex items-center justify-between text-zinc-600" title={imgEnabled ? 'AI cover ON · SDXL Turbo (local)' : 'AI cover OFF · default gradient'}>
+      <div className="flex items-center justify-between text-zinc-600" title={imgEnabled ? t('aiCoverOnHint') : t('aiCoverOffHint')}>
         <span className="flex items-center gap-1">
           <span className={`w-1.5 h-1.5 rounded-full ${imgEnabled ? 'bg-green-500' : 'bg-zinc-700'}`}></span>
           <span className="text-[9px] text-zinc-600">IMG</span>
         </span>
         <span className={`text-[9px] truncate max-w-[120px] ${imgEnabled ? 'text-zinc-500' : 'text-zinc-600'}`}>
-          {imgEnabled ? 'SDXL' : 'off'}
+          {imgEnabled ? 'SDXL' : t('stateOff')}
         </span>
       </div>
 

@@ -20,6 +20,8 @@ interface SongProfileProps {
     onToggleLike?: (songId: string) => void;
     onOpenVideo: (song: Song) => void;
     onReusePrompt: (song: Song) => void;
+    onUseAsReference: (song: Song) => void;
+    onCoverSong: (song: Song) => void;
     onAddToPlaylist: (song: Song) => void;
     onAddToWorkspace: (song: Song) => void;
     onDelete: (song: Song) => void;
@@ -88,7 +90,7 @@ const resetMetaTags = () => {
     updateMeta('meta[name="twitter:image"]', defaultImage);
 };
 
-export const SongProfile: React.FC<SongProfileProps> = ({ songId, onBack, onPlay, onNavigateToProfile, currentSong, isPlaying, likedSongIds = new Set(), onToggleLike, onOpenVideo, onReusePrompt, onAddToPlaylist, onAddToWorkspace, onDelete }) => {
+export const SongProfile: React.FC<SongProfileProps> = ({ songId, onBack, onPlay, onNavigateToProfile, currentSong, isPlaying, likedSongIds = new Set(), onToggleLike, onOpenVideo, onReusePrompt, onUseAsReference, onCoverSong, onAddToPlaylist, onAddToWorkspace, onDelete }) => {
     const { user, token } = useAuth();
     const { t, language } = useI18n();
     const [song, setSong] = useState<Song | null>(null);
@@ -287,6 +289,8 @@ export const SongProfile: React.FC<SongProfileProps> = ({ songId, onBack, onPlay
                                         isOwner={user?.id === song.userId}
                                         onCreateVideo={() => onOpenVideo(song)}
                                         onReusePrompt={() => onReusePrompt(song)}
+                                        onUseAsReference={() => onUseAsReference(song)}
+                                        onCoverSong={() => onCoverSong(song)}
                                         onAddToPlaylist={() => onAddToPlaylist(song)}
                                         onAddToWorkspace={() => onAddToWorkspace(song)}
                                         onDelete={() => onDelete(song)}

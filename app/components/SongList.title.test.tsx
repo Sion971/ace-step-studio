@@ -25,7 +25,8 @@ describe('a song title renamed elsewhere', () => {
   const render = (s: Song) => act(() => root.render(
     <I18nProvider>
       <SongList songs={[s]} currentSong={null} selectedSong={null} likedSongIds={new Set()} isPlaying={false}
-        onPlay={vi.fn()} onSelect={vi.fn()} onToggleLike={vi.fn()} onAddToPlaylist={vi.fn()} onDelete={vi.fn()} />
+        onPlay={vi.fn()} onSelect={vi.fn()} onToggleLike={vi.fn()} onAddToPlaylist={vi.fn()} onDelete={vi.fn()}
+          onAddToWorkspace={vi.fn()} onOpenVideo={vi.fn()} onReusePrompt={vi.fn()} onUseAsReference={vi.fn()} onCoverSong={vi.fn()} onUseUploadAsReference={vi.fn()} onCoverUpload={vi.fn()} />
     </I18nProvider>,
   ));
 

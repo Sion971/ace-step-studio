@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom';
 import { X, Link, Check } from 'lucide-react';
 import { Song } from '../types';
 import { useI18n } from '../context/I18nContext';
+import { fillTemplate } from '../utils/fillTemplate';
 
 interface ShareModalProps {
   isOpen: boolean;
@@ -62,11 +63,13 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, song })
   const shareUrl = `${window.location.origin}/song/${song.id}`;
 
   // Platform-specific share text for better engagement
-  const defaultShareText = `🎵 "${song.title}" ${song.style ? `(${song.style})` : ''} - Made with ACE-Step Studio`;
-  const twitterText = `🔥 Just created "${song.title}" with ACE-Step Studio - local AI music generation! ${song.style ? `#${song.style.replace(/\s+/g, '')}` : ''} #AIMusic #ACEStep`;
-  const redditTitle = `[AI Music] ${song.title} - ${song.style || 'Original'} | Created with ACE-Step Studio`;
-  const whatsAppText = `🎧 Listen to this AI-generated song!\n\n"${song.title}" by ${song.creator || 'Unknown Artist'}\n${song.style ? `Genre: ${song.style}` : ''}\n\nMade with ACE-Step Studio - free and open source!`;
-  const telegramText = `🎵 "${song.title}" by ${song.creator || 'Unknown Artist'}\n${song.style ? `🎸 ${song.style}` : ''}\n\n🤖 Made with ACE-Step Studio`;
+  const made = t('shareMadeWith');
+  const titleBy = fillTemplate(t('shareTitleBy'), { title: song.title, creator: song.creator || t('unknownArtist') });
+  const defaultShareText = `🎵 "${song.title}" ${song.style ? `(${song.style})` : ''} - ${made}`;
+  const twitterText = `🔥 ${fillTemplate(t('shareJustCreated'), { title: song.title })} ${song.style ? `#${song.style.replace(/\s+/g, '')}` : ''} #AIMusic #ACEStep`;
+  const redditTitle = fillTemplate(t('shareRedditTitle'), { title: song.title, style: song.style || t('shareOriginal') });
+  const whatsAppText = `🎧 ${t('shareListen')}\n\n${titleBy}\n${song.style ? fillTemplate(t('shareGenre'), { style: song.style }) : ''}\n\n${t('shareMadeWithFree')}`;
+  const telegramText = `🎵 ${titleBy}\n${song.style ? `🎸 ${song.style}` : ''}\n\n🤖 ${made}`;
 
   const handleShareX = () => {
     const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(twitterText)}&url=${encodeURIComponent(shareUrl)}`;
@@ -212,7 +215,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, song })
             title={t('shareViaEmail')}
           >
             <EmailIcon />
-            <span className="text-xs font-medium">Email</span>
+            <span className="text-xs font-medium">{t('shareEmailShort')}</span>
           </button>
 
           <button

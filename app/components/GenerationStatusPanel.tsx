@@ -4,6 +4,7 @@ import type { GenStage, ErrorCode } from '../services/llm/types';
 import { useI18n } from '../context/I18nContext';
 import { copyText } from '../utils/copyText';
 import type { TranslationKey } from '../i18n/translations';
+import { fillTemplate } from '../utils/fillTemplate';
 
 /** Typed map from ErrorCode → TranslationKey so template-literal lookup stays type-safe. */
 const ERROR_KEYS: Record<ErrorCode, TranslationKey> = {
@@ -130,7 +131,7 @@ export const GenerationStatusPanel: React.FC<Props> = ({ state, onCancel, onRetr
       <div className="flex items-center gap-2 p-2 bg-green-50 dark:bg-green-900/30 rounded-lg text-xs border border-green-200 dark:border-green-800">
         <Check size={14} className="text-green-600 dark:text-green-400" />
         <span className="text-green-700 dark:text-green-300">
-          {t('aiGenerate.status.success') || 'Done'} · {t('aiGenerate.usage.tokens') || 'Tokens'}: {u.promptTokens} in / {u.completionTokens} out{costStr}
+          {t('aiGenerate.status.success') || 'Done'} · {t('aiGenerate.usage.tokens') || 'Tokens'}: {fillTemplate(t('tokensInOut'), { sent: u.promptTokens, received: u.completionTokens })}{costStr}
         </span>
       </div>
     );
@@ -150,7 +151,7 @@ export const GenerationStatusPanel: React.FC<Props> = ({ state, onCancel, onRetr
       const payload = `OpenRouter error\ncode: ${state.code}\nmessage: ${state.message}\nfinishedAt: ${new Date(state.finishedAt).toISOString()}`;
       void copyText(payload);
     };
-    const errorMessage = t(ERROR_KEYS[state.code]) || state.message || 'Generation failed';
+    const errorMessage = t(ERROR_KEYS[state.code]) || state.message || t('aiGenerate.error.UNKNOWN');
     return (
       <div className="p-2 bg-red-50 dark:bg-red-900/30 rounded-lg text-xs space-y-1.5 border border-red-200 dark:border-red-800">
         <div className="flex items-start gap-2">
@@ -159,7 +160,7 @@ export const GenerationStatusPanel: React.FC<Props> = ({ state, onCancel, onRetr
           <button
             onClick={onDismiss}
             className="text-red-500 hover:text-red-700 dark:hover:text-red-300 px-1"
-            aria-label="dismiss"
+            aria-label={t('dismiss')}
           >×</button>
         </div>
         <div className="flex gap-2 pl-6">

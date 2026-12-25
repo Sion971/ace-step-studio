@@ -120,7 +120,7 @@ export const SamplingSettings: React.FC<SamplingSettingsProps> = ({
                   <option value="euler">Euler (1st)</option>
                   <option value="heun">Heun (2nd)</option>
                   <option value="midpoint">Midpoint (2nd)</option>
-                  <option value="a2s">A²S (2nd, fast)</option>
+                  <option value="a2s">A²S (2nd, {t('samplerFast')})</option>
                   <option value="pingpong">PingPong (2nd)</option>
                   <option value="bogacki">Bogacki (3rd)</option>
                   <option value="rk4">RK4 (4th)</option>
@@ -185,10 +185,10 @@ export const SamplingSettings: React.FC<SamplingSettingsProps> = ({
                       onChange={(e) => onDcwModeChange(e.target.value as 'low' | 'high' | 'double' | 'pix')}
                       className="w-full bg-white dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-2 py-1 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-pink-500 cursor-pointer [&>option]:bg-white [&>option]:dark:bg-zinc-800"
                     >
-                      <option value="low">Low band</option>
-                      <option value="high">High band</option>
-                      <option value="double">Double (recommended)</option>
-                      <option value="pix">Pixel</option>
+                      <option value="low">{t('dcwLow')}</option>
+                      <option value="high">{t('dcwHigh')}</option>
+                      <option value="double">{t('dcwDouble')}</option>
+                      <option value="pix">{t('dcwPixel')}</option>
                     </select>
                   </div>
                   <div className="space-y-1">
@@ -198,7 +198,7 @@ export const SamplingSettings: React.FC<SamplingSettingsProps> = ({
                       onChange={(e) => onDcwWaveletChange(e.target.value)}
                       className="w-full bg-white dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-2 py-1 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-pink-500 cursor-pointer [&>option]:bg-white [&>option]:dark:bg-zinc-800"
                     >
-                      <option value="haar">Haar (default)</option>
+                      <option value="haar">Haar ({t('byDefault')})</option>
                       <option value="db2">db2</option>
                       <option value="db4">db4</option>
                       <option value="sym4">sym4</option>

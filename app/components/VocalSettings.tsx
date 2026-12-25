@@ -117,7 +117,7 @@ export const VocalSettings: React.FC<VocalSettingsProps> = ({
           onChange={(e) => onVocalGenderChange(e.target.value as VocalGender)}
           className={selectClass}
         >
-          <option value="">Auto</option>
+          <option value="">{t('auto')}</option>
           <option value="male">{t('male')}</option>
           <option value="female">{t('female')}</option>
         </select>

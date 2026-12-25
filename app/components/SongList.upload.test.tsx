@@ -22,7 +22,8 @@ describe('an imported file that plays', () => {
     act(() => root.render(
       <I18nProvider>
         <SongList songs={[]} referenceTracks={[track] as never} currentSong={uploadToSong(track as never)} selectedSong={null}
-          likedSongIds={new Set()} isPlaying onPlay={vi.fn()} onSelect={vi.fn()} onToggleLike={vi.fn()} onAddToPlaylist={vi.fn()} onDelete={vi.fn()} />
+          likedSongIds={new Set()} isPlaying onPlay={vi.fn()} onSelect={vi.fn()} onToggleLike={vi.fn()} onAddToPlaylist={vi.fn()} onDelete={vi.fn()}
+          onAddToWorkspace={vi.fn()} onOpenVideo={vi.fn()} onReusePrompt={vi.fn()} onUseAsReference={vi.fn()} onCoverSong={vi.fn()} onUseUploadAsReference={vi.fn()} onCoverUpload={vi.fn()} />
       </I18nProvider>,
     ));
     expect(container.querySelector('.lucide-pause')).not.toBeNull();

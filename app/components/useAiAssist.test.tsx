@@ -19,7 +19,7 @@ function setup(over: Partial<AiAssistOptions> = {}) {
     useOpenRouter: false, token: 'tok', style: 'calm gospel, Rhodes', lyrics: '[Verse]\nmy words',
     settings: DEFAULT_GENERATION_SETTINGS, lmModel: 'acestep-5Hz-lm-1.7B', lmBackend: 'pt',
     setStyle: vi.fn(), setLyrics: vi.fn(), setBpm: vi.fn(), setDuration: vi.fn(), setKeyScale: vi.fn(),
-    setTimeSignature: vi.fn(), setIsFormatCaption: vi.fn(), setLastOpenRouterModelId: vi.fn(),
+    setTimeSignature: vi.fn(), setIsFormatCaption: vi.fn(), setLastOpenRouterModelId: vi.fn(), t: (key: string) => key,
     ...over,
   };
   let api!: ReturnType<typeof useAiAssist>;

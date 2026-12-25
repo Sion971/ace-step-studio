@@ -21,6 +21,7 @@ describe('the tabs of the library', () => {
       <LibraryView
         allSongs={[]} likedSongs={[]} playlists={[]} workspaces={[]} referenceTracks={[]}
         onPlaySong={vi.fn()} onCreatePlaylist={vi.fn()} onCreateWorkspace={vi.fn()} onSelectPlaylist={vi.fn()} onSelectWorkspace={vi.fn()} onAddToPlaylist={vi.fn()} onAddToWorkspace={vi.fn()}
+        onCoverSong={vi.fn()} onUseAsReference={vi.fn()} onOpenVideo={vi.fn()} onReusePrompt={vi.fn()} onDeleteSong={vi.fn()} onDeleteReferenceTrack={vi.fn()}
       />
     </I18nProvider>,
   ));

@@ -369,7 +369,7 @@ export const NewsPage: React.FC = () => {
           </div>
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-white/10 text-zinc-700 dark:text-zinc-300 text-sm font-medium group-hover:bg-amber-500/15 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors flex-shrink-0">
             <Star size={14} />
-            Star
+            {t('starButton')}
           </div>
         </a>
 

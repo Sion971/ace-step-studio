@@ -7,8 +7,8 @@ import { ko } from './ko';
 import { ru } from './ru';
 import { zh } from './zh';
 
-// Texts that were written in French directly in the components (audio modes, loudness normalization, stem separation, MIDI, sidebar
-// states, video errors, training errors) and so were shown as such in every language. Each is now a key, in the six files.
+// Texts that were written directly in the components (audio modes, loudness normalization, stem separation, MIDI, sidebar
+// states, video errors, training errors, then the OpenRouter panel, the sidebar, the training screens...) and so were shown as such in every language. Each is now a key, in the six files.
 // Several carry a {{marker}} for a value (a status, an address, a duration): every language must keep the SAME markers, or a value
 // silently disappears from the message.
 const KEYS = [
@@ -69,17 +69,98 @@ const KEYS = [
   'lossCurve',
   'trainStartFailed',
   'trainStopFailed',
-  'trainRestartFailed'
+  'trainRestartFailed',
+  // English texts, found by hardcodedText.test.ts (December 2026).
+  'stepUpload',
+  'stepEdit',
+  'stepSave',
+  'stepPreprocess',
+  'stepTrain',
+  'stepExport',
+  'noSongsYet',
+  'noUploadsYet',
+  'coverGeneratedAlt',
+  'coverVariantAlt',
+  'coverArtAlt',
+  'tokensInOut',
+  'orFrontier',
+  'orFrontierHint',
+  'orThink',
+  'orThinkHint',
+  'orVision',
+  'orVisionHint',
+  'orShowKey',
+  'orHideKey',
+  'orKeyStored',
+  'orRefresh',
+  'orRefreshing',
+  'orRefreshHint',
+  'orLoadingModels',
+  'orPickModel',
+  'orPickModelHint',
+  'orSearchResults',
+  'orAllModels',
+  'orNoModels',
+  'orEnterKey',
+  'orPrices',
+  'orCustom',
+  'orCustomPrompt',
+  'orDefaultPrompt',
+  'orResetPrompt',
+  'orThinkingHint',
+  'orNotSet',
+  'orMissing',
+  'stateOff',
+  'aiCoverOnHint',
+  'aiCoverOffHint',
+  'loraSignIn',
+  'loraEnterPath',
+  'pianoRollScroll',
+  'starButton',
+  'unknownArtist',
+  'noLyricsGenerated',
+  'samplerFast',
+  'dcwLow',
+  'dcwHigh',
+  'dcwDouble',
+  'dcwPixel',
+  'byDefault',
+  'githubRepo',
+  'reportIssues',
+  'shareEmailShort',
+  'studioEditorFrame',
+  'modelFileCount',
+  'mergeRoleBase',
+  'mergeRoleOther',
+  'datasetTitle',
+  'rawLyrics',
+  'bestLoss',
+  'errorWith',
+  'formatFailedInit',
+  'formatFailed',
+  'signInToUpload',
+  'signInFirst',
+  'llmUnavailable',
+  'shareMadeWith',
+  'shareMadeWithFree',
+  'shareJustCreated',
+  'shareListen',
+  'shareTitleBy',
+  'shareGenre',
+  'shareRedditTitle',
+  'shareOriginal',
+  'toolTensorProgress',
+  'toolSaved',
 ] as const;
 
 // Genuine terms, identical in every language, and words that are the same in French and in English.
 const SAME_IN_ALL = ['audioModeCover', 'audioModeInspiration'];
-const SAME_AS_ENGLISH: Record<string, readonly string[]> = { fr: ['audioModeRepaintShort'] };
+const SAME_AS_ENGLISH: Record<string, readonly string[]> = { fr: ['audioModeRepaintShort', 'stepExport', 'dcwPixel', 'mergeRoleBase', 'shareOriginal'] };
 
 const languages: Record<string, Record<string, string>> = { en, fr, ja, ko, ru, zh };
 const markers = (s: string) => (s.match(/\{\{\w+\}\}/g) ?? []).sort().join(',');
 
-describe('texts that used to be written in French in the components', () => {
+describe('texts that used to be written in the components', () => {
   for (const [name, table] of Object.entries(languages)) {
     it(`${name} has them all, none empty`, () => {
       for (const key of KEYS) {
@@ -109,7 +190,7 @@ describe('texts that used to be written in French in the components', () => {
   });
 
   it('only uses markers that the callers fill in', () => {
-    const known = new Set(['status', 'url', 'seconds', 'count', 'lufs']);
+    const known = new Set(['status', 'url', 'seconds', 'count', 'lufs', 'sent', 'received', 'message', 'title', 'creator', 'style', 'file', 'current', 'total', 'index', 'files']);
     for (const key of KEYS) {
       for (const marker of en[key as keyof typeof en].match(/\{\{(\w+)\}\}/g) ?? []) expect(known.has(marker.slice(2, -2)), `${key}: ${marker}`).toBe(true);
     }

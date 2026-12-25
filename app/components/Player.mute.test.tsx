@@ -24,7 +24,7 @@ describe('muting and unmuting the player', () => {
     const onVolumeChange = vi.fn();
     const render = (volume: number) => act(() => root.render(
       <I18nProvider>
-        <Player onOpenVideo={() => {}} onAddToPlaylist={() => {}} onAddToWorkspace={() => {}} onDelete={() => {}} currentSong={song} isPlaying={false} onTogglePlay={vi.fn()} currentTime={0} duration={60} onSeek={vi.fn()}
+        <Player onOpenVideo={() => {}} onAddToPlaylist={() => {}} onAddToWorkspace={() => {}} onDelete={() => {}} onReusePrompt={() => {}} onUseAsReference={() => {}} onCoverSong={() => {}} currentSong={song} isPlaying={false} onTogglePlay={vi.fn()} currentTime={0} duration={60} onSeek={vi.fn()}
           onNext={vi.fn()} onPrevious={vi.fn()} volume={volume} onVolumeChange={onVolumeChange} playbackRate={1}
           onPlaybackRateChange={vi.fn()} isShuffle={false} onToggleShuffle={vi.fn()} repeatMode="none" onToggleRepeat={vi.fn()}
           isLiked={false} onToggleLike={vi.fn()} />
@@ -48,7 +48,7 @@ describe('the buttons of the full-screen player', () => {
     const onOpenVideo = vi.fn();
     act(() => root.render(
       <I18nProvider>
-        <Player onOpenVideo={onOpenVideo} onAddToPlaylist={() => {}} onAddToWorkspace={() => {}} onDelete={() => {}} currentSong={song} isPlaying={false} onTogglePlay={vi.fn()} currentTime={0} duration={60} onSeek={vi.fn()}
+        <Player onOpenVideo={onOpenVideo} onAddToPlaylist={() => {}} onAddToWorkspace={() => {}} onDelete={() => {}} onReusePrompt={() => {}} onUseAsReference={() => {}} onCoverSong={() => {}} currentSong={song} isPlaying={false} onTogglePlay={vi.fn()} currentTime={0} duration={60} onSeek={vi.fn()}
           onNext={vi.fn()} onPrevious={vi.fn()} volume={0.5} onVolumeChange={vi.fn()} playbackRate={1}
           onPlaybackRateChange={vi.fn()} isShuffle={false} onToggleShuffle={vi.fn()} repeatMode="none" onToggleRepeat={vi.fn()}
           isLiked={false} onToggleLike={vi.fn()} />
