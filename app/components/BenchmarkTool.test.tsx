@@ -124,6 +124,22 @@ describe('the benchmark tool', () => {
     expect(boxes.map((b) => [b.dataset.testid, b.checked])).toEqual([['bench-song-a1', true], ['bench-song-a2', true]]);
   });
 
+  const underWay = { ...run, status: 'running', songs: [], total: 4, summary: undefined };
+  it('offers one button to stop a run', async () => {
+    const calls = stubFetch({ running: true, stopping: false, current: underWay, reference: null, runs: [], suite });
+    await render();
+    expect(container.querySelector('[data-testid="bench-stopping"]')).toBeNull();
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-testid="bench-stop"]')!.click(); });
+    expect(calls.filter((c) => c.url === '/api/benchmark/stop')).toHaveLength(1);
+  });
+
+  it('says that the run is stopping, with nothing left to press', async () => {
+    stubFetch({ running: true, stopping: true, current: underWay, reference: null, runs: [], suite });
+    await render();
+    expect(container.querySelector('[data-testid="bench-stopping"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="bench-stop"]')).toBeNull();
+  });
+
   it('cannot be run while the engine is not connected', async () => {
     stubFetch({ running: false, current: null, reference: null, runs: [], suite }, (url) =>
       url === '/api/generate/model-status' ? new Response(JSON.stringify({ connected: false, activeModel: 'acestep-v15-turbo' })) : undefined);

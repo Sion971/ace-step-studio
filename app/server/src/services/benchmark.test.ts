@@ -45,7 +45,7 @@ describe('the benchmark runner', () => {
   const dirs: string[] = [];
   afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-  function harness(opts: { fail?: string[]; vram?: number[]; queuedPolls?: number; busyPolls?: number; times?: number[]; onPoll?: () => void } = {}) {
+  function harness(opts: { fail?: string[]; vram?: number[]; queuedPolls?: number; busyPolls?: number; times?: number[]; onPoll?: () => void; interruptible?: boolean } = {}) {
     const dir = mkdtempSync(path.join(tmpdir(), 'bench-'));
     dirs.push(dir);
     let clock = 1_000_000;
@@ -54,6 +54,7 @@ describe('the benchmark runner', () => {
     const jobFilesRemoved: string[] = [];
     let queued = opts.queuedPolls ?? 0;
     let busy = opts.busyPolls ?? 0;
+    const interrupted: string[] = [];
     const idleChecks: number[] = [];
     const vram = [...(opts.vram ?? [1000, 6000, 5000])];
     const deps: BenchDeps = {
@@ -66,6 +67,8 @@ describe('the benchmark runner', () => {
       status: async (jobId) => {
         const song = sent[Number(jobId.slice(3)) - 1];
         opts.onPoll?.();
+        // The engine stops at its next step; `interruptible: false` stands for a song already past its last one.
+        if (interrupted.includes(jobId) && opts.interruptible !== false) return { status: 'failed', error: 'Cancelled by user' };
         if (queued > 0) { queued -= 1; clock += 4000; return { status: 'queued' }; } // waiting behind another job: not counted
         const extra = opts.times ? opts.times.shift()! * 1000 - 1000 : 9000;
         clock += extra; // 10 s of generation per song unless told otherwise
@@ -73,12 +76,13 @@ describe('the benchmark runner', () => {
         return { status: 'succeeded', result: { audioUrls: [`/audio/${jobId}_0.flac`], duration: 30, status: 'ok', stages: { lmSeconds: 5, ditSeconds: 3, vaeSeconds: 1 } } };
       },
       cleanup: () => {},
+      interrupt: async (jobId) => { interrupted.push(jobId); },
       removeAudio: async (url) => { removed.push(url); },
       readVramMib: async () => (vram.length ? vram.shift()! : null),
       engineIdle: async () => { idleChecks.push(clock); if (busy > 0) { busy -= 1; return false; } return true; },
       removeJobFiles: async (jobId) => { jobFilesRemoved.push(jobId); },
     };
-    return { runner: new BenchmarkRunner(deps), sent, removed, dir, jobFilesRemoved, idleChecks };
+    return { runner: new BenchmarkRunner(deps), sent, removed, dir, jobFilesRemoved, idleChecks, interrupted };
   }
   const start = (runner: BenchmarkRunner, songs = FLASH_SUITE_V3.slice(0, 2), repeats = 1) =>
     runner.start({ repeats, songs, settings: { inferenceSteps: 8, guidanceScale: 0, shift: 3, useAdg: false, thinking: true }, model: 'acestep-v15-turbo', vae: 'official', lm: { model: 'acestep-5Hz-lm-1.7B', backend: 'pt' }, card: null });
@@ -114,7 +118,7 @@ describe('the benchmark runner', () => {
     expect(run.summary).toMatchObject({ succeeded: 1, meanSeconds: 10 });
   });
 
-  it('refuses a second run while one is under way, and stops after the song in progress', async () => {
+  it('refuses a second run while one is under way, and frees the place once stopped', async () => {
     const h = harness();
     const first = start(h.runner, FLASH_SUITE_V3.slice());
     expect(h.runner.isRunning()).toBe(true);
@@ -168,21 +172,12 @@ describe('the benchmark runner', () => {
     expect(run.repeats).toBe(3);
   });
 
-  it('is complete, not stopped, when Stop comes during the last song', async () => {
+  it('is complete, not stopped, when the last song ends before the engine hears the stop', async () => {
     let runner: BenchmarkRunner | null = null;
     const h = harness({ onPoll: () => runner?.stop() });
     runner = h.runner;
     const run = await start(h.runner, FLASH_SUITE_V3.slice(0, 1)).done;
     expect(run.songs).toHaveLength(1);
-    expect(run.status).toBe('complete');
-  });
-
-  it('plays all the passes of the song under way when Stop comes ("Stop after this song")', async () => {
-    let runner: BenchmarkRunner | null = null;
-    const h = harness({ onPoll: () => runner?.stop() });
-    runner = h.runner;
-    const run = await start(h.runner, FLASH_SUITE_V3.slice(0, 1), 3).done;
-    expect(run.songs[0].passes).toHaveLength(3);
     expect(run.status).toBe('complete');
   });
 
@@ -199,6 +194,58 @@ describe('the benchmark runner', () => {
     const run = await start(h.runner, FLASH_SUITE_V3.slice(0, 2)).done;
     expect(run.songs).toHaveLength(1);
     expect(run.status).toBe('stopped');
+  });
+
+  // Stop: asked at the given poll, the poll itself still answers (the engine stops at its next step).
+  const stopAt = (poll: number, opts: Parameters<typeof harness>[0] = {}) => {
+    let runner: BenchmarkRunner | null = null;
+    let polls = 0;
+    const h = harness({ ...opts, onPoll: () => { polls += 1; if (polls === poll) runner?.stop(); } });
+    runner = h.runner;
+    return h;
+  };
+
+  it('stops at once: the song under way is cut and left out, the ones before are kept', async () => {
+    const h = stopAt(2, { queuedPolls: 0 });
+    // The second poll is the second song's: it is still running then.
+    const inner = h.runner as unknown as { deps: BenchDeps };
+    const status = inner.deps.status;
+    let calls = 0;
+    inner.deps.status = async (id) => { calls += 1; const r = await status(id); return calls === 2 ? { status: 'running' } : r; };
+    const run = await start(h.runner, FLASH_SUITE_V3.slice()).done;
+    expect(h.interrupted).toContain('job2');
+    expect(run.songs.map((s) => [s.id, s.status])).toEqual([['01', 'ok']]);
+    expect(run.status).toBe('stopped');
+    expect(h.sent).toHaveLength(2);
+    expect(h.jobFilesRemoved).toEqual(['job2']);
+    expect(h.runner.listRuns()).toHaveLength(1);
+  });
+
+  it('stopped during the first song, the run leaves nothing in the history', async () => {
+    const h = stopAt(1, { queuedPolls: 1 });
+    const run = await start(h.runner).done;
+    expect(run.songs).toEqual([]);
+    expect(h.runner.isRunning()).toBe(false);
+    expect(h.runner.current()).toBeNull();
+    expect(h.runner.listRuns()).toEqual([]);
+  });
+
+  it('keeps a song that ended all the same, without playing its other passes', async () => {
+    const h = stopAt(1, { interruptible: false });
+    const run = await start(h.runner, FLASH_SUITE_V3.slice(0, 1), 3).done;
+    expect(run.songs[0]).toMatchObject({ status: 'ok', seconds: 10 });
+    expect(run.songs[0].passes).toHaveLength(1);
+    expect(run.status).toBe('stopped');
+  });
+
+  it('says that a stop is under way until the run has ended', async () => {
+    const h = harness({ queuedPolls: 1 });
+    const { done } = start(h.runner);
+    expect(h.runner.stopping()).toBe(false);
+    h.runner.stop();
+    expect(h.runner.stopping()).toBe(true);
+    await done;
+    expect(h.runner.stopping()).toBe(false);
   });
 
   it('keeps the imported reference and gives it back after a restart', () => {

@@ -23,7 +23,7 @@ vi.mock('../services/benchmark-instance.js', async () => {
     dir, now: () => Date.now(), sleep: async () => {}, pollMs: 0, songTimeoutMs: 1000,
     generate: async (p) => { started.push(p); return { jobId: 'j' }; },
     status: async () => ({ status: 'succeeded', result: { audioUrls: [], duration: 30 } }),
-    cleanup: () => {}, removeAudio: async () => {}, readVramMib: async () => 1000,
+    cleanup: () => {}, interrupt: async () => {}, removeAudio: async () => {}, readVramMib: async () => 1000,
     engineIdle: async () => true, removeJobFiles: async () => {},
   });
   return { benchmarkRunner: runner };
@@ -52,6 +52,14 @@ describe('/api/benchmark', () => {
   });
   afterAll(() => { server.close(); rmSync(dir, { recursive: true, force: true }); });
   beforeEach(() => { started.length = 0; engine.healthy = true; engine.busy = false; });
+
+  it('stops the run, and says in its state whether a stop is under way', async () => {
+    const stop = vi.spyOn(benchmarkRunner, 'stop');
+    expect((await fetch(`${base}/stop`, { method: 'POST' })).status).toBe(200);
+    expect(stop).toHaveBeenCalledOnce();
+    stop.mockRestore();
+    expect(await (await fetch(base)).json()).toMatchObject({ running: false, stopping: false });
+  });
 
   it('refuses a file that is not an ACE Music report, and keeps the reference it had', async () => {
     expect((await post('/reference', { fileName: 'a.json', report })).status).toBe(200);

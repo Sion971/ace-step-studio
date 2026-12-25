@@ -34,6 +34,7 @@ function readSettings(body: unknown): BenchSettings | null {
 router.get('/', authMiddleware, (_req, res: Response) => {
   res.json({
     running: benchmarkRunner.isRunning(),
+    stopping: benchmarkRunner.stopping(),
     current: benchmarkRunner.current(),
     reference: benchmarkRunner.reference(),
     runs: benchmarkRunner.listRuns(),

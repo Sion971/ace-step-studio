@@ -16,6 +16,13 @@ export const benchmarkRunner = new BenchmarkRunner({
   generate: async (params) => (await acestep()).generateMusicViaAPI(params as never),
   status: async (jobId) => (await acestep()).getJobStatus(jobId),
   cleanup: (jobId) => { void acestep().then((m) => m.cleanupJob(jobId)); },
+  // The job on the card is not marked as cancelled here: it stays "running" until the engine has really let it go, so the
+  // run ends with a free engine. One still in the queue has nothing to interrupt.
+  interrupt: async (jobId) => {
+    const m = await acestep();
+    if ((await m.getJobStatus(jobId)).status === 'queued') m.cancelJob(jobId);
+    else await m.interruptEngine();
+  },
   removeAudio: async (url) => (await import('./local-audio.js')).removeEngineCopy(url, config.storage.audioDir),
   readVramMib: () => readVramUsedMib(),
   engineIdle: async () => !(await acestep()).hasUnfinishedGeneration(),

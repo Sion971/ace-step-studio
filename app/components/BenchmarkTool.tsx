@@ -18,7 +18,7 @@ interface BenchLm { model: string; backend: string }
 interface BenchRun { id: string; startedAt: number; status: 'running' | 'complete' | 'stopped'; model: string; vae: string; lm?: BenchLm | null; total: number; repeats?: number; songs: SongResult[]; summary?: RunSummary; settings: { inferenceSteps: number; guidanceScale: number; shift: number } }
 interface RunListing { id: string; startedAt: number; status: BenchRun['status']; model: string; vae: string; lm?: BenchLm | null; summary?: RunSummary }
 interface Reference { id: string; label: string; finishedAt: number | null; card: { name: string } | null; songs: { id: string; audioSeconds: number; seconds: number; speed: number; firstAudioSeconds?: number | null; stages?: Stages }[]; summary: { meanSeconds: number | null; speed: number | null; peakVramMib: number | null } }
-interface BenchState { running: boolean; current: BenchRun | null; reference: Reference | null; runs: RunListing[]; suite: SuiteSong[] }
+interface BenchState { running: boolean; stopping?: boolean; current: BenchRun | null; reference: Reference | null; runs: RunListing[]; suite: SuiteSong[] }
 
 /** A row to compare with: the time and speed of a song, from the reference or from a past run. */
 interface Compared { seconds: number; speed: number; audioSeconds: number; peakVramMib?: number | null; firstAudioSeconds?: number | null }
@@ -150,6 +150,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
 
   const stop = async () => {
     await fetch('/api/benchmark/stop', { method: 'POST', headers: headersRef.current }).catch(() => {});
+    await refresh();
   };
 
   const importReport = async (file: File) => {
@@ -233,7 +234,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
               <span className="truncate">{s.kind === 'instrumental' ? `${t('benchInstrumental')} · ` : ''}{s.caption}</span>
             </label>
           ))}
-          <div className="flex items-center gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             <label className="flex items-center gap-1.5 text-xs text-zinc-400" title={t('benchPassesHint')}>
               {t('benchPasses')}
               <select
@@ -251,8 +252,10 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
               >
                 <Play size={12} /> {t('benchRun')}
               </button>
+            ) : state?.stopping ? (
+              <span role="status" data-testid="bench-stopping" className="text-xs text-amber-600 dark:text-amber-400">{t('benchStopping')}</span>
             ) : (
-              <button type="button" onClick={stop} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-700 hover:bg-zinc-600 text-white">
+              <button type="button" data-testid="bench-stop" onClick={stop} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-red-600 hover:bg-red-700 text-white">
                 <Square size={12} /> {t('benchStop')}
               </button>
             )}

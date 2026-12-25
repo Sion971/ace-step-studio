@@ -124,6 +124,8 @@ export interface BenchDeps {
   generate: (params: Record<string, unknown>) => Promise<{ jobId: string }>;
   status: (jobId: string) => Promise<{ status: string; error?: string; result?: { audioUrls?: string[]; duration?: number; stages?: BenchStages } }>;
   cleanup: (jobId: string) => void;
+  /** Asks the engine to give this job up; its status turns to failed once the engine has let it go. */
+  interrupt: (jobId: string) => Promise<unknown>;
   removeAudio: (audioUrl: string) => Promise<unknown>;
   readVramMib: () => Promise<number | null>;
   /** True when the engine has no job queued or running (a failed or timed-out job may still be generating). */
@@ -227,7 +229,7 @@ function summarize(songs: SongResult[]): RunSummary {
 
 export class BenchmarkRunner {
   private run: BenchRun | null = null;
-  private stopping = false;
+  private stopAsked = false;
 
   constructor(private readonly deps: BenchDeps) {}
 
@@ -239,8 +241,14 @@ export class BenchmarkRunner {
     return this.run;
   }
 
+  /** True from the moment a stop is asked until the engine has let the song go. */
+  stopping(): boolean {
+    return this.isRunning() && this.stopAsked;
+  }
+
+  /** Cuts the song under way, which is left out; the ones already measured are kept. */
   stop(): void {
-    if (this.isRunning()) this.stopping = true;
+    if (this.isRunning()) this.stopAsked = true;
   }
 
   reference(): BenchReference | null {
@@ -298,7 +306,7 @@ export class BenchmarkRunner {
       settings: opts.settings, total: opts.songs.length, repeats: Math.max(1, Math.round(opts.repeats ?? 1)), songs: [],
     };
     this.run = run;
-    this.stopping = false;
+    this.stopAsked = false;
     const done = this.play(run, opts.songs);
     return { run, done };
   }
@@ -313,25 +321,33 @@ export class BenchmarkRunner {
   }
 
   private async play(run: BenchRun, songs: BenchSong[]): Promise<BenchRun> {
+    let cut = false;
     for (const song of songs) {
-      if (this.stopping) break;
+      if (this.stopAsked) break;
       const passes: BenchPass[] = [];
-      // "Stop after this song": the song under way plays all its passes.
-      for (let i = 0; i < run.repeats; i++) passes.push(await this.playOne(run, song));
+      // A song stopped between two passes keeps those it has finished.
+      while (passes.length < run.repeats && !this.stopAsked) {
+        const pass = await this.playOne(run, song);
+        if (pass) passes.push(pass);
+      }
+      cut = passes.length < run.repeats;
+      if (!passes.length) break;
       run.songs.push(combine({ id: song.id, language: song.language, kind: song.kind }, passes));
       run.summary = summarize(run.songs);
       this.save(run);
     }
-    // Stop asked during the last song: every song was played, the run is complete.
-    run.status = run.songs.length === run.total ? 'complete' : 'stopped';
+    // The last song ended before the engine heard the stop: every song was played, the run is complete.
+    run.status = run.songs.length === run.total && !cut ? 'complete' : 'stopped';
     run.finishedAt = this.deps.now();
     run.summary = summarize(run.songs);
-    this.save(run);
-    this.stopping = false;
+    this.stopAsked = false;
+    if (run.songs.length) this.save(run);
+    else this.run = null; // stopped before the end of the first song: nothing was measured, nothing to list
     return run;
   }
 
-  private async playOne(run: BenchRun, song: BenchSong): Promise<BenchPass> {
+  /** One pass of a song; null when a stop cut it. A song that ends before the engine hears the stop still counts. */
+  private async playOne(run: BenchRun, song: BenchSong): Promise<BenchPass | null> {
     const params = {
       customMode: true,
       style: song.caption,
@@ -362,6 +378,9 @@ export class BenchmarkRunner {
       for (;;) {
         await this.deps.sleep(this.deps.pollMs);
         await sample();
+        // Asked again at each poll: the engine forgets a stop that comes just before it starts the song.
+        const cutting = this.stopAsked;
+        if (cutting) await this.deps.interrupt(jobId).catch(() => {});
         const st = await this.deps.status(jobId);
         if (st.status === 'queued') t0 = this.deps.now();
         if (st.status === 'succeeded') {
@@ -376,6 +395,7 @@ export class BenchmarkRunner {
         }
         if (st.status === 'failed' || st.status === 'cancelled') {
           await this.settle(jobId);
+          if (cutting) return null;
           return { status: 'failed', error: st.error || st.status, ...(peak !== null ? { peakVramMib: peak } : {}) };
         }
         if (this.deps.now() - t0 > this.deps.songTimeoutMs) {
@@ -389,7 +409,7 @@ export class BenchmarkRunner {
   }
 
   /**
-   * A job given up on may still be generating in the engine (it cannot be interrupted): the next song would wait behind it
+   * A job given up on may still be generating in the engine (it stops at its next step at best): the next song would wait behind it
    * and its time would count. Waits until the engine is free (at most one song's timeout), then removes what the job wrote.
    */
   private async settle(jobId: string): Promise<void> {

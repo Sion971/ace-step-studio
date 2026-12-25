@@ -9,7 +9,7 @@ import { zh } from './zh';
 
 // The benchmark of the Tools tab (components/BenchmarkTool.tsx).
 export const BENCH_KEYS = [
-  'benchTitle', 'benchIntro', 'benchCard', 'benchModel', 'benchVae', 'benchSettings', 'benchSongs', 'benchRun', 'benchStop',
+  'benchTitle', 'benchIntro', 'benchCard', 'benchModel', 'benchVae', 'benchSettings', 'benchSongs', 'benchRun', 'benchStop', 'benchStopping',
   'benchProgress', 'benchWaitHint', 'benchReference', 'benchNoReference', 'benchImport', 'benchImportFailed', 'benchCompareWith',
   'benchSong', 'benchLength', 'benchTime', 'benchSpeed', 'benchPeakVram', 'benchGap', 'benchMean', 'benchFailed', 'benchHistory',
   'benchNoRun', 'benchDownload', 'benchFirstAudio', 'benchPasses', 'benchPassesHint', 'benchStages', 'benchStageLm',
