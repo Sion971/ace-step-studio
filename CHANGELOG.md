@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 3.1.0 (24 December 2026)
 
-### Project
+### Added
 - **Sheet music from the piano roll.** The "Sheet music" button writes the notes of a stem, edits included, as a score that can be printed or downloaded as `.abc`. The exact tempo is found in the notes (a song at "85" plays at 84.66, almost a beat off at the end otherwise), the octave ghosts of the transcription are left out, the spelling follows the key, and a bass guitar is written an octave higher under its clef, as on paper. Best with the vocals or the bass: one voice, in 2/4, 3/4 or 4/4. If the bar lines fall in the wrong place, the shift moves them by half a beat; it is kept for the whole song. New package: [abcjs](https://github.com/paulrosen/abcjs) (MIT), loaded when a score opens.
 
 ### Fixed
