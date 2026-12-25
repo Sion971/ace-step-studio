@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.2.0 (25 December 2026)
 
 ### Added
 - **Sheet music in one click.** Tools opens on "Sheet music": choose a song of the library or import an audio file, choose the vocals, the bass or the audio as it is, and the Studio separates it, finds the notes and opens the score. The tempo of an import that has none is measured first. The piano roll stays under the score, to correct the notes. The bass after the vocals of the same song does not separate it again.
