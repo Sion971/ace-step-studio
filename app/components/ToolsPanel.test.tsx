@@ -40,7 +40,8 @@ afterEach(() => {
 describe('a tool stopped after a language change', () => {
   // Break: drop t from handleStop's dependencies in BF16Tool (it keeps the language of the first render).
   it('says it was cancelled in the language chosen since', async () => {
-    await act(async () => { root.render(<I18nProvider><Probe /><ToolsPanel /></I18nProvider>); });
+    await act(async () => { root.render(<I18nProvider><Probe /><ToolsPanel songs={[]} tracks={[]} onImported={() => {}} /></I18nProvider>); });
+    await act(async () => { container.querySelectorAll<HTMLButtonElement>('[data-testid=\"tools-nav\"] button')[1].click(); }); // the BF16 tool
     const select = container.querySelector('select')!;
     await act(async () => {
       select.value = 'turbo';
@@ -64,7 +65,8 @@ describe('the merge tool', () => {
       ], checkpointsDir: '/m' });
       return json({});
     });
-    await act(async () => { root.render(<I18nProvider><ToolsPanel /></I18nProvider>); });
+    await act(async () => { root.render(<I18nProvider><ToolsPanel songs={[]} tracks={[]} onImported={() => {}} /></I18nProvider>); });
+    await act(async () => { container.querySelectorAll<HTMLButtonElement>('[data-testid=\"tools-nav\"] button')[1].click(); }); // the BF16 tool
     const button = (label: string) => [...container.querySelectorAll('button')].find(b => b.textContent?.trim() === label)!;
     await act(async () => { button(en.mergeTitle).click(); });
     const pick = async (el: HTMLSelectElement, value: string) => {
@@ -91,7 +93,8 @@ describe('the progress of a tool', () => {
       if (url.endsWith('/status')) return new Promise<Response>((resolve) => answers.push(resolve));
       return Promise.resolve(json({}));
     });
-    await act(async () => { root.render(<I18nProvider><ToolsPanel /></I18nProvider>); });
+    await act(async () => { root.render(<I18nProvider><ToolsPanel songs={[]} tracks={[]} onImported={() => {}} /></I18nProvider>); });
+    await act(async () => { container.querySelectorAll<HTMLButtonElement>('[data-testid=\"tools-nav\"] button')[1].click(); }); // the BF16 tool
     const select = container.querySelector('select')!;
     await act(async () => { select.value = 'turbo'; select.dispatchEvent(new Event('change', { bubbles: true })); });
     const button = (label: string) => [...container.querySelectorAll('button')].find(b => b.textContent?.trim() === label)!;

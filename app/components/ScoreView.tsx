@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, FileMusic, Loader2, Printer, X } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
 import { fillTemplate } from '../utils/fillTemplate';
-import { abcKey, abcMeter, fitGrid, melodyLine, notesToAbc } from './abcScore';
+import { abcKey, abcMeter, fitGrid, guessKey, melodyLine, notesToAbc } from './abcScore';
 import { KEY_SIGNATURES } from './musicalOptions';
 import type { RollNote } from './pianoRollModel';
 
@@ -60,7 +60,9 @@ export const ScoreView: React.FC<ScoreViewProps> = ({ notes, stemName, song, onC
   const [bpm, setBpm] = useState(songBpm ?? DEFAULT_BPM);
   const songKey = KEYS.find(k => song?.keyScale && abcKey(k) === abcKey(song.keyScale) && abcKey(song.keyScale) !== 'C')
     ?? (/^c\s*maj/i.test(song?.keyScale ?? '') ? 'C major' : null);
-  const [key, setKey] = useState(songKey ?? 'C major');
+  // A key the song does not say is guessed from its notes, under the name the list has for it.
+  const [guessed] = useState(() => (songKey ? null : KEYS.find(k => abcKey(k) === abcKey(guessKey(melodyLine(notes)) ?? undefined)) ?? 'C major'));
+  const [key, setKey] = useState(songKey ?? guessed ?? 'C major');
   const [meter, setMeter] = useState(song?.timeSignature ?? '');
   const [grid, setGrid] = useState<8 | 16>(16);
   const [shift, setShift] = useState(() => storedShift(song));
@@ -113,7 +115,7 @@ export const ScoreView: React.FC<ScoreViewProps> = ({ notes, stemName, song, onC
   const notices = [
     !songBpm && bpm === DEFAULT_BPM && t('scoreBpmUnknown'),
     line.length > 0 && (songBpm || bpm !== DEFAULT_BPM) && !fitted.sure && line.length >= 24 && t('scoreUnsteady'),
-    !songKey && key === 'C major' && t('scoreKeyUnknown'),
+    guessed !== null && key === guessed && t('scoreKeyUnknown'),
     abcMeter(meter).fallback && t('scoreMeterFallback'),
   ].filter(Boolean) as string[];
 

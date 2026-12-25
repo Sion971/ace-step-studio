@@ -73,6 +73,9 @@ export function displayedStrings(source: string, fileName = 'fixture.tsx'): Disp
     } else if (ts.isPropertyAssignment(node)) {
       const key = ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : '';
       if (PROP_KEYS.has(key) || TEXT_NAMES.test(key)) strings(node.initializer).forEach((s) => push(node, s));
+    } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && /LABELS$/.test(node.name.text) && node.initializer) {
+      const table = ts.isAsExpression(node.initializer) ? node.initializer.expression : node.initializer;
+      if (ts.isObjectLiteralExpression(table)) table.properties.forEach((p) => { if (ts.isPropertyAssignment(p)) strings(p.initializer).forEach((s) => push(p, s)); });
     } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && TEXT_NAMES.test(node.name.text)) {
       strings(node.initializer).forEach((s) => push(node, s));
     }

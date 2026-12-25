@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Sheet music in one click.** Tools opens on "Sheet music": choose a song of the library or import an audio file, choose the vocals, the bass or the audio as it is, and the Studio separates it, finds the notes and opens the score. The tempo of an import that has none is measured first. The piano roll stays under the score, to correct the notes. The bass after the vocals of the same song does not separate it again.
+- A song that does not say its key gets one guessed from its notes, instead of C major.
+
+### Fixed
+- The names of the stems (Vocals, Bass, Drums...) were in French in every language.
+- An audio without any note gave an unreadable error in the piano roll: it now says that none was heard.
+- On a phone, the list of tools is a row above the tool instead of a column that took half the screen.
+
 ## 3.1.0 (24 December 2026)
 
 ### Added

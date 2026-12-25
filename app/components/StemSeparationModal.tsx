@@ -20,6 +20,7 @@ const MidiPianoRoll = lazy(retryOnce(() => import('./MidiPianoRoll').then(m => (
 import { openInStudio } from './openInStudio';
 import { SING_MELODY_EVENT } from './singMelody';
 import type { ScoreSong } from './ScoreView';
+import { separateStems, stemLabel, type SeparateResponse } from '../services/separateStems';
 
 interface StemSeparationModalProps {
   audioUrl: string;
@@ -27,23 +28,6 @@ interface StemSeparationModalProps {
   song?: ScoreSong;
   onClose: () => void;
 }
-
-interface SeparateResponse {
-  success: boolean;
-  model?: string;
-  elapsedSeconds?: number;
-  stems?: Record<string, string>;
-  error?: string;
-}
-
-const STEM_LABELS: Record<string, string> = {
-  drums: 'Batterie',
-  bass: 'Basse',
-  other: 'Autres',
-  vocals: 'Voix',
-  guitar: 'Guitare',
-  piano: 'Piano',
-};
 
 export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
   audioUrl,
@@ -83,26 +67,7 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
     setResult(null);
 
     try {
-      // L'audio vient d'une URL deja accessible (meme origine ou absolue),
-      // pas d'un fichier local — on le recupere nous-memes pour le
-      // reemballer en multipart/form-data, format attendu par la route.
-      const audioBlob = await fetch(audioUrl).then((r) => r.blob());
-      const formData = new FormData();
-      formData.append('audio', audioBlob, 'input.audio');
-      formData.append('stems', String(stemCount));
-
-      const response = await fetch('/api/demucs/separate', {
-        method: 'POST',
-        body: formData,
-      });
-      const data: SeparateResponse = await response.json();
-
-      if (!response.ok || !data.success) {
-        setError(data.error || t('stemsSeparationFailed'));
-        return;
-      }
-
-      setResult(data);
+      setResult(await separateStems(audioUrl, stemCount, t('stemsSeparationFailed')));
     } catch (err) {
       setError(err instanceof Error ? err.message : t('networkError'));
     } finally {
@@ -202,8 +167,8 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
     // Sent to the Studio tab (the integrated editor), one track per stem, named after the song.
     openInStudio(Object.entries(result.stems).map(([name, url]) => ({
       url,
-      name: `${song?.title || 'Stems'} - ${STEM_LABELS[name] || name}`,
-      track: STEM_LABELS[name] || name,
+      name: `${song?.title || 'Stems'} - ${stemLabel(name, t)}`,
+      track: stemLabel(name, t),
     })));
   };
 
@@ -359,7 +324,7 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
                       {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
                     </button>
                     <span className="flex-1 text-sm font-medium text-zinc-800 dark:text-zinc-200 capitalize">
-                      {STEM_LABELS[stemName] || stemName}
+                      {stemLabel(stemName, t)}
                     </span>
                     <button
                       onClick={() => setMidiStemName(stemName)}
@@ -393,7 +358,7 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
       <Suspense fallback={null}>
         <MidiPianoRoll
           audioUrl={result.stems[midiStemName]}
-          stemName={STEM_LABELS[midiStemName] || midiStemName}
+          stemName={stemLabel(midiStemName, t)}
           song={song}
           onClose={() => setMidiStemName(null)}
         />

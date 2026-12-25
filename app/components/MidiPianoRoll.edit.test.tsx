@@ -154,6 +154,25 @@ describe('editing in the piano roll', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('opens on the score at once when asked, over the roll', async () => {
+    act(() => root.unmount());
+    root = createRoot(container);
+    await act(async () => { root.render(<I18nProvider><MidiPianoRoll audioUrl="/b.flac" stemName="vocals" openScore onClose={onClose} /></I18nProvider>); });
+    await act(async () => { await new Promise(r => setTimeout(r, 5)); });
+    expect(text()).toContain('the score');
+    expect(scoreProps.last!.notes).toHaveLength(3);
+  });
+
+  it('says that no note was heard, instead of a parsing error', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ warning: 'none', noteCount: 0 }), { headers: { 'Content-Type': 'application/json' } })));
+    act(() => root.unmount());
+    root = createRoot(container);
+    await act(async () => { root.render(<I18nProvider><MidiPianoRoll audioUrl="/c.flac" stemName="drums" openScore onClose={onClose} /></I18nProvider>); });
+    await act(async () => { await new Promise(r => setTimeout(r, 5)); });
+    expect(text()).toContain(en.midiNoNotes);
+    expect(text()).not.toContain('the score');
+  });
+
   it('with every note gone, Sing says there is no melody', async () => {
     for (const [m, time, d] of [[60, 0, 0.5], [62, 1, 0.03], [64, 2, 0.5]] as const) {
       const c = centreOf(m, time, d);

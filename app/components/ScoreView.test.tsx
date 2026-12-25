@@ -87,8 +87,10 @@ describe('the score window', () => {
 
   it('says what it does not know, and that 6/8 is shown in 4/4', async () => {
     await open({ song: { id: 's3', title: 'X', bpm: 0, keyScale: '', timeSignature: '6' } });
+    // Its key is guessed: the notes are E, F and F sharp.
     for (const text of [en.scoreBpmUnknown, en.scoreKeyUnknown, en.scoreMeterFallback]) expect(container.textContent).toContain(text);
-    expect(abc()).toContain('Q:1/4=120\nK:C');
+    expect(abc()).toContain('Q:1/4=120\nK:');
+    expect((field(en.scoreKey) as HTMLSelectElement).value).not.toBe('');
     await set(en.scoreMeter, '3');
     expect(container.textContent).not.toContain(en.scoreMeterFallback);
   });

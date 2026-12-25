@@ -31,6 +31,29 @@ export function abcKey(keyScale?: string): string {
   return name in (minor ? MINOR : MAJOR) ? name + (minor ? 'm' : '') : 'C';
 }
 
+// How much each degree of the scale is heard in a piece in that key (Krumhansl and Kessler, 1982).
+const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+const KEY_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+/** The key the notes fit best ('E major'), for a song that does not say it. A guess: a key and its relative are close. */
+export function guessKey(notes: RollNote[]): string | null {
+  const heard = new Array<number>(12).fill(0);
+  for (const n of notes) heard[((n.midi % 12) + 12) % 12] += n.duration;
+  if (!heard.some(Boolean)) return null;
+  const centred = (v: number[]) => { const mean = v.reduce((a, b) => a + b, 0) / 12; return v.map(x => x - mean); };
+  const h = centred(heard);
+  let best = { fit: -Infinity, name: '' };
+  for (const [mode, profile] of [['major', centred(MAJOR_PROFILE)], ['minor', centred(MINOR_PROFILE)]] as const) {
+    const size = Math.hypot(...profile);
+    for (let tonic = 0; tonic < 12; tonic++) {
+      const fit = h.reduce((sum, x, pc) => sum + x * profile[(pc - tonic + 12) % 12], 0) / size;
+      if (fit > best.fit) best = { fit, name: `${KEY_NAMES[tonic]} ${mode}` };
+    }
+  }
+  return best.name;
+}
+
 /** '3' (as the Studio stores it) or '3/4'. What cannot be written yet (6/8...) falls back on 4/4, and says so. */
 export function abcMeter(timeSignature?: string): { num: 2 | 3 | 4; fallback: boolean } {
   const found = /^\s*(\d+)(?:\/(\d+))?\s*$/.exec(timeSignature ?? '');

@@ -43,6 +43,8 @@ interface MidiPianoRollProps {
   stemName: string;
   /** The song the stem comes from: its title, tempo, key and meter are those of the score. */
   song?: ScoreSong;
+  /** Opens the score as soon as the notes are there (the Tools page's "Sheet music"). */
+  openScore?: boolean;
   onClose: () => void;
 }
 
@@ -64,6 +66,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   audioUrl,
   stemName,
   song,
+  openScore = false,
   onClose,
 }) => {
   const { t } = useI18n();
@@ -101,6 +104,8 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   // The conversion runs once per audio; its error message reads the current t (the language may change meanwhile).
   const tRef = useRef(t);
   tRef.current = t;
+  const openScoreRef = useRef(openScore);
+  openScoreRef.current = openScore;
   useEffect(() => {
     let cancelled = false;
 
@@ -115,6 +120,9 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
           const data = await response.json().catch(() => ({}));
           throw new Error(data.error || fillTemplate(tRef.current('midiFailed'), { status: response.status }));
         }
+
+        // No note heard: the server says so in JSON, there is no MIDI file.
+        if (response.headers.get('Content-Type')?.includes('application/json')) throw new Error(tRef.current('midiNoNotes'));
 
         const blob = await response.blob();
         if (cancelled) return;
@@ -133,6 +141,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
         setStartTime(0);
         setPxPerSec(null);
         setMidi(parsed);
+        if (openScoreRef.current && loaded.length > 0) setShowScore(true);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : tRef.current('midiConversionError'));
       } finally {

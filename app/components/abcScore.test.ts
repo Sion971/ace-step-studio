@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { abcKey, abcMeter, fitGrid, melodyLine, notesToAbc, quantise, spell, splitDuration, type ScoreOptions } from './abcScore';
+import { abcKey, abcMeter, fitGrid, guessKey, melodyLine, notesToAbc, quantise, spell, splitDuration, type ScoreOptions } from './abcScore';
 import { KEY_SIGNATURES, TIME_SIGNATURES } from './musicalOptions';
 import type { RollNote } from './pianoRollModel';
 
@@ -133,6 +133,16 @@ describe('the tempo and the beat, found in the notes', () => {
     expect(fitGrid(notes, 90)).toMatchObject({ bpm: 90, sure: false });
     expect(fitGrid([], 90)).toEqual({ bpm: 90, offset: 0, sure: false });
   });
+});
+
+describe('the key, guessed from the notes', () => {
+  const scale = (tonic: number, steps: number[]) => tune(...steps.map(s => [tonic + s, 4] as [number, number]));
+  it('finds a major and a minor key', () => {
+    expect(guessKey(scale(64, [0, 4, 7, 5, 4, 2, 0, 11, 9, 7, 4, 2, 0]))).toBe('E major');
+    expect(guessKey(scale(57, [0, 3, 7, 5, 3, 2, 0, 11, 0, 7, 8, 7, 0]))).toBe('A minor');
+    expect(guessKey(scale(58, [0, 4, 7, 5, 4, 2, 0, 11, 9, 7, 4, 2, 0]))).toBe('Bb major');
+  });
+  it('has none for no notes', () => { expect(guessKey([])).toBeNull(); });
 });
 
 describe('one voice', () => {

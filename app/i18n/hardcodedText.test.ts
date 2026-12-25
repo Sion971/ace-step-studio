@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { en } from './en';
 import { APP_DIR, displayedStrings, sourceFiles } from './displayedStrings.testutil';
 
 // Fails when a component shows a text that does not go through t() or tf(), whatever its language: such a text stays the same in
@@ -27,14 +28,14 @@ const NAMES = new Set(`
   major 青龙圣者
 `.trim().split(/\s+/));
 
-/** Not shown: the states of a key test, a translation key kept in a table, the reason of an API error, the page's description for
+/** Not shown: the states of a key test, the reason of an API error, the page's description for
  *  search engines. */
-const INTERNAL = new Set(['testing', 'ok', 'fail', 'idle', 'analysisStyle', 'Request failed',
+const INTERNAL = new Set(['testing', 'ok', 'fail', 'idle', 'Request failed',
   'Create original music with AI locally. Generate songs in any style with custom lyrics and professional quality using ACE-Step.']);
 
 /** The words of a text that no language file translates. */
 export function untranslatedWords(text: string): string[] {
-  if (INTERNAL.has(text)) return [];
+  if (INTERNAL.has(text) || text in en) return []; // a key kept in a table, given to t() further on
   return text.replace(/\$\{…\}|&\w+;/g, ' ').split(/\s+/)
     .filter((token) => !/[/_@]|^\.|^sk-|^text-\w+-\d+$|^my-[a-z-]+$/.test(token)) // paths, file names, example names, the shape of an API key, CSS classes
     .map((token) => token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
@@ -50,6 +51,10 @@ describe('text written directly in the interface', () => {
 
   it('sees a text kept in a variable whose name says so', () => {
     expect(displayedStrings("const progressText = done ? 'All saved' : t('x');").map((f) => f.text)).toEqual(['All saved']);
+  });
+
+  it('sees the values of a table of labels', () => {
+    expect(displayedStrings("const STEM_LABELS = { drums: 'Batterie', bass: 'Basse' };").map((f) => f.text)).toEqual(['Batterie', 'Basse']);
   });
 
   it('lets names, units and paths through', () => {

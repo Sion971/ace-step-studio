@@ -482,7 +482,7 @@ function AppContent() {
         return <TrainingPanel />;
 
       case 'tools':
-        return <ToolsPanel />;
+        return <ToolsPanel songs={user ? songs.filter(s => s.userId === user.id) : []} tracks={referenceTracks} onImported={loadReferenceTracks} />;
 
       case 'news':
         return <NewsPage />;

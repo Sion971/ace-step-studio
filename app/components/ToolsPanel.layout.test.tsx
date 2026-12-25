@@ -19,13 +19,14 @@ describe('the Tools tab', () => {
   });
   afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 
-  it('lists its four tools in a column, the benchmark last, and opens it', async () => {
-    await act(async () => { root.render(<I18nProvider><ToolsPanel /></I18nProvider>); });
+  it('lists its tools in a column, the sheet music first and the benchmark last, and opens it', async () => {
+    await act(async () => { root.render(<I18nProvider><ToolsPanel songs={[]} tracks={[]} onImported={() => {}} /></I18nProvider>); });
     const nav = container.querySelector('nav[data-testid="tools-nav"]')!;
     expect(nav.className).toContain('flex-col');
     const buttons = [...nav.querySelectorAll('button')];
-    expect(buttons).toHaveLength(4);
-    await act(async () => { buttons[3].click(); });
+    expect(buttons).toHaveLength(5);
+    expect(container.querySelector('[data-testid="score-tool"]')).not.toBeNull();
+    await act(async () => { buttons[4].click(); });
     expect(container.querySelector('[data-testid="benchmark-tool"]')).not.toBeNull();
   });
 });
