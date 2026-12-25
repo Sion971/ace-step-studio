@@ -626,7 +626,7 @@ uv pip install "transformers>=5.24.1,<5.25" "huggingface-hub>=1.33,<2.0" "diffus
 REM torchao ^(compression int8 du modele^) : pas pour AMD sous Windows. Il importe torch.distributed, absent des paquets
 REM PyTorch d'AMD pour Windows ^(ACE-Step-1.5\requirements-rocm.txt le laisse de cote pour cette raison^). run.bat demande
 REM alors au moteur de ne pas compresser le modele ^(ACESTEP_QUANTIZATION=none^).
-if not "%CUDA_VERSION%"=="rocm" uv pip install "torchao>=0.17.0,<0.18.0"
+if not "%CUDA_VERSION%"=="rocm" uv pip install "torchao>=0.18.0,<0.19.0"
 
 REM Installer ace-step en dernier ^(toutes ses dependances sont deja satisfaites^).
 uv pip install -e ACE-Step-1.5/ --no-deps

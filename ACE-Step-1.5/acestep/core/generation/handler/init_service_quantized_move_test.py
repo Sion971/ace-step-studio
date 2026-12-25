@@ -20,8 +20,9 @@ import torch
 _PKG = "acestep.core.generation.handler"
 _BASIC = importlib.import_module(f"{_PKG}.init_service_memory_basic")
 
+# Any torchao: asking for LinearActivationQuantizedTensor, removed by 0.18, skipped these tests there without a word.
 try:
-    from torchao.quantization.linear_activation_quantized_tensor import LinearActivationQuantizedTensor  # noqa: F401
+    from torchao.quantization import quantize_ as _quantize  # noqa: F401
 
     _HAS_TORCHAO = True
 except Exception:  # pragma: no cover - depends on the environment
@@ -97,15 +98,7 @@ class QuantizedTensorRecognitionTests(unittest.TestCase):
         self.assertFalse(host._is_quantized_tensor(_FakeWrapper()))
 
 
-try:
-    from torchao.quantization import quantize_ as _quantize  # noqa: F401
-
-    _HAS_ANY_TORCHAO = True
-except Exception:  # pragma: no cover - depends on the environment
-    _HAS_ANY_TORCHAO = False
-
-
-@unittest.skipUnless(_HAS_ANY_TORCHAO, "torchao is not installed")
+@unittest.skipUnless(_HAS_TORCHAO, "torchao is not installed")
 class CurrentTorchaoRecognitionTests(unittest.TestCase):
     """Whatever the torchao version, its quantized weights must be recognised.
 

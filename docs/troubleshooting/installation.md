@@ -168,10 +168,13 @@ la roue cu130 convient à une carte Ampere ou Ada.
 
 **Avertissement inédit en 2.14 — `register_constant()`.** Au lancement, torchao 0.17
 affiche que `register_constant()` sur les enums est « déprécié et sera une erreur dans
-une future version ». Sans effet aujourd'hui. Le plafond `torchao<0.18.0` n'est **pas** à
-lever pour le faire disparaître : torchao 0.18 supprime `AffineQuantizedTensor` et les
-layouts v1, que le code d'ACE-Step nomme (message `model.to() raised NotImplementedError
-(AffineQuantizedTensor…)`). Garder aussi `torch==2.14.1` exact.
+une future version ». Sans effet aujourd'hui. Garder `torch==2.14.1` exact.
+
+**torchao 0.18.** Il supprime `AffineQuantizedTensor` et les layouts v1 : le moteur ne reconnaissait
+pas son `Int8Tensor`, et chaque génération du mode normal échouait (`Int8Tensor dispatch:
+... aten.to.dtype`). Depuis la 3.0.0, il reconnaît les deux formats, et l'installateur prend la
+série 0.18. Une installation existante garde sa version 0.17, qui fonctionne toujours. Pour revenir
+à la 0.17 : `uv pip install --python .venv/bin/python "torchao==0.17.0"`.
 
 **NPP (étape 5b).** Sautée sur la pile 13.0 : `nvidia-npp-cu12` n'y est pas installé. Vérifié
 paquet désinstallé : `torchaudio.load()` d'un MP3 stéréo 48 kHz, puis `torchaudio.save()` en

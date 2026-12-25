@@ -420,7 +420,7 @@ echo "[5/12] PyTorch $PYTORCH_VERSION ($CUDA_NAME)..."
 # (torch2.10) n'existe pas dans la release v0.9.4 (404), d'ou une
 # compilation longue a chaque installation. La combinaison
 # huggingface-hub 1.x (voir plus bas) +
-# torchao dans la serie 0.17.x + diffusers 0.43.0 fonctionne
+# torchao dans la serie 0.18.x + diffusers 0.43.0 fonctionne
 # desormais correctement, quantification comprise — confirme en
 # pratique sur 8 Go de VRAM, generation complete reussie sans erreur.
 # Aucune restriction de VRAM minimale n'est necessaire avec ces
@@ -676,7 +676,7 @@ fi
 # 1 positional argument...). Voir TROUBLESHOOTING.md, section 65.
 uv pip install "transformers>=5.24.1,<5.25" "huggingface-hub>=1.33,<2.0" "diffusers==0.43.0" python-multipart matplotlib \
     scipy soundfile loguru einops accelerate fastapi "opentelemetry-api<1.46" diskcache "uvicorn[standard]" \
-    numba vector-quantize-pytorch "torchao>=0.17.0,<0.18.0" toml "peft>=0.18.0,<1.0" modelscope \
+    numba vector-quantize-pytorch "torchao>=0.18.0,<0.19.0" toml "peft>=0.18.0,<1.0" modelscope \
     tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors \
     xxhash "pytorch-wavelets>=1.3.0" "pywavelets>=1.9.0" "bitsandbytes>=0.50.0"
 

@@ -71,7 +71,11 @@ class ConstraintsFileTests(unittest.TestCase):
         self.assertTrue(pins["transformers"].startswith("5.24."))
         self.assertTrue(pins["huggingface-hub"].startswith("1."))
         self.assertTrue(pins["peft"].startswith("0."))
-        self.assertTrue(pins["torchao"].startswith("0.17."))
+        self.assertTrue(pins["torchao"].startswith("0.18."))
+        # The three places that install it ask for the same series: without its upper bound, 0.18 came by itself in
+        # September and broke every generation of the normal mode.
+        for name in ("install.sh", "install.bat", ".github/workflows/ci.yml"):
+            self.assertIn('"torchao>=0.18.0,<0.19.0"', (ROOT / name).read_text(encoding="utf-8"), name)
         self.assertNotIn("gradio", pins)  # page-requirements.txt
         self.assertEqual(pins["diffusers"], "0.43.0")
         major, minor = (int(x) for x in pins["opentelemetry-api"].split(".")[:2])
