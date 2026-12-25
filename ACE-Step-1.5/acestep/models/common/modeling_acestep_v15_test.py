@@ -5,6 +5,7 @@ one copy had to be made in five others, and the copies had started to drift.
 """
 import importlib
 import unittest
+import weakref
 from pathlib import Path
 
 import torch
@@ -49,6 +50,35 @@ class SharedCodeTests(unittest.TestCase):
             with self.subTest(variant=variant):
                 for method in ("generate_audio", "get_x0_from_noise", "flowedit_generate_audio"):
                     self.assertIs(getattr(cls, method), getattr(owner, method), method)
+
+
+class PlanSwitchMemoryTests(unittest.TestCase):
+    """The song follows the language model's plan for the first steps, then goes on without it."""
+
+    def test_the_attention_cache_of_the_plan_is_released_before_the_next_step(self):
+        # It holds the keys and values of the whole prompt for every layer. The previous step's outputs still held it while
+        # the new one was filled: a 300 s song failed for 4 MB on an 8 GB card at step 8 of 20 (normal mode, XL SFT+Turbo).
+        for variant in ("base", "xl_base", "turbo", "xl_turbo"):
+            with self.subTest(variant=variant):
+                model = _build(variant)
+                inputs = _inputs(model.config)
+                caches, alive = [], []
+
+                def before(_module, _args, kwargs):
+                    cache = kwargs["past_key_values"]
+                    if not caches or caches[-1]() is not cache:
+                        caches.append(weakref.ref(cache))
+                    alive.append(sum(ref() is not None for ref in caches))
+
+                model.decoder.register_forward_pre_hook(before, with_kwargs=True)
+                steps = dict(fix_nfe=8, shift=3.0) if "turbo" in variant else dict(infer_steps=5, shift=1.0, diffusion_guidance_scale=3.0)
+                with torch.no_grad():
+                    model.generate_audio(
+                        **inputs, seed=7, dcw_enabled=False, audio_cover_strength=0.4,
+                        non_cover_text_hidden_states=inputs["text_hidden_states"] * 0.5,
+                        non_cover_text_attention_mask=inputs["text_attention_mask"], **steps)
+                self.assertEqual(len(caches), 2, "the switch did not happen")
+                self.assertEqual(max(alive), 1, "two caches at once")
 
 
 class XlDifferencesTests(unittest.TestCase):

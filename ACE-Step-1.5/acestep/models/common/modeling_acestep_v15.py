@@ -2131,6 +2131,8 @@ class AceStepConditionGenerationModel(AceStepPreTrainedModel):
                     encoder_hidden_states = encoder_hidden_states_non_cover
                     encoder_attention_mask = encoder_attention_mask_non_cover
                     context_latents = context_latents_non_cover
+                    # The last step's outputs hold the old cache (the whole prompt, for every layer): free it before filling another.
+                    decoder_outputs = None
                     past_key_values = EncoderDecoderCache(DynamicCache(), DynamicCache())
 
                 x = torch.cat([xt, xt], dim=0) if do_cfg_guidance else xt
@@ -2633,6 +2635,8 @@ class AceStepTurboGenerationModel(AceStepConditionGenerationModel):
                 encoder_hidden_states = encoder_hidden_states_non_cover
                 encoder_attention_mask = encoder_attention_mask_non_cover
                 context_latents = context_latents_non_cover
+                # The last step's outputs hold the old cache (the whole prompt, for every layer): free it before filling another.
+                decoder_outputs = None
                 past_key_values = EncoderDecoderCache(DynamicCache(), DynamicCache())
             
             with torch.no_grad():        
