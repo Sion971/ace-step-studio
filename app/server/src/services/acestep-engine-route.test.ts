@@ -83,6 +83,21 @@ describe('a generation through the engine route', () => {
     expect(status.result!.duration).toBe(42);
   });
 
+  it("leaves nothing in the engine's own folder once the song is copied", async () => {
+    const batch = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../../ACE-Step-1.5/gradio_outputs', `batch_${Date.now()}`);
+    mkdirSync(batch, { recursive: true });
+    cleanup.push(batch);
+    writeFileSync(path.join(batch, 'a.flac'), 'song bytes');
+    writeFileSync(path.join(batch, 'a.json'), '{}');
+    reply = { audio_paths: [path.join(batch, 'a.flac')], files: [], generation_info: '', status: 'Generation Complete', seed: '1', lrcs: [], scores: [] };
+    const { jobId } = await generateMusicViaAPI({ taskType: 'text2music', style: 'pop', lyrics: '', duration: 30, audioFormat: 'flac' } as any);
+    const status = await finished(jobId);
+    const copied = path.join(AUDIO_DIR, path.basename(status.result!.audioUrls[0]));
+    cleanup.push(copied);
+    expect(readFileSync(copied, 'utf8')).toBe('song bytes');
+    expect(existsSync(batch)).toBe(false);
+  });
+
   it('fails with the engine\'s words', async () => {
     reply = new Error('The engine refused the generation: missing: shift');
     const { jobId } = await generateMusicViaAPI({ taskType: 'text2music', style: 'pop', lyrics: '', duration: 30 } as any);

@@ -5,6 +5,7 @@
 ### Changed
 - **The benchmark stops at once.** "Stop" replaces "Stop after this song": it cuts the song under way and keeps the ones already measured. The page says that the run is stopping until the engine has let the song go.
 - **MP3 songs are saved about twice as fast** (11 s before for a song of nearly 5 minutes). ffmpeg encodes them again, with the same encoder and the same sound. If it is missing or blocked by Windows, the previous way takes over.
+- **The engine's folder no longer fills up.** `ACE-Step-1.5/gradio_outputs` kept the original of every song, rejected variations and benchmarks included, on top of the library's copy: 41 GB on one install. Each original is now deleted once the Studio has copied the song. What the folder already holds is left alone: the library does not use it, so it can be deleted by hand. Songs made in the engine's own page are not touched.
 
 ## 3.2.1 (25 December 2026)
 

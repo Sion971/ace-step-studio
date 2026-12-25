@@ -5,7 +5,7 @@
 // URL, so reading one here gives nothing more than the URL already does.
 
 import path from 'node:path';
-import { unlink } from 'node:fs/promises';
+import { rmdir, stat, unlink } from 'node:fs/promises';
 
 export function localAudioFile(audioUrl: unknown, audioDir: string): string | null {
   if (typeof audioUrl !== 'string' || !audioUrl) return null;
@@ -71,4 +71,32 @@ export async function removeEngineCopy(audioUrl: string, audioDir: string): Prom
   } catch {
     return false;
   }
+}
+
+/**
+ * Deletes what the engine wrote for a song (its audio and the .json of its settings, in `outputsDir`/batch_<time>/) once the
+ * Studio has its own copy, then the batch folder when it is empty. Nothing in the Studio reads them again, and nothing ever
+ * emptied the folder (41 GB on one install). Only a file directly in such a folder, whose copy has the same size, is removed.
+ * True if it was.
+ */
+export async function removeEngineOutput(enginePath: string, copy: string, outputsDir: string): Promise<boolean> {
+  const file = path.resolve(enginePath);
+  const batch = path.dirname(file);
+  const name = path.basename(file).match(/^(.+?)(?:_fallback_[0-9a-f]{8})?\.(?:flac|mp3|wav|ogg|opus|m4a|aac)$/i);
+  if (!name || !/^batch_\d+$/.test(path.basename(batch)) || !samePath(path.dirname(batch), outputsDir)) return false;
+  try {
+    if ((await stat(file)).size !== (await stat(copy)).size) return false;
+    await unlink(file);
+  } catch {
+    return false;
+  }
+  await unlink(path.join(batch, `${name[1]}.json`)).catch(() => {});
+  await rmdir(batch).catch(() => {}); // refused while other songs of the batch are still there
+  return true;
+}
+
+/** Windows gives the same folder with another case ("c:\\" and "C:\\"). */
+function samePath(a: string, b: string): boolean {
+  const [x, y] = [path.resolve(a), path.resolve(b)];
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
 }

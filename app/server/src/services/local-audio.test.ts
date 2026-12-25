@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import path from 'node:path';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { localAudioFile, isInsideAny, studioAudioPath, removeEngineCopy } from './local-audio.js';
+import { localAudioFile, isInsideAny, studioAudioPath, removeEngineCopy, removeEngineOutput } from './local-audio.js';
 
 const DIR = path.resolve('/srv/studio/public/audio');
 
@@ -71,5 +71,63 @@ describe('removeEngineCopy', () => {
     expect(existsSync(path.join(dir, 'u1', 'job_1_0.flac'))).toBe(true);
     expect(existsSync(path.join(dir, 'song.flac'))).toBe(true);
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('removeEngineOutput', () => {
+  const setup = () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'engine-output-'));
+    const outputs = path.join(root, 'gradio_outputs');
+    const batch = path.join(outputs, 'batch_1798237033');
+    mkdirSync(batch, { recursive: true });
+    const copy = path.join(root, 'job_1_a_0.flac');
+    for (const f of [path.join(batch, 'a.flac'), copy]) writeFileSync(f, 'song');
+    writeFileSync(path.join(batch, 'a.json'), '{}');
+    return { root, outputs, batch, copy, done: () => rmSync(root, { recursive: true, force: true }) };
+  };
+
+  it("deletes the engine's original, its settings and the folder once the last song has left", async () => {
+    const s = setup();
+    writeFileSync(path.join(s.batch, 'b.flac'), 'song');
+    writeFileSync(path.join(s.batch, 'b.json'), '{}');
+    expect(await removeEngineOutput(path.join(s.batch, 'a.flac'), s.copy, s.outputs)).toBe(true);
+    expect(readdirSync(s.batch)).toEqual(['b.flac', 'b.json']);
+    expect(await removeEngineOutput(path.join(s.batch, 'b.flac'), s.copy, s.outputs)).toBe(true);
+    expect(existsSync(s.batch)).toBe(false);
+    expect(existsSync(s.outputs)).toBe(true);
+    s.done();
+  });
+
+  it('finds the settings of a song saved as a WAV under another name', async () => {
+    const s = setup();
+    writeFileSync(path.join(s.batch, 'a_fallback_0a1b2c3d.wav'), 'song');
+    rmSync(path.join(s.batch, 'a.flac'));
+    expect(await removeEngineOutput(path.join(s.batch, 'a_fallback_0a1b2c3d.wav'), s.copy, s.outputs)).toBe(true);
+    expect(existsSync(s.batch)).toBe(false);
+    s.done();
+  });
+
+  it('keeps the original while the copy is missing or incomplete', async () => {
+    const s = setup();
+    const original = path.join(s.batch, 'a.flac');
+    expect(await removeEngineOutput(original, path.join(s.root, 'none.flac'), s.outputs)).toBe(false);
+    writeFileSync(s.copy, 'so');
+    expect(await removeEngineOutput(original, s.copy, s.outputs)).toBe(false);
+    expect(readdirSync(s.batch)).toEqual(['a.flac', 'a.json']);
+    s.done();
+  });
+
+  it('touches nothing out of the batch folders of the engine', async () => {
+    const s = setup();
+    mkdirSync(path.join(s.outputs, 'mine'));
+    const others = [path.join(s.outputs, 'x.flac'), path.join(s.outputs, 'mine', 'x.flac'), path.join(s.root, 'x.flac')];
+    for (const f of others) {
+      writeFileSync(f, 'song');
+      expect(await removeEngineOutput(f, s.copy, s.outputs), f).toBe(false);
+      expect(existsSync(f), f).toBe(true);
+    }
+    expect(await removeEngineOutput(path.join(s.batch, '..', '..', 'x.flac'), s.copy, s.outputs)).toBe(false);
+    expect(await removeEngineOutput(path.join(s.batch, 'a.json'), s.copy, s.outputs)).toBe(false);
+    s.done();
   });
 });

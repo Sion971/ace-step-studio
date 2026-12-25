@@ -3,7 +3,7 @@ import { parseSeeds } from './seed-info.js';
 import { existsSync } from 'fs';
 import path from 'path';
 import os from 'os';
-import { localAudioFile, isInsideAny, studioAudioPath } from './local-audio.js';
+import { localAudioFile, isInsideAny, removeEngineOutput, studioAudioPath } from './local-audio.js';
 
 import { fileURLToPath } from 'url';
 import { config } from '../config/index.js';
@@ -36,8 +36,8 @@ function resolveAceStepPath(): string {
   if (envPath) {
     return path.isAbsolute(envPath) ? envPath : path.resolve(process.cwd(), envPath);
   }
-  // Default: sibling directory (server/src/services -> ../../../ACE-Step-1.5 = app/ACE-Step-1.5)
-  return path.resolve(__dirname, '../../../ACE-Step-1.5');
+  // Default: next to app/, at the root of the Studio, as in config/index.ts (run.sh and run.bat always give ACESTEP_PATH).
+  return path.resolve(__dirname, '../../../../ACE-Step-1.5');
 }
 
 // Resolve Python path cross-platform (supports venv and portable installations)
@@ -656,6 +656,7 @@ async function processGenerationViaEngine(
     }
 
     audioUrls.push(`/audio/${filename}`);
+    await removeEngineOutput(enginePath, destPath, path.join(ACESTEP_DIR, 'gradio_outputs'));
   }
 
   let stemCount: number | undefined;
