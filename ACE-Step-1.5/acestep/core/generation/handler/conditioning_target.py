@@ -1,6 +1,6 @@
 """Target-latent preparation helpers for handler batch conditioning."""
 
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import torch
 from loguru import logger
@@ -37,8 +37,12 @@ class ConditioningTargetMixin:
         batch_size: int,
         target_wavs: torch.Tensor,
         audio_code_hints: List[Optional[str]],
+        decoded_codes: Optional[Dict[str, torch.Tensor]] = None,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, int, torch.Tensor]:
-        """Encode target audio/codes to latents and pad batch tensors."""
+        """Encode target audio/codes to latents and pad batch tensors.
+
+        The latents of the audio codes are also left in ``decoded_codes``, by code string, for the LM hints.
+        """
         self._ensure_silence_latent_on_device()
 
         with torch.inference_mode():
@@ -58,6 +62,8 @@ class ConditioningTargetMixin:
                         logger.info(f"[generate_music] Decoding audio codes for item {i}...")
                         decoded_latents = self._decode_audio_codes_to_latents(code_hint)
                         if decoded_latents is not None:
+                            if decoded_codes is not None:
+                                decoded_codes[code_hint] = decoded_latents
                             decoded_latents = decoded_latents.squeeze(0)
                             target_latents_list.append(decoded_latents)
                             latent_lengths.append(decoded_latents.shape[0])

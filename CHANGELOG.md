@@ -5,6 +5,7 @@
 ### Changed
 - **torchao 0.18 for new installs** (0.17 before). It is only used by the normal mode, which compresses the model to int8. The bound below 0.18 came from September, when the engine did not recognise its new int8 weights and every generation failed; it has since 3.0.0. An existing install keeps 0.17, which still works. The tests on moving int8 weights were skipped with 0.18 without a word: they run with both.
 - **Faster diffusion.** The model's 32 blocks were given values stored crosswise in memory, and kept them so from the first to the last at every step. They are now put in order once per step. Most visible in flux mode on songs over 3 min 30. Same music, to within rounding.
+- **Songs with Thinking start sooner in normal mode.** The language model's plan was decoded twice, and the whole model went to the card and back each time. It is decoded once, and only the small part that decodes it goes to the card. Same songs. In flux mode the second decoding is gone too, about half a second.
 
 ### Fixed
 - **A long song could run out of card memory in the middle.** When the song stops following the language model's plan, the engine prepares a second attention memory; the first one, no longer used, stayed on the card while the second was filled. It is now released before. The peak goes down at that step only; the songs are the same. Seen on an 8 GB card, normal mode, XL SFT+Turbo, 300 s.

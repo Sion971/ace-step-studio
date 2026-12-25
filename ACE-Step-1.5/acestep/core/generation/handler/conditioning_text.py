@@ -1,6 +1,6 @@
 """Text-token and hint preparation helpers for batch conditioning."""
 
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import torch
 from loguru import logger
@@ -23,13 +23,16 @@ class ConditioningTextMixin:
         audio_code_hints: List[Optional[str]],
         max_latent_length: int,
         silence_latent_tiled: torch.Tensor,
+        decoded_codes: Optional[Dict[str, torch.Tensor]] = None,
     ) -> Optional[torch.Tensor]:
-        """Decode audio-code hints into padded 25Hz latent hints."""
+        """Pad the audio-code hints, as 25Hz latents: those of ``decoded_codes``, or decoded here."""
         precomputed_lm_hints_25hz_list = []
         for i in range(batch_size):
             if audio_code_hints[i] is not None:
-                logger.info(f"[generate_music] Decoding audio codes for LM hints for item {i}...")
-                hints = self._decode_audio_codes_to_latents(audio_code_hints[i])
+                hints = (decoded_codes or {}).get(audio_code_hints[i])
+                if hints is None:
+                    logger.info(f"[generate_music] Decoding audio codes for LM hints for item {i}...")
+                    hints = self._decode_audio_codes_to_latents(audio_code_hints[i])
                 if hints is not None:
                     if hints.shape[1] < max_latent_length:
                         pad_length = max_latent_length - hints.shape[1]

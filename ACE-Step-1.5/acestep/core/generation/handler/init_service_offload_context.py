@@ -23,6 +23,39 @@ class InitServiceOffloadContextMixin:
     """Context-managed model load/offload behavior for CPU offload mode."""
 
     @contextmanager
+    def _load_model_parts_context(self, *part_names: str):
+        """Load only these parts of the DiT model (dotted names) for the context, when the model is offloaded.
+
+        Moving the whole model takes about 5 s there and back in normal mode (its int8 weights are moved one by one), for
+        work that may need a few layers. In every other mode this is ``_load_model_context("model")``.
+        """
+        if self.model is None or not self.offload_to_cpu or not self.offload_dit_to_cpu or small_gpu_stream.active():
+            with self._load_model_context("model"):
+                yield
+            return
+
+        parts = [self.model.get_submodule(name) for name in part_names]
+        if all(self._is_on_target_device(p, self.device) for part in parts for p in part.parameters()):
+            yield  # inside a context that holds the whole model: it is the one to offload it
+            return
+
+        start_time = time.time()
+        try:
+            for part in parts:
+                self._move_module_recursive(part, self.device, self.dtype)
+            load_time = time.time() - start_time
+            self.current_offload_cost += load_time
+            logger.info(f"[_load_model_parts_context] Loaded {', '.join(part_names)} to {self.device} in {load_time:.4f}s")
+            yield
+        finally:
+            start_time = time.time()
+            for part in parts:
+                self._move_module_recursive(part, "cpu")
+                if PINNED_MEMORY_ENABLED:
+                    pin_module_memory(part)
+            self.current_offload_cost += time.time() - start_time
+
+    @contextmanager
     def _load_model_context(self, model_name: str):
         """Load a model to device for the context and offload back to CPU on exit."""
         if not self.offload_to_cpu:

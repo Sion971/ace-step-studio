@@ -13,7 +13,7 @@ class AudioCodesMixin:
 
     Depends on host members:
     - Attributes: ``model``, ``vae``, ``device``, ``dtype``, ``silence_latent``.
-    - Methods: ``_load_model_context``, ``process_src_audio``, ``is_silence``,
+    - Methods: ``_load_model_context``, ``_load_model_parts_context``, ``process_src_audio``, ``is_silence``,
       ``_encode_audio_to_latents``.
     """
 
@@ -53,7 +53,7 @@ class AudioCodesMixin:
         if len(code_ids) == 0:
             return None
 
-        with self._load_model_context("model"):
+        with self._load_model_parts_context("tokenizer.quantizer", "detokenizer"):
             quantizer = self.model.tokenizer.quantizer
             detokenizer = self.model.detokenizer
             indices = torch.tensor(code_ids, device=self.device, dtype=torch.long)

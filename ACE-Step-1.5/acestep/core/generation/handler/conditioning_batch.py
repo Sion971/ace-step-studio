@@ -76,8 +76,10 @@ class ConditioningBatchMixin:
             vocal_languages = self._create_fallback_vocal_languages(batch_size)
         parsed_metas = self._parse_metas(metas)
 
+        # The plan of each song, decoded by the first of the two steps that need it.
+        decoded_codes: Dict[str, torch.Tensor] = {}
         target_wavs, target_latents, latent_masks, max_latent_length, silence_latent_tiled = (
-            self._prepare_target_latents_and_wavs(batch_size, target_wavs, audio_code_hints)
+            self._prepare_target_latents_and_wavs(batch_size, target_wavs, audio_code_hints, decoded_codes)
         )
         wav_lengths = torch.tensor([target_wavs.shape[-1]] * batch_size, dtype=torch.long)
 
@@ -96,7 +98,7 @@ class ConditioningBatchMixin:
             task_type=task_type,
         )
         precomputed_lm_hints_25hz = self._prepare_precomputed_lm_hints(
-            batch_size, audio_code_hints, max_latent_length, silence_latent_tiled
+            batch_size, audio_code_hints, max_latent_length, silence_latent_tiled, decoded_codes
         )
         (
             text_inputs,

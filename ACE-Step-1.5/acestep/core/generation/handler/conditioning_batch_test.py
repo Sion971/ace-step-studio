@@ -39,7 +39,7 @@ class _Host(ConditioningBatchMixin):
         return list(instructions)
 
     def _prepare_target_latents_and_wavs(
-        self, batch_size: int, target_wavs: torch.Tensor, audio_code_hints: List[Optional[str]]
+        self, batch_size: int, target_wavs: torch.Tensor, audio_code_hints: List[Optional[str]], decoded_codes=None
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, int, torch.Tensor]:
         target_latents = torch.zeros(batch_size, 128, 16, dtype=torch.float32)
         latent_masks = torch.ones(batch_size, 128, dtype=torch.long)
@@ -73,6 +73,7 @@ class _Host(ConditioningBatchMixin):
         audio_code_hints: List[Optional[str]],
         max_latent_length: int,
         silence_latent_tiled: torch.Tensor,
+        decoded_codes=None,
     ) -> Optional[torch.Tensor]:
         if any(audio_code_hints):
             return torch.zeros(batch_size, max_latent_length, 16, dtype=torch.float32)
