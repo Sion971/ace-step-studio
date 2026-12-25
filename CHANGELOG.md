@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.2.2 (25 December 2026)
 
 ### Changed
 - **The benchmark stops at once.** "Stop" replaces "Stop after this song": it cuts the song under way and keeps the ones already measured. The page says that the run is stopping until the engine has let the song go.
