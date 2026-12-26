@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- The version number is under the Studio's name, at the top of the menu, folded or not. It was only in Settings.
+
 ### Fixed
 - **Flux mode: a song could fail for lack of card memory right after a cancelled one.** Stopping a song (or the benchmark) during the diffusion left part of the model on the card, up to 6.6 GB of 8, and the language model of the next song no longer fitted. The card is now freed as soon as a song is stopped or fails.
 

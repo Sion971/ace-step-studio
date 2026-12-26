@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Library, Disc, Search, LogIn, LogOut, Sun, Moon, GraduationCap, Newspaper, Wrench, AudioLines } from 'lucide-react';
 import { View } from '../types';
+import { version } from '../package.json';
 import { useI18n } from '../context/I18nContext';
 import type { TranslationKey } from '../i18n/translations';
 import { llmStorage } from '../services/llm/storage';
@@ -291,7 +292,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ${isOpen ? 'w-[200px]' : 'w-[72px]'}
       `}>
       {/* Logo & Brand */}
-      <div className="px-3 mb-8 flex items-center justify-between">
+      <div className={`px-3 ${isOpen ? 'mb-8' : 'mb-1'} flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <div
             className="w-10 h-10 rounded-xl overflow-hidden cursor-pointer shadow-lg flex-shrink-0"
@@ -302,7 +303,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <AnimatedLogo size={40} loop={isGenerating} replayOnHover className="block w-full h-full" />
           </div>
           {isOpen && (
-            <span className="text-sm font-bold text-zinc-900 dark:text-white whitespace-nowrap">ACE-Step Studio</span>
+            <div className="whitespace-nowrap leading-tight">
+              <div className="text-sm font-bold text-zinc-900 dark:text-white">ACE-Step Studio</div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400">v{version}</div>
+            </div>
           )}
         </div>
         {/* Collapse/Expand Button */}
@@ -322,6 +326,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         )}
       </div>
+
+      {!isOpen && <div className="mb-5 text-center text-[11px] leading-4 text-zinc-500 dark:text-zinc-400">v{version}</div>}
 
       <nav className="flex-1 flex flex-col gap-2 w-full px-3">
         <NavItem
