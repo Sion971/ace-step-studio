@@ -1,14 +1,17 @@
 // @vitest-environment node
 // The "Cover + lyrics" route with a real ffmpeg, when there is one on this machine (skipped otherwise).
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { execSync } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as simpleVideo from '../services/simple-video.js';
 import renderVideoRoutes from './render-video.js';
+
+vi.mock('../services/simple-video.js', { spy: true });
 
 // The route only reads songs under server/public/audio: a test song is put there and removed after.
 const AUDIO_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public/audio/__render_test__');
@@ -55,12 +58,53 @@ describe.skipIf(!hasFfmpeg)('POST /api/render-video/simple', () => {
     });
     expect(res.status).toBe(200);
     const out = path.join(AUDIO_DIR, 'out.mp4');
-    const { writeFileSync } = await import('node:fs');
     writeFileSync(out, Buffer.from(await res.arrayBuffer()));
     expect(execSync(`ffprobe -v error -select_streams a -show_entries stream=sample_rate -of csv=p=0 "${out}"`).toString().trim()).toBe('48000');
     const meter = execSync(`ffmpeg -hide_banner -nostats -i "${out}" -vn -af ebur128 -f null - 2>&1`).toString();
     const integrated = Number(/I:\s+(-?[\d.]+) LUFS\s+Threshold[\s\S]*$/.exec(meter.slice(meter.lastIndexOf('Summary')))?.[1]);
     expect(Math.abs(integrated + 14)).toBeLessThan(1.5);
+  }, 60_000);
+
+  // A soft passage, a loud one, and short peaks far above: the gain to reach -14 LUFS takes the peaks over the ceiling. That is
+  // where ffmpeg's loudnorm left its linear mode without a word and rode the volume.
+  const passages = async (body: Record<string, unknown>) => {
+    mkdirSync(AUDIO_DIR, { recursive: true });
+    const song = path.join(AUDIO_DIR, 'passages.wav');
+    execSync(`ffmpeg -hide_banner -loglevel error -f lavfi -i "aevalsrc='(if(lt(t,20),0.05,0.16))*sin(2*PI*330*t)+0.8*lt(mod(t,1),0.004)*sin(2*PI*1000*t)':s=48000:d=40" -ac 2 -y "${song}"`);
+    const res = await fetch(`${base}/api/render-video/simple`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ still: tinyPng(640, 360), audioUrl: '/audio/__render_test__/passages.wav', width: 640, height: 360, duration: 40, fps: 10, ...body }),
+    });
+    expect(res.status).toBe(200);
+    const video = path.join(AUDIO_DIR, 'passages.mp4');
+    writeFileSync(video, Buffer.from(await res.arrayBuffer()));
+    // The note alone, without the peaks.
+    const level = (file: string, from: number) => Number(/mean_volume: (-?[\d.]+) dB/.exec(
+      execSync(`ffmpeg -hide_banner -nostats -ss ${from} -t 12 -i "${file}" -vn -af bandpass=f=330:w=60,volumedetect -f null - 2>&1`).toString())?.[1]);
+    const meter = execSync(`ffmpeg -hide_banner -nostats -i "${video}" -vn -af ebur128=peak=true -f null - 2>&1`).toString();
+    const summary = meter.slice(meter.lastIndexOf('Summary'));
+    return {
+      soft: level(video, 4) - level(song, 4), loud: level(video, 24) - level(song, 24),
+      lufs: Number(/I:\s+(-?[\d.]+) LUFS/.exec(summary)?.[1]), peak: Number(/Peak:\s+(-?[\d.]+) dBFS/.exec(summary)?.[1]),
+    };
+  };
+
+  it('turns the soft and the loud passages up by the same gain', async () => {
+    const gain = await passages({ normalize: true });
+    expect(gain.loud).toBeGreaterThan(2);
+    expect(Math.abs(gain.soft - gain.loud)).toBeLessThan(0.5);
+    expect(Math.abs(gain.lufs + 14)).toBeLessThan(1);
+    expect(gain.peak).toBeLessThanOrEqual(-0.7); // AAC gives back a few tenths
+  }, 60_000);
+
+  it('leaves the level alone when the loudness could not be measured', async () => {
+    const parse = vi.spyOn(simpleVideo, 'parseLoudnorm').mockReturnValue(null);
+    try {
+      const gain = await passages({ normalize: true });
+      expect(Math.abs(gain.soft)).toBeLessThan(0.3);
+      expect(Math.abs(gain.loud)).toBeLessThan(0.3);
+    } finally { parse.mockRestore(); }
   }, 60_000);
 
   it('refuses a request without a picture or a duration', async () => {

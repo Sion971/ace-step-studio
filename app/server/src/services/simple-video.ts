@@ -212,15 +212,15 @@ export function loudnessMeasureArgs(audioPath: string, mastering = ''): string[]
 }
 
 /**
- * The audio filter that brings the song to -14 LUFS with peaks under -1 dBTP. With a measure, the same gain from start to
- * end as in the Normalize window (the song's dynamics are kept); without one, loudnorm's own single pass.
+ * The audio filter that brings the song to -14 LUFS with peaks under -1 dBTP: the same gain from start to end as in the
+ * Normalize window (the song's dynamics are kept). Without a measure the song keeps its level (null: nothing to do):
+ * loudnorm's own single pass, used until then, rides the volume.
  */
-export function loudnessFilter(m: LoudnessMeasure | null, mastering = ''): string {
+export function loudnessFilter(m: LoudnessMeasure | null, mastering = ''): string | null {
   const prefix = mastering ? `${mastering},` : '';
   if (m) return prefix + gainFilter({ lufs: Number(m.input_i), peak: Number(m.input_tp) }, { lufs: LOUDNESS.I, peak: LOUDNESS.TP });
   // After the mastering's saturation a limiter holds the -1 dBTP ceiling.
-  const limiter = mastering ? `,alimiter=limit=${limiterCeiling(LOUDNESS.TP).toFixed(4)}:level=disabled` : '';
-  return `${prefix}loudnorm=I=${LOUDNESS.I}:TP=${LOUDNESS.TP}:LRA=${LOUDNESS.LRA},aresample=48000${limiter}`;
+  return mastering ? `${prefix}aresample=192000,alimiter=limit=${limiterCeiling(LOUDNESS.TP).toFixed(4)}:level=disabled,aresample=48000` : null;
 }
 
 export interface SimpleVideoArgs {

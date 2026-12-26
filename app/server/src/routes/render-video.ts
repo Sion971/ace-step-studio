@@ -250,7 +250,8 @@ router.post('/simple', async (req: Request, res: Response) => {
     if (audioFile && (normalize || masteringChain)) {
       const measure = await measureLoudness(ffmpegPath, audioFile, masteringChain);
       audioFilter = loudnessFilter(measure, masteringChain);
-      loudnessNote = `${masteringChain ? ', mastered' : ''}${measure ? `, loudness ${Number(measure.input_i).toFixed(1)} -> -14 LUFS` : ', loudness -14 LUFS (single pass)'}`;
+      if (!measure) console.warn('[Render] simple: the loudness could not be measured: the song keeps its level.');
+      loudnessNote = `${masteringChain ? ', mastered' : ''}${measure ? `, loudness ${Number(measure.input_i).toFixed(1)} -> -14 LUFS` : ', loudness not measured, level kept'}`;
     }
     const outputPath = path.join(dir, 'output.mp4');
     const args = (encoder: 'nvenc' | 'x264') => buildSimpleVideoArgs({
