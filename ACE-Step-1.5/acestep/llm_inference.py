@@ -24,7 +24,7 @@ from transformers.generation.logits_process import (
 )
 from acestep.transformers_compat import cache_kwargs, output_cache
 from acestep.llm_backend_compat import get_vllm_preflight_warning
-from acestep import lm_cuda_graph, lm_warmup
+from acestep import cancel, lm_cuda_graph, lm_warmup
 from acestep.lm_step_profile import StepProfile
 from acestep.constrained_logits_processor import MetadataConstrainedLogitsProcessor
 from acestep.lyrics_repair import repair_lm_lyrics
@@ -1704,6 +1704,8 @@ class LLMHandler:
                         cot_text=cot_text,
                         seeds=seeds,
                     )
+            except InterruptedError:
+                raise  # the user's stop
             except Exception as e:
                 error_msg = f"Error in batch codes generation: {str(e)}"
                 logger.error(error_msg)
@@ -2662,6 +2664,8 @@ class LLMHandler:
             self._clear_accelerator_cache()
             return output_text, f"✅ Generated successfully (pt) | length={len(output_text)}"
 
+        except InterruptedError:
+            raise  # the user's stop: no error, and no plan to return
         except Exception as e:
             # Log full traceback for debugging
             import traceback
@@ -2736,6 +2740,10 @@ class LLMHandler:
         profile.begin()
         with torch.inference_mode():
             for step in tqdm(range(max_new_tokens), desc="LLM Constrained Decoding", unit="token", disable=self.disable_tqdm):
+                if cancel.requested():
+                    if lm_graph is not None:
+                        lm_graph.close()
+                    cancel.check()
                 # Forward pass (in the audio-code phase the graph computes only the rows that can be sampled)
                 codes_rows = self._in_codes_phase(constrained_processor)
                 if lm_graph is not None and lm_graph.ready:
@@ -2880,6 +2888,10 @@ class LLMHandler:
         profile.begin()
         with torch.inference_mode():
             for step in tqdm(range(max_new_tokens), desc="LLM CFG Generation", unit="token", disable=self.disable_tqdm):
+                if cancel.requested():
+                    if lm_graph is not None:
+                        lm_graph.close()
+                    cancel.check()
                 # Forward pass for the entire batch (conditional + unconditional); in the audio-code phase the graph
                 # computes only the rows that can be sampled
                 codes_rows = self._in_codes_phase(constrained_processor)

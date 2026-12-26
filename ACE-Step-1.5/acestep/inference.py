@@ -17,6 +17,7 @@ from loguru import logger
 import torch
 
 
+from acestep import cancel
 from acestep.audio_utils import AudioSaver, AudioExportDegradedError, apply_fade, generate_uuid_from_params, normalize_audio, get_lora_weights_hash
 from acestep.constants import BPM_MIN, BPM_MAX, DURATION_MAX, TASK_TYPES, VALID_TIME_SIGNATURES
 
@@ -775,6 +776,7 @@ def generate_music(
             logger.warning(
                 f"[generate_music] Skipping unsupported generate_music kwargs: {dropped_generate_keys}"
             )
+        cancel.check()
         result = dit_handler.generate_music(**filtered_generate_kwargs)
 
         # Check if generation failed
@@ -971,6 +973,9 @@ def generate_music(
             error=None,
         )
 
+    except InterruptedError as e:
+        logger.info(f"[generate_music] Stopped by the user before the diffusion ({e})")
+        return GenerationResult(audios=[], status_message=f"Error: {e}", extra_outputs={}, success=False, error=str(e))
     except Exception as e:
         logger.exception("Music generation failed")
         return GenerationResult(

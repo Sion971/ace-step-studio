@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Union
 import torch
 from loguru import logger
 
-from acestep import gc_utils
+from acestep import cancel, gc_utils
 from acestep.constants import DEFAULT_DIT_INSTRUCTION
 from acestep.core.generation.handler.repaint_waveform_splice import (
     apply_repaint_waveform_splice,
@@ -462,6 +462,7 @@ class GenerateMusicMixin:
                 latent_shift=latent_shift,
                 latent_rescale=latent_rescale,
             )
+            cancel.check()
             pred_wavs, pred_latents_cpu, time_costs = self._decode_generate_music_pred_latents(
                 pred_latents=pred_latents,
                 progress=progress,
@@ -535,9 +536,9 @@ class GenerateMusicMixin:
                 "error": f"{exc!s}",
             }
         finally:
-            # A cancel that lands while the audio is being decoded (nothing checks the flag there) would otherwise stay
+            # A cancel that lands after the diffusion (the only reader of this flag) would otherwise stay
             # armed and stop the NEXT generation at its first step.
             _model = getattr(self, "model", None)
             if _model is not None and getattr(_model, "_cancel_generation", False):
                 _model._cancel_generation = False
-                logger.info("[generate_music] Cancel received after the diffusion loop: the song is finished, the flag is cleared.")
+                logger.info("[generate_music] Cancel received after the diffusion loop: the flag is cleared.")

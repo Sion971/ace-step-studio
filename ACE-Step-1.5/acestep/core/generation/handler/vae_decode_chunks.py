@@ -6,6 +6,8 @@ import torch
 from loguru import logger
 from tqdm import tqdm
 
+from acestep import cancel
+
 
 class VaeDecodeChunksMixin:
     """Implement chunked decode strategies for GPU and CPU-offload modes."""
@@ -90,6 +92,7 @@ class VaeDecodeChunksMixin:
         upsample_factor = None
 
         for i in tqdm(range(num_steps), desc="Decoding audio chunks", disable=self.disable_tqdm):
+            cancel.check()
             core_start = i * stride
             core_end = min(core_start + stride, latents.shape[-1])
             win_start = max(0, core_start - overlap)
@@ -142,6 +145,7 @@ class VaeDecodeChunksMixin:
         del first_audio_chunk, first_audio_core, first_latent_chunk
 
         for i in tqdm(range(1, num_steps), desc="Decoding audio chunks", disable=self.disable_tqdm):
+            cancel.check()
             core_start = i * stride
             core_end = min(core_start + stride, latent_frames)
             win_start = max(0, core_start - overlap)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from typing import Any, Dict
 
+from acestep import cancel
 from acestep.studio_api import tasks
 from acestep.studio_api.tasks import RequestError
 
@@ -66,17 +67,24 @@ def normalize_request(body: Dict[str, Any]) -> Dict[str, Any]:
     return request
 
 
+def _forget_cancel(dit_handler) -> None:
+    model = getattr(dit_handler, "model", None)
+    if getattr(model, "_cancel_generation", False):
+        model._cancel_generation = False
+
+
 def run_generation(dit_handler, llm_handler, body: Dict[str, Any]) -> Dict[str, Any]:
     """Generate; returns the files, the details text, the status, the seed, the lyric timing and the scores."""
     from acestep.studio_api import song
 
     request = normalize_request(body)
     with tasks.engine_lock:  # one at a time
-        # A cancel come after the last song ended would stop this one at its first step.
-        model = getattr(dit_handler, "model", None)
-        if getattr(model, "_cancel_generation", False):
-            model._cancel_generation = False
-        result = song.generate(dit_handler, llm_handler, request)
+        _forget_cancel(dit_handler)  # come after the last song ended, it would stop this one at its first step
+        try:
+            with cancel.song():
+                result = song.generate(dit_handler, llm_handler, request)
+        finally:
+            _forget_cancel(dit_handler)
     if result.get("files") == []:
         raise GenerationError(result["status"] or "The engine produced no song")
     return result

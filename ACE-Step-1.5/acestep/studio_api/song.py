@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 import torch
 from loguru import logger
 
-from acestep import gc_utils
+from acestep import cancel, gc_utils
 from acestep.audio_utils import AudioExportDegradedError, save_audio
 from acestep.core.scoring.song_score import calculate_score_handler
 from acestep.gpu_config import check_batch_size_limit, check_duration_limit, get_global_gpu_config
@@ -255,12 +255,14 @@ def _no_progress(*args, **kwargs):
 def generate(dit_handler, llm_handler, request: Mapping[str, Any]) -> Dict[str, Any]:
     """Generate the songs of a request (``generation.FIELDS``) and write them; the result by name.
 
-    ``files`` is empty when the engine made no song, and ``status`` says why.
+    ``files`` is empty when the engine made no song, and ``status`` says why. A stop once the music is made raises
+    ``InterruptedError``, and the files already written are deleted.
     """
     _free_card("start of the batch")
-    result = _generate(dit_handler, llm_handler, dict(request))
-    _free_card("end of the batch")
-    return result
+    try:
+        return _generate(dit_handler, llm_handler, dict(request))
+    finally:
+        _free_card("end of the batch")
 
 
 def _generate(dit_handler, llm_handler, request: Dict[str, Any]) -> Dict[str, Any]:
@@ -292,30 +294,48 @@ def _generate(dit_handler, llm_handler, request: Dict[str, Any]) -> Dict[str, An
         return out
 
     started, score_time, lrc_time, notes = time.time(), 0.0, 0.0, []
-    for index, audio in enumerate(songs):
-        audio_path, settings_path, note = save_song(audio, request)
-        logger.info(f"[generate] Audio {index + 1} path: {audio_path}")
-        out["audio_paths"].append(audio_path)
-        out["files"] += [audio_path, settings_path]
-        notes += [note] if note else []
-        score, lrc = "Done!", ""
-        if request["auto_score"]:
-            since = time.time()
-            score = score_text(dit_handler, llm_handler, request, audio["params"].get("audio_codes", ""),
-                               extra.get("lm_metadata", {}), song_tensors(extra, index))
-            score_time += time.time() - since
-        if request["auto_lrc"]:
-            since = time.time()
-            lrc, _ = lyric_timing(dit_handler, request, song_tensors(extra, index), index)
-            lrc_time += time.time() - since
-        out["scores"].append(score)
-        out["lrcs"].append(lrc)
+    try:
+        cancel.check()
+        for index, audio in enumerate(songs):
+            audio_path, settings_path, note = save_song(audio, request)
+            logger.info(f"[generate] Audio {index + 1} path: {audio_path}")
+            out["audio_paths"].append(audio_path)
+            out["files"] += [audio_path, settings_path]
+            notes += [note] if note else []
+            cancel.check()
+            score, lrc = "Done!", ""
+            if request["auto_score"]:
+                since = time.time()
+                score = score_text(dit_handler, llm_handler, request, audio["params"].get("audio_codes", ""),
+                                   extra.get("lm_metadata", {}), song_tensors(extra, index))
+                score_time += time.time() - since
+                cancel.check()
+            if request["auto_lrc"]:
+                since = time.time()
+                lrc, _ = lyric_timing(dit_handler, request, song_tensors(extra, index), index)
+                lrc_time += time.time() - since
+                cancel.check()
+            out["scores"].append(score)
+            out["lrcs"].append(lrc)
+    except InterruptedError:
+        logger.info("[generate] Stopped by the user after the audio decoding: the song is not kept")
+        for path in out["files"]:
+            try:
+                os.remove(path)
+            except OSError as exc:
+                logger.warning(f"[generate] Could not delete {path}: {exc}")
+        for folder in {os.path.dirname(path) for path in out["files"]}:
+            try:
+                os.rmdir(folder)
+            except OSError:  # something else is in it
+                pass
+        raise
+    finally:
+        if request["auto_score"] or request["auto_lrc"]:
+            # They ran the DiT again after the decode: give the card back (stream mode only).
+            from acestep.core.generation.handler.small_gpu_stream import give_card_back_if_active
 
-    if request["auto_score"] or request["auto_lrc"]:
-        # They ran the DiT again after the decode: give the card back (stream mode only).
-        from acestep.core.generation.handler.small_gpu_stream import give_card_back_if_active
-
-        give_card_back_if_active()
+            give_card_back_if_active()
 
     out["generation_info"] = details(with_processing_times(costs, time.time() - started, score_time, lrc_time))
     out["status"] = "Generation Complete (WAV). " + "; ".join(notes) if notes else "Generation Complete"

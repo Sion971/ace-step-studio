@@ -301,11 +301,16 @@ async def create_sample_from_query(request: Request):
 
 @router.post("/v1/cancel")
 async def cancel_generation(request: Request):
-    """Cancel the currently running generation by setting a flag on the DiT model."""
+    """Stop the generation in progress: a flag on the DiT for the diffusion, ``cancel`` for every other stage."""
+    from acestep import cancel
+
+    in_progress = cancel.request()
     dit_handler = getattr(request.app.state, 'dit_handler', None)
     if dit_handler and dit_handler.model is not None:
         dit_handler.model._cancel_generation = True
         return _wrap_response({"cancelled": True, "message": "Cancel flag set. Generation will stop at next step."})
+    if in_progress:
+        return _wrap_response({"cancelled": True, "message": "Generation will stop at its next stage."})
     return _wrap_response({"cancelled": False, "message": "No active model to cancel."})
 
 

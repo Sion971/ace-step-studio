@@ -134,6 +134,54 @@ class SongTests(unittest.TestCase):
         self.assertEqual(seen, {"duration": 30, "batch": 2})
 
 
+class StopTests(unittest.TestCase):
+    """A stop once the music is made: the song is not kept."""
+
+    def _stopped(self, at):
+        """Generate with a stop during ``at`` ("decode", "save", "timing"); returns what is left behind."""
+        from acestep import cancel
+
+        save_song = song.save_song
+
+        def generate_music(*args, **kwargs):
+            if at == "decode":
+                cancel.request()
+            return _fake_generate_music(*args, **kwargs)
+
+        def saving(*args):
+            if at == "save":
+                cancel.request()
+            return save_song(*args)
+
+        class Dit(_FakeDit):
+            model = SimpleNamespace(_cancel_generation=False)
+
+            def get_lyric_timestamp(self, **kw):
+                if at == "timing":
+                    self.model._cancel_generation = cancel.request()
+                self.timed = True
+                return super().get_lyric_timestamp(**kw)
+
+        dit = Dit()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(song, "DEFAULT_RESULTS_DIR", tmp), \
+                mock.patch.object(song, "generate_music", generate_music), mock.patch.object(song, "save_song", saving), \
+                mock.patch("acestep.core.generation.handler.small_gpu_stream.give_card_back_if_active") as given_back:
+            with self.assertRaisesRegex(InterruptedError, "Generation cancelled"):
+                gen.run_generation(dit, None, dict(STUDIO_REQUEST))
+            left = [str(f) for f in Path(tmp).rglob("*")]
+        self.assertFalse(dit.model._cancel_generation)
+        self.assertFalse(cancel.request())  # nothing in progress any more
+        return left, given_back.called, hasattr(dit, "timed")
+
+    def test_no_file_is_left(self):
+        for at in ("decode", "save", "timing"):
+            left, given_back, timed = self._stopped(at)
+            self.assertEqual(left, [], at)
+            self.assertEqual(timed, at == "timing", at)
+            if at == "timing":
+                self.assertTrue(given_back)  # the timing had put the DiT back on the card
+
+
 class WithoutGradioTests(unittest.TestCase):
     def test_a_song_is_generated_without_loading_gradio(self):
         """In a process of its own, where importing gradio is an error."""
