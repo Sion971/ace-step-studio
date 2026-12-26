@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.2.3 (26 December 2026)
 
 ### Added
 - The version number is under the Studio's name, at the top of the menu, folded or not. It was only in Settings.
