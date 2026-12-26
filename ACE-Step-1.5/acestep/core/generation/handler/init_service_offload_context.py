@@ -68,8 +68,13 @@ class InitServiceOffloadContextMixin:
             # themselves. The memory trims done around every move (garbage collection and malloc_trim on a heap of
             # about 20 GB) reclaimed nothing here but cost about 0.35 s each, ten times per generation. One trim is
             # kept per generation, when the DiT context ends (the biggest transient memory of a generation).
+            # A DiT stopped before its end (cancelled song, error) gives the card back here: it never reaches the decode.
             try:
                 yield
+            except BaseException:
+                if model_name == "model":
+                    small_gpu_stream.give_card_back_after_failure()
+                raise
             finally:
                 if model_name == "model":
                     self._release_system_memory()

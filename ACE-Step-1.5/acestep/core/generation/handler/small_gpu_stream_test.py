@@ -1146,6 +1146,53 @@ class OffloadContextInStreamModeTests(unittest.TestCase):
                     raise RuntimeError("boom")
         self.assertEqual(host.trims, 1)
 
+    def _generation(self, error=None):
+        """One step of a real small DiT with two blocks staying on the "card", in the engine's context."""
+        host = self._host()
+        decoder, cfg = _tiny_decoder(4)
+        decoder = decoder.float()
+        pool = sgs.install(decoder, torch.device("cpu"), torch.bfloat16, resident=2)
+        with mock.patch.object(sgs, "_ACTIVE_POOL", pool), mock.patch.object(sgs, "_ENCODER_POOL", None):
+            try:
+                with host._load_model_context("model"), torch.no_grad():
+                    decoder(**_inputs(cfg))
+                    self.assertEqual(len(pool.resident), 2)
+                    if error is not None:
+                        raise error
+            except type(error) if error is not None else ():
+                pass
+        return pool
+
+    def test_a_cancelled_song_gives_the_card_back(self):
+        # The card was only given back before the audio decode, which a cancelled song never reaches: the blocks stayed
+        # (6.6 GB on an 8 GB card) and the language model of the next song ran out of memory.
+        for error in (InterruptedError("Generation cancelled"), RuntimeError("boom")):
+            with self.subTest(error=type(error).__name__):
+                pool = self._generation(error)
+                self.assertEqual((pool.resident, pool.slots, pool._gpu_ready), ([], [], False))
+
+    def test_a_finished_diffusion_keeps_the_card_until_the_decode(self):
+        self.assertEqual(len(self._generation().resident), 2)
+
+    def test_a_cancelled_song_is_not_measured(self):
+        # Its activations may not have reached their peak (the plan is dropped at 40 % of the steps).
+        with mock.patch.object(sgs.StreamPool, "_record_activations", autospec=True) as record:
+            ran = []
+            record.side_effect = lambda pool: ran.append(pool._act_ran)
+            self._generation(InterruptedError("Generation cancelled"))
+        self.assertEqual(ran, [False])
+
+    def test_the_first_error_is_the_one_reported(self):
+        host = self._host()
+        broken = mock.Mock()
+        broken.release_gpu.side_effect = RuntimeError("the card is lost")
+        with mock.patch.object(sgs, "_ACTIVE_POOL", broken), mock.patch.object(sgs, "_ENCODER_POOL", None):
+            with self.assertRaisesRegex(RuntimeError, "boom"):
+                with host._load_model_context("model"):
+                    raise RuntimeError("boom")
+        broken.release_gpu.assert_called_once()
+        self.assertEqual(host.trims, 1)
+
 
 class NoiseParityTests(unittest.TestCase):
     """The starting noise is drawn the way the regular card mode draws it, so a seed gives the same track in both modes."""

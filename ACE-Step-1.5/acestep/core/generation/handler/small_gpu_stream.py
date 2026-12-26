@@ -1319,6 +1319,22 @@ def give_card_back_if_active() -> None:
         release_gpu()
 
 
+def give_card_back_after_failure() -> None:
+    """Free the card when the DiT was stopped before its end (song cancelled, error).
+
+    The card is otherwise given back by the audio decode, which such a song never reaches: the resident blocks stayed on
+    the card (6.6 GB of 8) and the language model of the next song ran out of memory. The round is not measured, its
+    activations may not have reached their peak. Never raises: the caller has its own error to report.
+    """
+    try:
+        for pool in (_ACTIVE_POOL, _ENCODER_POOL):
+            if pool is not None:
+                pool._act_ran = False
+        release_gpu()
+    except Exception as exc:  # the card may already be unusable
+        logger.warning("[small_gpu_stream] could not give the card back after a failure: {}", exc)
+
+
 @contextmanager
 def alignment_heads(config: Dict[int, List[int]], decoder: Optional[nn.Module] = None):
     """Around a decoder call that reads the cross-attention of some heads (lyric timestamps, alignment score).
