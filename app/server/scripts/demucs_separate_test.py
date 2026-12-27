@@ -79,8 +79,12 @@ def test_enough_free_memory_means_the_card():
 
 class FakeSeparator:
     fail_with = None
+    not_here = ()  # models that cannot be downloaded
 
     def __init__(self, model, device, progress=False):
+        if model in FakeSeparator.not_here:
+            raise OSError("no network")
+        self.model = model
         self.device = device
         self.samplerate = 44100
 
@@ -92,13 +96,13 @@ class FakeSeparator:
 
 def test_the_card_separates_and_gives_its_rate():
     FakeSeparator.fail_with = None
-    assert ds.separate_on(FakeSeparator, "htdemucs", "in.wav", "cuda") == ("ok", {"vocals": "v"}, 44100)
+    assert ds.separate_on(FakeSeparator, ["htdemucs"], "in.wav", "cuda") == ("ok", {"vocals": "v"}, 44100, "htdemucs")
 
 
 def test_any_failure_on_the_card_asks_for_a_processor_run():
     for error in (FakeOOM("CUDA out of memory"), RuntimeError("CUBLAS_STATUS_ALLOC_FAILED"), RuntimeError("CUDA error")):
         FakeSeparator.fail_with = error
-        outcome, reason, _ = ds.separate_on(FakeSeparator, "htdemucs", "in.wav", "cuda")
+        outcome, reason, *_ = ds.separate_on(FakeSeparator, ["htdemucs"], "in.wav", "cuda")
         assert outcome == "retry-cpu" and str(error) in reason
     FakeSeparator.fail_with = None
 
@@ -106,11 +110,28 @@ def test_any_failure_on_the_card_asks_for_a_processor_run():
 def test_a_failure_on_the_processor_is_a_real_failure():
     FakeSeparator.fail_with = RuntimeError("bad audio file")
     try:
-        ds.separate_on(FakeSeparator, "htdemucs", "in.wav", "cpu")
+        ds.separate_on(FakeSeparator, ["htdemucs"], "in.wav", "cpu")
         assert False, "should raise"
     except RuntimeError as e:
         assert "bad audio" in str(e)
     FakeSeparator.fail_with = None
+
+
+def test_the_voice_alone_uses_the_model_tuned_for_it_and_no_other_stem():
+    # That model hears the other instruments badly: only its voice is kept.
+    assert ds.models_for("voice") == (["04573f0d", "htdemucs"], ["vocals"])
+    assert ds.models_for("4") == (["htdemucs"], None)
+    assert ds.models_for("6") == (["htdemucs_6s"], None)
+
+
+def test_without_network_the_voice_comes_from_the_usual_model():
+    FakeSeparator.not_here = ("04573f0d",)
+    try:
+        for device in ("cuda", "cpu"):
+            assert ds.separate_on(FakeSeparator, ["04573f0d", "htdemucs"], "in.wav", device)[3] == "htdemucs"
+    finally:
+        FakeSeparator.not_here = ()
+    assert ds.separate_on(FakeSeparator, ["04573f0d", "htdemucs"], "in.wav", "cpu")[3] == "04573f0d"
 
 
 def test_without_torch_or_demucs_the_answer_is_no_demucs(tmp_path):
@@ -123,3 +144,23 @@ def test_without_torch_or_demucs_the_answer_is_no_demucs(tmp_path):
     )
     result = json.loads(proc.stdout.strip().splitlines()[-1])
     assert result["success"] is False and result["code"] == "no-demucs"
+
+
+def test_the_voice_run_writes_the_voice_only(tmp_path):
+    (tmp_path / "torch.py").write_text("class cuda:\n    is_available = staticmethod(lambda: False)\n")
+    (tmp_path / "demucs").mkdir()
+    (tmp_path / "demucs" / "__init__.py").write_text("")
+    (tmp_path / "demucs" / "api.py").write_text(
+        "class T:\n    def cpu(self): return self\n"
+        "class Separator:\n    samplerate = 44100\n"
+        "    def __init__(self, model, device, progress): pass\n"
+        "    def separate_audio_file(self, path): return None, {'drums': T(), 'vocals': T()}\n"
+        "def save_audio(stem, path, samplerate): open(path, 'w').write('x')\n")
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), "in.wav", str(tmp_path / "out"), "voice"],
+        capture_output=True, text=True, env={"PYTHONPATH": str(tmp_path), "PATH": ""},
+    )
+    result = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert result["success"] is True and result["model"] == "04573f0d"
+    assert list(result["stems"]) == ["vocals"]
+    assert [f.name for f in (tmp_path / "out").iterdir()] == ["vocals.wav"]

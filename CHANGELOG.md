@@ -9,6 +9,9 @@
 - **The notes the score leaves out are grey in the piano roll**, and counted. One voice is written: notes too far from the others, or sounding with another, are not.
 - **Remove what the instruments left in the voice.** With the lyrics shown, the score counts the notes that sound where no word is sung (introduction, pause between two phrases, end) and removes them in one click; Ctrl+Z brings them back. The singing goes by phrases, cut by silences: a group of notes that carries no word is not one of them. A second voice under a sung phrase and the notes placed by hand stay.
 
+### Changed
+- **Tools, Sheet music: the voice is separated by a model tuned for it** (the fourth of Demucs' `htdemucs_ft`, 80 MB, downloaded the first time). On a test song: 4.6 s instead of 6.3, and 461 notes instead of 493, with fewer left by the instruments. Without a connection the first time, the usual model does it. The Stems window, which needs every stem, keeps its own.
+
 ### Fixed
 - **Voice to MIDI: the faint leftovers of the instruments are no longer written.** The separation leaves a little of them in the voice, about 37 dB under the singing, and the conversion turned it into notes (18 in the introduction of a test song). Notes 30 dB or more under the singing are left out. Only for the vocals stem; what the separation takes for a voice at full level stays, for "Remove them".
 - A note added or changed by hand in the piano roll is now always written on the score, however far from the others or short.

@@ -109,12 +109,14 @@ export const ScoreTool: React.FC<ScoreToolProps> = ({ token, songs, tracks, onIm
         setOpened({ audioUrl: chosen.audioUrl, stemName: t('scoreToolWholeName'), song, sung: true });
         return;
       }
-      let kept = stemsRef.current.get(chosen.id);
+      const count = part === 'vocals' ? 'voice' : 4;
+      const keptAs = `${chosen.id}:${count}`;
+      let kept = stemsRef.current.get(keptAs);
       if (!kept || Date.now() - kept.at > STEMS_KEPT_MS) {
         setStep('separate');
-        const { stems } = await separateStems(chosen.audioUrl, 4, t('stemsSeparationFailed'));
+        const { stems } = await separateStems(chosen.audioUrl, count, t('stemsSeparationFailed'));
         kept = { stems: stems ?? {}, at: Date.now() };
-        stemsRef.current.set(chosen.id, kept);
+        stemsRef.current.set(keptAs, kept);
       }
       const audioUrl = kept.stems[part];
       if (!audioUrl) throw new Error(t('stemsSeparationFailed'));

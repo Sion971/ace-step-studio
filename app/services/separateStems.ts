@@ -18,8 +18,9 @@ const STEM_LABELS: Record<string, TranslationKey> = {
 export const stemLabel = (name: string, t: (key: TranslationKey) => string): string =>
   (STEM_LABELS[name] ? t(STEM_LABELS[name]) : name);
 
-/** Throws the server's reason, or `failed` when it gave none. */
-export async function separateStems(audioUrl: string, count: 4 | 6, failed: string): Promise<SeparateResponse> {
+/** `count`: the stems wanted, or 'voice' for the vocals alone, by the model tuned for them (faster and cleaner).
+ *  Throws the server's reason, or `failed` when it gave none. */
+export async function separateStems(audioUrl: string, count: 4 | 6 | 'voice', failed: string): Promise<SeparateResponse> {
   // The song comes from the Studio's own address, not from a file of the user: read here, then sent as the route expects.
   const audio = await fetch(audioUrl).then((r) => r.blob());
   const form = new FormData();

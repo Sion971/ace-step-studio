@@ -63,7 +63,8 @@ router.post('/separate', upload.single('audio'), async (req: Request, res: Respo
     return;
   }
 
-  const stemMode = req.body?.stems === '6' ? '6' : '4';
+  // 'voice': the vocals alone, by the model tuned for them (the score).
+  const stemMode = ['6', 'voice'].includes(req.body?.stems) ? String(req.body.stems) : '4';
 
   // Dossier temporaire dedie a CETTE requete pour le fichier d'entree et
   // la sortie brute de Demucs — nettoye systematiquement en fin de

@@ -33,7 +33,7 @@ describe('the sheet music tool', () => {
     localStorage.setItem('language', 'en');
     calls = []; roll.props = null; onImported.mockReset();
     answers = {
-      '/api/demucs/separate': () => json({ success: true, stems: { vocals: '/stems/vocals.wav', bass: '/stems/bass.wav' } }),
+      '/api/demucs/separate': () => json({ success: true, stems: calls.at(-1)!.body instanceof FormData && (calls.at(-1)!.body as FormData).get('stems') === 'voice' ? { vocals: '/stems/vocals.wav' } : { vocals: '/four/vocals.wav', bass: '/stems/bass.wav' } }),
       '/api/audio-analysis': () => json({ analysis: { available: true, bpm: 92, keyScale: 'G major', timeSignature: '3/4' }, saved: true }),
       '/api/reference-tracks': () => json({ track: { id: 't9', filename: 'new one.mp3', audio_url: '/audio/t9.mp3' } }),
     };
@@ -49,19 +49,24 @@ describe('the sheet music tool', () => {
     expect(button(en.scoreToolStart).disabled).toBe(true); // nothing chosen yet
     await click('Made here');
     await click(en.scoreToolStart);
-    expect(separated().get('stems')).toBe('4');
+    expect(separated().get('stems')).toBe('voice');
     expect(roll.props).toMatchObject({ audioUrl: '/stems/vocals.wav', stemName: en.trackVocals, openScore: true, song: { title: 'Made here', bpm: 85 } });
     expect(count('/api/audio-analysis')).toBe(0); // its tempo is known
   });
 
-  it('the bass of the same song comes without a second separation', async () => {
+  it('the bass has its own separation, and each is done once', async () => {
     await click('Made here');
     await click(en.scoreToolStart);
     act(() => { roll.props!.onClose(); });
     await click(en.trackBass);
     await click(en.scoreToolStart);
     expect(roll.props).toMatchObject({ audioUrl: '/stems/bass.wav', stemName: en.trackBass });
-    expect(count('/api/demucs/separate')).toBe(1);
+    expect(count('/api/demucs/separate')).toBe(2);
+    act(() => { roll.props!.onClose(); });
+    await click(en.trackVocals);
+    await click(en.scoreToolStart);
+    expect(roll.props).toMatchObject({ audioUrl: '/stems/vocals.wav' });
+    expect(count('/api/demucs/separate')).toBe(2);
   });
 
   it('a lone voice or instrument goes without separation', async () => {
