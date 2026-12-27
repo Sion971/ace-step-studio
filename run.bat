@@ -212,9 +212,6 @@ if exist "studio_log_filters.py" if exist "%PYTHON_PATH%" (
     )
 )
 set "ACESTEP_PATH=%SCRIPT_DIR%ACE-Step-1.5"
-REM Smart App Control peut refuser un fichier natif pendant plusieurs minutes ^(TROUBLESHOOTING.md, section 46^) :
-REM on laisse le gestionnaire relancer le moteur plus longtemps avant d'abandonner ^(10 par defaut, environ 2 min 30^).
-if not defined PIPELINE_MAX_RESTARTS set "PIPELINE_MAX_RESTARTS=40"
 REM Separation de stems et conversion MIDI : avec le Python du moteur ^(PYTHON_PATH^). Les anciens environnements
 REM ^(.venv-demucs, .venv-basicpitch^) ne servent qu'en secours, tant qu'ils existent ^(mise a jour sans relancer install.bat^).
 REM Sans ces variables, le serveur chercherait des chemins Linux ^(bin/python3^) et ne les trouverait pas sous Windows.
@@ -417,7 +414,7 @@ echo   Essai %SAC_TRY% sur 60 - nouvel essai dans 20 secondes...
 timeout /t 20 /nobreak >nul
 goto :sac_wait
 :sac_wait_giveup
-echo   Des fichiers sont toujours refuses : demarrage quand meme ^(le moteur reessaiera^).
+echo   Des fichiers sont toujours refuses : demarrage quand meme ^(le Studio nommera le fichier en cause^).
 goto :sac_wait_done
 :sac_wait_ok
 del "%SCRIPT_DIR%sac_pending.txt"

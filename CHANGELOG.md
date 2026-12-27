@@ -4,6 +4,7 @@
 
 ### Changed
 - **A stop acts at once, at every stage of a song.** It was only heard during the diffusion: before it, the language model finished its plan first (about ten seconds); after it, the song came out all the same and joined the library. The plan now stops at the next token, the audio decoding at the next tile, and a song stopped while it is saved or its lyrics are timed is not kept. The lyric timing itself (a few seconds) is not cut in the middle. The benchmark's "Stop" gains as much.
+- **Windows: a DLL refused by Smart App Control is named, and the engine is no longer started 40 times.** When the engine stops before it is ready, the server looks for a native file that Windows refuses (`find-blocked-dll.py`), prints its path and what to do, and leaves the engine stopped. After any other crash the usual restarts go on, 10 at most.
 
 ### Fixed
 - **Song video: the sound no longer risks losing its dynamics.** The video uses the same constant gain as the Normalize window since 3.0.3, but when the loudness could not be measured it fell back on the previous filter, which turns the soft passages up more than the loud ones. The song now keeps its level in that case, and the server says so.

@@ -7,6 +7,7 @@ import { startupLmModel } from './lm-startup.js';
 import { isCpuMode, isStreamMode } from './hardware-mode.js';
 import { ENGINE_KEY } from './engine-door.js';
 import { readVaeChoice } from './vae-choice.js';
+import { blockedFileHint, findBlockedFile } from './windows-block-hint.js';
 import { portInUse, portHolderPid, orphanEngineMessage } from './engine-port.js';
 
 export type PipelineState =
@@ -226,10 +227,12 @@ class PipelineManager {
       }
 
       if (!this.isShuttingDown && !this.isStoppedForTraining) {
+        const starting = this.state === 'starting' || this.state === 'loading_model';
         this.state = 'error';
         this.lastError = `Process exited with code ${code}`;
         this.message = `Crashed (code ${code}). Restarting...`;
-        this.scheduleRestart();
+        if (starting) void this.restartUnlessBlocked(pythonPath, path.resolve(aceStepDir, '..'));
+        else this.scheduleRestart();
       }
     });
 
@@ -425,6 +428,24 @@ class PipelineManager {
       };
       check();
     });
+  }
+
+  /**
+   * After a crash during the start: a native file refused by Windows (Smart App Control) would stop every new start too, so
+   * the file is named with what to do, and the engine stays stopped. Any other crash is followed by the usual restart.
+   */
+  private async restartUnlessBlocked(pythonPath: string, folder: string): Promise<void> {
+    const blocked = await findBlockedFile(pythonPath, folder).catch(() => null);
+    // Meanwhile the Studio was closed, a training took the card, or the engine was started again.
+    if (this.isShuttingDown || this.isStoppedForTraining || this.process || this.state !== 'error') return;
+    if (!blocked) {
+      this.scheduleRestart();
+      return;
+    }
+    const names = blocked.files.map((f) => path.win32.basename(f)).join(', ') || blocked.module;
+    this.lastError = `Windows refuse de charger ${names} (Smart App Control). Fermez le Studio, attendez 10 à 30 minutes, puis relancez-le : le refus se lève souvent tout seul.`;
+    this.message = this.lastError;
+    console.error(blockedFileHint(blocked, folder));
   }
 
   private scheduleRestart() {
