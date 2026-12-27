@@ -7,6 +7,7 @@
 
 ### Fixed
 - **Song video: the sound no longer risks losing its dynamics.** The video uses the same constant gain as the Normalize window since 3.0.3, but when the loudness could not be measured it fell back on the previous filter, which turns the soft passages up more than the loud ones. The song now keeps its level in that case, and the server says so.
+- **Security:** `semver`, used by the server's libraries, goes to 7.8.6 (moderate advisory GHSA-rfgr-cjwv-66j6, slow reading of a crafted version range).
 
 ## 3.2.3 (26 December 2026)
 
