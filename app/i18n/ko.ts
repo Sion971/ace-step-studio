@@ -1244,7 +1244,7 @@ export const ko = {
     pianoRollListenHint: "같은 위치에서 실제 녹음을 재생해 음표와 비교합니다",
     pianoRollListenFailed: "녹음을 재생할 수 없습니다.",
     pianoRollPlayNotes: "음표 재생",
-    pianoRollLeftOut: "회색: 악보에 없는 음표 {{count}}개(다른 음과 너무 멀거나 동시에 울림). 옮기면 악보에 적힙니다.",
+    pianoRollLeftOut: "회색: 악보에 없는 음표 {{count}}개(다른 음과 너무 멀거나 동시에 울림, 흔히 두 번째 목소리). 옮기면 악보에 적힙니다.",
     pianoRollUnsavedConfirm: "음표 변경 내용이 사라집니다. 그래도 닫으시겠습니까?",
     scoreButton: "악보",
     scoreTitle: "악보 — {{name}}",

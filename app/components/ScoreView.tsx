@@ -130,7 +130,7 @@ export const ScoreView: React.FC<ScoreViewProps> = ({ notes, stemName, song, sun
   const fitted = useMemo(() => fitGrid(line, bpm), [line, bpm]);
   const title = song?.title ? `${song.title} (${stemName})` : stemName;
   const words = lyrics.words;
-  const unsung = useMemo(() => unsungNotes(notes, words ?? []), [notes, words]);
+  const unsung = useMemo(() => unsungNotes(notes, line, words ?? []), [notes, line, words]);
   const { abc, ids } = useMemo(
     () => writeScore(line, { ...fitted, keyScale: key, timeSignature: meter, title, grid, shiftBeats: shift, words }),
     [line, fitted, key, meter, title, grid, shift, words]);

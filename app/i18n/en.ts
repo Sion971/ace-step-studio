@@ -1261,7 +1261,7 @@ export const en = {
     pianoRollListenHint: "Plays the real recording from the same place, to compare it with the notes",
     pianoRollListenFailed: "The recording could not be played.",
     pianoRollPlayNotes: "Play the notes",
-    pianoRollLeftOut: "In grey: notes left out of the score ({{count}}), too far from the others or sounding with another. Move one to have it written.",
+    pianoRollLeftOut: "In grey: notes left out of the score ({{count}}), too far from the others or sounding with another (often the second voice). Move one to have it written.",
     pianoRollUnsavedConfirm: "Your changes to the notes will be lost. Close anyway?",
     scoreButton: "Sheet music",
     scoreTitle: "Sheet music — {{name}}",

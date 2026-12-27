@@ -1328,7 +1328,7 @@ export const fr = {
     pianoRollListenHint: "Joue le vrai enregistrement au même endroit, pour le comparer aux notes",
     pianoRollListenFailed: "L'enregistrement n'a pas pu être lu.",
     pianoRollPlayNotes: "Jouer les notes",
-    pianoRollLeftOut: "En gris : notes absentes de la partition ({{count}}), trop loin des autres ou jouées en même temps. Déplacez-en une pour qu'elle soit écrite.",
+    pianoRollLeftOut: "En gris : notes absentes de la partition ({{count}}), trop loin des autres ou jouées en même temps (souvent la deuxième voix). Déplacez-en une pour qu'elle soit écrite.",
     pianoRollUnsavedConfirm: "Vos modifications des notes seront perdues. Fermer quand même ?",
     scoreButton: "Partition",
     scoreTitle: "Partition — {{name}}",

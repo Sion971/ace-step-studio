@@ -1245,7 +1245,7 @@ export const ja = {
     pianoRollListenHint: "同じ位置から実際の録音を再生し、音符と比べます",
     pianoRollListenFailed: "録音を再生できませんでした。",
     pianoRollPlayNotes: "音符を再生",
-    pianoRollLeftOut: "灰色：楽譜に書かれていない音符 {{count}} 個（他の音から離れすぎ、または同時に鳴る音）。動かすと書かれます。",
+    pianoRollLeftOut: "灰色：楽譜に書かれていない音符 {{count}} 個（他の音から離れすぎ、または同時に鳴る音。多くは第2の声）。動かすと書かれます。",
     pianoRollUnsavedConfirm: "音符への変更は失われます。閉じてもよろしいですか？",
     scoreButton: "楽譜",
     scoreTitle: "楽譜 — {{name}}",

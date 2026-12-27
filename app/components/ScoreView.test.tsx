@@ -57,12 +57,12 @@ describe('the score window', () => {
     localStorage.setItem('scoreWords', '1');
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ words: [{ text: 'Je', time: 8 }, { text: 'chante', time: 9 }] }))));
     const onRemove = vi.fn();
-    await open({ sung: true, song: { ...song, audioUrl: '/audio/s.flac' }, onRemove });
+    await open({ notes: [...notes.slice(0, 4), ...notes.slice(8)], sung: true, song: { ...song, audioUrl: '/audio/s.flac' }, onRemove });
     await act(async () => { await new Promise(r => setTimeout(r, 0)); });
-    // Notes n0 to n13 end by 7.5 s; n28 and after start past 14 s but follow on from the held word.
-    expect(container.textContent).toContain(en.scoreUnsung.replace('{{count}}', '14'));
+    // n0 to n3, then two seconds of silence: a group of its own, without a word.
+    expect(container.textContent).toContain(en.scoreUnsung.replace('{{count}}', '4'));
     act(() => { button(en.scoreUnsungRemove).click(); });
-    expect(onRemove.mock.calls[0][0]).toEqual(notes.slice(0, 14).map(n => n.id));
+    expect(onRemove.mock.calls[0][0]).toEqual(notes.slice(0, 4).map(n => n.id));
     vi.unstubAllGlobals();
   });
 

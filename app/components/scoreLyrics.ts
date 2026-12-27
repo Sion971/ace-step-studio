@@ -185,25 +185,27 @@ export function placeWords(words: SungWord[], notes: NoteSpan[]): { under: Under
   return { under, placed: placed.length };
 }
 
-const EARLY_S = 0.5; // a word can be sung this much before the moment Whisper gives
+const PAUSE_S = 0.4; // a silence this long ends a sung phrase
 
 /**
- * The notes that sound where no word is sung (introduction, break, end): what the separation leaves of the instruments, most of
- * the time. In doubt a note stays: soon after a word, following on from a held one, or placed by hand.
+ * The notes that sound where no word is sung (introduction, pause, end): what the separation leaves of the instruments, most of
+ * the time. `line` is the melody among `notes`. It goes by phrases, cut by silences: one that carries no word is not sung. The
+ * notes beside the melody (a second voice) go when they sound outside every sung phrase. One placed by hand always stays.
  */
-export function unsungNotes(notes: RollNote[], words: SungWord[]): RollNote[] {
+export function unsungNotes(notes: RollNote[], line: RollNote[], words: SungWord[]): RollNote[] {
   if (words.length === 0) return [];
-  const times = words.map(w => w.time).sort((a, b) => a - b);
-  let sungUntil = -Infinity;
-  let next = 0;
-  return [...notes].sort((a, b) => a.time - b.time).filter(n => {
-    while (next < times.length && times[next] <= n.time) next++;
+  const { under } = placeWords(words, line.map(n => ({ start: n.time, end: n.time + n.duration })));
+  const phrases: { start: number; end: number; isSung: boolean }[] = [];
+  line.forEach((n, i) => {
+    const last = phrases[phrases.length - 1];
     const end = n.time + n.duration;
-    const isSung = (next > 0 && n.time - times[next - 1] < HELD_S) || (next < times.length && end > times[next] - EARLY_S)
-      || n.time - sungUntil <= BREATH_S;
-    if (isSung) sungUntil = Math.max(sungUntil, end);
-    return !isSung && !n.edited;
+    if (last && n.time - last.end < PAUSE_S) {
+      last.end = Math.max(last.end, end);
+      last.isSung ||= under[i] !== null;
+    } else phrases.push({ start: n.time, end, isSung: under[i] !== null });
   });
+  const sung = phrases.filter(p => p.isSung);
+  return notes.filter(n => !n.edited && !sung.some(p => n.time < p.end + PAUSE_S && n.time + n.duration > p.start - PAUSE_S));
 }
 
 /** One syllable as ABC writes it on a `w:` line. */

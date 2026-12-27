@@ -7,7 +7,7 @@
 - **The score beside the piano roll.** It used to cover it. They now stand side by side, or one under the other on a narrow screen: a note changed in the roll is redrawn on the score at once, and a note chosen in one is coloured in the other.
 - **"Listen to the voice" in the piano roll.** It plays the real recording from the same place as the notes, to hear whether a note was sung or left behind by the instruments. The playhead goes to the note chosen, so both buttons start from it.
 - **The notes the score leaves out are grey in the piano roll**, and counted. One voice is written: notes too far from the others, or sounding with another, are not.
-- **Remove what the instruments left in the voice.** With the lyrics shown, the score counts the notes that sound where no word is sung (introduction, break, end) and removes them in one click; Ctrl+Z brings them back. In doubt a note stays: near a word, following on from a held one, or placed by hand.
+- **Remove what the instruments left in the voice.** With the lyrics shown, the score counts the notes that sound where no word is sung (introduction, pause between two phrases, end) and removes them in one click; Ctrl+Z brings them back. The singing goes by phrases, cut by silences: a group of notes that carries no word is not one of them. A second voice under a sung phrase and the notes placed by hand stay.
 
 ### Fixed
 - A note added or changed by hand in the piano roll is now always written on the score, however far from the others or short.

@@ -1244,7 +1244,7 @@ export const zh = {
     pianoRollListenHint: "从同一位置播放真实录音，与音符对比",
     pianoRollListenFailed: "无法播放录音。",
     pianoRollPlayNotes: "播放音符",
-    pianoRollLeftOut: "灰色：未写入乐谱的音符（{{count}} 个），离其他音太远或同时发声。移动后即会写入。",
+    pianoRollLeftOut: "灰色：未写入乐谱的音符（{{count}} 个），离其他音太远或同时发声（常为第二声部）。移动后即会写入。",
     pianoRollUnsavedConfirm: "对音符的更改将会丢失。仍要关闭吗？",
     scoreButton: "乐谱",
     scoreTitle: "乐谱 — {{name}}",

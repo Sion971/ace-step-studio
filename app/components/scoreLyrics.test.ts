@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { RollNote } from './pianoRollModel';
 import { placeWords, syllables, type NoteSpan, type UnderNote, unsungNotes } from './scoreLyrics';
 
 /** What a singer reads: "Cha- que", "_" for a syllable held, "." for a note without words. */
@@ -71,21 +72,23 @@ describe('words under the notes', () => {
 });
 
 describe('the notes that sound where no word is sung', () => {
-  const n = (id: string, time: number, duration = 0.3, edited = false) => ({ id, track: 0, midi: 60, time, duration, velocity: 0.8, ...(edited ? { edited } : {}) });
-  const sung = [{ text: 'Chaque', time: 11.3 }, { text: 'matin', time: 12 }, { text: 'Tu', time: 30 }];
-  const found = (...notes: ReturnType<typeof n>[]) => unsungNotes(notes, sung).map(x => x.id);
+  const n = (id: string, time: number, duration = 0.3, more: Partial<RollNote> = {}): RollNote => ({ id, track: 0, midi: 60, time, duration, velocity: 0.8, ...more });
+  const sung = [{ text: 'Chaque', time: 11.3 }, { text: 'matin', time: 12 }, { text: 'Tu', time: 20 }];
+  const phrase = [n('p1', 11.3, 0.7), n('p2', 12, 0.8), n('p3', 12.8, 3)];
+  const found = (line: RollNote[], others: RollNote[] = []) => unsungNotes([...line, ...others], line, sung).map(x => x.id);
 
-  it('are those of the introduction, of a long break and after the end', () => {
-    expect(found(n('intro', 1.6), n('late intro', 9.4), n('sung', 11.3), n('break', 22), n('tu', 30), n('end', 40))).toEqual(['intro', 'late intro', 'break', 'end']);
+  it('are the groups between two silences that carry no word: introduction, short pause, end', () => {
+    expect(found([n('intro', 1.6), n('late intro', 9.4), ...phrase, n('pause', 16.8), n('pause2', 17.1), n('tu', 20), n('end', 24)]))
+      .toEqual(['intro', 'late intro', 'pause', 'pause2', 'end']);
   });
-  it('are not a word begun a little early, nor one held', () => {
-    expect(found(n('early', 11), n('across', 10, 1.2), n('held', 15))).toEqual([]);
+  it('are not a syllable held long, nor a phrase that Whisper hears a little off', () => {
+    expect(found([...phrase, n('p4', 15.9, 3), n('tu', 20.9)])).toEqual([]);
   });
-  it('are not the rest of a long vocalise, note after note', () => {
-    expect(found(n('a', 12, 4), n('b', 16, 2), n('c', 18.02, 1), n('alone', 21))).toEqual(['alone']);
+  it('are, beside the melody, those that sound while it is silent: a second voice stays', () => {
+    expect(found([...phrase, n('tu', 20)], [n('second voice', 13, 1), n('leftover', 17.5)])).toEqual(['leftover']);
   });
   it('are never a note placed by hand, and are unknown without words', () => {
-    expect(found(n('mine', 1.6, 0.3, true))).toEqual([]);
-    expect(unsungNotes([n('intro', 1)], [])).toEqual([]);
+    expect(found([n('mine', 1.6, 0.3, { edited: true }), ...phrase])).toEqual([]);
+    expect(unsungNotes(phrase, phrase, [])).toEqual([]);
   });
 });
