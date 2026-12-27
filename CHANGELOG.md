@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.4.0 (27 December 2026)
 
 ### Added
 - **Stems: "Voice + instrumental".** The instrumental is the song minus the voice, and only while someone sings: elsewhere it is the song itself, untouched. The separation sometimes takes an instrument for a voice; a phrase that carries none of the words Whisper hears goes back to the instrumental, and the window says which ones. Untick the box for a song with humming or an "oh" outside the lyrics.
