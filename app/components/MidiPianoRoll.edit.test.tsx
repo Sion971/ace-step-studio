@@ -26,7 +26,7 @@ vi.mock('../services/melodyRender', async (importOriginal) => {
   // The real melodyFile (its errors included), with the audio rendering replaced: no Web Audio in happy-dom.
   return { ...real, melodyFile: vi.fn((m: Midi, name: string, suffix: string) => real.melodyFile(m, name, suffix, renderSpy)) };
 });
-const scoreProps = vi.hoisted(() => ({ last: null as null | { notes: { midi: number }[]; song?: { title?: string }; onClose: () => void } }));
+const scoreProps = vi.hoisted(() => ({ last: null as null | { notes: { id: string; midi: number }[]; song?: { title?: string }; selectedId?: string | null; onSelect?: (id: string) => void; sung?: boolean; onClose: () => void } }));
 vi.mock('./ScoreView', () => ({ ScoreView: (p: NonNullable<typeof scoreProps.last>) => { scoreProps.last = p; return <div>the score</div>; } }));
 const { melodyFile } = await import('../services/melodyRender');
 
@@ -154,7 +154,29 @@ describe('editing in the piano roll', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('opens on the score at once when asked, over the roll', async () => {
+  it('stands beside the score, which follows each edit and shares the chosen note', async () => {
+    await act(async () => { button(en.scoreButton).click(); });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    // Side by side: neither covers the other.
+    const both = container.querySelector('[data-testid="roll-and-score"]')!;
+    expect(both.contains(roll())).toBe(true);
+    expect(both.textContent).toContain('the score');
+    const c = centreOf(60, 0, 0.5);
+    pointer('pointerdown', c.x, c.y);
+    pointer('pointermove', c.x, c.y - 3 * rowHeight(view));
+    pointer('pointerup', c.x, c.y - 3 * rowHeight(view));
+    expect(scoreProps.last!.notes.map(n => n.midi).sort()).toEqual([62, 63, 64]);
+    const moved = scoreProps.last!.notes.find(n => n.midi === 63)!;
+    expect(scoreProps.last!.selectedId).toBe(moved.id);
+    // A note clicked on the score is the one Delete removes in the roll.
+    const other = scoreProps.last!.notes.find(n => n.midi === 64)!;
+    act(() => { scoreProps.last!.onSelect!(other.id); });
+    expect(scoreProps.last!.selectedId).toBe(other.id);
+    key(roll(), 'Delete');
+    expect(scoreProps.last!.notes.map(n => n.midi).sort()).toEqual([62, 63]);
+  });
+
+  it('opens on the score at once when asked, beside the roll', async () => {
     act(() => root.unmount());
     root = createRoot(container);
     await act(async () => { root.render(<I18nProvider><MidiPianoRoll audioUrl="/b.flac" stemName="vocals" openScore onClose={onClose} /></I18nProvider>); });

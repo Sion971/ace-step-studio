@@ -45,6 +45,8 @@ interface MidiPianoRollProps {
   song?: ScoreSong;
   /** Opens the score as soon as the notes are there (the Tools page's "Sheet music"). */
   openScore?: boolean;
+  /** The part is sung: its score can show the song's words. */
+  sung?: boolean;
   onClose: () => void;
 }
 
@@ -67,6 +69,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   stemName,
   song,
   openScore = false,
+  sung = false,
   onClose,
 }) => {
   const { t } = useI18n();
@@ -216,7 +219,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
     }
   }, [midi, notes, currentView, currentTime, selectedId]);
 
-  useEffect(() => { draw(); }, [draw]);
+  useEffect(() => { draw(); }, [draw, showScore]); // the score beside it changes its width
   useEffect(() => {
     const onResize = () => draw();
     window.addEventListener('resize', onResize);
@@ -294,6 +297,17 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
     void Tone.start().then(() => {
       synth().triggerAttackRelease(Tone.Frequency(note.midi, 'midi').toFrequency(), Math.min(note.duration, 0.5));
     }).catch(() => { /* no audio: the selection still works */ });
+  };
+
+  /** A note clicked on the score: chosen here too, heard, and brought into view. */
+  const selectFromScore = (id: string) => {
+    const note = history.present.find(n => n.id === id);
+    if (!note) return;
+    setSelectedId(id);
+    playNote(note);
+    const v = currentView();
+    if (note.time < v.startTime || note.time > xToTime(v, v.width)) setStartTime(Math.max(0, note.time - v.width / v.pxPerSec / 3));
+    rollRef.current?.focus({ preventScroll: true });
   };
 
   const seekTo = (time: number) => {
@@ -449,20 +463,16 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4"
+      className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4 cursor-default"
       onClick={requestClose}
     >
-      {showScore && (
-        <div className="contents" onClick={(e) => e.stopPropagation()}>
-          <PageErrorBoundary resetKey={stemName}>
-            <Suspense fallback={null}>
-              <ScoreView notes={history.present} stemName={stemName} song={song} onClose={() => setShowScore(false)} />
-            </Suspense>
-          </PageErrorBoundary>
-        </div>
-      )}
+      {/* With the score: side by side on a wide screen, one under the other on a narrow one. */}
       <div
-        className="bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-white/10 w-full max-w-6xl"
+        data-testid="roll-and-score"
+        className={showScore ? 'flex flex-col xl:flex-row gap-3 w-full max-w-[1900px] h-full overflow-y-auto xl:overflow-hidden' : 'w-full max-w-6xl'}
+      >
+      <div
+        className={`bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-white/10 w-full ${showScore ? 'flex-shrink-0 xl:flex-shrink xl:flex-1 xl:min-w-0 xl:overflow-y-auto' : ''}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100 dark:border-white/5">
@@ -517,7 +527,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
                 </span>
               </div>
 
-              <div className="flex rounded-lg overflow-hidden bg-zinc-950" style={{ height: 'max(320px, 60vh)' }}>
+              <div className={`flex rounded-lg overflow-hidden bg-zinc-950 ${showScore ? 'h-[max(260px,45vh)] xl:h-[max(260px,calc(100vh-19rem))]' : 'h-[max(320px,60vh)]'}`}>
                 {/* The keyboard: the C of every octave named on its row. */}
                 <div className="relative w-12 flex-shrink-0 border-r border-white/10 select-none" aria-hidden>
                   {Array.from({ length: v.maxPitch - v.minPitch + 1 }, (_, i) => v.maxPitch - i).map(p => (
@@ -580,7 +590,8 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
                   {isSinging ? t('melodyRendering') : t('singThisMelody')}
                 </button>
                 <button
-                  onClick={() => { stopPlayback(); setShowScore(true); }}
+                  onClick={() => setShowScore(open => !open)}
+                  aria-pressed={showScore}
                   className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
                 >
                   <FileMusic size={13} />
@@ -602,6 +613,19 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
             </>
           )}
         </div>
+      </div>
+      {showScore && (
+        <div className="w-full flex-shrink-0 h-[85vh] xl:flex-shrink xl:flex-1 xl:min-w-0 xl:h-full" onClick={(e) => e.stopPropagation()}>
+          <PageErrorBoundary resetKey={stemName}>
+            <Suspense fallback={null}>
+              <ScoreView
+                notes={history.present} stemName={stemName} song={song} sung={sung} token={token}
+                selectedId={selectedId} onSelect={selectFromScore} onClose={() => setShowScore(false)}
+              />
+            </Suspense>
+          </PageErrorBoundary>
+        </div>
+      )}
       </div>
     </div>
   );

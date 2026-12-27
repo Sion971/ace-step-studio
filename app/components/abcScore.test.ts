@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { abcKey, abcMeter, fitGrid, guessKey, melodyLine, notesToAbc, quantise, spell, splitDuration, type ScoreOptions } from './abcScore';
+import { abcKey, abcMeter, fitGrid, guessKey, melodyLine, notesToAbc, quantise, writeScore, spell, splitDuration, type ScoreOptions } from './abcScore';
 import { KEY_SIGNATURES, TIME_SIGNATURES } from './musicalOptions';
 import type { RollNote } from './pianoRollModel';
 
@@ -91,10 +91,10 @@ describe('durations', () => {
 describe('quantising', () => {
   it('puts the notes on the grid, closes the small holes between two notes, drops what is shorter than half a step', () => {
     expect(quantise([note(60, 0.02, 0.2), note(62, 0.26, 0.11), note(64, 0.51, 0.04), note(65, 1.01, 0.5)], { bpm: 120 }))
-      .toEqual([{ pitch: 60, start: 0, len: 2 }, { pitch: 62, start: 2, len: 1 }, { pitch: 65, start: 8, len: 4 }]);
+      .toMatchObject([{ pitch: 60, start: 0, len: 2 }, { pitch: 62, start: 2, len: 1 }, { pitch: 65, start: 8, len: 4 }]);
   });
   it('writes eighths alone when asked', () => {
-    expect(quantise([note(60, 0.13, 0.2), note(62, 0.4, 0.3)], { bpm: 120, grid: 8 })).toEqual([{ pitch: 60, start: 2, len: 2 }, { pitch: 62, start: 4, len: 2 }]);
+    expect(quantise([note(60, 0.13, 0.2), note(62, 0.4, 0.3)], { bpm: 120, grid: 8 })).toMatchObject([{ pitch: 60, start: 2, len: 2 }, { pitch: 62, start: 4, len: 2 }]);
   });
   it('counts from the beat given, and moves the bars by the shift asked', () => {
     const notes = [note(60, 0.3, 0.5), note(62, 0.8, 0.5)];
@@ -160,4 +160,34 @@ describe('one voice', () => {
     const line = melodyLine([note(60, 0, 0.55), note(62, 0.5, 0.5)]);
     expect(line.map(n => [n.midi, n.time, Number(n.duration.toFixed(2))])).toEqual([[60, 0, 0.5], [62, 0.5, 0.5]]);
   });
+});
+
+describe('the lyrics', () => {
+  const at = (...words: [string, number][]) => words.map(([text, sixteenth]) => ({ text, time: sixteenth * 0.125 }));
+
+  it('go under their notes, line by line, a held syllable marked', () => {
+    const abc = write(tune([60, 4], [62, 4], [64, 4], [65, 4], [null, 16], [67, 8], [69, 8]), { words: at(['Matin', 0], ['clair', 8], ['mon', 32], ['roi', 40]) });
+    expect(abc).toBe('C4 D4 E4 F4 | Z | G8 A8 |]\nw:Ma- tin clair_ mon roi');
+  });
+  it('follow a note cut by a beat or a bar line', () => {
+    expect(write(tune([60, 14], [62, 6], [64, 12]), { words: at(['Oh', 0], ['que', 14], ['oui', 20]) }))
+      .toBe('C12- C2D2- | D4 E12 |]\nw:Oh_ que_ oui');
+  });
+  it('leave the notes without words empty, and the signs ABC reads as commands as they are written', () => {
+    expect(write(tune([60, 4], [null, 60], [62, 4], [64, 4]), { words: at(['peut-être*', 64]) }))
+      .toBe('C4 z12 | Z | Z |\nZ | D4 E4 z8 |]\nw:peut- être\\*');
+  });
+  it('keep the time of the notes when the bars are moved', () => {
+    const notes = tune([60, 4], [62, 4], [64, 4], [65, 4]);
+    expect(write(notes, { words: at(['un', 0], ['deux', 4], ['trois', 8], ['quat', 12]), shiftBeats: 1, offset: 0 })).toContain('w:un deux trois quat');
+    expect(write(notes, { words: [] })).not.toContain('w:');
+  });
+});
+
+it('says which note each written note is, a tied one several times', () => {
+  const notes = tune([60, 14], [null, 2], [62, 4]);
+  const { abc, ids } = writeScore(notes, { bpm: 120 });
+  expect(abc).toBe(notesToAbc(notes, { bpm: 120 }));
+  expect(music(abc)).toBe('C12- C2z2 | D4 z12 |]');
+  expect(ids).toEqual([notes[0].id, notes[0].id, notes[1].id]);
 });

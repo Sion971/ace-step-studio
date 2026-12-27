@@ -4,12 +4,13 @@
 // the notes, one voice is kept, the notes are put on the grid, split into values that can be written and spelled in the key.
 
 import type { RollNote } from './pianoRollModel';
+import { abcSyllable, placeWords, type SungWord } from './scoreLyrics';
 
 export interface Grid { bpm: number; /** Seconds of a beat. */ offset: number; /** The notes do follow this tempo. */ sure: boolean }
 export interface GridOptions { bpm: number; offset?: number; grid?: 8 | 16; /** Beats added before the first one, to place the bars; halves are allowed. */ shiftBeats?: number }
-export interface ScoreOptions extends GridOptions { keyScale?: string; timeSignature?: string; title?: string }
+export interface ScoreOptions extends GridOptions { keyScale?: string; timeSignature?: string; title?: string; /** The words sung, written under the notes. */ words?: SungWord[] }
 /** A note on the grid, counted in sixteenths. */
-export interface GridNote { pitch: number; start: number; len: number }
+export interface GridNote { pitch: number; start: number; len: number; /** The note of the piano roll it comes from. */ id: string }
 
 const BEAT = 4; // sixteenths in a beat: 2/4, 3/4 and 4/4 only
 const LETTERS = 'CDEFGAB';
@@ -167,7 +168,7 @@ export function quantise(notes: RollNote[], { bpm, offset = 0, grid = 16, shiftB
     if (last && start <= last.start) continue; // two notes on the same line of the grid: the first one stays
     // A hole of one step between two notes is how a voice is cut, not a silence to write.
     if (last && start - (last.start + last.len) <= unit) last.len = start - last.start;
-    out.push({ pitch: n.midi, start, len: end - start });
+    out.push({ pitch: n.midi, start, len: end - start, id: n.id });
   }
   return out;
 }
@@ -185,12 +186,17 @@ export function splitDuration(start: number, len: number, beat: number): number[
   return pieces;
 }
 
-/** The notes as an ABC tune: one voice, 4 bars a line. */
-export function notesToAbc(notes: RollNote[], o: ScoreOptions): string {
+/** The notes as an ABC tune: one voice, 4 bars a line (3 with words). */
+export const notesToAbc = (notes: RollNote[], o: ScoreOptions): string => writeScore(notes, o).abc;
+
+/** The same, with the piano-roll note behind each written one, in order (a note tied over a beat is written several times). */
+export function writeScore(notes: RollNote[], o: ScoreOptions): { abc: string; ids: string[] } {
   const key = abcKey(o.keyScale);
   const { num } = abcMeter(o.timeSignature);
   const bar = num * BEAT;
   let voice = quantise(notes, o);
+  const seconds = (sixteenth: number) => ((sixteenth - Math.round((o.shiftBeats ?? 0) * BEAT)) * 15) / o.bpm + (o.offset ?? 0);
+  const { under } = placeWords(o.words ?? [], voice.map(n => ({ start: seconds(n.start), end: seconds(n.start + n.len) })));
   // Notes before the first beat get a bar of their own.
   const before = voice.length && voice[0].start < 0 ? Math.ceil(-voice[0].start / bar) * bar : 0;
   voice = voice.map(n => ({ ...n, start: n.start + before }));
@@ -203,11 +209,14 @@ export function notesToAbc(notes: RollNote[], o: ScoreOptions): string {
 
   const bars = Math.max(1, Math.ceil(voice.reduce((end, n) => Math.max(end, n.start + n.len), 0) / bar));
   const written: string[] = [];
+  const ids: string[] = [];
+  const sung: string[][] = []; // for each bar, what goes under each of its written notes
   let next = 0;
   for (let b = 0; b < bars; b++) {
     const from = b * bar; const to = from + bar;
     const signs = new Map<string, number>();
     let text = '';
+    const below: string[] = [];
     const put = (at: number, len: number, name: string | null, goesOn: boolean) => {
       const pieces = splitDuration(at - from, len, BEAT);
       let where = at - from;
@@ -224,13 +233,27 @@ export function notesToAbc(notes: RollNote[], o: ScoreOptions): string {
       if (!n || n.start >= to) { put(at, to - at, null, false); break; }
       if (n.start > at) { put(at, n.start - at, null, false); at = n.start; }
       const end = Math.min(to, n.start + n.len);
+      // A note written in several, tied: its syllable goes under the first one.
+      const first = n.start === at ? abcSyllable(under[next]) : under[next] ? '_' : '~';
+      splitDuration(at - from, end - at, BEAT).forEach((_, i) => {
+        ids.push(n.id);
+        below.push(i === 0 ? first : under[next] ? '_' : '~');
+      });
       put(at, end - at, spell(n.pitch, key, signs), n.start + n.len > to);
       at = end;
     }
+    sung.push(below);
     written.push(/^z\d+$/.test(text) && Number(text.slice(1)) === bar ? 'Z' : text);
   }
   const lines: string[] = [];
-  for (let i = 0; i < written.length; i += 4) lines.push(written.slice(i, i + 4).join(' | ') + (i + 4 < written.length ? ' |' : ' |]'));
+  const barsPerLine = o.words?.length ? 3 : 4; // the words need room
+  for (let i = 0; i < written.length; i += barsPerLine) {
+    lines.push(written.slice(i, i + barsPerLine).join(' | ') + (i + barsPerLine < written.length ? ' |' : ' |]'));
+    // "clair_": the line that shows a held syllable starts at the word. Blanks at the end of the line say nothing.
+    const words = sung.slice(i, i + barsPerLine).flat().join(' ').replace(/([^\s_~-]) _/g, '$1_').replace(/( ?~)+$/, '');
+    if (words) lines.push(`w:${words}`);
+  }
 
-  return ['X:1', `T:${(o.title || '').replace(/\s+/g, ' ').trim()}`, `M:${num}/4`, 'L:1/16', `Q:1/4=${Math.round(o.bpm)}`, `K:${key}${clef}`, ...lines].join('\n');
+  const abc = ['X:1', `T:${(o.title || '').replace(/\s+/g, ' ').trim()}`, `M:${num}/4`, 'L:1/16', `Q:1/4=${Math.round(o.bpm)}`, `K:${key}${clef}`, ...lines].join('\n');
+  return { abc, ids };
 }

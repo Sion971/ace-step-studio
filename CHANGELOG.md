@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **The words under the notes.** On the score of a sung part, tick "Lyrics": the Studio listens to the song (Whisper, about half a minute the first time, then kept) and writes each syllable under its note, held ones marked. They are printed, and go in the .abc file. The words are placed by ear, so one can fall on the note beside its own; without written lyrics, the words heard are used.
+- **The score beside the piano roll.** It used to cover it. They now stand side by side, or one under the other on a narrow screen: a note changed in the roll is redrawn on the score at once, and a note chosen in one is coloured in the other.
+
 ## 3.2.4 (27 December 2026)
 
 ### Changed

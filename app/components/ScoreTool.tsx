@@ -2,7 +2,7 @@
 //
 // The Tools page's "Sheet music": a song of the library or an audio file, then one click. It chains what was four windows: the
 // tempo measured for an import that has none, the separation of the stems, the conversion to MIDI (the piano roll does it) and
-// the score, which opens over the piano roll. Closing the score leaves the roll, to correct the notes and open it again.
+// the score, which opens beside the piano roll. Closing the score leaves the roll, to correct the notes and open it again.
 
 import React, { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { Check, FileMusic, Loader2, Music2, Upload } from 'lucide-react';
@@ -44,7 +44,7 @@ export const ScoreTool: React.FC<ScoreToolProps> = ({ token, songs, tracks, onIm
   const [isUploading, setIsUploading] = useState(false);
   const [isOver, setIsOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [opened, setOpened] = useState<{ audioUrl: string; stemName: string; song: ScoreSong } | null>(null);
+  const [opened, setOpened] = useState<{ audioUrl: string; stemName: string; song: ScoreSong; sung: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const stemsRef = useRef(new Map<string, { stems: Record<string, string>; at: number }>());
   const measuredRef = useRef(new Map<string, ScoreSong>());
@@ -82,21 +82,21 @@ export const ScoreTool: React.FC<ScoreToolProps> = ({ token, songs, tracks, onIm
   const withTempo = async (song: Song): Promise<ScoreSong> => {
     const known = measuredRef.current.get(song.id);
     if (known) return known;
-    const { id, title, bpm, keyScale, timeSignature } = song;
-    if ((bpm && bpm > 0) || !token) return { id, title, bpm, keyScale, timeSignature };
+    const { id, title, bpm, keyScale, timeSignature, audioUrl, lyrics } = song;
+    if ((bpm && bpm > 0) || !token) return { id, title, bpm, keyScale, timeSignature, audioUrl, lyrics };
     setStep('tempo');
     try {
       const { analysis, saved } = await analyzeAudio(song.audioUrl!, token);
       if (saved) onImported();
       const measured = {
-        id, title, bpm: analysis.bpm ?? undefined, keyScale: keyScale || analysis.keyScale || undefined,
+        id, title, audioUrl, lyrics, bpm: analysis.bpm ?? undefined, keyScale: keyScale || analysis.keyScale || undefined,
         timeSignature: timeSignature || timeSignatureValue(analysis.timeSignature) || undefined,
       };
       if (measured.bpm) measuredRef.current.set(id, measured);
       return measured;
     } catch (err) {
       console.warn('[Score] no tempo measured:', err);
-      return { id, title, keyScale, timeSignature };
+      return { id, title, keyScale, timeSignature, audioUrl, lyrics };
     }
   };
 
@@ -106,7 +106,7 @@ export const ScoreTool: React.FC<ScoreToolProps> = ({ token, songs, tracks, onIm
     try {
       const song = await withTempo(chosen);
       if (part === 'whole') {
-        setOpened({ audioUrl: chosen.audioUrl, stemName: t('scoreToolWholeName'), song });
+        setOpened({ audioUrl: chosen.audioUrl, stemName: t('scoreToolWholeName'), song, sung: true });
         return;
       }
       let kept = stemsRef.current.get(chosen.id);
@@ -118,7 +118,7 @@ export const ScoreTool: React.FC<ScoreToolProps> = ({ token, songs, tracks, onIm
       }
       const audioUrl = kept.stems[part];
       if (!audioUrl) throw new Error(t('stemsSeparationFailed'));
-      setOpened({ audioUrl, stemName: stemLabel(part, t), song });
+      setOpened({ audioUrl, stemName: stemLabel(part, t), song, sung: part === 'vocals' });
     } catch (err) {
       setError(err instanceof Error ? err.message : t('networkError'));
     } finally {

@@ -360,6 +360,7 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
           audioUrl={result.stems[midiStemName]}
           stemName={stemLabel(midiStemName, t)}
           song={song}
+          sung={midiStemName === 'vocals'}
           onClose={() => setMidiStemName(null)}
         />
       </Suspense>

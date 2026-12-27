@@ -6,7 +6,7 @@ import { I18nProvider } from '../context/I18nContext';
 import { en } from '../i18n/en';
 import type { RollNote } from './pianoRollModel';
 
-const abcjs = vi.hoisted(() => ({ fails: false, renderAbc: vi.fn((el: HTMLElement, abc: string) => { el.innerHTML = `<svg data-abc="${abc.length}"></svg>`; return []; }) }));
+const abcjs = vi.hoisted(() => ({ fails: false, renderAbc: vi.fn((el: HTMLElement, abc: string, _params?: { clickListener?: (...a: unknown[]) => void }) => { el.innerHTML = `<svg data-abc="${abc.length}">${'<g class="abcjs-note"></g>'.repeat(32)}</svg>`; return []; }) }));
 vi.mock('abcjs', () => ({ get default() { if (abcjs.fails) throw new Error('no file'); return { renderAbc: abcjs.renderAbc }; } }));
 const { ScoreView } = await import('./ScoreView');
 
@@ -130,6 +130,67 @@ describe('the score window', () => {
     await open({ notes: [] });
     expect(container.textContent).toContain(en.melodyNoNotes);
     expect(abcjs.renderAbc).not.toHaveBeenCalled();
+  });
+
+  describe('with the lyrics', () => {
+    const sung = { ...song, audioUrl: '/audio/s.flac', lyrics: 'Je chante' };
+    const answer = (status: number, body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })));
+    const box = () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const tick = async () => { await act(async () => { box().click(); await new Promise(r => setTimeout(r, 0)); }); await act(async () => { await new Promise(r => setTimeout(r, 0)); }); };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('writes them under the notes once asked, and again at the next song without asking', async () => {
+      answer(200, { words: [{ text: 'Je', time: 0.5 }, { text: 'chante', time: 1 }], matched: 2, total: 2 });
+      await open({ song: sung, sung: true, token: 'tok' });
+      expect(fetch).not.toHaveBeenCalled(); // half a minute of Whisper: only when asked
+      expect(abc()).not.toContain('w:');
+      await tick();
+      expect(fetch).toHaveBeenCalledWith('/api/sung-words', expect.objectContaining({ method: 'POST', body: JSON.stringify({ audioUrl: '/audio/s.flac', lyrics: 'Je chante' }) }));
+      expect(abc()).toContain('w:Je~ chan- _'); // the blanks keep the words apart on screen
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      let file: Blob | undefined;
+      vi.spyOn(URL, 'createObjectURL').mockImplementation(b => { file = b as Blob; return 'blob:x'; });
+      act(() => { button(en.scoreDownload).click(); });
+      expect(await file!.text()).toContain('w:Je chan- _');
+      expect(container.textContent).toContain(en.scoreWordsGuess);
+      act(() => root.unmount());
+      root = createRoot(container);
+      await open({ song: sung, sung: true, token: 'tok' });
+      await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+      expect(abc()).toContain('w:Je');
+      await tick();
+      expect(abc()).not.toContain('w:');
+    });
+    it('says why there are none, and keeps the score', async () => {
+      for (const [status, code, text] of [[503, 'NO_WHISPER', en.scoreWordsNoWhisper], [422, 'TOO_FEW_WORDS', en.scoreWordsTooFew], [409, 'training_running', en.scoreWordsTraining], [500, '', en.scoreWordsFailed]] as const) {
+        localStorage.clear(); localStorage.setItem('language', 'en');
+        answer(status, { error: 'x', code });
+        await open({ song: { ...sung, audioUrl: `/audio/${status}.flac` }, sung: true, token: 'tok' });
+        await tick();
+        expect(container.textContent).toContain(text);
+        expect(abc()).toContain('E4');
+        act(() => root.unmount());
+        root = createRoot(container);
+      }
+    });
+    it('are not offered for a bass, nor without the audio of the song', async () => {
+      await open({ song: sung, sung: false, token: 'tok' });
+      expect(box()).toBeNull();
+      await open({ song, sung: true, token: 'tok' });
+      expect(box()).toBeNull();
+    });
+  });
+
+  it('shows the note chosen in the piano roll, and tells it which one is clicked', async () => {
+    const onSelect = vi.fn();
+    await open({ selectedId: 'n2', onSelect });
+    const drawn = [...container.querySelectorAll('.abcjs-note')];
+    expect(drawn.map(g => g.classList.contains('text-pink-600')).indexOf(true)).toBe(2);
+    await open({ selectedId: 'n5', onSelect });
+    expect(drawn.filter(g => g.classList.contains('text-pink-600'))).toEqual([drawn[5]]);
+    // abcjs finds the note under the pointer and says which one.
+    act(() => { abcjs.renderAbc.mock.calls.at(-1)![2]!.clickListener!({}, 0, '', { selectableElement: drawn[7] }); });
+    expect(onSelect).toHaveBeenCalledWith('n7');
   });
 
   it('closes on its button', async () => {
