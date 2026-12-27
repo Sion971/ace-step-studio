@@ -3,7 +3,7 @@
 // Transcription of the lyrics with the `whisper` command (openai-whisper), when it is installed.
 import path from 'path';
 import os from 'os';
-import { promises as fs } from 'fs';
+import { existsSync, promises as fs } from 'fs';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { structureLyrics, wordsToLines, type TimedLine, type TimedWord } from './lyrics-structure.js';
@@ -44,6 +44,16 @@ export const findWhisperExecutable = async (): Promise<string | null> => {
   }
   return null;
 };
+
+/**
+ * How to run it: through scripts/whisper_cli.py, which also reads the audio when Windows refuses ffmpeg, with the Python of the
+ * environment Whisper is in. A `whisper` from elsewhere (WHISPER_CMD, a system command) runs as it is.
+ */
+export function whisperCommand(whisper: string, platform: NodeJS.Platform = process.platform, exists: (file: string) => boolean = existsSync): { command: string; args: string[] } {
+  const python = path.join(path.dirname(whisper), platform === 'win32' ? 'python.exe' : 'python');
+  const script = path.join(REPO_ROOT, 'app', 'server', 'scripts', 'whisper_cli.py');
+  return !process.env.WHISPER_CMD && exists(python) ? { command: python, args: [script] } : { command: whisper, args: [] };
+}
 
 /** `base` is quick but mishears sung words ("l'agneau" → "l'anio"); `small` is the default. WHISPER_MODEL can name another (tiny, base, small, medium, large). */
 export const whisperModel = (env: NodeJS.ProcessEnv = process.env): string => {
@@ -165,10 +175,14 @@ const runWhisper = async (buffer: Buffer, originalFilename: string, signal?: Abo
       ...extraArgs
     ];
 
+    const run = whisperCommand(whisperCmd);
+    let errTail = '';
+    let outTail = '';
+    let isWithoutFfmpeg = false;
     await new Promise<void>((resolve, reject) => {
-      const proc = spawn(whisperCmd, args, { stdio: ['ignore', 'ignore', 'pipe'] });
-      let errTail = '';
-      proc.stderr?.on('data', (d: Buffer) => { errTail = (errTail + d.toString()).slice(-800); });
+      const proc = spawn(run.command, [...run.args, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      proc.stdout?.on('data', (d: Buffer) => { outTail = (outTail + d.toString()).slice(-800); });
+      proc.stderr?.on('data', (d: Buffer) => { isWithoutFfmpeg ||= d.includes('[Whisper] ffmpeg'); errTail = (errTail + d.toString()).slice(-800); });
       const handleAbort = () => {
         proc.kill('SIGTERM');
         reject(new Error('Transcription cancelled'));
@@ -192,7 +206,12 @@ const runWhisper = async (buffer: Buffer, originalFilename: string, signal?: Abo
 
     const files = await fs.readdir(outputDir);
     const jsonFile = files.find((file) => file.endsWith('.json'));
-    if (!jsonFile) return null;
+    if (isWithoutFfmpeg) console.log('[Whisper] ffmpeg could not read the audio (refused by Windows?): read without it.');
+    if (!jsonFile) {
+      // Whisper skips a file it cannot read, and ends as if all went well.
+      console.warn(`[Whisper] ended without a result: ${`${outTail}\n${errTail}`.trim().split('\n').slice(-6).join(' | ') || 'no message'}`);
+      return null;
+    }
     return await fs.readFile(path.join(outputDir, jsonFile), 'utf8');
   } catch (error) {
     console.warn('Whisper transcription failed:', error);

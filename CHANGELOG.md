@@ -9,6 +9,7 @@
 - Tools, Sheet music: the page is centred. In the README, screenshots of the score, of its menu and of the benchmark.
 
 ### Fixed
+- **Windows: Whisper no longer depends on ffmpeg.** When Smart App Control refuses `ffmpeg.exe`, Whisper skipped the song and ended as if all went well: no words on the score, none for the instrumental, and nothing in the log. The audio is then read without ffmpeg, and a Whisper that ends without a result says why in the terminal.
 - Piano roll beside the score: with the line about the grey notes, the buttons below were cut at the bottom of the window.
 - Piano roll: the grey notes were said to be often the second voice. On a real song, most are overtones of the voice (an octave or two above it): the text says so.
 
