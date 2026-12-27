@@ -132,6 +132,8 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
         audioRef.current = new Audio(recording);
         const formData = new FormData();
         formData.append('audio', audioBlob, 'input.audio');
+        // The voice of a separation (routes/demucs.ts): the server leaves out what the instruments left in it.
+        if (/\/api\/demucs\/stems\/.*\/vocals\.wav$/.test(audioUrl)) formData.append('voice', '1');
 
         const response = await fetch('/api/midi/convert', { method: 'POST', body: formData });
         if (!response.ok) {

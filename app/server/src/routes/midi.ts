@@ -34,9 +34,9 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 250
 /** Lance le script Python dans le venv isole, avec timeout. Retourne le
  *  JSON qu'il ecrit sur stdout (voir basic_pitch_convert.py — contrat
  *  strict, une seule ligne JSON, jamais du texte libre). */
-function runConversion(python: string, inputPath: string, outputPath: string): Promise<ConvertResult> {
+function runConversion(python: string, inputPath: string, outputPath: string, isVoice: boolean): Promise<ConvertResult> {
   return new Promise((resolve, reject) => {
-    const proc = spawn(python, [config.basicPitch.scriptPath, inputPath, outputPath], {
+    const proc = spawn(python, [config.basicPitch.scriptPath, inputPath, outputPath, ...(isVoice ? ['--voice'] : [])], {
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -79,6 +79,8 @@ router.post('/convert', upload.single('audio'), async (req: Request, res: Respon
   // Dossier temporaire dedie a CETTE requete — nettoye systematiquement
   // en fin de traitement (succes ou echec), jamais laisse trainer.
   const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'basic-pitch-'));
+  // The vocals stem: what the instruments leave in it is far fainter than the singing, and not written.
+  const isVoice = req.body?.voice === '1';
   const inputPath = path.join(tmpDir, 'input' + path.extname(req.file.originalname || '.wav'));
   const outputPath = path.join(tmpDir, 'output.mid');
 
@@ -87,7 +89,7 @@ router.post('/convert', upload.single('audio'), async (req: Request, res: Respon
     await fs.writeFile(inputPath, req.file.buffer);
 
     const pythons = basicPitchPythons(config.basicPitch.serverDir, config.pipeline.pythonPath, process.env.BASIC_PITCH_PYTHON_PATH, existsSync);
-    const result = await convertWithFallback(pythons, (python) => runConversion(python, inputPath, outputPath));
+    const result = await convertWithFallback(pythons, (python) => runConversion(python, inputPath, outputPath, isVoice));
     if (result.code === 'no-basic-pitch') {
       result.error = `basic-pitch could not be loaded (${result.error ?? 'import failed'}). Run install.sh (or install.bat) again.`;
     }

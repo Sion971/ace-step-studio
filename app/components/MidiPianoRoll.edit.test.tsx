@@ -235,6 +235,19 @@ describe('editing in the piano roll', () => {
     expect(scoreProps.last!.notes).toHaveLength(3);
   });
 
+  it('tells the server which stem is the voice, so that faint leftovers are not written', async () => {
+    const sent = async (audioUrl: string) => {
+      vi.mocked(fetch).mockClear();
+      act(() => root.unmount());
+      root = createRoot(container);
+      await act(async () => { root.render(<I18nProvider><MidiPianoRoll audioUrl={audioUrl} stemName="x" onClose={onClose} /></I18nProvider>); });
+      return (vi.mocked(fetch).mock.calls.find(c => c[0] === '/api/midi/convert')![1]!.body as FormData).get('voice');
+    };
+    expect(await sent('/api/demucs/stems/abc/vocals.wav')).toBe('1');
+    expect(await sent('/api/demucs/stems/abc/bass.wav')).toBeNull();
+    expect(await sent('/audio/u/song.flac')).toBeNull();
+  });
+
   it('says that no note was heard, instead of a parsing error', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ warning: 'none', noteCount: 0 }), { headers: { 'Content-Type': 'application/json' } })));
     act(() => root.unmount());

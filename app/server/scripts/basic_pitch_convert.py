@@ -8,7 +8,11 @@ Python 3.12, basic-pitch sans TensorFlow : le modele passe par ONNX Runtime),
 jamais depuis le venv ACE-Step.
 
 Usage :
-    python3 basic_pitch_convert.py <audio_en_entree> <midi_en_sortie>
+    python3 basic_pitch_convert.py <audio_en_entree> <midi_en_sortie> [--voice]
+
+--voice : la piste de voix d'une separation. La separation y laisse un peu des instruments,
+tres faible (mesure sur une chanson : 37 dB sous le chant, et rien entre 20 et 30), mais
+basic-pitch l'entend quand meme : ces notes-la sont retirees.
 
 Sortie sur stdout : une seule ligne JSON, pour que le serveur Node puisse
 l'analyser sans avoir a parser une sortie texte libre. Toute progression /
@@ -29,9 +33,42 @@ def emit_result(success: bool, **fields) -> None:
     print(json.dumps(payload), flush=True)
 
 
+FAINT_DB = 30  # sous le chant
+
+
+def note_levels(path, spans):
+    """Le niveau (dB) de chaque passage (debut, fin) d'un WAV 16 bits, tel que Demucs l'ecrit ; None s'il est illisible."""
+    import wave
+    import numpy as np
+    try:
+        with wave.open(path, "rb") as wav:
+            if wav.getsampwidth() != 2:
+                return None
+            rate = wav.getframerate()
+            sound = np.frombuffer(wav.readframes(wav.getnframes()), "<i2").reshape(-1, wav.getnchannels()).astype("float32")
+    except (OSError, EOFError, ValueError, wave.Error):
+        return None
+    parts = [sound[int(start * rate):int(end * rate)] for start, end in spans]
+    return [float(10 * np.log10(np.mean(part ** 2) + 1e-9)) if part.size else -90.0 for part in parts]
+
+
+def drop_faint_notes(midi, path) -> int:
+    """Retire du MIDI les notes bien plus faibles que le chant ; rend leur nombre."""
+    notes = [n for part in midi.instruments for n in part.notes]
+    levels = note_levels(path, [(n.start, n.end) for n in notes])
+    if not levels:
+        return 0
+    singing = sorted(levels)[len(levels) * 3 // 4]
+    faint = {id(n) for n, level in zip(notes, levels) if level < singing - FAINT_DB}
+    for part in midi.instruments:
+        part.notes = [n for n in part.notes if id(n) not in faint]
+    return len(faint)
+
+
 def main() -> int:
-    if len(sys.argv) != 3:
-        emit_result(False, error="Usage: basic_pitch_convert.py <input_audio> <output_midi>")
+    is_voice = sys.argv[3:] == ["--voice"]
+    if len(sys.argv) != 3 and not is_voice:
+        emit_result(False, error="Usage: basic_pitch_convert.py <input_audio> <output_midi> [--voice]")
         return 1
 
     input_path, output_path = sys.argv[1], sys.argv[2]
@@ -80,15 +117,20 @@ def main() -> int:
         emit_result(True, noteCount=0, warning="Aucune note detectee dans ce fichier.")
         return 0
 
+    note_count = len(note_events)
     try:
+        if is_voice:
+            faint = drop_faint_notes(midi_data, input_path)
+            note_count -= faint
+            print(f"[basic-pitch] {faint} notes bien plus faibles que le chant retirees.", file=sys.stderr, flush=True)
         midi_data.write(output_path)
     except Exception as e:
         emit_result(False, error=f"Failed to write the MIDI file: {e}")
         return 1
 
     elapsed = round(time.time() - start, 2)
-    print(f"[basic-pitch] Termine en {elapsed}s, {len(note_events)} notes.", file=sys.stderr, flush=True)
-    emit_result(True, noteCount=len(note_events), elapsedSeconds=elapsed, outputPath=output_path)
+    print(f"[basic-pitch] Termine en {elapsed}s, {note_count} notes.", file=sys.stderr, flush=True)
+    emit_result(True, noteCount=note_count, elapsedSeconds=elapsed, outputPath=output_path)
     return 0
 
 

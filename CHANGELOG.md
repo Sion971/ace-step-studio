@@ -10,6 +10,7 @@
 - **Remove what the instruments left in the voice.** With the lyrics shown, the score counts the notes that sound where no word is sung (introduction, pause between two phrases, end) and removes them in one click; Ctrl+Z brings them back. The singing goes by phrases, cut by silences: a group of notes that carries no word is not one of them. A second voice under a sung phrase and the notes placed by hand stay.
 
 ### Fixed
+- **Voice to MIDI: the faint leftovers of the instruments are no longer written.** The separation leaves a little of them in the voice, about 37 dB under the singing, and the conversion turned it into notes (18 in the introduction of a test song). Notes 30 dB or more under the singing are left out. Only for the vocals stem; what the separation takes for a voice at full level stays, for "Remove them".
 - A note added or changed by hand in the piano roll is now always written on the score, however far from the others or short.
 
 ## 3.2.4 (27 December 2026)
