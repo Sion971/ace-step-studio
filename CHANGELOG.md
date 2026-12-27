@@ -5,6 +5,11 @@
 ### Added
 - **The words under the notes.** On the score of a sung part, tick "Lyrics": the Studio listens to the song (Whisper, about half a minute the first time, then kept) and writes each syllable under its note, held ones marked. They are printed, and go in the .abc file. The words are placed by ear, so one can fall on the note beside its own; without written lyrics, the words heard are used.
 - **The score beside the piano roll.** It used to cover it. They now stand side by side, or one under the other on a narrow screen: a note changed in the roll is redrawn on the score at once, and a note chosen in one is coloured in the other.
+- **"Listen to the voice" in the piano roll.** It plays the real recording from the same place as the notes, to hear whether a note was sung or left behind by the instruments. The playhead goes to the note chosen, so both buttons start from it.
+- **The notes the score leaves out are grey in the piano roll**, and counted. One voice is written: notes too far from the others, or sounding with another, are not.
+
+### Fixed
+- A note added or changed by hand in the piano roll is now always written on the score, however far from the others or short.
 
 ## 3.2.4 (27 December 2026)
 

@@ -153,6 +153,13 @@ describe('one voice', () => {
   it('leaves out a lone note far from the line', () => {
     expect(pitches([note(64, 0, 0.4), note(66, 0.4, 0.4), note(95, 0.8, 0.15, 0.4), note(64, 1, 0.4), note(62, 1.4, 0.4)])).toEqual([64, 66, 64, 62]);
   });
+  it('keeps every note placed by hand, however far or short', () => {
+    const far = { ...note(95, 0.8, 0.15, 0.4), edited: true };
+    expect(pitches([note(64, 0, 0.4), note(66, 0.4, 0.4), far, note(64, 1, 0.4), note(62, 1.4, 0.4)])).toEqual([64, 66, 95, 64, 62]);
+    // Over a longer note the transcription heard, the one placed by hand is written.
+    expect(pitches([note(64, 0, 2, 0.9), { ...note(80, 1, 0.1, 0.4), edited: true }])).toEqual([80]);
+    expect(quantise([note(60, 0, 0.1), { ...note(62, 0.02, 0.05), edited: true }], { bpm: 120 })).toMatchObject([{ pitch: 62, start: 0 }]);
+  });
   it('keeps a real leap that the voice stays on', () => {
     expect(pitches([note(59, 0, 0.4), note(71, 0.4, 0.8), note(69, 1.2, 0.5), note(71, 1.7, 0.5)])).toEqual([59, 71, 69, 71]);
   });

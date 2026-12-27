@@ -6,7 +6,8 @@
  * notes on a canvas: drag a note up or down to change its pitch (the main
  * gesture), sideways to move it, its right end to change its length;
  * double-click to add, Delete to remove, Clean to drop the transcription's
- * debris, Ctrl+Z / Ctrl+Y to undo and redo. Playback (Tone.js), "Sing this
+ * debris, Ctrl+Z / Ctrl+Y to undo and redo. "Listen" plays the recording
+ * itself at the same place, to compare. Playback (Tone.js), "Sing this
  * melody", Sheet music (ScoreView.tsx) and Download use the edited notes. Nothing is kept on the server
  * besides the conversion; the edits live while the window is open.
  *
@@ -15,13 +16,14 @@
  * ==========================================================================*/
 
 import React, { useState, useRef, useEffect, useCallback, lazy, Suspense } from 'react';
-import { X, Music, Loader2, Play, Pause, Download, Mic, Undo2, Redo2, ZoomIn, ZoomOut, Eraser, FileMusic } from 'lucide-react';
+import { X, Music, Loader2, Play, Pause, Download, Mic, Undo2, Redo2, ZoomIn, ZoomOut, Eraser, FileMusic, Headphones } from 'lucide-react';
 import * as Tone from 'tone';
 import { Midi } from '@tonejs/midi';
 import { useI18n } from '../context/I18nContext';
 import { fillTemplate } from '../utils/fillTemplate';
 import { useAuth } from '../context/AuthContext';
 import { melodyFile, MelodyError, notesEnd } from '../services/melodyRender';
+import { stemLabel } from '../services/separateStems';
 import { sendMelodyToCreate, uploadMelody } from './singMelody';
 import {
   addNote, cleanShortNotes, historyPush, historyRedo, historyStart, historyUndo, melodyTrackIndex, notesFromMidi,
@@ -63,6 +65,8 @@ interface Drag {
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const isBlackKey = (midi: number) => [1, 3, 6, 8, 10].includes(midi % 12);
 const ZOOM_STEP = 1.5;
+/** Playback starts this long before the chosen note, so that its attack is heard. */
+const LEAD_SECONDS = 0.1;
 
 export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   audioUrl,
@@ -85,12 +89,17 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [startTime, setStartTime] = useState(0);
   const [pxPerSec, setPxPerSec] = useState<number | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
+  // What is heard: the notes (synth) or the recording they come from. Never both.
+  const [playing, setPlaying] = useState<'notes' | 'audio' | null>(null);
+  const [listenFailed, setListenFailed] = useState(false);
+  // The notes the score writes, while it is open.
+  const [written, setWritten] = useState<Set<string> | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rollRef = useRef<HTMLDivElement>(null);
   const synthRef = useRef<Tone.PolySynth | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const partRef = useRef<Tone.Part | null>(null);
   const rafRef = useRef<number | null>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -101,6 +110,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   const [pitchRange, setPitchRange] = useState<[number, number]>([48, 72]);
 
   const notes = preview ?? history.present;
+  const leftOut = showScore && written ? history.present.filter(n => !written.has(n.id)).length : 0;
   const songEnd = Math.max(midi?.duration ?? 0, notesEnd(notes));
 
   // --- Conversion audio -> MIDI, once when the window opens ---------------
@@ -111,10 +121,15 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   openScoreRef.current = openScore;
   useEffect(() => {
     let cancelled = false;
+    let recording: string | null = null;
 
     const convert = async () => {
       try {
         const audioBlob = await fetch(audioUrl).then((r) => r.blob());
+        if (cancelled) return;
+        // Kept for "Listen": the server throws the stems away after half an hour.
+        recording = URL.createObjectURL(audioBlob);
+        audioRef.current = new Audio(recording);
         const formData = new FormData();
         formData.append('audio', audioBlob, 'input.audio');
 
@@ -153,7 +168,12 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
     };
 
     void convert();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      audioRef.current?.pause();
+      audioRef.current = null;
+      if (recording) URL.revokeObjectURL(recording);
+    };
   }, [audioUrl]);
 
   /** The view as it is now, measured on the roll (the zoom set when it opens fits DEFAULT_VIEW_SECONDS). */
@@ -201,7 +221,8 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
       const w = Math.max(note.duration * v.pxPerSec, 2);
       const y = pitchToY(v, note.midi);
       const playedAlready = note.time + note.duration <= currentTime;
-      ctx.fillStyle = playedAlready ? 'rgba(236,72,153,0.45)' : '#ec4899';
+      const isLeftOut = showScore && written !== null && !written.has(note.id);
+      ctx.fillStyle = isLeftOut ? (playedAlready ? 'rgba(161,161,170,0.4)' : '#a1a1aa') : playedAlready ? 'rgba(236,72,153,0.45)' : '#ec4899';
       ctx.beginPath();
       ctx.roundRect(x, y + 1, w, Math.max(row - 2, 2), 2);
       ctx.fill();
@@ -217,30 +238,66 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
       ctx.fillStyle = '#fff';
       ctx.fillRect(playheadX, 0, 1.5, v.height);
     }
-  }, [midi, notes, currentView, currentTime, selectedId]);
+  }, [midi, notes, currentView, currentTime, selectedId, showScore, written]);
 
-  useEffect(() => { draw(); }, [draw, showScore]); // the score beside it changes its width
+  useEffect(() => { draw(); }, [draw]); // the score too: beside the roll, it changes its width
   useEffect(() => {
     const onResize = () => draw();
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, [draw]);
 
-  // --- Playback (Tone.js) ---------------------------------------------------
+  // --- Playback (Tone.js for the notes, an <audio> for the recording) -------
   const stopPlayback = useCallback(() => {
+    audioRef.current?.pause();
     partRef.current?.stop();
     partRef.current?.dispose();
     partRef.current = null;
     Tone.Transport.stop();
     Tone.Transport.cancel();
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    setIsPlaying(false);
+    setPlaying(null);
   }, []);
 
   const synth = useCallback((): Tone.PolySynth => {
     if (!synthRef.current) synthRef.current = new Tone.PolySynth(Tone.Synth).toDestination();
     return synthRef.current;
   }, []);
+
+  /** Moves the playhead with what is heard, until its end. */
+  const follow = useCallback((now: () => number, isOver: (at: number) => boolean) => {
+    const tick = () => {
+      const at = now();
+      setCurrentTime(at);
+      // The view follows the playhead when it leaves the screen.
+      const v = currentView();
+      if (at > xToTime(v, v.width) || at < v.startTime) setStartTime(Math.max(0, at - 1));
+      if (isOver(at)) {
+        stopPlayback();
+        setCurrentTime(0);
+        return;
+      }
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+  }, [currentView, stopPlayback]);
+
+  const startListening = useCallback(async (from?: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    setListenFailed(false);
+    audio.currentTime = from ?? currentTime;
+    setPlaying('audio');
+    follow(() => audio.currentTime, () => audio.ended);
+    try {
+      await audio.play();
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return; // stopped before it started
+      console.error('[Piano roll] the recording could not be played:', err);
+      stopPlayback();
+      setListenFailed(true);
+    }
+  }, [currentTime, follow, stopPlayback]);
 
   const startPlayback = useCallback(async (from?: number) => {
     if (!midi) return;
@@ -257,28 +314,17 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
 
     Tone.Transport.seconds = from ?? currentTime;
     Tone.Transport.start();
-    setIsPlaying(true);
+    setPlaying('notes');
 
     const end = Math.max(midi.duration || 0, notesEnd(played));
-    const tick = () => {
-      const now = Tone.Transport.seconds;
-      setCurrentTime(now);
-      // The view follows the playhead when it leaves the screen.
-      const v = currentView();
-      if (now > xToTime(v, v.width) || now < v.startTime) setStartTime(Math.max(0, now - 1));
-      if (now >= end) {
-        stopPlayback();
-        setCurrentTime(0);
-        return;
-      }
-      rafRef.current = requestAnimationFrame(tick);
-    };
-    rafRef.current = requestAnimationFrame(tick);
-  }, [midi, history.present, currentTime, stopPlayback, synth, currentView]);
+    follow(() => Tone.Transport.seconds, at => at >= end);
+  }, [midi, history.present, currentTime, synth, follow]);
 
-  const togglePlay = () => {
-    if (isPlaying) stopPlayback();
-    else void startPlayback();
+  /** Each button plays and stops its own sound; pressed during the other one, it takes over at the same place. */
+  const togglePlay = (what: 'notes' | 'audio') => {
+    const wasPlaying = playing;
+    if (wasPlaying) stopPlayback();
+    if (wasPlaying !== what) void (what === 'notes' ? startPlayback() : startListening());
   };
 
   // Never leave the synth or the Transport running once the window is closed.
@@ -299,12 +345,16 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
     }).catch(() => { /* no audio: the selection still works */ });
   };
 
+  /** The playhead goes to a note just chosen: both buttons then play from it. */
+  const cueNote = (note: RollNote) => { if (!playing) setCurrentTime(Math.max(0, note.time - LEAD_SECONDS)); };
+
   /** A note clicked on the score: chosen here too, heard, and brought into view. */
   const selectFromScore = (id: string) => {
     const note = history.present.find(n => n.id === id);
     if (!note) return;
     setSelectedId(id);
     playNote(note);
+    cueNote(note);
     const v = currentView();
     if (note.time < v.startTime || note.time > xToTime(v, v.width)) setStartTime(Math.max(0, note.time - v.width / v.pxPerSec / 3));
     rollRef.current?.focus({ preventScroll: true });
@@ -313,10 +363,11 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   const seekTo = (time: number) => {
     const next = Math.max(0, Math.min(songEnd, time));
     setCurrentTime(next);
-    if (isPlaying) {
+    if (playing) {
+      const start = playing === 'notes' ? startPlayback : startListening;
       stopPlayback();
       // Restart from the new place at once: a click during playback means "go there", not "stop".
-      setTimeout(() => void startPlayback(next), 0);
+      setTimeout(() => void start(next), 0);
     }
   };
 
@@ -334,6 +385,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
     const origin = history.present.find(n => n.id === hit.id)!;
     setSelectedId(hit.id);
     playNote(origin);
+    cueNote(origin);
     dragRef.current = { id: hit.id, part: hit.part, origin, startX: x, startY: y, mode: null };
     rollRef.current.setPointerCapture?.(e.pointerId);
   };
@@ -457,6 +509,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
+  const isVoice = stemName === stemLabel('vocals', t);
   const v = midi ? currentView() : null;
   const visibleSeconds = v ? v.width / v.pxPerSec : 0;
   const toolButton = 'p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/5 disabled:opacity-40 disabled:hover:bg-transparent transition-colors';
@@ -569,13 +622,26 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
               />
 
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('pianoRollEditHint')}</p>
+              {leftOut > 0 && (
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{fillTemplate(t('pianoRollLeftOut'), { count: leftOut })}</p>
+              )}
 
               <div className="flex items-center gap-3">
                 <button
-                  onClick={togglePlay}
+                  onClick={() => togglePlay('notes')}
+                  title={t('pianoRollPlayNotes')}
                   className="w-10 h-10 flex-shrink-0 rounded-full bg-pink-500 text-white flex items-center justify-center hover:bg-pink-600 transition-colors shadow-lg shadow-pink-500/20"
                 >
-                  {isPlaying ? <Pause size={18} /> : <Play size={18} className="ml-0.5" />}
+                  {playing === 'notes' ? <Pause size={18} /> : <Play size={18} className="ml-0.5" />}
+                </button>
+                <button
+                  onClick={() => togglePlay('audio')}
+                  aria-pressed={playing === 'audio'}
+                  title={t('pianoRollListenHint')}
+                  className="h-10 px-4 flex-shrink-0 rounded-full flex items-center gap-2 text-xs font-medium border border-pink-500/40 text-pink-600 dark:text-pink-400 hover:bg-pink-500/10 transition-colors"
+                >
+                  {playing === 'audio' ? <Pause size={15} /> : <Headphones size={15} />}
+                  {t(isVoice ? 'pianoRollListenVoice' : 'pianoRollListenAudio')}
                 </button>
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
                   {formatTime(currentTime)} / {formatTime(songEnd)}
@@ -605,6 +671,9 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
                   {t('midiDownload')}
                 </button>
               </div>
+              {listenFailed && (
+                <div role="alert" className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 px-3 py-2 rounded-lg">{t('pianoRollListenFailed')}</div>
+              )}
               {singError && (
                 <div className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 px-3 py-2 rounded-lg">
                   {singError}
@@ -620,7 +689,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
             <Suspense fallback={null}>
               <ScoreView
                 notes={history.present} stemName={stemName} song={song} sung={sung} token={token}
-                selectedId={selectedId} onSelect={selectFromScore} onClose={() => setShowScore(false)}
+                selectedId={selectedId} onSelect={selectFromScore} onWritten={setWritten} onClose={() => setShowScore(false)}
               />
             </Suspense>
           </PageErrorBoundary>

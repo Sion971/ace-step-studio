@@ -27,6 +27,8 @@ interface ScoreViewProps {
   /** The note chosen in the piano roll, and what to do when one is clicked here. */
   selectedId?: string | null;
   onSelect?: (id: string) => void;
+  /** The notes of the roll that are on the score: one voice only, the others are left out. */
+  onWritten?: (ids: Set<string>) => void;
   onClose: () => void;
 }
 
@@ -101,7 +103,7 @@ function printScore(drawing: HTMLElement, title: string) {
   view.print();
 }
 
-export const ScoreView: React.FC<ScoreViewProps> = ({ notes, stemName, song, sung = false, token, selectedId = null, onSelect, onClose }) => {
+export const ScoreView: React.FC<ScoreViewProps> = ({ notes, stemName, song, sung = false, token, selectedId = null, onSelect, onWritten, onClose }) => {
   const { t } = useI18n();
   const songBpm = song?.bpm && song.bpm > 0 ? song.bpm : null;
   const [bpmText, setBpmText] = useState(String(songBpm ?? DEFAULT_BPM));
@@ -149,6 +151,8 @@ export const ScoreView: React.FC<ScoreViewProps> = ({ notes, stemName, song, sun
     });
     return () => { gone = true; };
   }, [abc, line.length]);
+
+  useEffect(() => { onWritten?.(new Set(ids)); }, [ids, onWritten]);
 
   // The chosen note, coloured on the sheet and brought into view, unless it was chosen here.
   const clickedRef = useRef<string | null>(null);

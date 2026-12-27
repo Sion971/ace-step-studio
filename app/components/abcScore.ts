@@ -125,9 +125,11 @@ export function fitGrid(notes: RollNote[], bpm: number): Grid {
   return { bpm: Math.round(best.bpm * 100) / 100, offset: (line + Math.round((beat - line) / step) * step + 4 * step) % (4 * step), sure: true };
 }
 
+const BY_HAND = 1000; // seconds of sound: more than a song can weigh
+
 /**
  * One voice out of a transcription. Among notes that sound together, the path that keeps the most sound with the fewest wide
- * leaps: the highest note is often the octave ghost of the one sung.
+ * leaps: the highest note is often the octave ghost of the one sung. A note placed by hand is always worth more than those.
  */
 export function melodyLine(notes: RollNote[]): RollNote[] {
   const all = notes.filter(n => n.duration > 0).sort((a, b) => a.time - b.time || a.midi - b.midi);
@@ -136,7 +138,7 @@ export function melodyLine(notes: RollNote[]): RollNote[] {
   const half = all.reduce((sum, n) => sum + n.duration, 0) / 2;
   let sum = 0;
   const centre = byPitch.find(n => (sum += n.duration) >= half)!.midi; // the pitch the voice stays around
-  const worth = all.map(n => n.duration * (0.3 + n.velocity) - 0.012 * Math.max(0, Math.abs(n.midi - centre) - 9));
+  const worth = all.map(n => n.duration * (0.3 + n.velocity) - 0.012 * Math.max(0, Math.abs(n.midi - centre) - 9) + (n.edited ? BY_HAND : 0));
   const score: number[] = []; const from: number[] = [];
   for (let i = 0; i < all.length; i++) {
     score[i] = worth[i]; from[i] = -1;
@@ -160,12 +162,15 @@ export function quantise(notes: RollNote[], { bpm, offset = 0, grid = 16, shiftB
   const unit = 16 / grid;
   const step = (15 / bpm) * unit;
   const out: GridNote[] = [];
+  const byHand = new Set(notes.filter(n => n.edited).map(n => n.id));
   for (const n of [...notes].sort((a, b) => a.time - b.time)) {
-    if (n.duration < step / 2) continue;
+    if (n.duration < step / 2 && !n.edited) continue;
     const start = Math.round((n.time - offset) / step) * unit + Math.round(shiftBeats * BEAT);
     const end = Math.max(start + unit, Math.round((n.time + n.duration - offset) / step) * unit + Math.round(shiftBeats * BEAT));
+    // Two notes on the same line of the grid: the first one stays, unless the other was placed by hand.
+    if (n.edited && out.length && start <= out[out.length - 1].start && !byHand.has(out[out.length - 1].id)) out.pop();
     const last = out[out.length - 1];
-    if (last && start <= last.start) continue; // two notes on the same line of the grid: the first one stays
+    if (last && start <= last.start) continue;
     // A hole of one step between two notes is how a voice is cut, not a silence to write.
     if (last && start - (last.start + last.len) <= unit) last.len = start - last.start;
     out.push({ pitch: n.midi, start, len: end - start, id: n.id });

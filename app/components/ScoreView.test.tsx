@@ -53,6 +53,15 @@ describe('the score window', () => {
     expect(container.textContent).not.toContain(en.scoreBpmUnknown);
   });
 
+  it('says which notes it wrote', async () => {
+    const onWritten = vi.fn();
+    const ghost = { ...notes[4], id: 'ghost', midi: 96, duration: 0.15, velocity: 0.3 };
+    await open({ notes: [...notes, ghost], onWritten });
+    const written = onWritten.mock.calls.at(-1)![0] as Set<string>;
+    expect(written.has('n4')).toBe(true);
+    expect(written.has('ghost')).toBe(false);
+  });
+
   it('draws again when a setting changes', async () => {
     await open();
     await set(en.scoreMeter, '3');

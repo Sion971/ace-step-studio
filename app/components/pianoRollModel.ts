@@ -5,7 +5,7 @@
 
 import { Midi } from '@tonejs/midi';
 
-export interface RollNote { id: string; track: number; midi: number; time: number; duration: number; velocity: number }
+export interface RollNote { id: string; track: number; midi: number; time: number; duration: number; velocity: number; /** Added or changed by hand: always written on the score. */ edited?: boolean }
 
 export const MIN_NOTE_SECONDS = 0.05;
 /** Notes shorter than this are mostly debris of the automatic transcription (basic-pitch). */
@@ -53,7 +53,7 @@ export function updateNote(
 ): RollNote[] {
   return notes.map(n => {
     if (n.id !== id) return n;
-    const next = { ...n };
+    const next: RollNote = { ...n, edited: true };
     if (patch.midi !== undefined) next.midi = Math.max(0, Math.min(127, Math.round(patch.midi)));
     if (patch.time !== undefined) next.time = snapTime(patch.time);
     if (patch.duration !== undefined) next.duration = Math.max(MIN_NOTE_SECONDS, round2(patch.duration));
@@ -68,7 +68,7 @@ export function addNote(notes: RollNote[], at: { time: number; midi: number }, t
   const id = `n${k}`;
   const note: RollNote = {
     id, track, midi: Math.max(0, Math.min(127, Math.round(at.midi))), time: snapTime(at.time),
-    duration: NEW_NOTE_SECONDS, velocity: NEW_NOTE_VELOCITY,
+    duration: NEW_NOTE_SECONDS, velocity: NEW_NOTE_VELOCITY, edited: true,
   };
   return { notes: [...notes, note], id };
 }

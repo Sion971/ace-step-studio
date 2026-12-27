@@ -26,7 +26,7 @@ vi.mock('../services/melodyRender', async (importOriginal) => {
   // The real melodyFile (its errors included), with the audio rendering replaced: no Web Audio in happy-dom.
   return { ...real, melodyFile: vi.fn((m: Midi, name: string, suffix: string) => real.melodyFile(m, name, suffix, renderSpy)) };
 });
-const scoreProps = vi.hoisted(() => ({ last: null as null | { notes: { id: string; midi: number }[]; song?: { title?: string }; selectedId?: string | null; onSelect?: (id: string) => void; sung?: boolean; onClose: () => void } }));
+const scoreProps = vi.hoisted(() => ({ last: null as null | { notes: { id: string; midi: number; edited?: boolean }[]; song?: { title?: string }; selectedId?: string | null; onSelect?: (id: string) => void; sung?: boolean; onWritten?: (ids: Set<string>) => void; onClose: () => void } }));
 vi.mock('./ScoreView', () => ({ ScoreView: (p: NonNullable<typeof scoreProps.last>) => { scoreProps.last = p; return <div>the score</div>; } }));
 const { melodyFile } = await import('../services/melodyRender');
 
@@ -129,6 +129,46 @@ describe('editing in the piano roll', () => {
     pointer('pointerup', empty.x, empty.y);
     await act(async () => { await new Promise(r => setTimeout(r, 5)); });
     expect(Tone.Transport.seconds).toBeCloseTo(2, 2);
+  });
+
+  it('Listen plays the real recording from the chosen note, never with the synth', async () => {
+    const Tone = await import('tone');
+    const synth = vi.spyOn(Tone.Transport, 'start');
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => {});
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    const c = centreOf(64, 2, 0.5);
+    pointer('pointerdown', c.x, c.y);
+    pointer('pointerup', c.x, c.y);
+    await act(async () => { button(en.pianoRollListenAudio).click(); });
+    expect(play).toHaveBeenCalledTimes(1);
+    expect((play.mock.contexts[0] as HTMLMediaElement).currentTime).toBeCloseTo(1.9, 2);
+    expect(synth).not.toHaveBeenCalled();
+    // The notes instead: the recording stops.
+    pause.mockClear();
+    await act(async () => { container.querySelector<HTMLButtonElement>('button.rounded-full')!.click(); });
+    expect(pause).toHaveBeenCalled();
+    expect(synth).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when the recording cannot be played', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(new DOMException('no', 'NotSupportedError'));
+    await act(async () => { button(en.pianoRollListenAudio).click(); });
+    expect(text()).toContain(en.pianoRollListenFailed);
+  });
+
+  it('tells how many notes the score leaves out, and marks those changed by hand', async () => {
+    await act(async () => { button(en.scoreButton).click(); });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    const [first, , last] = scoreProps.last!.notes;
+    act(() => { scoreProps.last!.onWritten!(new Set([first.id, last.id])); });
+    expect(text()).toContain(en.pianoRollLeftOut.replace('{{count}}', '1'));
+    act(() => { scoreProps.last!.onWritten!(new Set(scoreProps.last!.notes.map(n => n.id))); });
+    expect(text()).not.toContain(en.pianoRollLeftOut.replace('{{count}}', '0'));
+    const c = centreOf(60, 0, 0.5);
+    pointer('pointerdown', c.x, c.y);
+    pointer('pointermove', c.x, c.y - 3 * rowHeight(view));
+    pointer('pointerup', c.x, c.y - 3 * rowHeight(view));
+    expect(scoreProps.last!.notes.filter(n => n.edited).map(n => n.midi)).toEqual([63]);
   });
 
   it('a drag cut short still counts as one edit', async () => {
