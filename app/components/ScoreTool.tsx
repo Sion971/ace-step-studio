@@ -137,7 +137,7 @@ export const ScoreTool: React.FC<ScoreToolProps> = ({ token, songs, tracks, onIm
   const heading = 'text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-2';
 
   return (
-    <div className="space-y-3 max-w-3xl" data-testid="score-tool">
+    <div className="space-y-3 max-w-3xl mx-auto" data-testid="score-tool">
       <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('scoreToolDescription')}</p>
 
       <section

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Tools, Sheet music: the page is centred. In the README, screenshots of the score, of its menu and of the benchmark.
+
+### Fixed
+- Piano roll beside the score: with the line about the grey notes, the buttons below were cut at the bottom of the window.
+
 ## 3.3.0 (27 December 2026)
 
 ### Added

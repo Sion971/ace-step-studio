@@ -590,7 +590,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
                 </span>
               </div>
 
-              <div className={`flex rounded-lg overflow-hidden bg-zinc-950 ${showScore ? 'h-[max(260px,45vh)] xl:h-[max(260px,calc(100vh-19rem))]' : 'h-[max(320px,60vh)]'}`}>
+              <div className={`flex rounded-lg overflow-hidden bg-zinc-950 ${!showScore ? 'h-[max(320px,60vh)]' : leftOut > 0 ? 'h-[max(260px,45vh)] xl:h-[max(260px,calc(100vh-21rem))]' : 'h-[max(260px,45vh)] xl:h-[max(260px,calc(100vh-19rem))]'}`}>
                 {/* The keyboard: the C of every octave named on its row. */}
                 <div className="relative w-12 flex-shrink-0 border-r border-white/10 select-none" aria-hidden>
                   {Array.from({ length: v.maxPitch - v.minPitch + 1 }, (_, i) => v.maxPitch - i).map(p => (

@@ -128,6 +128,27 @@ Covers of imported audio in ACE Music v1 Flash and YuE2 Studio go through **Shee
   <em>One play button and an Original / Mastered switch that keeps the position, with the measured loudness of both and an option to play them at the same volume.</em>
 </p>
 
+### Sheet music and benchmark
+
+<p align="center">
+  <img src="app/docs/screenshots/10-sheet-music.png" alt="Piano roll and score side by side, with the words under the notes" width="800">
+</p>
+
+<p align="center">
+  <em>The piano roll and its score, side by side: a note changed in one is redrawn in the other, and each word is written under its note.</em>
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="app/docs/screenshots/11-sheet-music-menu.png" alt="Tools, Sheet music"></td>
+    <td width="50%"><img src="app/docs/screenshots/12-benchmark.png" alt="Tools, Benchmark"></td>
+  </tr>
+  <tr>
+    <td align="center"><em>From a song or an audio file to its score, in one click</em></td>
+    <td align="center"><em>The time each song takes, step by step, beside an imported ACE Music report (here XL Turbo on the Studio's side, without a language model step)</em></td>
+  </tr>
+</table>
+
 ---
 
 ## ✨ Features
@@ -388,7 +409,7 @@ Generate several variations of the same prompt in one pass to compare results qu
 
 **Stem Extraction (Demucs)** — runs server-side, on the NVIDIA card when it is free (about 10 s for a 4-minute song on an RTX 5060, against about a minute on the processor), otherwise on the processor; while a song is being generated it stays on the processor, and the next generation waits for a separation that holds the card. Separates into 4 stems (vocals, drums, bass, other) or 6 (adding guitar and piano) — 4 is generally cleaner, 6 is for when there's a real guitar or piano worth isolating. One play button starts every stem in sync, each stem has its own mute, and each can be downloaded, converted to MIDI, or sent straight to the editor.
 
-**MIDI Conversion (basic-pitch)** — runs server-side in the same environment as Demucs, converts any stem to MIDI in seconds. A piano roll shows the notes and a built-in synthesizer plays them back; the `.mid` file can be downloaded. "Sheet music" writes the notes as a score to print or download (`.abc`): best with the vocals or the bass, one voice, in 2/4, 3/4 or 4/4. If the bar lines fall in the wrong place, change the shift. In one click from Tools → Sheet music, with a song of the library or an audio file.
+**MIDI Conversion (basic-pitch)** — runs server-side in the same environment as Demucs, converts any stem to MIDI in seconds. A piano roll shows the notes and a built-in synthesizer plays them back; the `.mid` file can be downloaded. "Sheet music" writes the notes as a score to print or download (`.abc`): best with the vocals or the bass, one voice, in 2/4, 3/4 or 4/4. If the bar lines fall in the wrong place, change the shift. The score stands beside the piano roll and follows each edit; for a sung part, "Lyrics" writes the words under the notes (placed by ear with Whisper), "Listen to the voice" plays the real recording to check a note, and one click removes the notes that sound where no word is sung. In one click from Tools → Sheet music, with a song of the library or an audio file.
 
 **Loudness Normalization** — in a song's menu, **Télécharger normalisé…** adjusts the track to a platform's integrated-LUFS target using a two-pass `ffmpeg` loudnorm (measure, then apply an exact linear correction that preserves dynamics). Presets for Spotify, YouTube, Tidal, Amazon Music, Deezer and Apple Music, or a custom target. An optional mastering step runs first (soft saturation for warmth, high-frequency harmonics, tone, glue compression, stereo width, with Light, Warm, Bright and Punchy presets), so the target is reached on the mastered sound and a limiter holds the peak ceiling. Before/after listening uses one player with an Original / Mastered switch that keeps the position, shows both measured loudnesses and can play them at the same volume.
 
