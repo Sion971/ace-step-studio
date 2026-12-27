@@ -1006,6 +1006,7 @@ export const en = {
     hintTranscribeCodes: 'Transcribe audio codes to metadata (requires audio codes)',
     hintTaskType: 'Choose text-to-music or audio-based modes.',
     hintAudioCoverStrength: 'How strongly the source audio shapes the result.',
+    hintMelodyStrength: "5%: the words are well sung, the melody is barely followed. 15%: the melody is followed better, but some words can be missing.",
     hintRepaintingStart: 'Start time for the region to repaint (seconds).',
     hintRepaintingEnd: 'End time for the region to repaint (seconds).',
     hintInstruction: 'Additional directives to guide generation.',

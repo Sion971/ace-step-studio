@@ -997,6 +997,7 @@ export const ja = {
   hintTranscribeCodes: 'オーディオコードをメタデータに文字起こし（オーディオコードが必要）',
   hintTaskType: 'テキストから音楽またはオーディオベースのモードを選択。',
   hintAudioCoverStrength: 'ソースオーディオが結果に与える影響の強さ。',
+    hintMelodyStrength: "5%：歌詞はきちんと歌われますが、メロディーにはほとんど沿いません。15%：メロディーによりよく沿いますが、歌詞が抜けることがあります。",
   hintRepaintingStart: 'リペイントする領域の開始時間（秒）。',
   hintRepaintingEnd: 'リペイントする領域の終了時間（秒）。',
   hintInstruction: '生成をガイドする追加の指示。',

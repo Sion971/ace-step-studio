@@ -181,7 +181,7 @@ export const AudioPlayerPanel: React.FC<AudioPlayerPanelProps> = ({
                 <input type="range" min="0" max="1" step="0.01" value={audioCoverStrength} onChange={(e) => onAudioCoverStrengthChange(Number(e.target.value))} className="flex-1 h-1 accent-pink-500 cursor-pointer" />
                 <span className="text-[10px] text-zinc-500 tabular-nums w-8 text-right">{Math.round(audioCoverStrength * 100)}%</span>
               </div>
-              <p className="text-[9px] text-zinc-400 dark:text-zinc-500 pl-16">{tf('hintAudioCoverStrength', 'Influence marginale entre 0 et 75 % : la fidelite harmonique et le grain montent tres legerement avec la valeur.')}</p>
+              <p className="text-[9px] text-zinc-400 dark:text-zinc-500 pl-16">{t(activeAudioMode?.id === 'melody' ? 'hintMelodyStrength' : 'hintAudioCoverStrength')}</p>
             </div>
 
             <div className="space-y-0.5">

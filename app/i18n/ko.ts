@@ -996,6 +996,7 @@ export const ko = {
     hintTranscribeCodes: '오디오 코드를 메타데이터로 전사 (오디오 코드 필요)',
     hintTaskType: '텍스트-음악 또는 오디오 기반 모드를 선택.',
     hintAudioCoverStrength: '소스 오디오가 결과에 미치는 영향의 강도.',
+    hintMelodyStrength: "5%: 가사는 잘 불리지만 멜로디는 거의 따르지 않습니다. 15%: 멜로디를 더 잘 따르지만 가사가 빠질 수 있습니다.",
     hintRepaintingStart: '리페인트할 영역의 시작 시간 (초).',
     hintRepaintingEnd: '리페인트할 영역의 종료 시간 (초).',
     hintInstruction: '생성을 안내하는 추가 지시사항.',

@@ -996,6 +996,7 @@ export const zh = {
     hintTranscribeCodes: '将音频代码转录为元数据（需要音频代码）',
     hintTaskType: '选择文本生成音乐或基于音频的模式。',
     hintAudioCoverStrength: '源音频对结果的影响强度。',
+    hintMelodyStrength: "5%：歌词唱得完整，但几乎不跟随旋律。15%：更贴近旋律，但可能漏掉部分歌词。",
     hintRepaintingStart: '重绘区域的开始时间（秒）。',
     hintRepaintingEnd: '重绘区域的结束时间（秒）。',
     hintInstruction: '指导生成的额外指令。',
