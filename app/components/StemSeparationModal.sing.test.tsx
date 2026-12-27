@@ -6,6 +6,7 @@ import { I18nProvider } from '../context/I18nContext';
 import { StemSeparationModal } from './StemSeparationModal';
 import { sendMelodyToCreate } from './singMelody';
 
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: null, token: null }) }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('the stems window after "Sing this melody"', () => {

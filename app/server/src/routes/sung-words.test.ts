@@ -37,7 +37,7 @@ describe('POST /api/sung-words', () => {
 
   it("gives the lyrics' words with their times", async () => {
     const r = await post({ audioUrl: '/audio/s.flac', lyrics: '[Verse]\nMon roi' });
-    expect(r).toEqual({ status: 200, body: { words: [{ text: 'Mon', time: 1 }, { text: 'roi', time: 1.5 }], matched: 2, total: 2 } });
+    expect(r).toEqual({ status: 200, body: { words: [{ text: 'Mon', time: 1 }, { text: 'roi', time: 1.5 }], matched: 2, total: 2, heard: [1, 1.5] } });
     expect(mocks.find).toHaveBeenCalledWith('/audio/s.flac', path.join(mocks.dir, 's.flac'), expect.objectContaining({ whisper: true }));
   });
   it('says why there are none', async () => {

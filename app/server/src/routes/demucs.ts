@@ -57,14 +57,27 @@ setInterval(purgeExpiredStems, 10 * 60 * 1000);
 // marge pour un format deja compresse (mp3/flac) plus long encore.
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 250 * 1024 * 1024 } });
 
+/** A JSON list of seconds; anything else is none. At most 1500, for the length of a command line. */
+function wordTimes(raw: unknown): number[] {
+  try {
+    const list: unknown = JSON.parse(String(raw ?? '[]'));
+    return Array.isArray(list) ? list.filter((x): x is number => Number.isFinite(x)).slice(0, 1500) : [];
+  } catch {
+    return [];
+  }
+}
+
 router.post('/separate', upload.single('audio'), async (req: Request, res: Response) => {
   if (!req.file) {
     res.status(400).json({ error: 'No audio file received (field "audio" expected).' });
     return;
   }
 
-  // 'voice': the vocals alone, by the model tuned for them (the score).
-  const stemMode = ['6', 'voice'].includes(req.body?.stems) ? String(req.body.stems) : '4';
+  // 'voice': the vocals alone, by the model tuned for them (the score). '2': the voice and the instrumental, with the
+  // moments the words are sung (routes/sung-words.ts) to know the voice from an instrument taken for one.
+  const stemMode = ['6', 'voice', '2'].includes(req.body?.stems) ? String(req.body.stems) : '4';
+
+  const words = stemMode === '2' ? wordTimes(req.body?.words) : [];
 
   // Dossier temporaire dedie a CETTE requete pour le fichier d'entree et
   // la sortie brute de Demucs — nettoye systematiquement en fin de
@@ -84,7 +97,7 @@ router.post('/separate', upload.single('audio'), async (req: Request, res: Respo
     const pythons = demucsPythons(config.pipeline.pythonPath, config.demucs.pythonPath, existsSync);
     const result = await separateWithFallback(pythons, (python, device) => runDemucsScript({
       python,
-      args: [config.demucs.scriptPath, inputPath, rawOutputDir, stemMode],
+      args: [config.demucs.scriptPath, inputPath, rawOutputDir, stemMode, ...(words.length ? [JSON.stringify(words)] : [])],
       device,
       holdCard: device !== 'cpu' && python === config.pipeline.pythonPath,
       card: stemCard,
@@ -122,6 +135,7 @@ router.post('/separate', upload.single('audio'), async (req: Request, res: Respo
       model: result.model,
       elapsedSeconds: result.elapsedSeconds,
       device: result.device,
+      wordless: result.wordless,
       stems: stemUrls,
     });
   } catch (error) {

@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
+
 SCRIPT = Path(__file__).resolve().parent / "demucs_separate.py"
 spec = importlib.util.spec_from_file_location("demucs_separate", SCRIPT)
 ds = importlib.util.module_from_spec(spec)
@@ -96,7 +98,7 @@ class FakeSeparator:
 
 def test_the_card_separates_and_gives_its_rate():
     FakeSeparator.fail_with = None
-    assert ds.separate_on(FakeSeparator, ["htdemucs"], "in.wav", "cuda") == ("ok", {"vocals": "v"}, 44100, "htdemucs")
+    assert ds.separate_on(FakeSeparator, ["htdemucs"], "in.wav", "cuda")[:4] == ("ok", {"vocals": "v"}, 44100, "htdemucs")
 
 
 def test_any_failure_on_the_card_asks_for_a_processor_run():
@@ -120,6 +122,7 @@ def test_a_failure_on_the_processor_is_a_real_failure():
 def test_the_voice_alone_uses_the_model_tuned_for_it_and_no_other_stem():
     # That model hears the other instruments badly: only its voice is kept.
     assert ds.models_for("voice") == (["04573f0d", "htdemucs"], ["vocals"])
+    assert ds.models_for("2") == (["04573f0d", "htdemucs"], ["vocals"])
     assert ds.models_for("4") == (["htdemucs"], None)
     assert ds.models_for("6") == (["htdemucs_6s"], None)
 
@@ -164,3 +167,65 @@ def test_the_voice_run_writes_the_voice_only(tmp_path):
     assert result["success"] is True and result["model"] == "04573f0d"
     assert list(result["stems"]) == ["vocals"]
     assert [f.name for f in (tmp_path / "out").iterdir()] == ["vocals.wav"]
+
+
+# --- The voice and the instrumental: the song minus the voice, only while she sings ---
+
+RATE = 1000
+
+
+def voice(*parts):
+    """A stereo voice: (seconds, amplitude) one after the other."""
+    return np.concatenate([np.full((2, int(seconds * RATE)), amplitude) for seconds, amplitude in parts], axis=1)
+
+
+def test_phrases_are_cut_by_silences_and_faint_leftovers():
+    phrases = ds.phrases_of(voice((1, 0.003), (2, 0.5), (0.2, 0), (1, 0.3), (1, 0.003), (1, 0.4)), RATE)
+    assert [(round(a, 1), round(b, 1)) for a, b in phrases] == [(1.0, 4.2), (5.2, 6.2)]
+    assert ds.phrases_of(np.zeros((2, 3000)), RATE) == []
+    assert ds.phrases_of(np.zeros((2, 0)), RATE) == []
+
+
+def test_a_phrase_without_a_word_is_not_sung():
+    phrases = [(11.0, 13.0), (16.0, 18.0), (20.0, 21.0)]
+    # 10.2: Whisper puts the first word of a phrase up to a second early. 18.9 belongs to the last one.
+    assert ds.sung_phrases(phrases, [10.2, 12, 18.9]) == ([(11.0, 13.0), (20.0, 21.0)], [(16.0, 18.0)])
+    assert ds.sung_phrases(phrases, []) == (phrases, [])  # words unknown: all of it is singing
+    assert ds.sung_phrases(phrases, [500.0]) == (phrases, [])  # and none that fits: not trusted either
+
+
+def test_the_instrumental_is_the_song_itself_outside_the_sung_phrases():
+    stem = voice((1, 0), (2, 0.5), (2, 0), (1, 0.4), (1, 0))  # sung at 1 s, an instrument taken for a voice at 5 s
+    song = stem + 0.1
+    alone, instrumental, wordless = ds.split_voice(song, stem, RATE, [1.5])
+    assert np.allclose(alone + instrumental, song)
+    assert np.allclose(instrumental[:, 1200:2800], 0.1)   # while she sings: without her
+    assert np.array_equal(instrumental[:, 4000:], song[:, 4000:])  # the instrument is back, untouched
+    assert not alone[:, 4000:].any()
+    assert [(round(a), round(b)) for a, b in wordless] == [(5, 6)]
+
+
+def test_voice_and_instrumental_from_the_command_line(tmp_path):
+    (tmp_path / "torch.py").write_text(
+        "class cuda:\n    is_available = staticmethod(lambda: False)\ndef from_numpy(a): return a\n")
+    (tmp_path / "demucs").mkdir()
+    (tmp_path / "demucs" / "__init__.py").write_text("")
+    (tmp_path / "demucs" / "api.py").write_text(
+        "import numpy as np\n"
+        "class T:\n    def __init__(self, a): self.a = a\n    def cpu(self): return self\n    def numpy(self): return self.a\n"
+        "class Separator:\n    samplerate = 1000\n"
+        "    def __init__(self, model, device, progress): pass\n"
+        "    def separate_audio_file(self, path):\n"
+        "        v = np.zeros((2, 6000), 'float32'); v[:, 1000:2000] = .5; v[:, 4000:5000] = .5\n"
+        "        return T(v + .1), {'vocals': T(v), 'drums': T(v)}\n"
+        "def save_audio(stem, path, samplerate): np.save(open(path, 'wb'), stem)\n")
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), "in.wav", str(tmp_path / "out"), "2", "[1.2]"],
+        capture_output=True, text=True, env={"PYTHONPATH": str(tmp_path), "PATH": ""},
+    )
+    result = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert result["success"] is True, proc.stderr
+    assert sorted(result["stems"]) == ["instrumental", "vocals"]
+    assert [[round(a), round(b)] for a, b in result["wordless"]] == [[4, 5]]
+    kept = np.load(result["stems"]["instrumental"])
+    assert round(float(kept[0, 4500]), 2) == 0.6 and round(float(kept[0, 1500]), 2) == 0.1

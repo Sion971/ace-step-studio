@@ -8,6 +8,7 @@ const seen = vi.hoisted(() => ({ song: undefined as unknown }));
 vi.mock('./MidiPianoRoll', () => ({ MidiPianoRoll: (p: { song?: unknown }) => { seen.song = p.song; return null; } }));
 vi.mock('./AudioWaveform', () => ({ AudioWaveform: () => null }));
 const { StemSeparationModal } = await import('./StemSeparationModal');
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: null, token: null }) }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 it("the song's tempo, key and meter reach the piano roll, for the score", async () => {

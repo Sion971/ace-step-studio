@@ -20,7 +20,8 @@ const MidiPianoRoll = lazy(retryOnce(() => import('./MidiPianoRoll').then(m => (
 import { openInStudio } from './openInStudio';
 import { SING_MELODY_EVENT } from './singMelody';
 import type { ScoreSong } from './ScoreView';
-import { separateStems, stemLabel, type SeparateResponse } from '../services/separateStems';
+import { useAuth } from '../context/AuthContext';
+import { separateStems, stemLabel, sungWordTimes, type SeparateResponse } from '../services/separateStems';
 
 interface StemSeparationModalProps {
   audioUrl: string;
@@ -35,7 +36,12 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
   onClose,
 }) => {
   const { t } = useI18n();
-  const [stemCount, setStemCount] = useState<4 | 6>(4);
+  const { token } = useAuth();
+  const [stemCount, setStemCount] = useState<2 | 4 | 6>(4);
+  // Voice + instrumental: what sounds without words goes back to the instrumental.
+  const [givesBack, setGivesBack] = useState(true);
+  const [isListening, setIsListening] = useState(false);
+  const [hasNoWords, setHasNoWords] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SeparateResponse | null>(null);
@@ -65,9 +71,17 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
     setIsLoading(true);
     setError(null);
     setResult(null);
+    setHasNoWords(false);
 
     try {
-      setResult(await separateStems(audioUrl, stemCount, t('stemsSeparationFailed')));
+      let words: number[] = [];
+      if (stemCount === 2 && givesBack) {
+        setIsListening(true);
+        words = await sungWordTimes(audioUrl, song?.lyrics ?? '', token);
+        setIsListening(false);
+        setHasNoWords(words.length === 0);
+      }
+      setResult(await separateStems(audioUrl, stemCount, t('stemsSeparationFailed'), words));
     } catch (err) {
       setError(err instanceof Error ? err.message : t('networkError'));
     } finally {
@@ -200,12 +214,26 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
         <div className="p-5 space-y-4">
           {!result && (
             <>
-              {/* Choix 4 ou 6 stems */}
+              {/* Choix : voix et instrumental, 4 ou 6 stems */}
               <div className="space-y-2">
                 <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
                   {t('stemsCount')}
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    onClick={() => setStemCount(2)}
+                    disabled={isLoading}
+                    className={`px-3 py-2.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                      stemCount === 2
+                        ? 'bg-pink-500 text-white'
+                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
+                    }`}
+                  >
+                    {t('stems2')}
+                    <span className="block text-[10px] font-normal opacity-80 mt-0.5">
+                      {t('stems2Hint')}
+                    </span>
+                  </button>
                   <button
                     onClick={() => setStemCount(4)}
                     disabled={isLoading}
@@ -237,6 +265,16 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
                 </div>
               </div>
 
+              {stemCount === 2 && (
+                <label className="flex items-start gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                  <input type="checkbox" checked={givesBack} disabled={isLoading} onChange={e => setGivesBack(e.target.checked)} className="accent-pink-500 mt-0.5" />
+                  <span>
+                    {t('stemsWordless')}
+                    <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">{t('stemsWordlessHint')}</span>
+                  </span>
+                </label>
+              )}
+
               <button
                 onClick={handleSeparate}
                 disabled={isLoading}
@@ -245,7 +283,7 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
                 {isLoading ? (
                   <>
                     <Loader2 size={16} className="animate-spin" />
-                    {t('stemsSeparating')}
+                    {t(isListening ? 'stemsListening' : 'stemsSeparating')}
                   </>
                 ) : (
                   t('stemsSeparate')
@@ -274,6 +312,14 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
                   {t('stemsOpenAll')}
                 </button>
               </div>
+
+              {(hasNoWords || (result.wordless?.length ?? 0) > 0) && (
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {hasNoWords ? t('stemsNoWords') : fillTemplate(t('stemsGivenBack'), {
+                    times: result.wordless!.map(([start, end]) => `${formatTime(start)} – ${formatTime(end)}`).join(', '),
+                  })}
+                </p>
+              )}
 
               {/* Lecture maitre + progression partagee */}
               <div className="flex items-center gap-3 px-1">

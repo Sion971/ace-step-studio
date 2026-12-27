@@ -2,11 +2,15 @@
 
 ## Unreleased
 
+### Added
+- **Stems: "Voice + instrumental".** The instrumental is the song minus the voice, and only while someone sings: elsewhere it is the song itself, untouched. The separation sometimes takes an instrument for a voice; a phrase that carries none of the words Whisper hears goes back to the instrumental, and the window says which ones. Untick the box for a song with humming or an "oh" outside the lyrics.
+
 ### Changed
 - Tools, Sheet music: the page is centred. In the README, screenshots of the score, of its menu and of the benchmark.
 
 ### Fixed
 - Piano roll beside the score: with the line about the grey notes, the buttons below were cut at the bottom of the window.
+- Piano roll: the grey notes were said to be often the second voice. On a real song, most are overtones of the voice (an octave or two above it): the text says so.
 
 ## 3.3.0 (27 December 2026)
 
