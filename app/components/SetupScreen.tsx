@@ -7,12 +7,14 @@ import {
   INITIAL_GATE,
   buildRows,
   diskView,
+  exclusionCommand,
   formatDuration,
   formatEta,
   hardwareFacts,
   nextGate,
   screenMode,
   shouldKeepPolling,
+  type BlockedDto,
   type PipelineStatusDto,
   type RowView,
   type ScreenGate,
@@ -42,15 +44,62 @@ function RowIcon({ state }: { state: RowView['state'] }) {
 
 function HeaderIcon({ mode }: { mode: ScreenMode }) {
   if (mode === 'ready') return <CheckCircle2 className="h-8 w-8 text-emerald-400" aria-hidden="true" />;
-  if (mode === 'error') return <AlertTriangle className="h-8 w-8 text-red-400" aria-hidden="true" />;
+  if (mode === 'error' || mode === 'blocked') return <AlertTriangle className="h-8 w-8 text-red-400" aria-hidden="true" />;
   // Downloading or loading: the Studio logo, large, drawing itself again and again while the engine starts.
   return <AnimatedLogo size={64} loop className="flex-shrink-0 rounded-[18px]" />;
+}
+
+/** The file Windows refuses, and the steps: the desktop shortcut hides the terminal that also says it. */
+function BlockedHelp({ blocked }: { blocked: BlockedDto }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  const command = exclusionCommand(blocked.folder);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopied(true);
+    } catch {
+      /* no clipboard: the command is on screen and can be selected */
+    }
+  };
+  return (
+    <div className="mt-6 space-y-5" data-testid="setup-blocked">
+      <section>
+        <h2 className="text-xs font-medium uppercase tracking-wide text-zinc-500">{t('setup.blocked.file')}</h2>
+        <div className="mt-2 rounded-xl bg-black/40 p-3 text-xs">
+          {blocked.files.map((file) => <div key={file} className="break-all font-mono text-red-300">{file}</div>)}
+          {!blocked.exact && <div className="mt-1 text-zinc-400">{t('setup.blocked.dependency')}</div>}
+        </div>
+      </section>
+      <section>
+        <h2 className="text-xs font-medium uppercase tracking-wide text-zinc-500">{t('setup.blocked.steps')}</h2>
+        <ol className="mt-2 list-decimal space-y-3 pl-5 text-sm text-zinc-200">
+          <li>{t('setup.blocked.wait')}</li>
+          <li>
+            {t('setup.blocked.exclude')}
+            <div className="mt-2 flex items-start gap-2 rounded-xl bg-black/40 p-3">
+              <code className="min-w-0 flex-1 select-all break-all text-xs text-zinc-100">{command}</code>
+              <button
+                type="button"
+                onClick={copy}
+                data-testid="setup-copy-command"
+                className="flex-shrink-0 rounded-lg bg-white/10 px-2 py-1 text-xs text-zinc-100 transition-colors hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400"
+              >
+                {copied ? t('copied') : t('copy')}
+              </button>
+            </div>
+          </li>
+          <li>{t('setup.blocked.turnOff')}</li>
+        </ol>
+      </section>
+    </div>
+  );
 }
 
 /**
  * Waiting screen. It appears when the engine, started by the Studio, has to download models (or failed while some were
  * missing), and also when the page is opened while the engine is still loading its models (an ordinary start, a minute or
- * two). It stays until the engine is ready, and can be set aside with "Continue without waiting". Opened on an engine that
+ * two), or when Windows refuses one of the engine's files. It stays until the engine is ready, and can be set aside with "Continue without waiting". Opened on an engine that
  * is already ready, or on one the Studio does not run, it never shows.
  */
 export function SetupScreen() {
@@ -146,7 +195,9 @@ export function SetupScreen() {
 
         {(mode === 'downloading' || mode === 'loading') && <div className="mt-4 h-1 animate-pulse rounded bg-pink-500/60" aria-hidden="true" />}
 
-        {facts.length > 0 && (
+        {mode === 'blocked' && status.blocked && <BlockedHelp blocked={status.blocked} />}
+
+        {mode !== 'blocked' && facts.length > 0 && (
           <section className="mt-6" data-testid="setup-hardware">
             <h2 className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
               <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
@@ -163,33 +214,35 @@ export function SetupScreen() {
           </section>
         )}
 
-        <section className="mt-6">
-          <h2 className="text-xs font-medium uppercase tracking-wide text-zinc-500">{t('setup.models')}</h2>
-          <ul className="mt-2 divide-y divide-white/5 rounded-xl border border-white/5" data-testid="setup-rows">
-            {rows.map((row) => (
-              <li key={row.id} className="flex items-start gap-3 px-3 py-2.5" data-state={row.state}>
-                <div className="mt-0.5">
-                  <RowIcon state={row.state} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm text-zinc-100">
-                    {t(row.labelKey)}
-                    {row.modelName && <span className="ml-2 font-mono text-xs text-zinc-500">{row.modelName}</span>}
+        {mode !== 'blocked' && (
+          <section className="mt-6">
+            <h2 className="text-xs font-medium uppercase tracking-wide text-zinc-500">{t('setup.models')}</h2>
+            <ul className="mt-2 divide-y divide-white/5 rounded-xl border border-white/5" data-testid="setup-rows">
+              {rows.map((row) => (
+                <li key={row.id} className="flex items-start gap-3 px-3 py-2.5" data-state={row.state}>
+                  <div className="mt-0.5">
+                    <RowIcon state={row.state} />
                   </div>
-                  <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-zinc-500">
-                    <span className={row.state === 'failed' ? 'text-red-400' : row.state === 'done' ? 'text-emerald-400' : undefined}>
-                      {t(row.stateKey)}
-                    </span>
-                    {row.sizeText && <span>{row.sizeText}</span>}
-                    {row.progressText && <span className="tabular-nums text-zinc-300">{row.progressText}</span>}
-                    {row.elapsedText && <span className="tabular-nums">{row.elapsedText}</span>}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm text-zinc-100">
+                      {t(row.labelKey)}
+                      {row.modelName && <span className="ml-2 font-mono text-xs text-zinc-500">{row.modelName}</span>}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-zinc-500">
+                      <span className={row.state === 'failed' ? 'text-red-400' : row.state === 'done' ? 'text-emerald-400' : undefined}>
+                        {t(row.stateKey)}
+                      </span>
+                      {row.sizeText && <span>{row.sizeText}</span>}
+                      {row.progressText && <span className="tabular-nums text-zinc-300">{row.progressText}</span>}
+                      {row.elapsedText && <span className="tabular-nums">{row.elapsedText}</span>}
+                    </div>
+                    {row.error && <div className="mt-1 break-words text-xs text-red-400">{row.error}</div>}
                   </div>
-                  {row.error && <div className="mt-1 break-words text-xs text-red-400">{row.error}</div>}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {mode === 'downloading' && (
           <section className="mt-4 grid grid-cols-2 gap-4 text-sm" data-testid="setup-times">
@@ -204,7 +257,7 @@ export function SetupScreen() {
           </section>
         )}
 
-        {disk.low && (
+        {mode !== 'blocked' && disk.low && (
           <div className="mt-4 flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200" role="alert" data-testid="setup-disk-warning">
             <HardDrive className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
             <div>

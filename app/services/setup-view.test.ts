@@ -51,6 +51,14 @@ describe('when the screen starts showing (nextGate)', () => {
     expect(nextGate(INITIAL_GATE, status('error', 'error', [component({ state: 'done' })]), true)).toBe(INITIAL_GATE);
   });
 
+  it('shows a file refused by Windows even when every model is present, instead of the plain error', () => {
+    const refused = { ...status('error', 'error', [component({ state: 'done' })]), blocked: { files: ['C:\\c10.dll'], exact: true, folder: 'C:\\s' } };
+    const gate = nextGate(INITIAL_GATE, refused);
+    expect(gate.latched).toBe(true);
+    expect(screenMode(gate, refused)).toBe('blocked');
+    expect(screenMode({ ...gate, dismissed: true }, refused)).toBeNull();
+  });
+
   it('never latches for an engine the Studio does not run (state stopped)', () => {
     expect(nextGate(INITIAL_GATE, status('stopped', 'downloading'))).toBe(INITIAL_GATE);
   });

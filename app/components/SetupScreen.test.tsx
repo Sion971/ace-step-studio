@@ -72,6 +72,28 @@ describe('SetupScreen', () => {
   const text = () => container.textContent ?? '';
   const rowText = (state: string) => Array.from(container.querySelectorAll(`[data-state="${state}"]`)).map((n) => n.textContent ?? '');
 
+  it('names the file refused by Windows, with the steps and the command to copy', async () => {
+    const dll = 'C:\\Users\\me\\ace-step-studio\\.venv\\Lib\\site-packages\\torch\\lib\\shm.dll';
+    current = {
+      state: 'error',
+      blocked: { files: [dll], exact: false, folder: 'C:\\Users\\me\\ace-step-studio' },
+      download: downloadingStatus({ phase: 'error', components: [comp({ state: 'done' })], error: 'raw text' }).download,
+    };
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    await mount();
+    expect(text()).toContain('Windows is blocking');
+    expect(text()).toContain(dll);
+    expect(text()).toContain('or a file it depends on');
+    expect(container.querySelectorAll('[data-testid="setup-blocked"] ol > li')).toHaveLength(3);
+    expect(text()).not.toContain('raw text');
+    expect(container.querySelector('[data-testid="setup-rows"]')).toBeNull();
+    const command = 'Add-MpPreference -ExclusionPath "C:\\Users\\me\\ace-step-studio"';
+    expect(text()).toContain(command);
+    await act(async () => { (container.querySelector('[data-testid="setup-copy-command"]') as HTMLButtonElement).click(); });
+    expect(writeText).toHaveBeenCalledWith(command);
+  });
+
   it('stays hidden, and stops asking, when the page is opened on an engine that is already ready', async () => {
     current = { state: 'ready', download: downloadingStatus({ phase: 'ready', components: [comp({ state: 'done' })] }).download };
     await mount();
@@ -212,6 +234,9 @@ describe('SetupScreen', () => {
   it('speaks French when the Studio does', async () => {
     localStorage.setItem('language', 'fr');
     await mount();
+    // French is loaded on demand: wait for its file, which can come after the first render.
+    await act(async () => { await import('../i18n/fr'); });
+    await advance(0);
     expect(text()).toContain("Téléchargement des modèles d'IA");
     expect(text()).toContain('1,95 Gio');
     expect(text()).toContain('4,79 Go');

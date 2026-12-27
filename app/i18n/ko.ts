@@ -1131,6 +1131,14 @@ export const ko = {
     'setup.disk.needed': "필요",
     'setup.continue': "기다리지 않고 계속",
     'setup.continue.hint': "엔진이 준비될 때까지 음악 생성은 작동하지 않습니다.",
+    'setup.title.blocked': "Windows가 엔진을 차단하고 있습니다",
+    'setup.subtitle.blocked': "Windows 보호 기능인 스마트 앱 컨트롤이 엔진에 필요한 파일을 불러오지 못하게 막고 있습니다. 허용될 때까지 Studio에서 음악을 만들 수 없습니다.",
+    'setup.blocked.file': "차단된 파일",
+    'setup.blocked.dependency': "또는 이 파일이 의존하는 파일",
+    'setup.blocked.steps': "해결 방법",
+    'setup.blocked.wait': "Studio를 닫고 10~30분 기다린 다음 다시 시작하세요. 대개 Windows가 스스로 파일을 허용합니다. install.bat은 다시 실행하지 마세요. 대기가 처음부터 다시 시작됩니다.",
+    'setup.blocked.exclude': "차단이 계속되면 PowerShell을 관리자 권한으로 열고 이 명령을 실행한 다음 Studio를 다시 시작하세요:",
+    'setup.blocked.turnOff': "마지막 방법으로 스마트 앱 컨트롤을 끄세요: Windows 보안 > 앱 및 브라우저 컨트롤.",
 
     // Espace de travail : clé que SongList utilisait sans qu'elle existe hors du français (chantier des types de React)
     renameWorkspace: "워크스페이스 이름 변경",

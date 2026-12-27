@@ -1240,6 +1240,14 @@ export const fr = {
     'setup.disk.needed': "Nécessaire",
     'setup.continue': "Continuer sans attendre",
     'setup.continue.hint': "La génération de musique ne fonctionnera pas tant que le moteur n'est pas prêt.",
+    'setup.title.blocked': "Windows bloque le moteur",
+    'setup.subtitle.blocked': "Smart App Control, une protection de Windows, refuse de charger un fichier dont le moteur a besoin. Tant qu'il ne l'accepte pas, le Studio ne peut pas créer de musique.",
+    'setup.blocked.file': "Fichier refusé",
+    'setup.blocked.dependency': "ou un fichier dont il dépend",
+    'setup.blocked.steps': "Que faire",
+    'setup.blocked.wait': "Fermez le Studio, attendez 10 à 30 minutes, puis relancez-le : Windows finit souvent par accepter le fichier tout seul. Ne relancez pas install.bat, l'attente repartirait de zéro.",
+    'setup.blocked.exclude': "Si le blocage dure, ouvrez PowerShell en administrateur, lancez cette commande, puis relancez le Studio :",
+    'setup.blocked.turnOff': "En dernier recours, désactivez Smart App Control : Sécurité Windows > Contrôle des applications et du navigateur.",
 
     // Clés utilisées par des composants mais absentes de cette langue (chantier des types de React, étape 3)
     dragToReframe: "Glissez verticalement pour recadrer",

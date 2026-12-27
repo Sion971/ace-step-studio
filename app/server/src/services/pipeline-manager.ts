@@ -7,7 +7,7 @@ import { startupLmModel } from './lm-startup.js';
 import { isCpuMode, isStreamMode } from './hardware-mode.js';
 import { ENGINE_KEY } from './engine-door.js';
 import { readVaeChoice } from './vae-choice.js';
-import { blockedFileHint, findBlockedFile } from './windows-block-hint.js';
+import { blockedFileHint, findBlockedFile, windowsBlockHint, type BlockedFile } from './windows-block-hint.js';
 import { portInUse, portHolderPid, orphanEngineMessage } from './engine-port.js';
 
 export type PipelineState =
@@ -25,6 +25,8 @@ interface PipelineStatus {
   restartCount: number;
   uptime: number | null;
   lastError: string | null;
+  /** A native file Windows refuses to load, and the Studio's folder: the page names it with what to do. */
+  blocked: (BlockedFile & { folder: string }) | null;
   /** First-launch downloads: what the engine needs, what is done, for how long (see download-tracker.ts). */
   download: DownloadSnapshot;
 }
@@ -48,6 +50,7 @@ class PipelineManager {
   private state: PipelineState = 'stopped';
   private message = '';
   private lastError: string | null = null;
+  private blocked: PipelineStatus['blocked'] = null;
   private restartCount = 0;
   private startedAt: number | null = null;
   private healthCheckTimer: ReturnType<typeof setInterval> | null = null;
@@ -84,6 +87,7 @@ class PipelineManager {
       restartCount: this.restartCount,
       uptime: this.startedAt ? Date.now() - this.startedAt : null,
       lastError: this.lastError,
+      blocked: this.blocked,
       download: this.downloadSnapshot(),
     };
   }
@@ -149,6 +153,7 @@ class PipelineManager {
     this.state = 'starting';
     this.message = 'Spawning Python pipeline...';
     this.lastError = null;
+    this.blocked = null;
 
     // An engine left running (the server killed with kill -9, or short of memory: outside Windows the engine leads its
     // own process group and outlives the server) still holds the port: a new engine could only fail on it. Say which
@@ -204,7 +209,17 @@ class PipelineManager {
     console.log(`[Pipeline] Starting: ${pythonPath} ${args.join(' ')}`);
     console.log(`[Pipeline] CWD: ${aceStepDir}`);
 
-    this.process = spawn(pythonPath, args, this.engineSpawnOptions(aceStepDir));
+    const studioDir = path.resolve(aceStepDir, '..');
+    try {
+      this.process = spawn(pythonPath, args, this.engineSpawnOptions(aceStepDir));
+    } catch (err) {
+      // Windows can refuse the Python itself: index.ts prints the help, and the page shows it.
+      this.state = 'error';
+      this.lastError = err instanceof Error ? err.message : String(err);
+      this.message = `Spawn failed: ${this.lastError}`;
+      if (windowsBlockHint(err, studioDir)) this.blocked = { module: 'python', files: [pythonPath], exact: true, folder: studioDir };
+      throw err;
+    }
 
     this.process.stdout!.on('data', (data: Buffer) => {
       this.ingestStdout(data.toString());
@@ -227,12 +242,14 @@ class PipelineManager {
       }
 
       if (!this.isShuttingDown && !this.isStoppedForTraining) {
-        const starting = this.state === 'starting' || this.state === 'loading_model';
-        this.state = 'error';
         this.lastError = `Process exited with code ${code}`;
-        this.message = `Crashed (code ${code}). Restarting...`;
-        if (starting) void this.restartUnlessBlocked(pythonPath, path.resolve(aceStepDir, '..'));
-        else this.scheduleRestart();
+        if (this.state === 'starting' || this.state === 'loading_model') {
+          void this.restartUnlessBlocked(pythonPath, studioDir);
+        } else {
+          this.state = 'error';
+          this.message = `Crashed (code ${code}). Restarting...`;
+          this.scheduleRestart();
+        }
       }
     });
 
@@ -435,9 +452,13 @@ class PipelineManager {
    * the file is named with what to do, and the engine stays stopped. Any other crash is followed by the usual restart.
    */
   private async restartUnlessBlocked(pythonPath: string, folder: string): Promise<void> {
+    // Still "starting" meanwhile: a page opened now keeps asking, and will show the answer.
+    this.state = 'starting';
+    this.message = `${this.lastError}: looking for the cause...`;
     const blocked = await findBlockedFile(pythonPath, folder).catch(() => null);
     // Meanwhile the Studio was closed, a training took the card, or the engine was started again.
-    if (this.isShuttingDown || this.isStoppedForTraining || this.process || this.state !== 'error') return;
+    if (this.isShuttingDown || this.isStoppedForTraining || this.process || this.state !== 'starting') return;
+    this.state = 'error';
     if (!blocked) {
       this.scheduleRestart();
       return;
@@ -445,6 +466,7 @@ class PipelineManager {
     const names = blocked.files.map((f) => path.win32.basename(f)).join(', ') || blocked.module;
     this.lastError = `Windows refuse de charger ${names} (Smart App Control). Fermez le Studio, attendez 10 à 30 minutes, puis relancez-le : le refus se lève souvent tout seul.`;
     this.message = this.lastError;
+    this.blocked = { ...blocked, folder };
     console.error(blockedFileHint(blocked, folder));
   }
 

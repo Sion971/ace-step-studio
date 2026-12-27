@@ -1144,6 +1144,14 @@ export const ru = {
     'setup.disk.needed': "Нужно",
     'setup.continue': "Продолжить, не дожидаясь",
     'setup.continue.hint': "Генерация музыки не будет работать, пока движок не готов.",
+    'setup.title.blocked': "Windows блокирует движок",
+    'setup.subtitle.blocked': "Smart App Control, защита Windows, не даёт загрузить файл, нужный движку. Пока файл не разрешён, Studio не может создавать музыку.",
+    'setup.blocked.file': "Заблокированный файл",
+    'setup.blocked.dependency': "или файл, от которого он зависит",
+    'setup.blocked.steps': "Что делать",
+    'setup.blocked.wait': "Закройте Studio, подождите 10–30 минут и запустите снова: часто Windows сама разрешает файл. Не запускайте install.bat повторно, иначе ожидание начнётся заново.",
+    'setup.blocked.exclude': "Если блокировка не проходит, откройте PowerShell от имени администратора, выполните эту команду и снова запустите Studio:",
+    'setup.blocked.turnOff': "В крайнем случае отключите Smart App Control: Безопасность Windows > Управление приложениями и браузером.",
 
     // Espace de travail : clé que SongList utilisait sans qu'elle existe hors du français (chantier des types de React)
     renameWorkspace: "Переименовать рабочее пространство",

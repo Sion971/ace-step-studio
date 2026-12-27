@@ -15,6 +15,7 @@ describe('an engine that Windows refuses to load', () => {
   let printed: string[];
   const findBlockedFile = vi.fn();
   const savedEnv = { ...process.env };
+  const realPlatform = process.platform;
 
   beforeEach(async () => {
     vi.useFakeTimers();
@@ -62,6 +63,41 @@ describe('an engine that Windows refuses to load', () => {
     expect(manager.getStatus().lastError).toContain('torch_cpu.dll');
     expect(printed.join('\n')).toContain('torch\\lib\\torch_cpu.dll');
     expect(printed.join('\n')).toContain('run.bat');
+    // The page shows it too: the desktop shortcut hides the terminal.
+    expect(manager.getStatus().blocked).toEqual({
+      module: 'torch', files: ['C:\\s\\.venv\\Lib\\site-packages\\torch\\lib\\torch_cpu.dll'], exact: true, folder: root,
+    });
+  });
+
+  it('is still starting for the page while the cause is looked for, so that the page keeps asking', async () => {
+    findBlockedFile.mockReturnValue(new Promise(() => {}));
+    await crash();
+    expect(manager.getStatus()).toMatchObject({ state: 'starting', blocked: null });
+  });
+
+  it('forgets the refusal at the next start', async () => {
+    findBlockedFile.mockResolvedValue({ module: 'torch', files: ['C:\\a.dll'], exact: true });
+    await crash();
+    void manager.start();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(manager.getStatus()).toMatchObject({ state: 'starting', blocked: null });
+  });
+
+  it('says so too when Windows refuses the Python of the engine itself', async () => {
+    const { spawn } = await import('child_process');
+    vi.mocked(spawn).mockImplementationOnce(() => { throw Object.assign(new Error('spawn UNKNOWN'), { code: 'UNKNOWN' }); });
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    try {
+      await expect(manager.start()).rejects.toThrow('UNKNOWN');
+    } finally { Object.defineProperty(process, 'platform', { value: realPlatform }); }
+    expect(manager.getStatus()).toMatchObject({ state: 'error', blocked: { files: [process.execPath], folder: root } });
+  });
+
+  it('leaves the state at error when the engine cannot be spawned for another reason', async () => {
+    const { spawn } = await import('child_process');
+    vi.mocked(spawn).mockImplementationOnce(() => { throw new Error('spawn EACCES'); });
+    await expect(manager.start()).rejects.toThrow('EACCES');
+    expect(manager.getStatus()).toMatchObject({ state: 'error', lastError: 'spawn EACCES', blocked: null });
   });
 
   it('starts it again after any other crash, or when the check itself fails', async () => {

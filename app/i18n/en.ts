@@ -1150,6 +1150,14 @@ export const en = {
     'setup.disk.needed': "Needed",
     'setup.continue': "Continue without waiting",
     'setup.continue.hint': "Music generation will not work until the engine is ready.",
+    'setup.title.blocked': "Windows is blocking the engine",
+    'setup.subtitle.blocked': "Smart App Control, a Windows protection, refuses to load a file the engine needs. Until it accepts it, the Studio cannot make music.",
+    'setup.blocked.file': "File refused",
+    'setup.blocked.dependency': "or a file it depends on",
+    'setup.blocked.steps': "What to do",
+    'setup.blocked.wait': "Close the Studio, wait 10 to 30 minutes, then start it again: Windows often accepts the file by itself. Do not run install.bat again, it would start the wait over.",
+    'setup.blocked.exclude': "If it lasts, open PowerShell as administrator, run this command, then start the Studio again:",
+    'setup.blocked.turnOff': "As a last resort, turn off Smart App Control: Windows Security > App & browser control.",
 
     // Espace de travail : clé que SongList utilisait sans qu'elle existe hors du français (chantier des types de React)
     renameWorkspace: "Rename workspace",

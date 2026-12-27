@@ -1132,6 +1132,14 @@ export const ja = {
     'setup.disk.needed': "必要",
     'setup.continue': "待たずに続ける",
     'setup.continue.hint': "エンジンの準備が整うまで、音楽生成は動作しません。",
+    'setup.title.blocked': "Windowsがエンジンをブロックしています",
+    'setup.subtitle.blocked': "Windowsの保護機能「スマート アプリ コントロール」が、エンジンに必要なファイルの読み込みを拒否しています。許可されるまで、Studioで音楽を作成できません。",
+    'setup.blocked.file': "拒否されたファイル",
+    'setup.blocked.dependency': "またはこのファイルが依存するファイル",
+    'setup.blocked.steps': "対処方法",
+    'setup.blocked.wait': "Studioを閉じて10〜30分待ってから、もう一度起動してください。多くの場合、Windowsが自動的にファイルを許可します。install.batは再実行しないでください。待ち時間が最初からやり直しになります。",
+    'setup.blocked.exclude': "ブロックが続く場合は、PowerShellを管理者として開き、次のコマンドを実行してからStudioを再起動してください：",
+    'setup.blocked.turnOff': "最後の手段として、スマート アプリ コントロールをオフにします：Windows セキュリティ > アプリとブラウザーの制御。",
 
     // Espace de travail : clé que SongList utilisait sans qu'elle existe hors du français (chantier des types de React)
     renameWorkspace: "ワークスペース名を変更",

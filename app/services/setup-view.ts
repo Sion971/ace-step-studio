@@ -45,14 +45,24 @@ export interface DownloadDto {
   error?: string;
 }
 
+/** A native file of the engine that Windows (Smart App Control) refuses to load: the engine cannot start. */
+export interface BlockedDto {
+  files: string[];
+  /** False when the refused file may be one that `files` needs. */
+  exact: boolean;
+  /** The Studio's folder, for the exclusion command. */
+  folder: string;
+}
+
 export interface PipelineStatusDto {
   state: string;
   message?: string;
+  blocked?: BlockedDto | null;
   download?: DownloadDto;
 }
 
 // ----------------------------------------------------------------------------------------- visibility --
-export type ScreenMode = 'downloading' | 'loading' | 'error' | 'ready';
+export type ScreenMode = 'downloading' | 'loading' | 'error' | 'blocked' | 'ready';
 
 export interface ScreenGate {
   /** A download was seen in this session: the screen stays until the engine is ready. */
@@ -75,7 +85,8 @@ const ENGINE_RUNNING = new Set(['starting', 'loading_model', 'restarting', 'erro
  * It also starts when the page is OPENED while the engine is still loading its models (`firstLook`, the first answer the
  * page gets): the browser opens as soon as the server listens, and the engine then needs a minute or two before the Studio
  * can generate. Later changes of state (an engine restart while the page is open) never latch: the sidebar light is enough
- * there, and so is a crash of an engine whose models are all present.
+ * there, and so is a crash of an engine whose models are all present, unless Windows refuses one of its files: it will not
+ * start by itself, and the user has something to do.
  */
 export function nextGate(gate: ScreenGate, status: PipelineStatusDto | null, firstLook = false): ScreenGate {
   if (gate.latched || !status?.download || !ENGINE_RUNNING.has(status.state)) return gate;
@@ -83,7 +94,7 @@ export function nextGate(gate: ScreenGate, status: PipelineStatusDto | null, fir
   const downloading = phase === 'downloading';
   const failedWhileMissing = phase === 'error' && components.some((c) => c.state !== 'done');
   const loadingAtOpen = firstLook && phase === 'loading' && (status.state === 'starting' || status.state === 'loading_model');
-  return downloading || failedWhileMissing || loadingAtOpen ? { ...gate, latched: true } : gate;
+  return downloading || failedWhileMissing || loadingAtOpen || status.blocked ? { ...gate, latched: true } : gate;
 }
 
 /**
@@ -99,6 +110,7 @@ export function screenMode(gate: ScreenGate, status: PipelineStatusDto | null): 
   if (gate.dismissed || gate.finished || !gate.latched || !status?.download) return null;
   const { phase } = status.download;
   if (phase === 'ready' || status.state === 'ready') return 'ready';
+  if (status.blocked) return 'blocked';
   return phase;
 }
 
@@ -227,6 +239,9 @@ export function diskView(disk: DownloadDto['disk'], language: Language): DiskVie
   };
 }
 
+/** The PowerShell command that lets Windows accept the Studio's folder. */
+export const exclusionCommand = (folder: string): string => `Add-MpPreference -ExclusionPath "${folder}"`;
+
 /** Every translation key the screen uses (checked against the six language files by the tests). */
 export const SETUP_KEYS = [
   'setup.title.downloading', 'setup.subtitle.downloading', 'setup.title.loading', 'setup.subtitle.loading',
@@ -236,4 +251,6 @@ export const SETUP_KEYS = [
   'setup.state.pending', 'setup.state.downloading', 'setup.state.done', 'setup.state.failed',
   'setup.elapsed', 'setup.eta', 'setup.eta.unknown', 'setup.burstNote',
   'setup.disk.low', 'setup.disk.free', 'setup.disk.needed', 'setup.continue', 'setup.continue.hint',
+  'setup.title.blocked', 'setup.subtitle.blocked', 'setup.blocked.file', 'setup.blocked.dependency',
+  'setup.blocked.steps', 'setup.blocked.wait', 'setup.blocked.exclude', 'setup.blocked.turnOff',
 ] as const;

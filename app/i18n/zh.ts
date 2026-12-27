@@ -1131,6 +1131,14 @@ export const zh = {
     'setup.disk.needed': "需要",
     'setup.continue': "不等待，继续",
     'setup.continue.hint': "在引擎就绪之前，无法生成音乐。",
+    'setup.title.blocked': "Windows 正在阻止引擎",
+    'setup.subtitle.blocked': "Windows 的保护功能“智能应用控制”拒绝加载引擎所需的文件。在它允许之前，Studio 无法创作音乐。",
+    'setup.blocked.file': "被拒绝的文件",
+    'setup.blocked.dependency': "或它所依赖的文件",
+    'setup.blocked.steps': "解决方法",
+    'setup.blocked.wait': "关闭 Studio，等待 10 到 30 分钟后重新启动：Windows 通常会自行允许该文件。不要重新运行 install.bat，否则等待会从头开始。",
+    'setup.blocked.exclude': "如果仍被阻止，请以管理员身份打开 PowerShell，运行以下命令，然后重新启动 Studio：",
+    'setup.blocked.turnOff': "最后的办法是关闭智能应用控制：Windows 安全中心 > 应用和浏览器控制。",
 
     // Espace de travail : clé que SongList utilisait sans qu'elle existe hors du français (chantier des types de React)
     renameWorkspace: "重命名工作区",
