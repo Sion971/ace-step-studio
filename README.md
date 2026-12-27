@@ -103,11 +103,11 @@ Covers of imported audio in ACE Music v1 Flash and YuE2 Studio go through **Shee
 
 <table>
   <tr>
-    <td width="50%"><img src="app/docs/screenshots/05-stems-choice.png" alt="Choosing 4 or 6 stems"></td>
+    <td width="50%"><img src="app/docs/screenshots/05-stems-choice.png" alt="Choosing voice and instrumental, 4 or 6 stems"></td>
     <td width="50%"><img src="app/docs/screenshots/06-midi-piano-roll.png" alt="MIDI piano roll"></td>
   </tr>
   <tr>
-    <td align="center"><em>Separate a song into 4 stems, or 6 with guitar and piano</em></td>
+    <td align="center"><em>The voice and the instrumental, 4 stems, or 6 with guitar and piano</em></td>
     <td align="center"><em>Piano roll with synthesizer playback, and a .mid download</em></td>
   </tr>
   <tr>
