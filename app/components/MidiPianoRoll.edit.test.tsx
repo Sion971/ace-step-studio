@@ -26,7 +26,7 @@ vi.mock('../services/melodyRender', async (importOriginal) => {
   // The real melodyFile (its errors included), with the audio rendering replaced: no Web Audio in happy-dom.
   return { ...real, melodyFile: vi.fn((m: Midi, name: string, suffix: string) => real.melodyFile(m, name, suffix, renderSpy)) };
 });
-const scoreProps = vi.hoisted(() => ({ last: null as null | { notes: { id: string; midi: number; edited?: boolean }[]; song?: { title?: string }; selectedId?: string | null; onSelect?: (id: string) => void; sung?: boolean; onWritten?: (ids: Set<string>) => void; onClose: () => void } }));
+const scoreProps = vi.hoisted(() => ({ last: null as null | { notes: { id: string; midi: number; edited?: boolean }[]; song?: { title?: string }; selectedId?: string | null; onSelect?: (id: string) => void; sung?: boolean; onWritten?: (ids: Set<string>) => void; onRemove?: (ids: string[]) => void; onClose: () => void } }));
 vi.mock('./ScoreView', () => ({ ScoreView: (p: NonNullable<typeof scoreProps.last>) => { scoreProps.last = p; return <div>the score</div>; } }));
 const { melodyFile } = await import('../services/melodyRender');
 
@@ -169,6 +169,16 @@ describe('editing in the piano roll', () => {
     pointer('pointermove', c.x, c.y - 3 * rowHeight(view));
     pointer('pointerup', c.x, c.y - 3 * rowHeight(view));
     expect(scoreProps.last!.notes.filter(n => n.edited).map(n => n.midi)).toEqual([63]);
+  });
+
+  it('removes the notes the score names in one step, that one Undo brings back', async () => {
+    await act(async () => { button(en.scoreButton).click(); });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    const [a, b] = scoreProps.last!.notes;
+    act(() => { scoreProps.last!.onRemove!([a.id, b.id]); });
+    expect(text()).toContain('1 notes');
+    key(roll(), 'z', { ctrlKey: true });
+    expect(text()).toContain('3 notes');
   });
 
   it('a drag cut short still counts as one edit', async () => {

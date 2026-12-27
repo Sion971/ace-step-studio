@@ -4,6 +4,8 @@
 // a second off); the notes come from the transcription of the voice, which adds some and misses others. Each word is put on the
 // note that starts nearest, all of them in order, then its syllables on the notes up to the next word. Pure functions.
 
+import type { RollNote } from './pianoRollModel';
+
 export interface SungWord { text: string; /** Seconds. */ time: number }
 export interface NoteSpan { start: number; end: number }
 /** What is written under a note: a syllable (`joins`: the word goes on), the syllable before it held, or nothing. */
@@ -181,6 +183,27 @@ export function placeWords(words: SungWord[], notes: NoteSpan[]): { under: Under
     });
   });
   return { under, placed: placed.length };
+}
+
+const EARLY_S = 0.5; // a word can be sung this much before the moment Whisper gives
+
+/**
+ * The notes that sound where no word is sung (introduction, break, end): what the separation leaves of the instruments, most of
+ * the time. In doubt a note stays: soon after a word, following on from a held one, or placed by hand.
+ */
+export function unsungNotes(notes: RollNote[], words: SungWord[]): RollNote[] {
+  if (words.length === 0) return [];
+  const times = words.map(w => w.time).sort((a, b) => a - b);
+  let sungUntil = -Infinity;
+  let next = 0;
+  return [...notes].sort((a, b) => a.time - b.time).filter(n => {
+    while (next < times.length && times[next] <= n.time) next++;
+    const end = n.time + n.duration;
+    const isSung = (next > 0 && n.time - times[next - 1] < HELD_S) || (next < times.length && end > times[next] - EARLY_S)
+      || n.time - sungUntil <= BREATH_S;
+    if (isSung) sungUntil = Math.max(sungUntil, end);
+    return !isSung && !n.edited;
+  });
 }
 
 /** One syllable as ABC writes it on a `w:` line. */

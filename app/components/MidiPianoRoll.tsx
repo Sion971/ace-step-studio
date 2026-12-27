@@ -333,6 +333,14 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   // --- Editing ---------------------------------------------------------------
   const commit = useCallback((next: RollNote[]) => setHistory(h => historyPush(h, next)), []);
 
+  /** The notes the score names as not sung go in one step; the roll takes the focus, for Ctrl+Z. */
+  const removeNotes = (ids: string[]) => {
+    const gone = new Set(ids);
+    commit(history.present.filter(n => !gone.has(n.id)));
+    if (selectedId && gone.has(selectedId)) setSelectedId(null);
+    rollRef.current?.focus({ preventScroll: true });
+  };
+
   /** Where a pointer event falls on the roll, in its own pixels. */
   const local = (e: { clientX: number; clientY: number }) => {
     const rect = rollRef.current!.getBoundingClientRect();
@@ -689,7 +697,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
             <Suspense fallback={null}>
               <ScoreView
                 notes={history.present} stemName={stemName} song={song} sung={sung} token={token}
-                selectedId={selectedId} onSelect={selectFromScore} onWritten={setWritten} onClose={() => setShowScore(false)}
+                selectedId={selectedId} onSelect={selectFromScore} onWritten={setWritten} onRemove={removeNotes} onClose={() => setShowScore(false)}
               />
             </Suspense>
           </PageErrorBoundary>

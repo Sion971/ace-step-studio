@@ -11,7 +11,7 @@ import { fillTemplate } from '../utils/fillTemplate';
 import { abcKey, abcMeter, fitGrid, guessKey, melodyLine, writeScore } from './abcScore';
 import { KEY_SIGNATURES } from './musicalOptions';
 import type { RollNote } from './pianoRollModel';
-import type { SungWord } from './scoreLyrics';
+import { unsungNotes, type SungWord } from './scoreLyrics';
 import type { TranslationKey } from '../i18n/translations';
 
 /** What the score takes from a song. */
@@ -29,6 +29,8 @@ interface ScoreViewProps {
   onSelect?: (id: string) => void;
   /** The notes of the roll that are on the score: one voice only, the others are left out. */
   onWritten?: (ids: Set<string>) => void;
+  /** Removes notes from the roll, in one step. */
+  onRemove?: (ids: string[]) => void;
   onClose: () => void;
 }
 
@@ -103,7 +105,7 @@ function printScore(drawing: HTMLElement, title: string) {
   view.print();
 }
 
-export const ScoreView: React.FC<ScoreViewProps> = ({ notes, stemName, song, sung = false, token, selectedId = null, onSelect, onWritten, onClose }) => {
+export const ScoreView: React.FC<ScoreViewProps> = ({ notes, stemName, song, sung = false, token, selectedId = null, onSelect, onWritten, onRemove, onClose }) => {
   const { t } = useI18n();
   const songBpm = song?.bpm && song.bpm > 0 ? song.bpm : null;
   const [bpmText, setBpmText] = useState(String(songBpm ?? DEFAULT_BPM));
@@ -128,6 +130,7 @@ export const ScoreView: React.FC<ScoreViewProps> = ({ notes, stemName, song, sun
   const fitted = useMemo(() => fitGrid(line, bpm), [line, bpm]);
   const title = song?.title ? `${song.title} (${stemName})` : stemName;
   const words = lyrics.words;
+  const unsung = useMemo(() => unsungNotes(notes, words ?? []), [notes, words]);
   const { abc, ids } = useMemo(
     () => writeScore(line, { ...fitted, keyScale: key, timeSignature: meter, title, grid, shiftBeats: shift, words }),
     [line, fitted, key, meter, title, grid, shift, words]);
@@ -276,6 +279,18 @@ export const ScoreView: React.FC<ScoreViewProps> = ({ notes, stemName, song, sun
           </p>
         )}
         {words && <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('scoreWordsGuess')}</p>}
+        {onRemove && unsung.length > 0 && (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-600 dark:text-zinc-300">
+            {fillTemplate(t('scoreUnsung'), { count: unsung.length })}
+            <button
+              title={t('scoreUnsungHint')}
+              onClick={() => onRemove(unsung.map(n => n.id))}
+              className="px-2.5 py-1 rounded-lg font-medium border border-pink-500/40 text-pink-600 dark:text-pink-400 hover:bg-pink-500/10 transition-colors"
+            >
+              {t('scoreUnsungRemove')}
+            </button>
+          </p>
+        )}
         {notices.map(text => <p key={text} className="text-[11px] text-amber-700 dark:text-amber-400">{text}</p>)}
       </div>
 

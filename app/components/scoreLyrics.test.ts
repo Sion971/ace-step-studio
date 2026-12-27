@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeWords, syllables, type NoteSpan, type UnderNote } from './scoreLyrics';
+import { placeWords, syllables, type NoteSpan, type UnderNote, unsungNotes } from './scoreLyrics';
 
 /** What a singer reads: "Cha- que", "_" for a syllable held, "." for a note without words. */
 const read = (under: UnderNote[]) => under.map(u => (u === null ? '.' : u === 'hold' ? '_' : u.text + (u.joins ? '-' : ''))).join(' ');
@@ -67,5 +67,25 @@ describe('words under the notes', () => {
     expect(placed).toBe(1);
     expect(placeWords([], notes([1])).under).toEqual([null]);
     expect(placeWords([{ text: 'a', time: 1 }], []).under).toEqual([]);
+  });
+});
+
+describe('the notes that sound where no word is sung', () => {
+  const n = (id: string, time: number, duration = 0.3, edited = false) => ({ id, track: 0, midi: 60, time, duration, velocity: 0.8, ...(edited ? { edited } : {}) });
+  const sung = [{ text: 'Chaque', time: 11.3 }, { text: 'matin', time: 12 }, { text: 'Tu', time: 30 }];
+  const found = (...notes: ReturnType<typeof n>[]) => unsungNotes(notes, sung).map(x => x.id);
+
+  it('are those of the introduction, of a long break and after the end', () => {
+    expect(found(n('intro', 1.6), n('late intro', 9.4), n('sung', 11.3), n('break', 22), n('tu', 30), n('end', 40))).toEqual(['intro', 'late intro', 'break', 'end']);
+  });
+  it('are not a word begun a little early, nor one held', () => {
+    expect(found(n('early', 11), n('across', 10, 1.2), n('held', 15))).toEqual([]);
+  });
+  it('are not the rest of a long vocalise, note after note', () => {
+    expect(found(n('a', 12, 4), n('b', 16, 2), n('c', 18.02, 1), n('alone', 21))).toEqual(['alone']);
+  });
+  it('are never a note placed by hand, and are unknown without words', () => {
+    expect(found(n('mine', 1.6, 0.3, true))).toEqual([]);
+    expect(unsungNotes([n('intro', 1)], [])).toEqual([]);
   });
 });

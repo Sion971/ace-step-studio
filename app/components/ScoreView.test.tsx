@@ -53,6 +53,19 @@ describe('the score window', () => {
     expect(container.textContent).not.toContain(en.scoreBpmUnknown);
   });
 
+  it('offers to remove the notes that sound where no word is sung', async () => {
+    localStorage.setItem('scoreWords', '1');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ words: [{ text: 'Je', time: 8 }, { text: 'chante', time: 9 }] }))));
+    const onRemove = vi.fn();
+    await open({ sung: true, song: { ...song, audioUrl: '/audio/s.flac' }, onRemove });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    // Notes n0 to n13 end by 7.5 s; n28 and after start past 14 s but follow on from the held word.
+    expect(container.textContent).toContain(en.scoreUnsung.replace('{{count}}', '14'));
+    act(() => { button(en.scoreUnsungRemove).click(); });
+    expect(onRemove.mock.calls[0][0]).toEqual(notes.slice(0, 14).map(n => n.id));
+    vi.unstubAllGlobals();
+  });
+
   it('says which notes it wrote', async () => {
     const onWritten = vi.fn();
     const ghost = { ...notes[4], id: 'ghost', midi: 96, duration: 0.15, velocity: 0.3 };
