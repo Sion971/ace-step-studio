@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.4.1 (28 December 2026)
 
 ### Changed
 - Melody mode: the help under the cover strength says what was measured. At 5% the words are well sung and the melody barely followed; at 15% the melody is followed better, but some words can be missing.
