@@ -19,3 +19,7 @@ export function songVocalLanguage(generationParams: unknown): string | null {
   const lang = params?.vocalLanguage ?? params?.vocal_language;
   return typeof lang === 'string' && lang.trim() ? lang.trim() : null;
 }
+
+/** Written lyrics with at least one line to sing: section tags alone ("[Instrumental]", "[Solo]") are not lyrics. */
+export const hasSungLines = (lyrics: unknown): lyrics is string =>
+  typeof lyrics === 'string' && lyrics.split('\n').some((line) => /[\p{L}\p{N}]/u.test(line.replace(/\[[^\]]*\]/g, '')));

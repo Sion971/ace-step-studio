@@ -140,6 +140,7 @@ export const AudioAnalysisDialog: React.FC<Props> = ({ audioUrl, title, token, f
                     {filled[id] && <span className="normal-case tracking-normal"> · {t('analysisAlreadyFilled')}</span>}
                     {isApproximate(id, analysis) && <span className="normal-case tracking-normal"> · {t('analysisApproximate')}</span>}
                     {(id === 'lyrics' || id === 'language') && analysis.lyricsSource === 'whisper' && <span className="normal-case tracking-normal"> · {t('analysisWhisper')}</span>}
+                    {(id === 'lyrics' || id === 'language') && analysis.lyricsSource === 'song' && <span className="normal-case tracking-normal"> · {t('analysisSongLyrics')}</span>}
                   </span>
                 );
                 const checkbox = <input type="checkbox" className="mt-1" checked={chosen.has(id)} onChange={() => toggle(id)} data-testid={`analysis-${id}`} />;
@@ -170,7 +171,7 @@ export const AudioAnalysisDialog: React.FC<Props> = ({ audioUrl, title, token, f
                             data-testid={`analysis-${id}-text`}
                             className="mt-1 w-full rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-black/30 px-2 py-1.5 text-sm text-zinc-800 dark:text-zinc-100 resize-y focus:outline-none focus:border-zinc-400 dark:focus:border-white/30"
                           />
-                          {id === 'lyrics' && <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">{t('analysisEditHint')}</span>}
+                          {id === 'lyrics' && analysis.lyricsSource !== 'song' && <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">{t('analysisEditHint')}</span>}
                         </span>
                       </div>
                     </li>

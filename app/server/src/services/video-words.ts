@@ -11,8 +11,9 @@ import { pool } from '../db/pool.js';
 import { compactWords, expandWords } from './audio-analysis.js';
 import type { TimedWord } from './lyrics-structure.js';
 import { songVocalLanguage } from './song-fields.js';
+import { hearSong, isWorthHearingAgain } from './song-words.js';
 import { trainingRunner } from './training-runner.js';
-import { transcribeWordsWithWhisper } from './whisper.js';
+import type { transcribeWordsWithWhisper, WhisperWords } from './whisper.js';
 
 export type WordSource = 'analysis' | 'cache' | 'whisper' | 'none';
 
@@ -34,23 +35,33 @@ export async function findHeardWords(
     if (Array.isArray(analysis?.words) && analysis.words.length) return { words: expandWords(analysis.words), source: 'analysis' };
   } catch { /* not an import, or no readable analysis */ }
 
-  // 2. Heard before, for an earlier video.
+  let language: string | null = null;
+  let lyrics: string | null = null;
+  try {
+    const song = await pool.query('SELECT lyrics, generation_params FROM songs WHERE audio_url LIKE $1 LIMIT 1', [`%${storageKeyOf(audioUrl)}`]);
+    language = songVocalLanguage(song.rows[0]?.generation_params);
+    lyrics = typeof song.rows[0]?.lyrics === 'string' ? song.rows[0].lyrics : null;
+  } catch { /* unknown song: Whisper finds the language */ }
+  // Whisper may run, but not while a LoRA training uses the card.
+  const mayListen = opts.whisper && !trainingRunner.isRunning();
+
+  // 2. Heard before, for an earlier video; listened to again if almost none of the lyrics' words are there.
+  let before: WhisperWords | undefined;
   try {
     const cached = JSON.parse(await readFile(wordsCacheFile(audioFile), 'utf8'));
-    if (Array.isArray(cached?.words) && cached.words.length) return { words: expandWords(cached.words), source: 'cache' };
+    if (Array.isArray(cached?.words) && cached.words.length) {
+      const words = expandWords(cached.words);
+      if (!mayListen || cached.isFinal || !isWorthHearingAgain(lyrics, words)) return { words, source: 'cache' };
+      before = { words, language: String(cached.language || '') };
+    }
   } catch { /* first video of this song */ }
 
-  // 3. Whisper, once; not while a LoRA training uses the card.
-  if (!opts.whisper || trainingRunner.isRunning()) return { words: [], source: 'none' };
-  let language: string | null = null;
+  // 3. Whisper, once.
+  if (!mayListen) return { words: [], source: 'none' };
   try {
-    const song = await pool.query('SELECT generation_params FROM songs WHERE audio_url LIKE $1 LIMIT 1', [`%${storageKeyOf(audioUrl)}`]);
-    language = songVocalLanguage(song.rows[0]?.generation_params);
-  } catch { /* unknown song: Whisper finds the language */ }
-  try {
-    const heard = await (opts.transcribe ?? transcribeWordsWithWhisper)(await readFile(audioFile), path.basename(audioFile), language, opts.signal);
+    const heard = await hearSong(await readFile(audioFile), path.basename(audioFile), { language, lyrics, signal: opts.signal, before, transcribe: opts.transcribe });
     if (!heard?.words.length) return { words: [], source: 'none' };
-    await writeFile(wordsCacheFile(audioFile), JSON.stringify({ language: heard.language, words: compactWords(heard.words) }), 'utf8').catch(() => {});
+    await writeFile(wordsCacheFile(audioFile), JSON.stringify({ language: heard.language, words: compactWords(heard.words), isFinal: heard.isFinal }), 'utf8').catch(() => {});
     return { words: heard.words, source: 'whisper' };
   } catch (error) {
     console.warn('[Render] simple: Whisper could not hear the words, karaoke by even split:', error instanceof Error ? error.message : error);

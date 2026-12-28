@@ -13,8 +13,8 @@ export interface AudioAnalysis {
   keyScale: string;
   language: string;
   timeSignature: string;
-  /** Whisper: a real transcription. model: the language model's estimate (often wrong). */
-  lyricsSource?: 'whisper' | 'model';
+  /** song: the written lyrics of a song made here. Whisper: a real transcription. model: the language model's estimate (often wrong). */
+  lyricsSource?: 'song' | 'whisper' | 'model';
   /** Whisper's lyrics with their times (LRC): the synchronised lyrics of an imported audio. */
   lrc?: string;
 }
@@ -59,8 +59,8 @@ export async function saveCorrectedLyrics(audioUrl: string, lyrics: string, toke
 /** The language model's lyrics and language are an estimate (often wrong outside English / Chinese): not checked by default. */
 export const APPROXIMATE_FIELDS: ReadonlySet<AnalysisFieldId> = new Set(['lyrics', 'language']);
 
-/** Lyrics and language are an estimate unless Whisper transcribed them. */
-export const isApproximate = (id: AnalysisFieldId, a: AudioAnalysis): boolean => APPROXIMATE_FIELDS.has(id) && a.lyricsSource !== 'whisper';
+/** Lyrics and language are an estimate unless they are the song's own or Whisper transcribed them. */
+export const isApproximate = (id: AnalysisFieldId, a: AudioAnalysis): boolean => APPROXIMATE_FIELDS.has(id) && a.lyricsSource !== 'whisper' && a.lyricsSource !== 'song';
 
 /** The fields that actually have a value, in display order. */
 export function availableFields(a: AudioAnalysis): AnalysisFieldId[] {

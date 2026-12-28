@@ -6,13 +6,14 @@ import path from 'node:path';
 
 let trackAnalysis: unknown = null;
 let training = false;
+let lyrics: string | null = null;
 vi.mock('../db/pool.js', () => ({
   pool: { query: vi.fn(async (sql: string) => sql.includes('reference_tracks')
     ? { rows: trackAnalysis ? [{ analysis: JSON.stringify(trackAnalysis) }] : [] }
-    : { rows: [{ generation_params: JSON.stringify({ vocalLanguage: 'fr' }) }] }) },
+    : { rows: [{ lyrics, generation_params: JSON.stringify({ vocalLanguage: 'fr' }) }] }) },
 }));
 vi.mock('./training-runner.js', () => ({ trainingRunner: { isRunning: () => training } }));
-vi.mock('./whisper.js', () => ({ transcribeWordsWithWhisper: vi.fn(async () => null) }));
+vi.mock('./whisper.js', async (original) => ({ ...(await original() as object), transcribeWordsWithWhisper: vi.fn(async () => null) }));
 import { findHeardWords, wordsCacheFile } from './video-words.js';
 
 let dir = '';
@@ -23,6 +24,7 @@ beforeEach(() => {
   writeFileSync(audio, 'x');
   trackAnalysis = null;
   training = false;
+  lyrics = null;
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -58,5 +60,55 @@ describe('words heard for the karaoke', () => {
     const silent = vi.fn(async () => ({ language: '', words: [] }));
     expect((await findHeardWords('/audio/u/s.flac', audio, { whisper: true, transcribe: silent })).source).toBe('none');
     expect(existsSync(wordsCacheFile(audio))).toBe(false);
+  });
+});
+
+describe('a song generated with the wrong sung language', () => {
+  const words = (text: string, language: string) => ({ language, words: text.split(' ').map((word, i) => ({ start: i, end: i + 0.5, word: ` ${word}` })) });
+  const wrong = words('power sue la root', 'fr');
+  const right = words('deux silhouettes sous un ciel qui pleure', 'en');
+  beforeEach(() => { lyrics = '[Verse 1]\nDeux silhouettes\nSous un ciel qui pleure'; });
+
+  it('is heard again, Whisper finding the language, when almost no word matches the lyrics', async () => {
+    const transcribe = vi.fn().mockResolvedValueOnce(wrong).mockResolvedValueOnce(right);
+    const r = await findHeardWords('/audio/u/s.flac', audio, { whisper: true, transcribe });
+    expect(transcribe.mock.calls.map((c) => c[2])).toEqual(['fr', null]);
+    expect(r.words).toHaveLength(7);
+    expect((await findHeardWords('/audio/u/s.flac', audio, { whisper: true, transcribe })).words).toHaveLength(7);
+    expect(transcribe).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the better of the two, and does not start again at each opening', async () => {
+    const transcribe = vi.fn().mockResolvedValueOnce(words('deux power', 'fr')).mockResolvedValueOnce(words('nothing at all', 'en'));
+    expect((await findHeardWords('/audio/u/s.flac', audio, { whisper: true, transcribe })).words[0].word).toBe(' deux');
+    expect((await findHeardWords('/audio/u/s.flac', audio, { whisper: true, transcribe })).source).toBe('cache');
+    expect(transcribe).toHaveBeenCalledTimes(2);
+  });
+
+  it('is heard again too when the few words were kept by an earlier version', async () => {
+    writeFileSync(wordsCacheFile(audio), JSON.stringify({ language: 'fr', words: [[0, ' power'], [1, ' root']] }));
+    const transcribe = vi.fn().mockResolvedValue(right);
+    const r = await findHeardWords('/audio/u/s.flac', audio, { whisper: true, transcribe });
+    expect(transcribe.mock.calls.map((c) => c[2])).toEqual([null]);
+    expect(r).toMatchObject({ source: 'whisper', words: { length: 7 } });
+  });
+
+  it('keeps those few words while Whisper may not run', async () => {
+    writeFileSync(wordsCacheFile(audio), JSON.stringify({ language: 'fr', words: [[0, ' power']] }));
+    training = true;
+    expect((await findHeardWords('/audio/u/s.flac', audio, { whisper: true, transcribe: vi.fn() })).source).toBe('cache');
+  });
+
+  it('is heard once when enough words match', async () => {
+    const transcribe = vi.fn().mockResolvedValue(right);
+    await findHeardWords('/audio/u/s.flac', audio, { whisper: true, transcribe });
+    expect(transcribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not heard again once the window is closed', async () => {
+    const controller = new AbortController();
+    const transcribe = vi.fn(async () => { controller.abort(); return wrong; });
+    await findHeardWords('/audio/u/s.flac', audio, { whisper: true, transcribe, signal: controller.signal });
+    expect(transcribe).toHaveBeenCalledTimes(1);
   });
 });

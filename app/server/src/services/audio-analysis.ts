@@ -18,8 +18,8 @@ export interface AudioAnalysis {
   keyScale: string;
   language: string;
   timeSignature: string;
-  /** Where the lyrics and the language come from: Whisper (a real transcription) or, when absent, the language model (an estimate). */
-  lyricsSource?: 'whisper' | 'model';
+  /** Where the lyrics and the language come from: the song itself when it was made here, Whisper (a real transcription) or, when absent, the language model (an estimate). */
+  lyricsSource?: 'song' | 'whisper' | 'model';
   /** The lyrics heard by Whisper as synchronised lyrics (LRC), for the video and the player of an imported audio. */
   lrc?: string;
   /** The words Whisper heard, as [start in seconds, word]: lyrics corrected by hand are timed again from them (lyrics-align.ts). */
@@ -74,6 +74,11 @@ export async function analyzeAudio(audioUrl: string, deps: AnalysisDeps): Promis
   if (!file) throw new Error('Audio file not found');
   return parseAnalysis(await deps.analyze(file));
 }
+
+/** A song made here has its own lyrics: better than what Whisper hears of them, mistakes included. */
+export const withSongLyrics = (analysis: AudioAnalysis, song: { lyrics: string; language: string | null }): AudioAnalysis => ({
+  ...analysis, available: true, lyrics: song.lyrics, language: song.language || analysis.language, lyricsSource: 'song',
+});
 
 export interface WhisperDeps {
   /** The audio file's bytes and name, or null when it cannot be read. */

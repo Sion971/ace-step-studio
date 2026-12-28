@@ -58,6 +58,16 @@ describe('AudioAnalysisDialog', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("offers a song's own lyrics as such, ticked, without speaking of Whisper", async () => {
+    const { setters } = await mount({ status: 200, body: { analysis: { ...full, lyricsSource: 'song' } } });
+    const text = document.querySelector('[data-testid="audio-analysis"]')!.textContent!;
+    expect(text).toContain('from the song');
+    expect(text).not.toContain('Whisper');
+    await act(async () => { (document.querySelector('[data-testid="analysis-apply"]') as HTMLButtonElement).click(); });
+    expect(setters.setLyrics).toHaveBeenCalledWith('[Verse]\nla la');
+    expect(setters.setVocalLanguage).toHaveBeenCalledWith('fr');
+  });
+
   // Types into a React text field the way a person does (React tracks the value it set itself).
   const type = async (el: HTMLTextAreaElement, value: string) => {
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;

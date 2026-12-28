@@ -8,7 +8,8 @@ import { parseExportFormat, stretchAudio, transcodeAudio } from '../services/aud
 import { getStorageProvider } from '../services/storage/factory.js';
 import { updateMp3Cover } from '../services/id3-tagger.js';
 import { aiCover, AiCoverError } from '../services/ai-cover.js';
-import { findWhisperExecutable, transcribeWordsWithWhisper } from '../services/whisper.js';
+import { findWhisperExecutable } from '../services/whisper.js';
+import { hearSong, MIN_HEARD_SHARE } from '../services/song-words.js';
 import { alignLyrics } from '../services/lyrics-align.js';
 import { audioKeyFromUrl, songVocalLanguage } from '../services/song-fields.js';
 import { blockWhileTraining } from '../middleware/training-busy.js';
@@ -501,9 +502,6 @@ router.patch('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Resp
   }
 });
 
-/** Under this share of lyric words heard, Whisper heard too little for its times to be trusted. */
-const MIN_HEARD_SHARE = 0.25;
-
 // Time the synchronised lyrics (LRC) again from what Whisper hears in the song. The engine's own LRC comes from the
 // model's attention and often packs the first lines at 00:00 or starts them during the intro.
 router.post('/:id/realign-lyrics', authMiddleware, blockWhileTraining, async (req: AuthenticatedRequest, res: Response) => {
@@ -536,7 +534,7 @@ router.post('/:id/realign-lyrics', authMiddleware, blockWhileTraining, async (re
     const audio = await storage.read(key);
     const language = songVocalLanguage(song.generation_params);
     const started = Date.now();
-    const heard = await transcribeWordsWithWhisper(audio, key, language);
+    const heard = await hearSong(audio, key, { language, lyrics });
     if (!heard) {
       res.status(502).json({ error: 'Whisper failed on this song (see the server terminal).', code: 'WHISPER_FAILED' });
       return;

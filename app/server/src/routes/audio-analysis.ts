@@ -1,14 +1,30 @@
 import { Router, Response } from 'express';
+import { pool } from '../db/pool.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { prepareAudioPath, hasUnfinishedGeneration, resolveAudioPath } from '../services/acestep.js';
 import { analyzeWithEngine } from '../services/engine-service.js';
 import { promises as fsp } from 'fs';
 import path from 'path';
-import { analyzeAudio, compactWords, expandWords, withWhisperLyrics } from '../services/audio-analysis.js';
+import { analyzeAudio, compactWords, expandWords, withSongLyrics, withWhisperLyrics } from '../services/audio-analysis.js';
+import { hasSungLines, songVocalLanguage } from '../services/song-fields.js';
 import { transcribeWithWhisperDetailed, transcribeWordsWithWhisper } from '../services/whisper.js';
 import { findTrackIdByUrl, loadTrackAnalysis, saveTrackAnalysis, withCorrectedLyrics } from '../services/track-analysis.js';
 
 const router = Router();
+
+/** The written lyrics of the song this audio is, when the user made it here; null for an import, a stem or an instrumental. */
+async function ownSong(userId: string, audioUrl: string): Promise<{ lyrics: string; language: string | null } | null> {
+  try {
+    const found = await pool.query('SELECT lyrics, generation_params FROM songs WHERE user_id = $1 AND audio_url = $2 LIMIT 1', [userId, audioUrl.split('?')[0]]);
+    const lyrics: unknown = found.rows[0]?.lyrics;
+    if (!hasSungLines(lyrics)) return null;
+    const language = songVocalLanguage(found.rows[0].generation_params);
+    return { lyrics: lyrics.trim(), language: language === 'unknown' ? null : language };
+  } catch (error) {
+    console.warn('[Analysis] the lyrics of the song could not be read:', error);
+    return null;
+  }
+}
 
 // POST /api/audio-analysis  { audioUrl }  ->  { analysis }
 // One analysis at a time, and never during a generation: both use the card.
@@ -33,7 +49,8 @@ router.post('/', authMiddleware, async (req: AuthenticatedRequest, res: Response
     // Real lyrics and language from Whisper when it is installed (the model's are an estimate).
     const controller = new AbortController();
     res.on('close', () => { if (!res.writableEnded) controller.abort(); });
-    const analysis = await withWhisperLyrics(modelAnalysis, {
+    const song = req.user ? await ownSong(req.user.id, audioUrl) : null;
+    const analysis = song ? withSongLyrics(modelAnalysis, song) : await withWhisperLyrics(modelAnalysis, {
         readAudio: async () => {
           const file = resolveAudioPath(audioUrl);
           try { return { buffer: await fsp.readFile(file), name: path.basename(file) }; } catch { return null; }

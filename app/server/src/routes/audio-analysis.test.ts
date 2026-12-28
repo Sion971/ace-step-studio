@@ -16,12 +16,16 @@ const saveTrackAnalysis = vi.fn(async () => undefined);
 vi.mock('../services/track-analysis.js', () => ({ findTrackIdByUrl: (...a: unknown[]) => (findTrackIdByUrl as any)(...a), saveTrackAnalysis: (...a: unknown[]) => (saveTrackAnalysis as any)(...a) }));
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (req: { user?: unknown }, _res: unknown, next: () => void) => { req.user = { id: 'u1' }; next(); } }));
 
+const song = vi.hoisted(() => ({ rows: [] as unknown[], asked: [] as unknown[] }));
+vi.mock('../db/pool.js', () => ({ pool: { query: async (_sql: string, values: unknown[]) => { song.asked = values; return { rows: song.rows }; } } }));
+
 const { default: router } = await import('./audio-analysis.js');
 
 describe('POST /api/audio-analysis', () => {
   let server: Server;
   let url: string;
   beforeEach(async () => {
+    song.rows = [];
     analyze.mockReset();
     findTrackIdByUrl.mockReset().mockResolvedValue(null);
     saveTrackAnalysis.mockReset();
@@ -64,6 +68,23 @@ describe('POST /api/audio-analysis', () => {
     analyze.mockResolvedValueOnce({ understood: true, status: 'ok', caption: 'pop', lyrics: 'invented english', bpm: 100, duration: 60, key_scale: 'C major', language: 'en', time_signature: '4' });
     const body = (await (await post({ audioUrl: '/audio/a.mp3' })).json()) as { analysis: { lyrics: string; language: string; lyricsSource: string } };
     expect(body.analysis).toMatchObject({ lyrics: 'Dieu est Esprit', language: 'fr', lyricsSource: 'whisper' });
+  });
+  it('gives a song made here its own lyrics, without Whisper', async () => {
+    song.rows = [{ lyrics: '[Verse]\nQuand la nuit est longue', generation_params: JSON.stringify({ vocalLanguage: 'fr' }) }];
+    analyze.mockResolvedValueOnce({ status: 'ok', caption: 'pop', lyrics: 'invented', bpm: 100, language: 'en' });
+    const body = (await (await post({ audioUrl: '/audio/u1/a.mp3' })).json()) as { analysis: unknown };
+    expect(body.analysis).toMatchObject({ available: true, lyrics: '[Verse]\nQuand la nuit est longue', language: 'fr', lyricsSource: 'song', bpm: 100 });
+    expect(song.asked).toEqual(['u1', '/audio/u1/a.mp3']);
+    expect(transcribe).not.toHaveBeenCalled();
+  });
+  it('listens to a song made here whose lyrics are missing or only say it is instrumental', async () => {
+    for (const lyrics of ['', '[Instrumental]', '[Intro]\n[Solo]']) {
+      song.rows = [{ lyrics, generation_params: '{}' }];
+      transcribe.mockResolvedValue({ text: 'la la', language: 'fr' });
+      analyze.mockResolvedValueOnce({ caption: 'pop' });
+      const body = (await (await post({ audioUrl: '/audio/u1/a.mp3' })).json()) as { analysis: unknown };
+      expect(body.analysis).toMatchObject({ lyrics: 'la la', lyricsSource: 'whisper' });
+    }
   });
   it('asks for the audio', async () => {
     expect((await post({})).status).toBe(400);

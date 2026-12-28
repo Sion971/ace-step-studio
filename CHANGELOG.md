@@ -5,6 +5,10 @@
 ### Added
 - Linux installer: PyTorch 2.16.0 with CUDA 13.2, an experimental choice in the CUDA stack menu, for RTX 20-series cards and newer. The CUDA 13.0 stack (PyTorch 2.14.1) stays the one suggested.
 
+### Changed
+- Song analysis: a song made in the Studio gives its own lyrics and sung language, not what Whisper hears of them. It is also faster: Whisper does not run.
+- When Whisper recognises almost none of the lyrics (score, karaoke, realigned lyrics), it listens again and finds the language itself. French sung with the language left on English gave 1 word of 24.
+
 ## 3.4.1 (28 December 2026)
 
 ### Changed

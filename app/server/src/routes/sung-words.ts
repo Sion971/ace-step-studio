@@ -5,13 +5,11 @@ import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { blockWhileTraining } from '../middleware/training-busy.js';
 import { localAudioFile } from '../services/local-audio.js';
 import { sungWords } from '../services/sung-words.js';
+import { MIN_HEARD_SHARE } from '../services/song-words.js';
 import { findHeardWords } from '../services/video-words.js';
 import { findWhisperExecutable } from '../services/whisper.js';
 
 const router = Router();
-
-/** Under this share of lyric words heard, their times cannot be trusted (as for the synchronised lyrics). */
-const MIN_HEARD_SHARE = 0.25;
 
 // POST /api/sung-words  { audioUrl, lyrics }  ->  { words: [{ text, time }], matched, total, heard: [time] }
 // For the score (components/ScoreView.tsx) and the instrumental (`heard`: every word heard, an "oh" outside the lyrics too). Whisper hears a song once; its words are kept beside the audio, as for the videos.
