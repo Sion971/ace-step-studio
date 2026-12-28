@@ -2,6 +2,8 @@ import { Router, Response } from 'express';
 import { pool } from '../db/pool.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 
+// Not here: the steps, the guidance, the shift, ADG, the sampler and the scheduler. The model decides them (applyModelDefaults in
+// CreatePanel.tsx, utils/benchmarkSettings.ts); a value given here would pass for the user's own.
 const DEFAULTS: Record<string, unknown> = {
   customMode: false,
   instrumental: false,
@@ -10,22 +12,16 @@ const DEFAULTS: Record<string, unknown> = {
   duration: -1,
   batchSize: 1,
   bulkCount: 1,
-  guidanceScale: 9.0,
   thinking: false,
   enhance: false,
   audioFormat: 'mp3',
-  inferenceSteps: 12,
   inferMethod: 'ode',
   lmModel: 'acestep-5Hz-lm-4B',
-  shift: 3.0,
   lmTemperature: 0.8,
   lmCfgScale: 2.2,
   lmTopK: 0,
   lmTopP: 0.92,
   lmNegativePrompt: 'NO USER INPUT',
-  useAdg: false,
-  samplerMode: 'euler',
-  schedulerType: 'linear',
   mp3Bitrate: '128k',
   mp3SampleRate: 48000,
 };

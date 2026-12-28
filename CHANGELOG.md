@@ -5,6 +5,9 @@
 ### Changed
 - Melody mode: the help under the cover strength says what was measured. At 5% the words are well sung and the melody barely followed; at 15% the melody is followed better, but some words can be missing.
 
+### Fixed
+- Benchmark on a new install: it took 12 steps, guidance 9 and shift 3 for any model, until a setting was changed in Create. It now takes the model's own (8 steps for a Turbo, 20 steps and guidance 5 for the XL merge). A Turbo already ran its 8 steps: only what was shown was wrong.
+
 ## 3.4.0 (27 December 2026)
 
 ### Added
