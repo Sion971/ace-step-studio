@@ -6,6 +6,7 @@ import { I18nProvider, useI18n } from '../context/I18nContext';
 import { loadLanguage } from '../i18n/translations';
 import { en } from '../i18n/en';
 import { fr } from '../i18n/fr';
+import { isTurboModel } from '../shared/models';
 import { ToolsPanel } from './ToolsPanel';
 
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ token: 'tok' }) }));
@@ -23,7 +24,7 @@ beforeEach(() => {
   localStorage.setItem('language', 'en');
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/api/tools/models') return json({ models: [{ name: 'turbo', path: '/m/turbo', sizeMb: 1, safetensorCount: 1, isBf16: false }], checkpointsDir: '/m' });
-    if (url.endsWith('/status')) return json({ status: 'running' });
+    if (url.endsWith('/status')) return json({ status: 'idle' });
     return json({});
   }));
   container = document.createElement('div');
@@ -78,19 +79,44 @@ describe('the merge tool', () => {
     await pick(selects()[2], 'add_difference');
     await act(async () => { button(en.mergeStart).click(); });
     const start = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find(c => c[0] === '/api/tools/merge/start')!;
-    expect(JSON.parse(start[1].body).method).toBe('add_difference');
+    const sent = JSON.parse(start[1].body);
+    expect(sent.method).toBe('add_difference');
+    // Named as a merge: "sft-x-turbo" was taken for a Turbo, and run without CFG.
+    expect(isTurboModel('acestep-v15-xl-sft-merge-xl-turbo-a0.50')).toBe(false);
+    expect(sent.outputDir).toBe('/m/a-merge-b-a0.50');
   });
 });
 
 describe('the progress of a tool', () => {
+  it('is found again when the tab is opened later, its log written once', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let status = 'running';
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => {
+      if (url === '/api/tools/models') return json({ models: [], checkpointsDir: '/m' });
+      if (url === '/api/tools/bf16/status') return json({ status, elapsed: 4000, events: [{ event: 'status', message: 'Copying the files' }] });
+      return json({});
+    });
+    await act(async () => { root.render(<I18nProvider><ToolsPanel songs={[]} tracks={[]} onImported={() => {}} /></I18nProvider>); });
+    await act(async () => { container.querySelectorAll<HTMLButtonElement>('[data-testid="tools-nav"] button')[1].click(); });
+    expect(container.textContent).toContain(en.bf16Running);
+    for (let i = 0; i < 3; i++) await act(async () => { vi.advanceTimersByTime(510); });
+    expect(container.textContent!.split('Copying the files')).toHaveLength(2);
+    status = 'done';
+    await act(async () => { vi.advanceTimersByTime(510); });
+    expect(container.textContent).toContain(en.bf16Done);
+    vi.useRealTimers();
+  });
+
   // A status request slower than the 500 ms between polls: the next one could come back first with "done" and stop the
   // polling, then the slow one arrived with "running" and the tool stayed "running" for good.
   it('a slow "running" answer does not come back over a "done" one', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const answers: Array<(r: Response) => void> = [];
+    let started = false;
     (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
       if (url === '/api/tools/models') return Promise.resolve(json({ models: [{ name: 'turbo', path: '/m/turbo', sizeMb: 1, safetensorCount: 1, isBf16: false }], checkpointsDir: '/m' }));
-      if (url.endsWith('/status')) return new Promise<Response>((resolve) => answers.push(resolve));
+      if (url.endsWith('/status')) return started ? new Promise<Response>((resolve) => answers.push(resolve)) : Promise.resolve(json({ status: 'idle' }));
+      if (url.endsWith('/start')) started = true;
       return Promise.resolve(json({}));
     });
     await act(async () => { root.render(<I18nProvider><ToolsPanel songs={[]} tracks={[]} onImported={() => {}} /></I18nProvider>); });

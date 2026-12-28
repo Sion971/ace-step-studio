@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import {
   Square, Loader2,
   AlertCircle, CheckCircle2, ArrowRightLeft, GitMerge, Layers, Gauge, FileMusic,
@@ -18,7 +18,7 @@ interface ToolStatus {
   error?: string;
   lastEvent?: Record<string, unknown>;
   events?: Array<Record<string, unknown>>;
-  totalEvents?: number;
+  cancelled?: boolean;
   elapsed?: number;
 }
 
@@ -74,54 +74,62 @@ function useModelList() {
   return { models, checkpointsDir, loading, refresh };
 }
 
+/** "18800MB → 9400MB (50% saved)", as far as the tool says it (a merge gives no size, a bake only the new one). */
+const sizes = (e: Record<string, unknown>, saved: (pct: string) => string): string => [
+  [e.source_size_mb, e.output_size_mb].filter((mb) => mb !== undefined).map((mb) => `${mb}MB`).join(' → '),
+  e.savings_pct ? `(${saved(String(e.savings_pct))})` : '',
+].filter(Boolean).join(' ');
+
 function formatEventLog(e: Record<string, unknown>): string | null {
   switch (e.event) {
     case 'tensor_progress': return null; // skip, shown in progress bar
     case 'file_start': return `Converting: ${e.file} (${e.file_idx}/${e.total_files})`;
     case 'file_done': return `Done: ${e.file} (${e.tensors} tensors)`;
     case 'status': return String(e.message);
-    case 'done': return `Complete! ${e.source_size_mb ?? ''}MB → ${e.output_size_mb ?? ''}MB ${e.savings_pct ? `(${e.savings_pct}% saved)` : ''}`.trim();
-    case 'analyze': return `Source: ${e.display_name} | ${e.safetensor_count ?? e.files_a ?? ''} safetensors`;
+    case 'done': return `Complete! ${sizes(e, (pct) => `${pct}% saved`)}`.trim();
+    case 'analyze': return `Source: ${e.display_name ?? e.model_a} | ${e.safetensor_count ?? e.files_a ?? ''} safetensors`;
     case 'error': return `Error: ${e.message}`;
     default: return JSON.stringify(e);
   }
 }
 
-/** Shared polling hook for tool processes */
-function useToolPolling(endpoint: string) {
-  const headersRef = useAuthHeaders();
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+const isKnown = (data: ToolStatus): boolean => ['running', 'done', 'error'].includes(data.status);
+
+/**
+ * One tool of the server (/api/tools/<name>). The run belongs to the server: when the tab opens, a tool still running, or that ended
+ * while the tab was closed, is shown again.
+ */
+function useTool(name: 'bf16' | 'merge' | 'bake', title: string, onDone: () => void) {
+  const { token } = useAuth();
+  const { t } = useI18n();
   const [status, setStatus] = useState<ToolStatus>({ status: 'idle' });
-  const [log, setLog] = useState<string[]>([]);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const logEndRef = useRef<HTMLSpanElement>(null);
+  const call = useCallback((action: string, body?: object) => fetch(`/api/tools/${name}/${action}`, {
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    ...(action === 'status' ? {} : { method: 'POST', body: body && JSON.stringify(body) }),
+  }), [name, token]);
+
+  const stopPolling = useCallback(() => {
+    if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+  }, []);
+
   // One status request at a time, and an answer is kept only while its polling is still the current one. A request slower
   // than the 500 ms between polls used to be overtaken: the next one came back "done" and stopped the polling, then the slow
   // one arrived "running" and the tool stayed "running" for good.
   const startPolling = useCallback(() => {
-    if (pollRef.current) clearInterval(pollRef.current);
+    stopPolling();
     let busy = false;
     const id: ReturnType<typeof setInterval> = setInterval(async () => {
       if (busy) return;
       busy = true;
       try {
-        const res = await fetch(endpoint, { headers: headersRef.current });
+        const res = await call('status');
         if (!res.ok || pollRef.current !== id) return;
         const data: ToolStatus = await res.json();
-        if (pollRef.current !== id) return;
+        if (pollRef.current !== id || !isKnown(data)) return;
         setStatus(data);
-
-        if (data.events && data.events.length > 0) {
-          const newLines = data.events
-            .map(formatEventLog)
-            .filter((l): l is string => l !== null);
-          if (newLines.length > 0) {
-            setLog(prev => [...prev, ...newLines].slice(-200));
-          }
-        }
-
-        if (data.status === 'done' || data.status === 'error') {
-          if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
-        }
+        if (data.status !== 'running') stopPolling();
       } catch {
         // Connection lost — will retry on next interval
       } finally {
@@ -129,27 +137,75 @@ function useToolPolling(endpoint: string) {
       }
     }, 500);
     pollRef.current = id;
-  }, [endpoint, headersRef]);
+  }, [call, stopPolling]);
 
-  const stopPolling = useCallback(() => {
-    if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
-  }, []);
-
-  const reset = useCallback(() => {
-    setStatus({ status: 'idle' });
-    setLog([]);
-  }, []);
-
+  const touchedRef = useRef(false);
   useEffect(() => {
-    return () => { if (pollRef.current) clearInterval(pollRef.current); };
-  }, []);
+    let left = false;
+    call('status').then(async (res) => {
+      const data: ToolStatus = await res.json();
+      if (left || touchedRef.current || !res.ok || !isKnown(data)) return;
+      setStatus(data);
+      if (data.status === 'running') startPolling();
+    }).catch(() => { /* no server: nothing to show */ });
+    return () => { left = true; stopPolling(); };
+  }, [call, startPolling, stopPolling]);
 
-  useEffect(() => {
-    logEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [log]);
+  const start = async (body: object) => {
+    touchedRef.current = true;
+    setStatus({ status: 'running' });
+    try {
+      await call('reset');
+      const res = await call('start', body);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to start');
+      startPolling();
+    } catch (e) {
+      setStatus({ status: 'error', error: e instanceof Error ? e.message : 'Failed' });
+    }
+  };
 
-  return { status, log, logEndRef, startPolling, stopPolling, reset, setStatus, setLog };
+  const stop = async () => {
+    stopPolling();
+    await call('stop').catch(() => {});
+    setStatus((prev) => ({ ...prev, status: 'error', cancelled: true }));
+  };
+
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+  useEffect(() => { if (status.status === 'done') onDoneRef.current(); }, [status.status]);
+
+  const log = useMemo(() => [
+    `${title} ${t('toolStarted')}`,
+    ...(status.events ?? []).map(formatEventLog).filter((l): l is string => l !== null),
+    ...(status.cancelled ? [t('toolCancelled')] : []),
+  ], [status, title, t]);
+  useEffect(() => { logEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [log.length]);
+
+  return { status: status.cancelled ? { ...status, error: t('toolCancelled') } : status, log, logEndRef, start, stop };
 }
+
+const SELECT_CLASS = "w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-200 focus:outline-none focus:border-pink-500/50 [&>option]:bg-white [&>option]:dark:bg-zinc-800";
+
+const StartStop: React.FC<{
+  isRunning: boolean; disabled: boolean; colors: string; icon: React.ReactNode; startText: string; stopText: string; onStart: () => void; onStop: () => void;
+}> = ({ isRunning, disabled, colors, icon, startText, stopText, onStart, onStop }) => (
+  <div className="flex gap-2">
+    {!isRunning ? (
+      <button onClick={onStart} disabled={disabled}
+        className={`flex-1 py-2.5 bg-gradient-to-r ${colors} text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50`}>
+        {icon}
+        {startText}
+      </button>
+    ) : (
+      <button onClick={onStop}
+        className="flex-1 py-2.5 bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded-lg text-sm font-medium flex items-center justify-center gap-2">
+        <Square size={16} />
+        {stopText}
+      </button>
+    )}
+  </div>
+);
 
 // ── Progress display component ───────────────────────────────────────
 
@@ -174,7 +230,7 @@ const ProgressSection: React.FC<{
         file: String(lastEvt.file ?? ''), current: String(lastEvt.current ?? 0), total: String(lastEvt.total ?? 0), index: String(lastEvt.file_idx ?? 0), files: String(lastEvt.total_files ?? 0),
       })
     : isDone && lastEvt?.event === 'done'
-    ? `${lastEvt.source_size_mb ?? ''}MB → ${lastEvt.output_size_mb ?? ''}MB ${lastEvt.savings_pct ? `(${fillTemplate(t('toolSaved'), { count: String(lastEvt.savings_pct) })})` : ''}`.trim()
+    ? sizes(lastEvt, (count) => fillTemplate(t('toolSaved'), { count }))
     : isError ? (status.error || t('error')) : runningText;
   const progressPct = lastEvt?.event === 'tensor_progress' && lastEvt.total
     ? Math.round((Number(lastEvt.current) / Number(lastEvt.total)) * 100)
@@ -222,52 +278,21 @@ const ProgressSection: React.FC<{
 // ── BF16 Converter Tool ──────────────────────────────────────────────
 
 const BF16Tool: React.FC = () => {
-  const headersRef = useAuthHeaders();
   const { t } = useI18n();
   const { models, checkpointsDir, refresh: refreshModels } = useModelList();
 
   const [selectedModel, setSelectedModel] = useState('');
 
-  const { status, log, logEndRef, startPolling, stopPolling, reset, setStatus, setLog } =
-    useToolPolling('/api/tools/bf16/status');
+  const { status, log, logEndRef, start, stop } = useTool('bf16', t('bf16Title'), () => void refreshModels());
 
   // Filter: only non-bf16 models (candidates for conversion)
   const convertibleModels = models.filter(m => !m.isBf16);
   const selected = models.find(m => m.name === selectedModel);
 
-  const handleStart = useCallback(async () => {
-    if (!selected) return;
-    reset();
-    setStatus({ status: 'running' });
-    setLog([`${t('bf16Title')} ${t('toolStarted')}`]);
-
-    await fetch('/api/tools/bf16/reset', { method: 'POST', headers: headersRef.current }).catch(() => {});
-
-    try {
-      // Source = selected model path, output = same checkpoints dir (script creates -bf16 subfolder)
-      const res = await fetch('/api/tools/bf16/start', {
-        method: 'POST', headers: headersRef.current,
-        body: JSON.stringify({ sourcePath: selected.path, outputDir: checkpointsDir }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to start');
-      startPolling();
-    } catch (e) {
-      setStatus({ status: 'error', error: e instanceof Error ? e.message : 'Failed' });
-    }
-  }, [selected, checkpointsDir, startPolling, reset, setStatus, setLog, headersRef, t]);
-
-  const handleStop = useCallback(async () => {
-    await fetch('/api/tools/bf16/stop', { method: 'POST', headers: headersRef.current }).catch(() => {});
-    stopPolling();
-    setStatus({ status: 'error', error: t('toolCancelled') });
-    setLog(prev => [...prev, t('toolCancelled')]);
-  }, [stopPolling, setStatus, setLog, headersRef, t]);
-
-  // Refresh model list when conversion finishes
-  useEffect(() => {
-    if (status.status === 'done') void refreshModels();
-  }, [status.status, refreshModels]);
+  const handleStart = () => {
+    // The script creates the "-bf16" folder next to the source.
+    if (selected) void start({ sourcePath: selected.path, outputDir: checkpointsDir });
+  };
 
   const isRunning = status.status === 'running';
 
@@ -281,7 +306,7 @@ const BF16Tool: React.FC = () => {
         <select
           value={selectedModel}
           onChange={e => setSelectedModel(e.target.value)}
-          className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-200 focus:outline-none focus:border-pink-500/50 [&>option]:bg-white [&>option]:dark:bg-zinc-800"
+          className={SELECT_CLASS}
         >
           <option value="">{t('bf16SelectModel')}</option>
           {convertibleModels.map(m => (
@@ -300,21 +325,10 @@ const BF16Tool: React.FC = () => {
         )}
       </Section>
 
-      <div className="flex gap-2">
-        {!isRunning ? (
-          <button onClick={handleStart} disabled={!selected}
-            className="flex-1 py-2.5 bg-gradient-to-r from-blue-500 to-cyan-600 hover:from-blue-600 hover:to-cyan-700 text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50">
-            <ArrowRightLeft size={16} />
-            {t('bf16Start')}
-          </button>
-        ) : (
-          <button onClick={handleStop}
-            className="flex-1 py-2.5 bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded-lg text-sm font-medium flex items-center justify-center gap-2">
-            <Square size={16} />
-            {t('bf16Stop')}
-          </button>
-        )}
-      </div>
+      <StartStop
+        isRunning={isRunning} disabled={!selected} colors="from-blue-500 to-cyan-600 hover:from-blue-600 hover:to-cyan-700" icon={<ArrowRightLeft size={16} />}
+        startText={t('bf16Start')} stopText={t('bf16Stop')} onStart={handleStart} onStop={() => void stop()}
+      />
 
       {status.status !== 'idle' && (
         <ProgressSection
@@ -329,7 +343,6 @@ const BF16Tool: React.FC = () => {
 // ── Merge Tool ───────────────────────────────────────────────────────
 
 const MergeTool: React.FC = () => {
-  const headersRef = useAuthHeaders();
   const { t } = useI18n();
   const { models, checkpointsDir, refresh: refreshModels } = useModelList();
 
@@ -339,54 +352,22 @@ const MergeTool: React.FC = () => {
   const [alpha, setAlpha] = useState(0.5);
   const [method, setMethod] = useState('weighted_sum');
 
-  const { status, log, logEndRef, startPolling, stopPolling, reset, setStatus, setLog } =
-    useToolPolling('/api/tools/merge/status');
+  const { status, log, logEndRef, start, stop } = useTool('merge', t('mergeTitle'), () => void refreshModels());
 
   const modelA = models.find(m => m.name === modelAName);
   const modelB = models.find(m => m.name === modelBName);
 
-  // Auto-generate output name from selections
+  // "merge" in the name: the Studio goes by it (shared/models.ts). A merge with a Turbo named without it was run as a Turbo, without CFG.
   const autoOutputName = modelAName && modelBName
-    ? `${modelAName.replace(/\//g, '-')}-x-${modelBName.replace(/\//g, '-')}-a${alpha.toFixed(2)}`
+    ? `${modelAName.replace(/\//g, '-')}-merge-${modelBName.replace(/\//g, '-').replace('acestep-v15-', '')}-a${alpha.toFixed(2)}`
     : '';
   const finalOutputName = outputName.trim() || autoOutputName;
 
-  const handleStart = useCallback(async () => {
-    if (!modelA || !modelB || !finalOutputName) return;
-    reset();
-    setStatus({ status: 'running' });
-    setLog([`${t('mergeTitle')} ${t('toolStarted')}`]);
-
-    const outputPath = `${checkpointsDir}/${finalOutputName}`;
-
-    await fetch('/api/tools/merge/reset', { method: 'POST', headers: headersRef.current }).catch(() => {});
-
-    try {
-      const res = await fetch('/api/tools/merge/start', {
-        method: 'POST', headers: headersRef.current,
-        body: JSON.stringify({ modelA: modelA.path, modelB: modelB.path, outputDir: outputPath, alpha, method }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to start');
-      startPolling();
-    } catch (e) {
-      setStatus({ status: 'error', error: e instanceof Error ? e.message : 'Failed' });
-    }
-  }, [modelA, modelB, finalOutputName, checkpointsDir, alpha, startPolling, reset, setStatus, setLog, headersRef, t, method]);
-
-  const handleStop = useCallback(async () => {
-    await fetch('/api/tools/merge/stop', { method: 'POST', headers: headersRef.current }).catch(() => {});
-    stopPolling();
-    setStatus({ status: 'error', error: t('toolCancelled') });
-    setLog(prev => [...prev, t('toolCancelled')]);
-  }, [stopPolling, setStatus, setLog, headersRef, t]);
-
-  useEffect(() => {
-    if (status.status === 'done') void refreshModels();
-  }, [status.status, refreshModels]);
+  const handleStart = () => {
+    if (modelA && modelB) void start({ modelA: modelA.path, modelB: modelB.path, outputDir: `${checkpointsDir}/${finalOutputName}`, alpha, method });
+  };
 
   const isRunning = status.status === 'running';
-  const selectClass = "w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-200 focus:outline-none focus:border-pink-500/50 [&>option]:bg-white [&>option]:dark:bg-zinc-800";
 
   return (
     <div className="space-y-3">
@@ -396,7 +377,7 @@ const MergeTool: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <Section title={`${t('mergeModelA')} (${t('mergeRoleBase')})`}>
-          <select value={modelAName} onChange={e => setModelAName(e.target.value)} className={selectClass}>
+          <select value={modelAName} onChange={e => setModelAName(e.target.value)} className={SELECT_CLASS}>
             <option value="">{t('bf16SelectModel')}</option>
             {models.map(m => (
               <option key={m.name} value={m.name}>{m.name} — {m.sizeMb} MB</option>
@@ -404,7 +385,7 @@ const MergeTool: React.FC = () => {
           </select>
         </Section>
         <Section title={`${t('mergeModelB')} (${t('mergeRoleOther')})`}>
-          <select value={modelBName} onChange={e => setModelBName(e.target.value)} className={selectClass}>
+          <select value={modelBName} onChange={e => setModelBName(e.target.value)} className={SELECT_CLASS}>
             <option value="">{t('bf16SelectModel')}</option>
             {models.filter(m => m.name !== modelAName).map(m => (
               <option key={m.name} value={m.name}>{m.name} — {m.sizeMb} MB</option>
@@ -415,7 +396,7 @@ const MergeTool: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
         <Section title={t('mergeMethod')}>
-          <select value={method} onChange={e => setMethod(e.target.value)} className={selectClass}>
+          <select value={method} onChange={e => setMethod(e.target.value)} className={SELECT_CLASS}>
             <option value="weighted_sum">{t('mergeMethodWeightedSum')}</option>
             <option value="add_difference">{t('mergeMethodAddDiff')}</option>
             <option value="multiply">{t('mergeMethodMultiply')}</option>
@@ -445,21 +426,10 @@ const MergeTool: React.FC = () => {
         </Section>
       </div>
 
-      <div className="flex gap-2">
-        {!isRunning ? (
-          <button onClick={handleStart} disabled={!modelA || !modelB}
-            className="flex-1 py-2.5 bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-600 hover:to-pink-700 text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50">
-            <GitMerge size={16} />
-            {t('mergeStart')}
-          </button>
-        ) : (
-          <button onClick={handleStop}
-            className="flex-1 py-2.5 bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded-lg text-sm font-medium flex items-center justify-center gap-2">
-            <Square size={16} />
-            {t('mergeStop')}
-          </button>
-        )}
-      </div>
+      <StartStop
+        isRunning={isRunning} disabled={!modelA || !modelB} colors="from-purple-500 to-pink-600 hover:from-purple-600 hover:to-pink-700" icon={<GitMerge size={16} />}
+        startText={t('mergeStart')} stopText={t('mergeStop')} onStart={handleStart} onStop={() => void stop()}
+      />
 
       {status.status !== 'idle' && (
         <ProgressSection
@@ -486,8 +456,7 @@ const BakeLoRATool: React.FC = () => {
   const [strength, setStrength] = useState(1.0);
   const [loras, setLoras] = useState<LoraEntry[]>([]);
 
-  const { status, log, logEndRef, startPolling, stopPolling, reset, setStatus, setLog } =
-    useToolPolling('/api/tools/bake/status');
+  const { status, log, logEndRef, start, stop } = useTool('bake', t('bakeTitle'), () => void refreshModels());
 
   // Fetch LoRAs
   useEffect(() => {
@@ -505,41 +474,11 @@ const BakeLoRATool: React.FC = () => {
     : '';
   const finalOutputName = outputName.trim() || autoOutputName;
 
-  const handleStart = useCallback(async () => {
-    if (!baseModel || !lora || !finalOutputName) return;
-    reset();
-    setStatus({ status: 'running' });
-    setLog([`${t('bakeTitle')} ${t('toolStarted')}`]);
-
-    const outputPath = `${checkpointsDir}/${finalOutputName}`;
-    await fetch('/api/tools/bake/reset', { method: 'POST', headers: headersRef.current }).catch(() => {});
-
-    try {
-      const res = await fetch('/api/tools/bake/start', {
-        method: 'POST', headers: headersRef.current,
-        body: JSON.stringify({ basePath: baseModel.path, loraPath: lora.path, outputDir: outputPath, strength }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to start');
-      startPolling();
-    } catch (e) {
-      setStatus({ status: 'error', error: e instanceof Error ? e.message : 'Failed' });
-    }
-  }, [baseModel, lora, finalOutputName, checkpointsDir, strength, startPolling, reset, setStatus, setLog, headersRef, t]);
-
-  const handleStop = useCallback(async () => {
-    await fetch('/api/tools/bake/stop', { method: 'POST', headers: headersRef.current }).catch(() => {});
-    stopPolling();
-    setStatus({ status: 'error', error: t('toolCancelled') });
-    setLog(prev => [...prev, t('toolCancelled')]);
-  }, [stopPolling, setStatus, setLog, headersRef, t]);
-
-  useEffect(() => {
-    if (status.status === 'done') void refreshModels();
-  }, [status.status, refreshModels]);
+  const handleStart = () => {
+    if (baseModel && lora) void start({ basePath: baseModel.path, loraPath: lora.path, outputDir: `${checkpointsDir}/${finalOutputName}`, strength });
+  };
 
   const isRunning = status.status === 'running';
-  const selectClass = "w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-200 focus:outline-none focus:border-pink-500/50 [&>option]:bg-white [&>option]:dark:bg-zinc-800";
 
   return (
     <div className="space-y-3">
@@ -549,7 +488,7 @@ const BakeLoRATool: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <Section title={t('bakeBaseModel')}>
-          <select value={baseModelName} onChange={e => setBaseModelName(e.target.value)} className={selectClass}>
+          <select value={baseModelName} onChange={e => setBaseModelName(e.target.value)} className={SELECT_CLASS}>
             <option value="">{t('bf16SelectModel')}</option>
             {models.map(m => (
               <option key={m.name} value={m.name}>{m.name} — {m.sizeMb} MB</option>
@@ -557,7 +496,7 @@ const BakeLoRATool: React.FC = () => {
           </select>
         </Section>
         <Section title={t('bakeLoraAdapter')}>
-          <select value={loraName} onChange={e => setLoraName(e.target.value)} className={selectClass}>
+          <select value={loraName} onChange={e => setLoraName(e.target.value)} className={SELECT_CLASS}>
             <option value="">{t('bakeSelectLora')}</option>
             {loras.map(l => (
               <option key={l.name} value={l.name}>{l.name} — {l.sizeMb} MB</option>
@@ -590,21 +529,10 @@ const BakeLoRATool: React.FC = () => {
         </Section>
       </div>
 
-      <div className="flex gap-2">
-        {!isRunning ? (
-          <button onClick={handleStart} disabled={!baseModel || !lora}
-            className="flex-1 py-2.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50">
-            <Layers size={16} />
-            {t('bakeStart')}
-          </button>
-        ) : (
-          <button onClick={handleStop}
-            className="flex-1 py-2.5 bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded-lg text-sm font-medium flex items-center justify-center gap-2">
-            <Square size={16} />
-            {t('bakeStop')}
-          </button>
-        )}
-      </div>
+      <StartStop
+        isRunning={isRunning} disabled={!baseModel || !lora} colors="from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700" icon={<Layers size={16} />}
+        startText={t('bakeStart')} stopText={t('bakeStop')} onStart={handleStart} onStop={() => void stop()}
+      />
 
       {status.status !== 'idle' && (
         <ProgressSection

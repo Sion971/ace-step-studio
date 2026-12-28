@@ -91,6 +91,7 @@ the routes do is not in the page's code: `studio_api/song.py` (generation), `rel
 - **A song belongs to the server from the request to the library** (`services/finished-songs.ts`). The queue calls `finishSong` when the engine is done; the status route only reads. Never store a result in a route that the page has to call.
 - **`services/work.ts` knows who is working and who holds the card.** Anything that lasts (a process, an engine task) calls `work.begin(name, { card, stop })` and `end()` on every path. The Studio does not stop with its page while `work.busy()`.
 - The rules: a song waits for the holder of the card; stems and Whisper go to the processor when `work.isCardTaken()`; the AI cover waits for the songs; a training or a benchmark has the card alone (`blockWhileTraining` on the routes that use it), and a training starts only when the engine is idle.
+- The tools that write models (bf16, merge, LoRA bake): one entry in `TOOLS` (`routes/tools.ts`), run by `services/tool-runs.ts`; the script writes one JSON event per line and ends with `done` or `error`. The bake reads an adapter with the engine's `small_gpu_stream_lora.py`.
 - What the engine runs: `services/loaded-models.ts`.
 - **Results worked out from an audio are kept** (`services/kept-results.ts`: stems, MIDI), found by the audio's bytes and what was asked. Change the `VERSION` of a route when what it produces changes.
 

@@ -1,275 +1,128 @@
-"""Bake LoRA adapter into base ACE-Step model.
+"""Writes a LoRA (or LoKr) into a copy of a model, for good.
 
-Loads base model weights + LoRA adapter, merges them into a single model.
-Supports PEFT-style LoRA (lora_A/lora_B decomposition) and direct delta weights.
+The adapter is read by the engine's own reader (small_gpu_stream_lora.py, the small-card mode), so that a baked model and the same
+LoRA loaded beside it follow the same rules: names, alpha and rank, rslora, patterns. What it cannot read, or an adapter made for
+another model, is refused before anything is written.
 
-Formula: merged_weight = base_weight + strength * (lora_B @ lora_A)
+  weight += strength * alpha / rank * (lora_B @ lora_A)
+
+The files of the base are written one by one under the same names: only one is in memory at a time.
 
 Usage:
-  python bake_lora.py --base <model_dir> --lora <lora_path> --output <output_dir> [--strength 1.0]
+  python bake_lora.py --base <model_dir> --lora <lora_dir> --output <output_dir> [--strength 1.0]
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import re
 import shutil
 import sys
 import traceback
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 import torch
 from safetensors import safe_open
-from safetensors.torch import save_file
-
+from safetensors.torch import load_file, save_file
 from safe_save import save_whole
+
+READER = Path(__file__).resolve().parents[3] / "ACE-Step-1.5/acestep/core/generation/handler/small_gpu_stream_lora.py"
+BLOCK_WEIGHT = re.compile(r"^decoder\.layers\.(\d+)\.(.+)$")
 
 
 def emit(event: str, **kwargs):
     print(json.dumps({"event": event, **kwargs}), flush=True)
 
 
-def find_safetensors(folder: Path) -> List[Path]:
-    """Find all .safetensors files recursively."""
-    return sorted(p for p in folder.rglob("*.safetensors") if p.is_file())
+def engine_reader():
+    """The engine's module alone: importing its package would load the whole engine."""
+    spec = importlib.util.spec_from_file_location("stream_lora_reader", READER)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def load_state_dict(files: List[Path]) -> Tuple[Dict[str, torch.Tensor], dict]:
-    """Load all tensors from safetensors files into a single state dict."""
-    state_dict: Dict[str, torch.Tensor] = {}
-    metadata: dict = {}
-    for f in files:
-        with safe_open(str(f), framework="pt", device="cpu") as sf:
-            if not metadata:
-                metadata = sf.metadata() or {}
-            for key in sf.keys():
-                state_dict[key] = sf.get_tensor(key)
-    return state_dict, metadata
+def block_weights(files: list[Path]) -> tuple[list[str], list[tuple], int]:
+    """Names and shapes of the weights of one DiT block, and how many blocks there are, without loading them."""
+    shapes: dict[str, tuple] = {}
+    layers = 0
+    for file in files:
+        with safe_open(str(file), framework="pt", device="cpu") as f:
+            for key in f.keys():
+                match = BLOCK_WEIGHT.match(key)
+                if match:
+                    layers = max(layers, int(match.group(1)) + 1)
+                    shapes.setdefault(match.group(2), tuple(f.get_slice(key).get_shape()))
+    return list(shapes), list(shapes.values()), layers
 
 
-def parse_lora_pairs(lora_sd: Dict[str, torch.Tensor]) -> Tuple[
-    Dict[str, Dict[str, torch.Tensor]],  # decomposed pairs: base_key -> {A, B, [alpha]}
-    Dict[str, torch.Tensor],              # direct delta weights: base_key -> tensor
-]:
-    """Parse LoRA state dict into decomposed A/B pairs and direct deltas.
-
-    Supports naming conventions:
-    - PEFT: base_model.model.{key}.lora_A.weight / .lora_B.weight
-    - kohya: {key}.lora_down.weight / .lora_up.weight
-    - Simple: {key}.lora_A / {key}.lora_B
-    """
-    pairs: Dict[str, Dict[str, torch.Tensor]] = {}
-    directs: Dict[str, torch.Tensor] = {}
-
-    for lora_key, tensor in lora_sd.items():
-        # Detect A matrix (down projection)
-        is_A = any(tag in lora_key for tag in ['.lora_A.', '.lora_A', '.lora_down.', '.lora_down'])
-        is_B = any(tag in lora_key for tag in ['.lora_B.', '.lora_B', '.lora_up.', '.lora_up'])
-        is_alpha = '.alpha' in lora_key
-
-        if is_A or is_B or is_alpha:
-            # Strip LoRA suffixes to get base key
-            base_key = lora_key
-            for suffix in ['.lora_A.weight', '.lora_B.weight', '.lora_A', '.lora_B',
-                           '.lora_down.weight', '.lora_up.weight', '.lora_down', '.lora_up',
-                           '.alpha']:
-                base_key = base_key.replace(suffix, '')
-            # Strip PEFT prefix
-            base_key = base_key.replace('base_model.model.', '')
-
-            if base_key not in pairs:
-                pairs[base_key] = {}
-
-            if is_A:
-                pairs[base_key]['A'] = tensor
-            elif is_B:
-                pairs[base_key]['B'] = tensor
-            elif is_alpha:
-                pairs[base_key]['alpha'] = tensor
+def read_changes(lora: Path, files: list[Path]) -> dict[str, object]:
+    """Weight name in the model -> the change the adapter brings to it."""
+    reader = engine_reader()
+    names, shapes, layers = block_weights(files)
+    lokr = lora / reader.LOKR_FILE
+    try:
+        if lokr.is_file():
+            adapter = reader.load_lokr_adapter(lora.name, str(lokr), names, shapes, layers)
         else:
-            # Direct weight (not decomposed)
-            clean_key = lora_key.replace('base_model.model.', '')
-            directs[clean_key] = tensor
-
-    return pairs, directs
-
-
-def find_base_key(candidates: List[str], base_sd: Dict[str, torch.Tensor]) -> Optional[str]:
-    """Try to find a matching key in the base state dict."""
-    for c in candidates:
-        if c in base_sd:
-            return c
-    return None
+            adapter = reader.load_adapter(lora.name, str(lora), names, shapes, layers)
+    except reader.StreamLoraError as error:
+        raise RuntimeError(str(error).replace(" in small-card mode", "")) from error
+    if adapter.ignored:
+        emit("status", message=f"{adapter.ignored} weights outside the blocks of the DiT are left out")
+    return {f"decoder.layers.{layer}.{names[t.param_index]}": t for layer, targets in adapter.layers.items() for t in targets}
 
 
-def bake_lora(
-    base_sd: Dict[str, torch.Tensor],
-    lora_sd: Dict[str, torch.Tensor],
-    strength: float,
-) -> Tuple[Dict[str, torch.Tensor], int, int]:
-    """Merge LoRA weights into base model.
-
-    Returns (merged_state_dict, applied_count, skipped_count).
-    """
-    merged = dict(base_sd)
-    applied = 0
-    skipped = 0
-
-    pairs, directs = parse_lora_pairs(lora_sd)
-    total = len(pairs) + len(directs)
-
-    emit("status", message=f"Found {len(pairs)} LoRA layers + {len(directs)} direct weights")
-
-    # Apply decomposed LoRA pairs: delta = B @ A, scaled by strength and alpha
-    for i, (base_key, pair) in enumerate(pairs.items()):
-        if 'A' not in pair or 'B' not in pair:
-            emit("status", message=f"Incomplete pair: {base_key}")
-            skipped += 1
-            continue
-
-        # Find matching base key
-        target = find_base_key(
-            [base_key, f"{base_key}.weight", base_key.removesuffix('.weight')],
-            merged,
-        )
-
-        if target is None:
-            skipped += 1
-            continue
-
-        lora_A = pair['A'].to(torch.float32)
-        lora_B = pair['B'].to(torch.float32)
-        base_weight = merged[target].to(torch.float32)
-        orig_dtype = merged[target].dtype
-
-        # Per-layer alpha scaling (kohya style): scale = alpha / rank
-        rank = lora_A.shape[0]
-        lora_alpha = float(pair['alpha'].item()) if 'alpha' in pair else float(rank)
-        scale = strength * (lora_alpha / rank)
-
-        # Compute delta: B @ A for linear, or reshape for conv
-        if lora_A.dim() == 2 and lora_B.dim() == 2:
-            delta = lora_B @ lora_A
-        elif lora_A.dim() == 4 and lora_B.dim() == 4:
-            # Conv2d LoRA
-            delta = torch.nn.functional.conv2d(
-                lora_A.permute(1, 0, 2, 3), lora_B
-            ).permute(1, 0, 2, 3)
-        else:
-            # Fallback: try matmul on first 2 dims
-            try:
-                delta = lora_B.reshape(lora_B.shape[0], -1) @ lora_A.reshape(lora_A.shape[0], -1)
-                delta = delta.reshape(base_weight.shape)
-            except Exception:
-                skipped += 1
-                continue
-
-        if delta.shape != base_weight.shape:
-            try:
-                delta = delta.reshape(base_weight.shape)
-            except Exception:
-                emit("status", message=f"Shape mismatch: {base_key} base={base_weight.shape} delta={delta.shape}")
-                skipped += 1
-                continue
-
-        merged[target] = (base_weight + scale * delta).to(orig_dtype)
-        applied += 1
-
-        if (i + 1) % 10 == 0 or i == len(pairs) - 1:
-            emit("tensor_progress", current=i + 1, total=total,
-                 file="LoRA merge", file_idx=1, total_files=1)
-
-    # Apply direct delta weights
-    for clean_key, delta_tensor in directs.items():
-        target = find_base_key(
-            [clean_key, f"{clean_key}.weight"],
-            merged,
-        )
-        if target is None:
-            skipped += 1
-            continue
-
-        base_weight = merged[target]
-        if base_weight.shape != delta_tensor.shape:
-            skipped += 1
-            continue
-
-        merged[target] = (base_weight.to(torch.float32) + strength * delta_tensor.to(torch.float32)).to(base_weight.dtype)
-        applied += 1
-
-    return merged, applied, skipped
+def delta(change) -> torch.Tensor:
+    if hasattr(change, "w1"):
+        return torch.kron(change.w1.float(), change.w2.float()) * change.factor
+    return (change.b.float() @ change.a.float()) * change.factor
 
 
 def main():
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", required=True, help="Base model directory")
-    parser.add_argument("--lora", required=True, help="LoRA adapter (directory or .safetensors file)")
+    parser.add_argument("--lora", required=True, help="LoRA or LoKr folder")
     parser.add_argument("--output", required=True, help="Output directory")
     parser.add_argument("--strength", type=float, default=1.0, help="LoRA strength (default 1.0)")
     args = parser.parse_args()
 
     try:
-        base_path = Path(args.base)
-        lora_path = Path(args.lora)
-        output_dir = Path(args.output)
-        strength = args.strength
+        base, lora, out = Path(args.base), Path(args.lora), Path(args.output)
+        files = sorted(base.glob("*.safetensors"))
+        if not files:
+            raise RuntimeError(f"No .safetensors in base model: {base}")
+        if out.resolve() == base.resolve():
+            raise RuntimeError("The output folder is the base model itself")
 
-        if not base_path.exists():
-            raise RuntimeError(f"Base model not found: {base_path}")
-        if not lora_path.exists():
-            raise RuntimeError(f"LoRA not found: {lora_path}")
+        changes = read_changes(lora, files)
+        emit("status", message=f"{lora.name}: {len(changes)} weights to change, strength {args.strength}")
 
-        base_files = find_safetensors(base_path)
-        lora_files = [lora_path] if lora_path.is_file() else find_safetensors(lora_path)
+        out.mkdir(parents=True, exist_ok=True)
+        for file in base.iterdir():
+            if file.is_file() and file.suffix.lower() != ".safetensors":
+                shutil.copy2(file, out / file.name)
 
-        if not base_files:
-            raise RuntimeError(f"No .safetensors in base model: {base_path}")
-        if not lora_files:
-            raise RuntimeError(f"No .safetensors in LoRA: {lora_path}")
+        applied = 0
+        for index, file in enumerate(files, 1):
+            emit("file_start", file=file.name, file_idx=index, total_files=len(files))
+            with safe_open(str(file), framework="pt", device="cpu") as f:
+                metadata = f.metadata() or {}
+            tensors = load_file(str(file), device="cpu")
+            for name in [n for n in tensors if n in changes]:
+                weight = tensors[name]
+                tensors[name] = (weight.float() + args.strength * delta(changes[name])).to(weight.dtype)
+                applied += 1
+                emit("tensor_progress", file=file.name, current=applied, total=len(changes), file_idx=index, total_files=len(files))
+            save_whole(save_file, tensors, out / file.name, {**metadata, "format": "pt"})
+            emit("file_done", file=file.name, tensors=len(tensors))
+            del tensors
 
-        emit("analyze", base=str(base_path), lora=str(lora_path),
-             base_files=len(base_files), lora_files=len(lora_files), strength=strength)
-
-        # Load
-        emit("status", message=f"Loading base model ({len(base_files)} files)...")
-        base_sd, base_meta = load_state_dict(base_files)
-        emit("status", message=f"Base: {len(base_sd)} tensors")
-
-        emit("status", message=f"Loading LoRA ({len(lora_files)} files)...")
-        lora_sd, _ = load_state_dict(lora_files)
-        emit("status", message=f"LoRA: {len(lora_sd)} tensors")
-
-        # Merge
-        emit("status", message=f"Baking LoRA (strength={strength})...")
-        merged, applied, skipped_ = bake_lora(base_sd, lora_sd, strength)
-        emit("status", message=f"Applied {applied} layers, skipped {skipped_}")
-
-        del base_sd, lora_sd
-
-        # Save
-        output_dir.mkdir(parents=True, exist_ok=True)
-
-        # Copy support files (config, modeling scripts, etc.)
-        for f in base_path.iterdir():
-            if f.is_file() and f.suffix.lower() != '.safetensors':
-                dst = output_dir / f.name
-                if not dst.exists():
-                    shutil.copy2(f, dst)
-
-        emit("status", message="Saving merged model...")
-        out_file = output_dir / "model.safetensors"
-        base_meta['format'] = 'pt'
-        save_whole(save_file, merged, out_file, base_meta)
-
-        # Remove stale index if saved as single file
-        idx = output_dir / "model.safetensors.index.json"
-        if idx.exists():
-            idx.unlink()
-
-        size_mb = round(out_file.stat().st_size / 1024 / 1024, 1)
-        emit("done", output_dir=str(output_dir), applied=applied,
-             skipped=skipped_, output_size_mb=size_mb)
+        size = sum((out / f.name).stat().st_size for f in files)
+        emit("done", output_dir=str(out), applied=applied, output_size_mb=round(size / 1024 / 1024, 1))
 
     except Exception as e:
         emit("error", message=str(e), traceback=traceback.format_exc())

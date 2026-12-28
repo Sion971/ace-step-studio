@@ -2,6 +2,7 @@
 
 Run: python3 -m pytest -q app/server/scripts/safe_save_test.py
 """
+import subprocess
 import sys
 from pathlib import Path
 
@@ -37,6 +38,25 @@ def test_a_failed_save_leaves_nothing_and_keeps_the_former_file(tmp_path):
         safe_save.save_whole(save, {}, out, {})
     assert out.read_bytes() == b"former"
     assert [p.name for p in tmp_path.iterdir()] == ["model.safetensors"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows ends a process at once; the next run writes over the part")
+def test_stop_leaves_nothing_behind(tmp_path):
+    script = f'''
+import sys, time
+sys.path.insert(0, {str(Path(safe_save.__file__).parent)!r})
+import safe_save
+def save(tensors, path, metadata=None):
+    open(path, "wb").write(b"ha")
+    print("writing", flush=True)
+    time.sleep(30)
+safe_save.save_whole(save, {{}}, {str(tmp_path / "model.safetensors")!r}, {{}})
+'''
+    child = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, text=True)
+    assert child.stdout.readline().strip() == "writing"
+    child.terminate()
+    assert child.wait(timeout=10) != 0
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_the_three_tools_use_it():

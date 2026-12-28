@@ -154,6 +154,15 @@ def main():
                 dst_file.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src_file, dst_file)
 
+        # The copied config says what the weights are now.
+        config_file = base_dir / "config.json"
+        if config_file.is_file():
+            config = json.loads(config_file.read_text(encoding="utf-8"))
+            for key in ("dtype", "torch_dtype"):
+                if key in config:
+                    config[key] = "bfloat16"
+            config_file.write_text(json.dumps(config, indent=2, ensure_ascii=False), encoding="utf-8")
+
         # Convert safetensors
         total_tensors = 0
         for file_idx, (src, dst) in enumerate(mapping, 1):

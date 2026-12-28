@@ -17,7 +17,7 @@ import shutil
 import sys
 import traceback
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List
 
 import torch
 from safetensors import safe_open
@@ -32,22 +32,11 @@ def emit(event: str, **kwargs):
     print(json.dumps({"event": event, **kwargs}), flush=True)
 
 
-def find_safetensors(source: Path) -> Tuple[List[Path], List[Path], bool]:
-    """Returns (safetensor_files, support_files, is_folder)."""
-    if source.is_file():
-        if source.suffix.lower() != ".safetensors":
-            raise RuntimeError(f"Not a safetensors file: {source}")
-        return [source], [], False
-
-    safetensor_files = sorted(p for p in source.rglob("*.safetensors") if p.is_file())
-    if not safetensor_files:
+def find_safetensors(source: Path) -> List[Path]:
+    files = sorted(source.glob("*.safetensors"))
+    if not files:
         raise RuntimeError(f"No .safetensors files found in {source}")
-
-    support_files = [
-        p for p in source.rglob("*")
-        if p.is_file() and p.suffix.lower() != ".safetensors"
-    ]
-    return safetensor_files, support_files, True
+    return files
 
 
 def merge_tensors(
@@ -80,49 +69,57 @@ def merge_tensors(
     return result.to(tensor_a.dtype)
 
 
-def merge_single_file(
-    path_a: Path, path_b: Path, output_path: Path,
+def tensor_files(files: List[Path]) -> Dict[str, Path]:
+    """Name of every tensor -> the file that holds it. Two models are not cut into files the same way."""
+    found: Dict[str, Path] = {}
+    for path in files:
+        with safe_open(str(path), framework="pt", device="cpu") as f:
+            found.update({name: path for name in f.keys()})
+    return found
+
+
+def check_same_kind(files_a: List[Path], where_b: Dict[str, Path]) -> None:
+    """Refuses, before anything is written, two models that do not have the same tensors."""
+    where_a = tensor_files(files_a)
+    if set(where_a) != set(where_b):
+        sample = ", ".join(sorted(set(where_a) ^ set(where_b))[:3])
+        raise RuntimeError(f"These two are not the same kind of model: {len(set(where_a) ^ set(where_b))} tensors are in one only ({sample})")
+    for name in where_a:
+        shapes = []
+        for path in (where_a[name], where_b[name]):
+            with safe_open(str(path), framework="pt", device="cpu") as f:
+                shapes.append(tuple(f.get_slice(name).get_shape()))
+        if shapes[0] != shapes[1]:
+            raise RuntimeError(f"These two are not the same kind of model: {name} is {shapes[0]} in A and {shapes[1]} in B")
+
+
+def merge_file(
+    path_a: Path, where_b: Dict[str, Path], output_path: Path,
     alpha: float, method: str,
     file_idx: int, total_files: int,
 ) -> int:
-    """Merge two safetensors files. Returns tensor count."""
+    """Writes one file of A, each tensor merged with B's. Returns tensor count."""
     merged: Dict[str, torch.Tensor] = {}
-
-    with safe_open(str(path_a), framework="pt", device="cpu") as f_a, \
-         safe_open(str(path_b), framework="pt", device="cpu") as f_b:
-
-        metadata_a = f_a.metadata() or {}
-        keys_a = set(f_a.keys())
-        keys_b = set(f_b.keys())
-        common_keys = sorted(keys_a & keys_b)
-        only_a = keys_a - keys_b
-        total = len(common_keys) + len(only_a)
-
-        for i, key in enumerate(common_keys, 1):
-            tensor_a = f_a.get_tensor(key)
-            tensor_b = f_b.get_tensor(key)
-            merged[key] = merge_tensors(tensor_a, tensor_b, alpha, method).contiguous()
-            del tensor_a, tensor_b
-
-            if i % 50 == 0 or i == len(common_keys):
-                emit("tensor_progress", file=path_a.name, current=i, total=total,
+    with safe_open(str(path_a), framework="pt", device="cpu") as f_a:
+        metadata = f_a.metadata() or {}
+        keys = sorted(f_a.keys())
+        opened = {path: safe_open(str(path), framework="pt", device="cpu") for path in {where_b[k] for k in keys}}
+        for i, key in enumerate(keys, 1):
+            merged[key] = merge_tensors(f_a.get_tensor(key), opened[where_b[key]].get_tensor(key), alpha, method).contiguous()
+            if i % 50 == 0 or i == len(keys):
+                emit("tensor_progress", file=path_a.name, current=i, total=len(keys),
                      file_idx=file_idx, total_files=total_files)
+        opened.clear()
 
-        # Keys only in A — copy as-is
-        for key in sorted(only_a):
-            merged[key] = f_a.get_tensor(key).contiguous()
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    metadata_a['format'] = 'pt'
-    save_whole(save_file, merged, output_path, metadata_a)
+    save_whole(save_file, merged, output_path, {**metadata, "format": "pt"})
     return len(merged)
 
 
 def main():
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model-a", required=True, help="Path to model A (base)")
-    parser.add_argument("--model-b", required=True, help="Path to model B (merge)")
+    parser.add_argument("--model-a", required=True, help="Folder of model A (its config and code are kept)")
+    parser.add_argument("--model-b", required=True, help="Folder of model B")
     parser.add_argument("--output", required=True, help="Output directory")
     parser.add_argument("--alpha", type=float, default=0.5, help="Blend weight (0=A, 1=B)")
     parser.add_argument("--method", choices=METHODS, default="weighted_sum", help="Merge method")
@@ -135,50 +132,27 @@ def main():
         alpha = max(0.0, min(1.0, args.alpha))
         method = args.method
 
-        files_a, support_a, is_folder_a = find_safetensors(path_a)
-        files_b, support_b, is_folder_b = find_safetensors(path_b)
+        files_a, files_b = find_safetensors(path_a), find_safetensors(path_b)
+        if output_dir.resolve() in (path_a.resolve(), path_b.resolve()):
+            raise RuntimeError("The output folder is one of the two models")
 
         emit("analyze", model_a=str(path_a), model_b=str(path_b),
              files_a=len(files_a), files_b=len(files_b),
              alpha=alpha, method=method)
+        where_b = tensor_files(files_b)
+        check_same_kind(files_a, where_b)
 
         output_dir.mkdir(parents=True, exist_ok=True)
-
-        # Copy support files from model A
-        if is_folder_a and support_a:
-            emit("status", message=f"Copying {len(support_a)} support files from Model A...")
-            for src_file in support_a:
-                relative = src_file.relative_to(path_a)
-                dst_file = output_dir / relative
-                dst_file.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src_file, dst_file)
-
-        # Build file pairs
-        if not is_folder_a and not is_folder_b:
-            out_name = f"{path_a.stem}-merged.safetensors"
-            pairs = [(files_a[0], files_b[0], output_dir / out_name)]
-        elif is_folder_a and is_folder_b:
-            b_map = {fb.relative_to(path_b): fb for fb in files_b}
-            pairs = []
-            for fa in files_a:
-                rel = fa.relative_to(path_a)
-                fb = b_map.get(rel)
-                if fb:
-                    pairs.append((fa, fb, output_dir / rel))
-                else:
-                    emit("status", message=f"No match for {rel} in Model B, copying from A")
-                    dst = output_dir / rel
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(fa, dst)
-        else:
-            pairs = [(files_a[0], files_b[0], output_dir / files_a[0].name)]
+        for src_file in path_a.iterdir():
+            if src_file.is_file() and src_file.suffix.lower() != ".safetensors":
+                shutil.copy2(src_file, output_dir / src_file.name)
 
         total_tensors = 0
-        for idx, (fa, fb, out) in enumerate(pairs, 1):
-            emit("file_start", file=fa.name, file_idx=idx, total_files=len(pairs))
-            count = merge_single_file(fa, fb, out, alpha, method, idx, len(pairs))
+        for idx, file_a in enumerate(files_a, 1):
+            emit("file_start", file=file_a.name, file_idx=idx, total_files=len(files_a))
+            count = merge_file(file_a, where_b, output_dir / file_a.name, alpha, method, idx, len(files_a))
             total_tensors += count
-            emit("file_done", file=fa.name, tensors=count)
+            emit("file_done", file=file_a.name, tensors=count)
 
         emit("done", output_dir=str(output_dir), total_tensors=total_tensors,
              alpha=alpha, method=method)
