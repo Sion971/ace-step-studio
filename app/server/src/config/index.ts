@@ -61,15 +61,15 @@ export const config = {
     timeoutMs: 600_000,
   },
 
-  // Zone de depot pour les stems separes (Demucs), un sous-dossier par
-  // requete (uuid). Purge automatique par age plutot que sur demande :
-  // contrairement a audioEditorStaging (un seul fichier, recupere
-  // presque immediatement), le navigateur charge ici plusieurs stems
-  // successivement, donc une purge trop agressive sur le premier acces
-  // couperait les suivants.
+  // Les stems et les MIDI deja faits, gardes pour resservir (services/kept-results.ts). Au-dela de cette taille, les moins
+  // recemment utilises partent. Un morceau de 4 minutes pese environ 45 Mo par piste. STEMS_KEEP_GB=0 : rien n'est garde
+  // plus d'une demi-heure sans servir.
   demucsStaging: {
     dir: process.env.DEMUCS_STAGING_DIR || path.join(__dirname, '../../temp/demucs-staging'),
-    ttlMs: 30 * 60 * 1000, // 30 min — le temps de charger/ecouter tous les stems
+    get maxBytes() {
+      const gb = Number.parseFloat(process.env.STEMS_KEEP_GB ?? '');
+      return (Number.isFinite(gb) && gb >= 0 ? gb : 2) * 1024 ** 3;
+    },
   },
 
   // SQLite database

@@ -4,8 +4,9 @@
 // config.demucs, distinct de config.pipeline et config.basicPitch).
 // Appel PONCTUEL — spawn, attente, resultat, fin — meme principe que
 // routes/midi.ts, mais produit PLUSIEURS fichiers (4 ou 6 stems) au lieu
-// d'un seul : chaque stem est depose dans un dossier de staging dedie,
-// servi en HTTP, plutot qu'envoye directement en reponse.
+// d'un seul : les stems sont gardes (services/kept-results.ts) et servis
+// en HTTP, plutot qu'envoyes directement en reponse. Le meme audio demande
+// de nouveau est rendu tout de suite.
 //
 // Remplace la separation precedente, cote navigateur uniquement
 // (demucs-web/, WASM) : fonctionnelle mais plafonnee par la RAM du poste
@@ -16,39 +17,36 @@
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
 import { spawn } from 'child_process';
-import { existsSync, mkdtempSync, mkdirSync, renameSync, rmSync, readdirSync, statSync } from 'fs';
+import { existsSync, mkdtempSync, rmSync } from 'fs';
 import path from 'path';
 import os from 'os';
 import { randomUUID } from 'crypto';
 import { config } from '../config/index.js';
+import { keptResults } from '../services/kept-audio-results.js';
+import { keyOf, type Kept } from '../services/kept-results.js';
 import { work } from '../services/work.js';
 import { demucsPythons, firstDevice, runDemucsScript, separateWithFallback } from '../services/stem-card.js';
 
 const router = Router();
 
-/** Purge les sous-dossiers de staging plus vieux que le TTL configure.
- *  Autonome (pas de dependance a un planificateur externe) — lance une
- *  fois au demarrage du serveur puis toutes les 10 minutes. */
-function purgeExpiredStems(): void {
-  if (!existsSync(config.demucsStaging.dir)) return;
-  const now = Date.now();
-  for (const entry of readdirSync(config.demucsStaging.dir)) {
-    const entryPath = path.join(config.demucsStaging.dir, entry);
-    try {
-      const age = now - statSync(entryPath).mtimeMs;
-      if (age > config.demucsStaging.ttlMs) {
-        rmSync(entryPath, { recursive: true, force: true });
-        console.log(`[demucs] Staging purge : ${entry} (age ${Math.round(age / 60000)} min)`);
-      }
-    } catch {
-      // Dossier deja supprime entre-temps (purge concurrente) — ignore.
-    }
-  }
-}
+/** Changer ce nombre quand la separation change : les resultats gardes ne valent plus. */
+const VERSION = 'stems-1';
+/** Le modele de secours, pris quand celui de la voix n'a pas pu etre telecharge (scripts/demucs_separate.py). */
+const LESSER_VOICE_MODEL = 'htdemucs';
 
-mkdirSync(config.demucsStaging.dir, { recursive: true });
-purgeExpiredStems();
-setInterval(purgeExpiredStems, 10 * 60 * 1000);
+const keyFor = (audio: Buffer, stemMode: string, words: number[]) => keyOf(audio, VERSION, stemMode, JSON.stringify(words));
+
+/** La reponse d'une separation, a partir de ce qui est garde. */
+function answerFrom(key: string, kept: Kept, elapsedSeconds: unknown) {
+  const { order, ...info } = kept.info;
+  const names = Array.isArray(order) ? order as string[] : kept.names.map((name) => name.replace(/\.wav$/, ''));
+  return {
+    success: true,
+    ...info,
+    elapsedSeconds,
+    stems: Object.fromEntries(names.map((name) => [name, `/api/demucs/stems/${key}/${name}.wav`])),
+  };
+}
 
 // Meme limite de taille et meme raisonnement que midi.ts : un WAV PCM
 // brut non compresse pour un morceau de ~10 minutes en stereo 44100 Hz
@@ -77,6 +75,14 @@ router.post('/separate', upload.single('audio'), async (req: Request, res: Respo
   const stemMode = ['6', 'voice', '2'].includes(req.body?.stems) ? String(req.body.stems) : '4';
 
   const words = stemMode === '2' ? wordTimes(req.body?.words) : [];
+
+  const key = keyFor(req.file.buffer, stemMode, words);
+  const already = keptResults.get(key);
+  if (already) {
+    console.log('[demucs] deja separe : les pistes gardees resservent');
+    res.json(answerFrom(key, already, 0));
+    return;
+  }
 
   // Dossier temporaire dedie a CETTE requete pour le fichier d'entree et
   // la sortie brute de Demucs — nettoye systematiquement en fin de
@@ -117,29 +123,18 @@ router.post('/separate', upload.single('audio'), async (req: Request, res: Respo
       return;
     }
 
-    // Deplace les stems vers le dossier de staging public (purge
-    // automatique par TTL, voir config.demucsStaging), sous un
-    // identifiant unique par requete pour ne jamais collisionner avec
-    // une autre separation en cours.
-    const stagingId = randomUUID();
-    const stagingDir = path.join(config.demucsStaging.dir, stagingId);
-    mkdirSync(stagingDir, { recursive: true });
-
-    const stemUrls: Record<string, string> = {};
-    for (const [stemName, stemPath] of Object.entries(result.stems)) {
-      const destPath = path.join(stagingDir, `${stemName}.wav`);
-      renameSync(stemPath, destPath);
-      stemUrls[stemName] = `/api/demucs/stems/${stagingId}/${stemName}.wav`;
-    }
-
-    res.json({
-      success: true,
-      model: result.model,
-      elapsedSeconds: result.elapsedSeconds,
-      device: result.device,
-      wordless: result.wordless,
-      stems: stemUrls,
-    });
+    const keep = (as: string, stems: Record<string, string>, more: Record<string, unknown> = {}) => keptResults.keep(
+      as,
+      Object.fromEntries(Object.entries(stems).map(([name, file]) => [`${name}.wav`, file])),
+      { order: Object.keys(stems), model: result.model, device: result.device, ...more },
+    );
+    // La voix seule, entiere : c'est elle que la partition demande, sans une seconde separation.
+    const isLesser = (stemMode === '2' || stemMode === 'voice') && result.model === LESSER_VOICE_MODEL;
+    if (result.voice && !isLesser) keep(keyFor(req.file.buffer, 'voice', []), { vocals: result.voice });
+    // Par le modele de secours : servi cette fois, mais refait a la prochaine demande.
+    const id = isLesser ? randomUUID() : key;
+    keep(id, result.stems, { wordless: result.wordless });
+    res.json(answerFrom(id, keptResults.get(id)!, result.elapsedSeconds));
   } catch (error) {
     console.error('[demucs] Separation error:', error);
     res.status(500).json({ error: error instanceof Error ? error.message : 'Internal error.' });
@@ -148,19 +143,10 @@ router.post('/separate', upload.single('audio'), async (req: Request, res: Respo
   }
 });
 
-// GET /api/demucs/stems/:stagingId/:fileName — sert un stem depose en
-// staging. Validation stricte du nom de fichier (pas de traversee de
-// chemin possible via ".." ou un separateur) avant toute resolution de
-// chemin disque.
+// GET /api/demucs/stems/:stagingId/:fileName — sert un stem garde (le nom est verifie par keptResults.file).
 router.get('/stems/:stagingId/:fileName', (req: Request, res: Response) => {
-  const { stagingId, fileName } = req.params;
-  if (!/^[a-f0-9-]+$/i.test(stagingId) || !/^[a-zA-Z0-9_-]+\.wav$/.test(fileName)) {
-    res.status(400).json({ error: 'Invalid identifier or file name.' });
-    return;
-  }
-
-  const filePath = path.join(config.demucsStaging.dir, stagingId, fileName);
-  if (!existsSync(filePath)) {
+  const filePath = keptResults.file(String(req.params.stagingId), String(req.params.fileName));
+  if (!filePath) {
     res.status(404).json({ error: 'Stem not found (it may already have been purged).' });
     return;
   }

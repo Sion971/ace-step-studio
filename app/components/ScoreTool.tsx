@@ -30,7 +30,7 @@ interface ScoreToolProps {
   onImported: () => void;
 }
 
-// The server keeps the stems half an hour: used again a little less long.
+// The server never lets go of stems used in the last half hour; after that it is asked again (at once, when it still has them).
 const STEMS_KEPT_MS = 25 * 60 * 1000;
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 

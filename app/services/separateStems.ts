@@ -7,7 +7,7 @@ export interface SeparateResponse {
   success: boolean;
   model?: string;
   elapsedSeconds?: number;
-  /** Where each stem can be read. The server removes them after half an hour. */
+  /** Where each stem can be read. The server may let go of them after half an hour without use. */
   stems?: Record<string, string>;
   /** Voice and instrumental: the passages (start, end) without words, given back to the instrumental. */
   wordless?: [number, number][];

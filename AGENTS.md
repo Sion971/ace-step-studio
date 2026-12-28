@@ -92,6 +92,7 @@ the routes do is not in the page's code: `studio_api/song.py` (generation), `rel
 - **`services/work.ts` knows who is working and who holds the card.** Anything that lasts (a process, an engine task) calls `work.begin(name, { card, stop })` and `end()` on every path. The Studio does not stop with its page while `work.busy()`.
 - The rules: a song waits for the holder of the card; stems and Whisper go to the processor when `work.isCardTaken()`; the AI cover waits for the songs; a training or a benchmark has the card alone (`blockWhileTraining` on the routes that use it), and a training starts only when the engine is idle.
 - What the engine runs: `services/loaded-models.ts`.
+- **Results worked out from an audio are kept** (`services/kept-results.ts`: stems, MIDI), found by the audio's bytes and what was asked. Change the `VERSION` of a route when what it produces changes.
 
 ## Model Switching
 

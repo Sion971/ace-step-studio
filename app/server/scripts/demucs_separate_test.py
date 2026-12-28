@@ -218,7 +218,7 @@ def test_voice_and_instrumental_from_the_command_line(tmp_path):
         "    def separate_audio_file(self, path):\n"
         "        v = np.zeros((2, 6000), 'float32'); v[:, 1000:2000] = .5; v[:, 4000:5000] = .5\n"
         "        return T(v + .1), {'vocals': T(v), 'drums': T(v)}\n"
-        "def save_audio(stem, path, samplerate): np.save(open(path, 'wb'), stem)\n")
+        "def save_audio(stem, path, samplerate): np.save(open(path, 'wb'), getattr(stem, 'a', stem))\n")
     (tmp_path / "words.json").write_text("[1.2]")
     proc = subprocess.run(
         [sys.executable, str(SCRIPT), "in.wav", str(tmp_path / "out"), "2", str(tmp_path / "words.json")],
@@ -227,6 +227,9 @@ def test_voice_and_instrumental_from_the_command_line(tmp_path):
     result = json.loads(proc.stdout.strip().splitlines()[-1])
     assert result["success"] is True, proc.stderr
     assert sorted(result["stems"]) == ["instrumental", "vocals"]
+    # The voice before its passages without words were taken out: kept for the score, not shown as a stem.
+    whole, alone = np.load(result["voice"]), np.load(result["stems"]["vocals"])
+    assert whole.shape == alone.shape and np.abs(whole).sum() > np.abs(alone).sum()
     assert [[round(a), round(b)] for a, b in result["wordless"]] == [[4, 5]]
     kept = np.load(result["stems"]["instrumental"])
     assert round(float(kept[0, 4500]), 2) == 0.6 and round(float(kept[0, 1500]), 2) == 0.1

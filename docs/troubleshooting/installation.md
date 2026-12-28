@@ -437,6 +437,7 @@ Sous Windows : `uv pip install --python .venv\Scripts\python.exe "opentelemetry-
 - Le script prend la carte si elle est NVIDIA (`torch.version.cuda`), qu'au moins 1,5 Gio y est libre et que `DEMUCS_DEVICE` ne vaut pas `cpu`. Il l'écrit : `[demucs] Appareil : cuda (...)` ou `cpu (...)`.
 - Lire la mémoire libre ouvre une session sur la carte, qui y reste jusqu'à la fin du processus. Un processus qui a touché la carte sans pouvoir s'en servir (trop peu de mémoire libre, erreur de la carte, manque de mémoire en cours de route) ne sépare donc pas sur le processeur : il répond `retry-cpu`, et le serveur relance la séparation dans un nouveau processus, avec `DEMUCS_DEVICE=cpu`.
 - Pendant qu'une génération attend ou tourne, le serveur impose `DEMUCS_DEVICE=cpu`. À l'inverse, une génération mise en file pendant une séparation sur la carte attend qu'elle finisse (2 minutes au plus), comme pour la pochette IA.
+- Les pistes et les MIDI déjà faits sont gardés dans `app/server/temp/demucs-staging` (2 Go au plus, les moins récemment utilisés partent). Autre taille : `STEMS_KEEP_GB=5`. Pour tout refaire, Studio arrêté : vider ce dossier.
 - Pour forcer le processeur : `DEMUCS_DEVICE=cpu` avant `./run.sh` (ou `set DEMUCS_DEVICE=cpu` avant `run.bat`).
 
 **Limites connues.**

@@ -20,6 +20,8 @@ export interface SeparateResult {
   model?: string;
   device?: string;
   stems?: Record<string, string>;
+  /** Voice and instrumental: the file of the voice before its passages without words were taken out. */
+  voice?: string;
   elapsedSeconds?: number;
   /** Voice and instrumental: the passages without words, given back to the instrumental. */
   wordless?: [number, number][];

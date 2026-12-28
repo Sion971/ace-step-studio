@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Stems and MIDI are worked out once.** The same audio separated again, or asked by another window (stems, score, melody), is given at once, also after a restart. "Voice + instrumental" also keeps the whole voice that the score asks for. The store takes 2 GB at most: the results unused the longest go first. `STEMS_KEEP_GB` sets another size; 0 keeps nothing beyond half an hour.
+
+### Internal
+- CI: when the Ubuntu mirror is too slow, ffmpeg comes from GitHub.
+
 ## 3.5.0 (28 December 2026)
 
 ### Added

@@ -209,8 +209,11 @@ def main():
 
         os.makedirs(output_dir, exist_ok=True)
 
-        wordless = []
+        wordless, whole_voice = [], {}
         if stem_mode == "2":
+            # La voix entiere, a cote : la partition la demande ensuite (routes/demucs.ts), sans refaire la separation.
+            whole_voice["voice"] = os.path.join(output_dir, "voice.wav")
+            save_audio(separated["vocals"].cpu(), whole_voice["voice"], samplerate=samplerate)
             alone, instrumental, wordless = split_voice(song.cpu().numpy(), separated["vocals"].cpu().numpy(), samplerate, words)
             separated, wanted = {"vocals": alone, "instrumental": instrumental}, None
             log(f"[demucs] {len(wordless)} passages sans paroles rendus a l'instrumental")
@@ -232,6 +235,7 @@ def main():
             "model": model_name,
             "device": used,
             "stems": stem_paths,
+            **whole_voice,
             "elapsedSeconds": elapsed,
             "wordless": [[round(a, 2), round(b, 2)] for a, b in wordless],
         }))

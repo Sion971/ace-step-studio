@@ -127,7 +127,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
       try {
         const audioBlob = await fetch(audioUrl).then((r) => r.blob());
         if (cancelled) return;
-        // Kept for "Listen": the server throws the stems away after half an hour.
+        // Kept for "Listen": the server may let go of the stems after half an hour.
         recording = URL.createObjectURL(audioBlob);
         audioRef.current = new Audio(recording);
         const formData = new FormData();

@@ -18,9 +18,15 @@ import { existsSync, mkdtempSync, rmSync } from 'fs';
 import path from 'path';
 import os from 'os';
 import { config } from '../config/index.js';
+import { keptResults } from '../services/kept-audio-results.js';
+import { keyOf } from '../services/kept-results.js';
 import { basicPitchPythons, convertWithFallback, type ConvertResult } from '../config/basicPitchPython.js';
 
 const router = Router();
+
+/** Changer ce nombre quand la conversion change : les fichiers gardes ne valent plus. */
+const VERSION = 'midi-1';
+const MIDI_FILE = 'conversion.mid';
 
 // Fichier temporaire en memoire, jamais ecrit sur disque avant qu'on le
 // place nous-memes dans un dossier temporaire dedie — evite de polluer un
@@ -76,11 +82,24 @@ router.post('/convert', upload.single('audio'), async (req: Request, res: Respon
     return;
   }
 
+  // The vocals stem: what the instruments leave in it is far fainter than the singing, and not written.
+  const isVoice = req.body?.voice === '1';
+  const send = (file: string) => {
+    res.setHeader('Content-Type', 'audio/midi');
+    res.setHeader('Content-Disposition', 'attachment; filename="conversion.mid"');
+    res.sendFile(file, (err) => { if (err) console.error('[basic-pitch] Erreur envoi fichier MIDI:', err); });
+  };
+  const key = keyOf(req.file.buffer, VERSION, isVoice ? 'voice' : 'any');
+  const already = keptResults.get(key) && keptResults.file(key, MIDI_FILE);
+  if (already) {
+    console.log('[basic-pitch] deja converti : le MIDI garde ressert');
+    send(already);
+    return;
+  }
+
   // Dossier temporaire dedie a CETTE requete — nettoye systematiquement
   // en fin de traitement (succes ou echec), jamais laisse trainer.
   const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'basic-pitch-'));
-  // The vocals stem: what the instruments leave in it is far fainter than the singing, and not written.
-  const isVoice = req.body?.voice === '1';
   const inputPath = path.join(tmpDir, 'input' + path.extname(req.file.originalname || '.wav'));
   const outputPath = path.join(tmpDir, 'output.mid');
 
@@ -109,18 +128,13 @@ router.post('/convert', upload.single('audio'), async (req: Request, res: Respon
       return;
     }
 
-    res.setHeader('Content-Type', 'audio/midi');
-    res.setHeader('Content-Disposition', 'attachment; filename="conversion.mid"');
-    res.sendFile(outputPath, (err) => {
-      // Nettoyage APRES l'envoi effectif du fichier, pas avant — sinon
-      // sendFile echouerait a lire un fichier deja supprime.
-      rmSync(tmpDir, { recursive: true, force: true });
-      if (err) console.error('[basic-pitch] Erreur envoi fichier MIDI:', err);
-    });
+    keptResults.keep(key, { [MIDI_FILE]: outputPath }, { noteCount: result.noteCount });
+    send(keptResults.file(key, MIDI_FILE)!);
   } catch (error) {
-    rmSync(tmpDir, { recursive: true, force: true });
     console.error('[basic-pitch] Conversion error:', error);
     res.status(500).json({ error: error instanceof Error ? error.message : 'Internal error.' });
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
