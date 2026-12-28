@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import path from 'path';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import os from 'os';
 import { transcribeWordsWithWhisper, whisperCommand, whisperModel, whisperSearchDirs } from './whisper.js';
 
@@ -27,15 +27,34 @@ describe('whisperModel', () => {
   });
 });
 
-describe('whisperCommand', () => {
-  const file = (dir: string, name: string) => path.join('/studio', dir, name);
-  it("runs Whisper through the Studio's script, with the Python beside it", () => {
-    const has = (p: string) => p === file('bin', 'python');
-    expect(whisperCommand(file('bin', 'whisper'), 'linux', has)).toEqual({ command: file('bin', 'python'), args: [expect.stringMatching(/whisper_cli\.py$/)] });
-    expect(whisperCommand(file('Scripts', 'whisper.exe'), 'win32', p => p === file('Scripts', 'python.exe')).command).toBe(file('Scripts', 'python.exe'));
+describe.skipIf(process.platform === 'win32')('whisperCommand', () => {
+  let dir = '';
+  beforeEach(() => { dir = mkdtempSync(path.join(os.tmpdir(), 'whc-')); });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+  const put = (...parts: string[]) => { const file = path.join(dir, ...parts); mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, ''); return file; };
+  const environment = (name: string, bin = 'bin', exe = '') => { put(name, 'pyvenv.cfg'); return { python: put(name, bin, `python${exe}`), whisper: put(name, bin, `whisper${exe}`) }; };
+
+  it("runs Whisper through the Studio's script, with the Python of its environment", () => {
+    const linux = environment('venv');
+    expect(whisperCommand(linux.whisper, 'linux')).toEqual({ command: linux.python, args: [expect.stringMatching(/whisper_cli\.py$/)] });
+    const windows = environment('win', 'Scripts', '.exe');
+    expect(whisperCommand(windows.whisper, 'win32').command).toBe(windows.python);
   });
   it('runs the command itself when no Python is beside it', () => {
-    expect(whisperCommand('/usr/bin/whisper', 'linux', () => false)).toEqual({ command: '/usr/bin/whisper', args: [] });
+    const whisper = put('usr', 'whisper');
+    expect(whisperCommand(whisper, 'linux')).toEqual({ command: whisper, args: [] });
+  });
+  it("does not take the system's Python for the one Whisper is in", () => {
+    put('usr', 'python');
+    const whisper = put('usr', 'whisper');
+    expect(whisperCommand(whisper, 'linux')).toEqual({ command: whisper, args: [] });
+  });
+  it('follows the link pipx makes to the environment of Whisper', () => {
+    const real = environment('pipx');
+    put('local', 'python');
+    const link = path.join(dir, 'local', 'whisper');
+    symlinkSync(real.whisper, link);
+    expect(whisperCommand(link, 'linux').command).toBe(real.python);
   });
 });
 

@@ -156,6 +156,14 @@ def separate_on(separator_cls, models, input_path, device):
         return "retry-cpu", f"{type(e).__name__}: {e}", None, None, None
 
 
+def read_words(argv):
+    """Les moments ou un mot est chante, lus dans un fichier JSON : la ligne de commande est trop courte pour un long rap."""
+    if len(argv) != 5:
+        return []
+    with open(argv[4], encoding="utf-8") as f:
+        return json.load(f)
+
+
 def log(text):
     print(text, file=sys.stderr, flush=True)
 
@@ -164,12 +172,12 @@ def main():
     if len(sys.argv) not in (4, 5):
         print(json.dumps({
             "success": False,
-            "error": f"Usage: demucs_separate.py <input> <output_dir> <4|6|voice|2> [words], received {len(sys.argv) - 1} argument(s)."
+            "error": f"Usage: demucs_separate.py <input> <output_dir> <4|6|voice|2> [words.json], received {len(sys.argv) - 1} argument(s)."
         }))
         sys.exit(1)
 
     input_path, output_dir, stem_mode = sys.argv[1], sys.argv[2], sys.argv[3]
-    words = json.loads(sys.argv[4]) if len(sys.argv) == 5 else []
+    words = read_words(sys.argv)
     models, wanted = models_for(stem_mode)
 
     start = time.time()

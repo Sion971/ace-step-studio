@@ -27,6 +27,14 @@ describe('syllables', () => {
   it('keeps a word without a vowel, a sign or a number whole', () => {
     expect(['"Je', 'mmh', '…', '24', "l'"].map(w => syllables(w))).toEqual([['"Je'], ['mmh'], ['…'], ['24'], ["l'"]]);
   });
+  it('cuts two vowels said apart in French, and only those', () => {
+    const cut = (text: string) => text.split(' ').map(w => syllables(w).join('-')).join(' ');
+    expect(cut('pays paysage crier prière prions client ruelle cruel tuer nuage')).toBe('pa-ys pa-y-sa-ge cri-er pri-è-re pri-ons cli-ent ru-el-le cru-el tu-er nu-a-ge');
+    // A silent end, and vowels said together.
+    expect(cut('crie prient rue tuent jouer lueur nuit pluie bière premier longue payer')).toBe('crie prient rue tuent jouer lu-eur nuit pluie biè-re pre-mier lon-gue pa-yer');
+    expect(cut('bueno fuego patria cuando')).toBe('bue-no fue-go pa-tria cuan-do');
+    expect(['pays', 'friend', 'fries', 'cruel'].map(w => syllables(w, 'en').join('-')).slice(0, 3)).toEqual(['pays', 'friend', 'fries']);
+  });
   it('cuts Cyrillic at its vowels, Japanese, Chinese and Korean at each sign', () => {
     expect(syllables('молоко')).toEqual(['мо', 'ло', 'ко']);
     expect(syllables('ありがとう')).toEqual(['あ', 'り', 'が', 'と', 'う']);

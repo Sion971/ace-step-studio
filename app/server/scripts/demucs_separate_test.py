@@ -219,8 +219,9 @@ def test_voice_and_instrumental_from_the_command_line(tmp_path):
         "        v = np.zeros((2, 6000), 'float32'); v[:, 1000:2000] = .5; v[:, 4000:5000] = .5\n"
         "        return T(v + .1), {'vocals': T(v), 'drums': T(v)}\n"
         "def save_audio(stem, path, samplerate): np.save(open(path, 'wb'), stem)\n")
+    (tmp_path / "words.json").write_text("[1.2]")
     proc = subprocess.run(
-        [sys.executable, str(SCRIPT), "in.wav", str(tmp_path / "out"), "2", "[1.2]"],
+        [sys.executable, str(SCRIPT), "in.wav", str(tmp_path / "out"), "2", str(tmp_path / "words.json")],
         capture_output=True, text=True, env={"PYTHONPATH": str(tmp_path), "PATH": ""},
     )
     result = json.loads(proc.stdout.strip().splitlines()[-1])
@@ -229,3 +230,11 @@ def test_voice_and_instrumental_from_the_command_line(tmp_path):
     assert [[round(a), round(b)] for a, b in result["wordless"]] == [[4, 5]]
     kept = np.load(result["stems"]["instrumental"])
     assert round(float(kept[0, 4500]), 2) == 0.6 and round(float(kept[0, 1500]), 2) == 0.1
+
+
+def test_the_moments_of_the_words_come_from_a_file(tmp_path):
+    # On the command line they were limited to 1500: the end of a long rap went to the instrumental.
+    file = tmp_path / "words.json"
+    file.write_text("[" + ",".join(str(n / 10) for n in range(5000)) + "]")
+    assert len(ds.read_words(["demucs_separate.py", "in", "out", "2", str(file)])) == 5000
+    assert ds.read_words(["demucs_separate.py", "in", "out", "2"]) == []

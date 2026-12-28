@@ -11,6 +11,10 @@
 - Whisper: when the card has not enough memory, it goes again on the processor instead of hearing nothing.
 - Cover, melody and song analysis on a 2 GB card: the source audio is encoded on the card, in chunks of 6 or 4 seconds. It went to the processor, 5 to 7 minutes for 108 s of music.
 - Song analysis: the lyrics Whisper hears no longer have a space before an apostrophe or a hyphen ("l 'aurai" is now "l'aurai"), nor between the signs of Chinese and Japanese.
+- Flux mode: a song stopped just between the diffusion and the decode left its blocks on the card, and the language model of the next song could run out of memory. The card is given back.
+- Voice + instrumental: the end of a song of more than 1,500 words (a long rap) went to the instrumental.
+- Lyrics under the notes: "pays", "crier" and "ruelle" are cut where they are sung, and the words like them.
+- Whisper installed with pipx or beside another Python: the Studio no longer picks a Python without Whisper.
 
 ## 3.4.0 (27 December 2026)
 

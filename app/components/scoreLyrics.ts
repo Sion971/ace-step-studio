@@ -19,8 +19,20 @@ const SMALL_KANA = /[ぁぃぅぇぉゃゅょっァィゥェォャュョッー]/
 /** Two consonants said together at the start of a syllable. */
 const PAIR = /^(ch|ph|th|sh|gn|[bcdfgptv][rl])$/i;
 
+/**
+ * Where two vowels are said apart in French, by the spelling: "pa·ys", "cri·er" (an "i" after a consonant and "l" or "r"), "ru·elle".
+ * Kept to French endings: "bueno", "patria" and the silent ends ("crie", "prient", "rue") are one sound.
+ */
+const APART = [
+  /(?<=(?<!\p{L})pa)(?=ys)/giu,
+  /(?<=[bcdfgptv][lr]i)(?=er|ez|é|è|eu|on|om|an)/giu,
+  /(?<=cli)(?=ents?(?!\p{L}))/giu,
+  /(?<=(?<![aeéogq])u)(?=(?:er|els?|elles?|ets?|ettes?|eurs?|euses?|ages?)(?!\p{L}))/giu,
+];
+
 /** A word as sounds: vowel groups and consonants ("qu" and "gu" are consonants, a sign goes with what is before it). */
-function sounds(word: string): { text: string; vowel: boolean }[] {
+function sounds(word: string, language?: 'en'): { text: string; vowel: boolean }[] {
+  const cuts = new Set(language === 'en' ? [] : APART.flatMap(rule => [...word.matchAll(rule)].map(m => m.index)));
   const out: { text: string; vowel: boolean }[] = [];
   for (let i = 0; i < word.length; i++) {
     const c = word[i]; const next = word[i + 1] ?? ''; const last = out[out.length - 1];
@@ -29,7 +41,7 @@ function sounds(word: string): { text: string; vowel: boolean }[] {
     // "y" between two vowels, or before one at the start of a word, is a consonant (voyage, yeux).
     const vowel = VOWEL.test(c) && !(/y/i.test(c) && VOWEL.test(next) && (!last || last.vowel));
     const before = last?.vowel ? last.text.slice(-1) : '';
-    const apart = CYRILLIC_VOWEL.test(c) || /[ëïü]/i.test(c) || (/[aoé]/i.test(before) && /[éèâ]/i.test(c))
+    const apart = cuts.has(i) || CYRILLIC_VOWEL.test(c) || /[ëïü]/i.test(c) || (/[aoé]/i.test(before) && /[éèâ]/i.test(c))
       || (/é/i.test(before) && (/[aou]/i.test(c) || (/e/i.test(c) && /\p{L}/u.test(next) && !/s/i.test(next))));
     if (vowel && last?.vowel && /\p{L}/u.test(before) && !apart) last.text += c;
     else out.push({ text: c, vowel });
@@ -51,7 +63,7 @@ export function syllables(word: string, language?: 'en'): string[] {
   const parts = word.split(/(?<=\p{L}-)(?=\p{L})/u);
   if (parts.length > 1) return parts.flatMap(p => syllables(p, language));
 
-  const all = sounds(word);
+  const all = sounds(word, language);
   const out: string[] = [];
   let text = ''; let sung = false;
   for (let i = 0; i < all.length;) {

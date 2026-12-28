@@ -57,11 +57,11 @@ setInterval(purgeExpiredStems, 10 * 60 * 1000);
 // marge pour un format deja compresse (mp3/flac) plus long encore.
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 250 * 1024 * 1024 } });
 
-/** A JSON list of seconds; anything else is none. At most 1500, for the length of a command line. */
+/** A JSON list of seconds; anything else is none. */
 function wordTimes(raw: unknown): number[] {
   try {
     const list: unknown = JSON.parse(String(raw ?? '[]'));
-    return Array.isArray(list) ? list.filter((x): x is number => Number.isFinite(x)).slice(0, 1500) : [];
+    return Array.isArray(list) ? list.filter((x): x is number => Number.isFinite(x)) : [];
   } catch {
     return [];
   }
@@ -91,13 +91,16 @@ router.post('/separate', upload.single('audio'), async (req: Request, res: Respo
   try {
     const fs = await import('fs/promises');
     await fs.writeFile(inputPath, req.file.buffer);
+    // By a file: a long rap has more words than a command line can hold.
+    const wordsPath = path.join(tmpDir, 'words.json');
+    if (words.length) await fs.writeFile(wordsPath, JSON.stringify(words));
 
     // Python du moteur d'abord (carte NVIDIA possible), puis celui des outils audio (processeur).
     // Carte prise (stemCard) seulement pour le Python du moteur hors processeur impose : la prochaine generation attend.
     const pythons = demucsPythons(config.pipeline.pythonPath, config.demucs.pythonPath, existsSync);
     const result = await separateWithFallback(pythons, (python, device) => runDemucsScript({
       python,
-      args: [config.demucs.scriptPath, inputPath, rawOutputDir, stemMode, ...(words.length ? [JSON.stringify(words)] : [])],
+      args: [config.demucs.scriptPath, inputPath, rawOutputDir, stemMode, ...(words.length ? [wordsPath] : [])],
       device,
       holdCard: device !== 'cpu' && python === config.pipeline.pythonPath,
       card: stemCard,

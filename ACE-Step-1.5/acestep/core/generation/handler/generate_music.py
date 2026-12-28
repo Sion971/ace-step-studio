@@ -14,6 +14,7 @@ from loguru import logger
 
 from acestep import cancel, gc_utils
 from acestep.constants import DEFAULT_DIT_INSTRUCTION
+from acestep.core.generation.handler import small_gpu_stream
 from acestep.core.generation.handler.repaint_waveform_splice import (
     apply_repaint_waveform_splice,
 )
@@ -513,6 +514,8 @@ class GenerateMusicMixin:
         except InterruptedError as exc:
             # The user cancelled: not a failure worth a traceback.
             logger.info("[generate_music] Generation cancelled by the user ({})", exc)
+            # Stopped after the diffusion, the song never reaches the decode, which gives the card back in flux mode.
+            small_gpu_stream.give_card_back_after_failure()
             gc.collect()
             self._empty_cache()
             return {
@@ -526,6 +529,7 @@ class GenerateMusicMixin:
             error_msg = f"Error: {exc!s}\n{traceback.format_exc()}"
             logger.exception("[generate_music] Generation failed")
             # Ensure GPU memory is released even on failure
+            small_gpu_stream.give_card_back_after_failure()
             gc.collect()
             self._empty_cache()
             return {

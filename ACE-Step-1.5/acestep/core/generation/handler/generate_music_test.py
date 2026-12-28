@@ -196,6 +196,20 @@ class GenerateMusicMixinTests(unittest.TestCase):
         self.assertEqual(out["error"], "Generation cancelled")
         self.assertNotIn("Traceback", out["status_message"])
 
+    def test_a_song_stopped_between_the_diffusion_and_the_decode_gives_the_card_back(self):
+        """The decode, which gives the card back in flux mode, is never reached: the blocks stayed on the card."""
+        for error in (InterruptedError("Generation cancelled"), RuntimeError("boom")):
+            host = _Host()
+
+            def _stop(_error=error, **_kwargs):
+                raise _error
+
+            host._prepare_generate_music_decode_state = _stop
+            with patch.object(GENERATE_MUSIC_MODULE.small_gpu_stream, "give_card_back_after_failure") as back:
+                out = host.generate_music(captions="cap", lyrics="lyr")
+            self.assertFalse(out["success"])
+            back.assert_called_once_with()
+
     def test_cancel_flag_left_armed_after_decode_is_cleared(self):
         """A cancel that arrives after the diffusion loop must not stop the next generation."""
         host = _Host()

@@ -3,7 +3,7 @@
 // Transcription of the lyrics with the `whisper` command (openai-whisper), when it is installed.
 import path from 'path';
 import os from 'os';
-import { existsSync, promises as fs } from 'fs';
+import { existsSync, realpathSync, promises as fs } from 'fs';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { structureLyrics, wordsToLines, type TimedLine, type TimedWord } from './lyrics-structure.js';
@@ -47,12 +47,18 @@ export const findWhisperExecutable = async (): Promise<string | null> => {
 
 /**
  * How to run it: through scripts/whisper_cli.py, which also reads the audio when Windows refuses ffmpeg, with the Python of the
- * environment Whisper is in. A `whisper` from elsewhere (WHISPER_CMD, a system command) runs as it is.
+ * environment Whisper is in (pipx puts only a link to it on the PATH). Outside an environment, the Python beside the command may
+ * be another one, without Whisper: the command runs as it is, as does WHISPER_CMD.
  */
-export function whisperCommand(whisper: string, platform: NodeJS.Platform = process.platform, exists: (file: string) => boolean = existsSync): { command: string; args: string[] } {
-  const python = path.join(path.dirname(whisper), platform === 'win32' ? 'python.exe' : 'python');
+export function whisperCommand(whisper: string, platform: NodeJS.Platform = process.platform): { command: string; args: string[] } {
+  if (process.env.WHISPER_CMD) return { command: whisper, args: [] };
+  let real = whisper;
+  try { real = realpathSync(whisper); } catch { /* the path as given */ }
+  const dir = path.dirname(real);
+  const python = path.join(dir, platform === 'win32' ? 'python.exe' : 'python');
   const script = path.join(REPO_ROOT, 'app', 'server', 'scripts', 'whisper_cli.py');
-  return !process.env.WHISPER_CMD && exists(python) ? { command: python, args: [script] } : { command: whisper, args: [] };
+  const isEnvironment = existsSync(path.join(dir, '..', 'pyvenv.cfg')) && existsSync(python);
+  return isEnvironment ? { command: python, args: [script] } : { command: whisper, args: [] };
 }
 
 /** `base` is quick but mishears sung words ("l'agneau" → "l'anio"); `small` is the default. WHISPER_MODEL can name another (tiny, base, small, medium, large). */
