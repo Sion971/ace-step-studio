@@ -22,27 +22,37 @@ export interface TimedWord { start: number; end: number; word: string }
 export const PHRASE_GAP_S = 0.6;
 export const MAX_PHRASE_WORDS = 12;
 
+/** Written without spaces between the words. */
+const UNSPACED = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Myanmar}ー]/u;
+
 /**
  * Whisper's own segments follow each other without a gap (one starts where the previous ends), so the pauses of the song are
  * lost. The times of the WORDS keep them: the phrases are rebuilt from the words, cut at a pause or at the punctuation.
  */
 export function wordsToLines(words: TimedWord[]): TimedLine[] {
   const lines: TimedLine[] = [];
-  let cur: { start: number; end: number; words: string[] } | null = null;
+  let cur: { start: number; end: number; text: string; count: number } | null = null;
   for (const w of words) {
     const text = w.word.trim();
     if (!text) continue;
-    const prev: string | undefined = cur?.words[cur.words.length - 1];
-    const breaks = !cur || !(w.start - cur.end < PHRASE_GAP_S) || /[,.;:!?…]$/.test(prev || '') || cur.words.length >= MAX_PHRASE_WORDS;
-    if (breaks) {
-      if (cur) lines.push({ start: cur.start, end: cur.end, text: cur.words.join(' ') });
-      cur = { start: w.start, end: w.end, words: [text] };
-    } else if (cur) {
-      cur.words.push(text);
+    // Whisper gives a word its own space: "'aurai" or "-tu" without one is the end of the word before, never cut from it.
+    const isEnding = !/^\s/.test(w.word) && !/^[\p{L}\p{N}]/u.test(text);
+    if (cur && isEnding) {
+      cur.text += text;
       cur.end = Math.max(cur.end, w.end);
+      continue;
+    }
+    const breaks = !cur || !(w.start - cur.end < PHRASE_GAP_S) || /[,.;:!?…]$/.test(cur.text) || cur.count >= MAX_PHRASE_WORDS;
+    if (breaks) {
+      if (cur) lines.push({ start: cur.start, end: cur.end, text: cur.text });
+      cur = { start: w.start, end: w.end, text, count: 1 };
+    } else if (cur) {
+      cur.text += (!/^\s/.test(w.word) && UNSPACED.test(text) ? '' : ' ') + text;
+      cur.end = Math.max(cur.end, w.end);
+      cur.count++;
     }
   }
-  if (cur) lines.push({ start: cur.start, end: cur.end, text: cur.words.join(' ') });
+  if (cur) lines.push({ start: cur.start, end: cur.end, text: cur.text });
   return lines;
 }
 

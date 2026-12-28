@@ -96,6 +96,20 @@ describe('wordsToLines', () => {
   it('cuts after a comma or a full stop even without a pause', () => {
     expect(wordsToLines([w('Dieu', 0, 0.4), w('esprit,', 0.45, 0.9), w('il', 0.95, 1.1), w('faut', 1.15, 1.4)]).map((l) => l.text)).toEqual(['Dieu esprit,', 'il faut']);
   });
+  // Whisper gives a word its own space (" l", "'aurai", "-tu"): what comes without one belongs to the word before.
+  const raw = (...words: string[]) => words.map((word, i) => ({ word, start: i * 0.3, end: i * 0.3 + 0.25 }));
+  it('keeps an apostrophe or a hyphen against its word', () => {
+    expect(wordsToLines(raw(' oui', ' je', ' l', "'aurai", ' chantes', '-tu', ' qu', '’on')).map((l) => l.text)).toEqual(["oui je l'aurai chantes-tu qu’on"]);
+  });
+  it('never cuts a phrase inside such a word', () => {
+    const twelve = Array.from({ length: 11 }, (_, i) => ` m${i}`);
+    expect(wordsToLines(raw(...twelve, ' l', "'amour", ' vient')).map((l) => l.text)).toEqual([`${twelve.join('').trim()} l'amour`, 'vient']);
+    expect(wordsToLines([{ word: ' l', start: 0, end: 0.2 }, { word: "'amour", start: 1.5, end: 2 }]).map((l) => l.text)).toEqual(["l'amour"]);
+  });
+  it('puts no space between the signs of Chinese and Japanese', () => {
+    expect(wordsToLines(raw('今天', '就', '要', '出发')).map((l) => l.text)).toEqual(['今天就要出发']);
+    expect(wordsToLines(raw('あな', 'た', 'の')).map((l) => l.text)).toEqual(['あなたの']);
+  });
   it('does not let a very long run of words become one phrase', () => {
     const many = Array.from({ length: 30 }, (_, i) => w(`m${i}`, i * 0.3, i * 0.3 + 0.25));
     expect(wordsToLines(many).length).toBeGreaterThanOrEqual(3);

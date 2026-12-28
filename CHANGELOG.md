@@ -10,6 +10,7 @@
 - Small cards: after the analysis of a song, the engine kept up to 0.9 GB of the card. On 2 GB, Whisper ran out of memory and the stem separation went to the processor. The card is now given back.
 - Whisper: when the card has not enough memory, it goes again on the processor instead of hearing nothing.
 - Cover, melody and song analysis on a 2 GB card: the source audio is encoded on the card, in chunks of 6 or 4 seconds. It went to the processor, 5 to 7 minutes for 108 s of music.
+- Song analysis: the lyrics Whisper hears no longer have a space before an apostrophe or a hyphen ("l 'aurai" is now "l'aurai"), nor between the signs of Chinese and Japanese.
 
 ## 3.4.0 (27 December 2026)
 
