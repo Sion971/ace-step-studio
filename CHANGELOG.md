@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Linux installer: PyTorch 2.16.0 with CUDA 13.2, an experimental choice in the CUDA stack menu, for RTX 20-series cards and newer. The CUDA 13.0 stack (PyTorch 2.14.1) stays the one suggested.
+
 ## 3.4.1 (28 December 2026)
 
 ### Changed

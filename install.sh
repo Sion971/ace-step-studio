@@ -261,8 +261,8 @@ case "$GPU_CHOICE" in
     # Pile CUDA : la plus recente que le pilote permet. La detection ne fait que PRESELECTIONNER.
     #   CUDA 13.0 + PyTorch 2.14.1 : defaut de PyTorch ; exige un pilote NVIDIA 580 ou plus.
     #   CUDA 12.8 + PyTorch 2.11.0 : pour les pilotes plus anciens (derniere pile cu128).
-    # CUDA 13.2 n'est pas propose : classe experimental par PyTorch, et torchaudio (derniere
-    # version 2.11.0) / torchcodec en cu132 ne sont pas verifies.
+    #   CUDA 13.2 + PyTorch 2.16.0 : experimental, jamais suggere. Les tests du moteur passent (sur processeur) ;
+    #   generation, vitesse et entrainement restent a mesurer sur carte.
     if [ -n "$DRIVER_CUDA" ] && awk "BEGIN {exit !($DRIVER_CUDA >= 13.0)}" 2>/dev/null; then
         ST_DEFAULT=1
     else
@@ -272,6 +272,7 @@ case "$GPU_CHOICE" in
     echo "Pile CUDA :"
     echo "  1. CUDA 13.0 — PyTorch 2.14.1  (la plus récente et stable ; exige un pilote NVIDIA 580 ou plus)"
     echo "  2. CUDA 12.8 — PyTorch 2.11.0  (pour les pilotes plus anciens)"
+    echo "  3. CUDA 13.2 — PyTorch 2.16.0  (expérimental, pour essayer ; exige un pilote NVIDIA 580 ou plus)"
     if [ -n "$DRIVER_CUDA" ]; then
         echo "  Pilote détecté : CUDA $DRIVER_CUDA — suggestion : option $ST_DEFAULT."
         if [ "$ST_DEFAULT" = 2 ]; then
@@ -284,6 +285,7 @@ case "$GPU_CHOICE" in
     case "${ST_CHOICE:-$ST_DEFAULT}" in
       1) CUDA_VERSION="cu130"; CUDA_NAME="CUDA 13.0" ;;
       2) CUDA_VERSION="cu128"; CUDA_NAME="CUDA 12.8" ;;
+      3) CUDA_VERSION="cu132"; CUDA_NAME="CUDA 13.2 (expérimental)" ;;
       *) echo "Choix invalide !"; exit 1 ;;
     esac
     ;;
@@ -333,7 +335,7 @@ echo ""
 # compatibility ») : CUDA 13.x -> pilote >= 580 ; CUDA 12.x -> pilote >= 525.
 HW_DRIVER_NEEDED=""
 case "$CUDA_VERSION" in
-    cu130)       HW_DRIVER_NEEDED="13.0"; HW_DRIVER_SERIES="580" ;;
+    cu130|cu132) HW_DRIVER_NEEDED="13.0"; HW_DRIVER_SERIES="580" ;;
     cu126|cu128) HW_DRIVER_NEEDED="12.0"; HW_DRIVER_SERIES="525" ;;
 esac
 if [ -n "$HW_DRIVER_NEEDED" ]; then
@@ -404,13 +406,17 @@ echo "[4/12] Outils de build (hatchling, cmake, ninja)..."
 uv pip install hatchling editables cmake "ninja>=1.13.0" setuptools wheel
 
 # === 5. PyTorch ==============================================================
-# Deux piles selon le choix de GPU : cu130 -> torch 2.14.1 ; les autres -> torch 2.11.0.
+# Selon le choix de GPU : cu130 -> torch 2.14.1 ; cu132 (experimental) -> torch 2.16.0 ; les autres -> torch 2.11.0.
 # PyTorch ne publie plus de roues CUDA 12.8 a partir de la 2.12, et la 2.14 est la derniere
 # serie a publier des roues CUDA 12.x : la 2.11 est donc la derniere pile cu128. La pile
 # cu130 est le defaut de PyTorch (valide sur RTX 5060 8 Go : generation, chargement de LoRA,
 # Cover, DCW ; entrainement complet non valide). Sur cu130, torchaudio reste epingle a
 # 2.11.0 (sa derniere version ; la roue +cu130 existe), comme sur les autres piles.
-if [ "$CUDA_VERSION" = "cu130" ]; then PYTORCH_VERSION="2.14.1"; else PYTORCH_VERSION="2.11.0"; fi
+case "$CUDA_VERSION" in
+    cu130) PYTORCH_VERSION="2.14.1" ;;
+    cu132) PYTORCH_VERSION="2.16.0" ;;
+    *)     PYTORCH_VERSION="2.11.0" ;;
+esac
 # Sous-dossier de l'index PyTorch : la pile CUDA, ou rocm7.2 pour AMD (torch 2.11.0 y est publie pour Python 3.12).
 PT_STACK="$CUDA_VERSION"
 [ "$CUDA_VERSION" = "rocm" ] && PT_STACK="rocm7.2"
@@ -442,7 +448,8 @@ echo "[5/12] PyTorch $PYTORCH_VERSION ($CUDA_NAME)..."
 # pile ? Sans elle, une pile dont les roues ont disparu de l'index (cu118 s'arrete a torch
 # 2.7.1) echoue au milieu d'un resolveur pip cryptique. Silencieuse si curl est absent ou
 # si l'index est injoignable : pip dira alors lui-meme ce qui ne va pas.
-if [ "$CUDA_VERSION" != "cpu" ] && command -v curl &> /dev/null; then
+# (La pile cu132 s'installe depuis PyPI, en versions exactes : rien a verifier.)
+if [ "$CUDA_VERSION" != "cpu" ] && [ "$CUDA_VERSION" != "cu132" ] && command -v curl &> /dev/null; then
     PT_INDEX_HTML=$(curl -s --max-time 25 "https://download.pytorch.org/whl/$PT_STACK/torch/" 2>/dev/null || true)
     if [ -n "$PT_INDEX_HTML" ] && ! echo "$PT_INDEX_HTML" | grep -Eq "torch-${PYTORCH_VERSION}(\+|%2[Bb])${PT_STACK}-cp312-cp312-manylinux[^\"< ]*x86_64\.whl"; then
         PT_LATEST=$(echo "$PT_INDEX_HTML" | grep -Eo "torch-[0-9.]+(\+|%2[Bb])${PT_STACK}-cp312-cp312-manylinux[^\"< ]*x86_64\.whl" | sed -E 's/^torch-([0-9.]+)(\+|%2[Bb]).*/\1/' | sort -uV | tail -1)
@@ -475,6 +482,14 @@ elif [ "$CUDA_VERSION" = "cu130" ]; then
         torchaudio==2.11.0 \
         torchcodec \
         --index-url https://download.pytorch.org/whl/cu130
+elif [ "$CUDA_VERSION" = "cu132" ]; then
+    # Depuis PyPI : sous Linux, ses roues de ces quatre versions SONT celles de CUDA 13.2 (torch 2.16.0+cu132,
+    # torchaudio 2.11.1+cu132, torchcodec 1.0.0+cu132). Versions exactes : la prochaine changera de pile CUDA.
+    .venv/bin/python -m pip install \
+        torch==2.16.0 \
+        torchvision==0.29.2 \
+        torchaudio==2.11.1 \
+        torchcodec==1.0.0
 else
     .venv/bin/python -m pip install \
         torch==2.11.0 \
@@ -496,8 +511,8 @@ fi
 # Pile cu130 : torchcodec 0.17.0+cu130 charge sa bibliotheque, lit ET ecrit l'audio SANS ce
 # paquet (verifie sur RTX 5060, nvidia-npp-cu12 desinstalle : torchaudio.load d'un MP3 stereo
 # 48 kHz, puis torchaudio.save en wav, flac et mp3). C'est de plus un paquet CUDA 12,
-# depareille avec la pile 13.0. Les autres piles le gardent : voir TROUBLESHOOTING.md §1.
-if [ "$CUDA_VERSION" != "cpu" ] && [ "$CUDA_VERSION" != "cu130" ] && [ "$CUDA_VERSION" != "rocm" ]; then
+# depareille avec la pile 13.0. Pile cu132 : torchcodec 1.0.0 ne demande plus libnppicc. Les autres piles le gardent : voir TROUBLESHOOTING.md §1.
+if [ "$CUDA_VERSION" != "cpu" ] && [ "$CUDA_VERSION" != "cu130" ] && [ "$CUDA_VERSION" != "cu132" ] && [ "$CUDA_VERSION" != "rocm" ]; then
     echo "[5b/12] NVIDIA NPP (requis par torchcodec)..."
     uv pip install nvidia-npp-cu12
 fi
@@ -539,12 +554,13 @@ if [ "$FLASH_ATTN_OK" = true ] && [ "$CUDA_VERSION" = "cu128" ] && [ "$FLASH_ATT
     fi
 fi
 
-if [ "$FLASH_ATTN_OK" = true ] && [ "$CUDA_VERSION" = "cu130" ]; then
-    # Pile CUDA 13.0 : roue precompilee torch 2.14 / cu130 / cp312 (release v0.10.0 du meme
-    # projet que la roue cu128 ci-dessus). Meme repli : si elle est indisponible ou echoue,
+if [ "$FLASH_ATTN_OK" = true ] && { [ "$CUDA_VERSION" = "cu130" ] || [ "$CUDA_VERSION" = "cu132" ]; }; then
+    # Piles CUDA 13.x : roue precompilee cp312 du meme projet que la roue cu128 ci-dessus
+    # (torch 2.14 / cu130 : release v0.10.0 ; torch 2.16 / cu132 : release v1.8.0). Meme repli : si elle est indisponible ou echoue,
     # compilation depuis les sources ci-dessous.
-    echo "  Pile CUDA 13.0 — tentative de roue flash-attn precompilee (torch 2.14)..."
+    echo "  Pile $CUDA_NAME — tentative de roue flash-attn precompilee (torch $PYTORCH_VERSION)..."
     FLASH_WHEEL_URL="https://github.com/mjun0812/flash-attention-prebuild-wheels/releases/download/v0.10.0/flash_attn-2.8.3+cu130torch2.14-cp312-cp312-linux_x86_64.whl"
+    [ "$CUDA_VERSION" = "cu132" ] && FLASH_WHEEL_URL="https://github.com/mjun0812/flash-attention-prebuild-wheels/releases/download/v1.8.0/flash_attn-2.8.3+cu132torch2.16-cp312-cp312-linux_x86_64.whl"
     if uv pip install "$FLASH_WHEEL_URL"; then
         echo "  OK — flash-attn installe via roue precompilee (pas de compilation)."
         FLASH_ATTN_PREBUILT_DONE=true

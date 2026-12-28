@@ -107,6 +107,41 @@ def test_amd_engine_settings_from_its_own_launcher():
     assert bash('unset MIOPEN_FIND_MODE; hw_backend_env cuda; echo "[${MIOPEN_FIND_MODE:-}]"') == "[]\n"
 
 
+def cuda_menu(answer, driver):
+    """The CUDA stack menu of install.sh, run on its own: (what it shows, the stack chosen)."""
+    install = (HERE / "install.sh").read_text()
+    start = install.index('    if [ -n "$DRIVER_CUDA" ] && awk "BEGIN {exit !($DRIVER_CUDA >= 13.0)}"')
+    menu = install[start:install.index("    esac\n", start) + len("    esac\n")]
+    out = subprocess.run(["bash", "-c", f'DRIVER_CUDA="{driver}"\n{menu}\necho "stack=$CUDA_VERSION"'], input=answer + "\n",
+                         capture_output=True, text=True, check=True).stdout
+    return out, out.rsplit("stack=", 1)[1].strip()
+
+
+def test_pytorch_216_is_an_experimental_choice_never_suggested():
+    shown, stack = cuda_menu("3", "13.2")
+    assert stack == "cu132"
+    assert [line for line in shown.splitlines() if "2.16.0" in line and "expérimental" in line and "13.2" in line]
+    # Enter keeps the usual stacks.
+    assert cuda_menu("", "13.2")[1] == "cu130"
+    assert cuda_menu("", "12.8")[1] == "cu128"
+    assert cuda_menu("2", "13.2")[1] == "cu128"
+
+
+def test_pytorch_216_stack():
+    install = (HERE / "install.sh").read_text()
+    assert 'cu130|cu132) HW_DRIVER_NEEDED="13.0"; HW_DRIVER_SERIES="580"' in install
+    command = install[install.index('elif [ "$CUDA_VERSION" = "cu132" ]; then'):]
+    command = command[command.index("-m pip install"):command.index("\nelse")]
+    # Exact versions, from PyPI: there, the Linux wheels of these four are the CUDA 13.2 ones.
+    for pin in ("torch==2.16.0", "torchvision==0.29.2", "torchaudio==2.11.1", "torchcodec==1.0.0"):
+        assert pin in command
+    assert "index-url" not in command
+    assert "v1.8.0/flash_attn-2.8.3+cu132torch2.16-cp312-cp312-linux_x86_64.whl" in install
+    # NPP: a CUDA 12 package that torchcodec no longer needs.
+    npp = install[:install.index('echo "[5b/12] NVIDIA NPP')].rstrip().splitlines()[-1]
+    assert "cu132" in npp
+
+
 def test_install_sh_amd_option():
     install = (HERE / "install.sh").read_text()
     start = install.index("  4)\n    # AMD (ROCm)")

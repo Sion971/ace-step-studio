@@ -154,10 +154,13 @@ Plus généralement, l'installateur vérifie **avant de télécharger** que l'in
 `torch <version>` pour la pile choisie, et s'arrête avec la dernière version disponible plutôt
 que par un échec cryptique du résolveur pip.
 
-**Pourquoi pas CUDA 13.2.** PyTorch l'a introduit comme build *expérimental* (2.12) et garde
-13.0 comme défaut en 2.14 (les nightlies de la 2.15 passent 13.2 en stable). La roue
-`flash-attn` `cu132torch2.14` existe, mais `torchaudio` (dernière version : 2.11.0) et
-`torchcodec` en cu132 n'ont pas été vérifiés. À reconsidérer avec la 2.15.
+**CUDA 13.2 : au choix, à titre expérimental (Linux).** Option 3 du menu « Pile CUDA », jamais
+suggérée : PyTorch 2.16.0, torchvision 0.29.2, torchaudio 2.11.1 et torchcodec 1.0.0, pris sur
+PyPI (leurs roues Linux y sont celles de CUDA 13.2), et la roue `flash-attn` `cu132torch2.16`.
+Vérifié le 28 décembre 2026 sans carte : l'installation se résout, les 1812 tests du moteur
+passent, l'audio s'écrit et se relit en wav, flac et mp3. À mesurer sur carte : la génération, la
+vitesse, l'entraînement. Pour revenir en arrière : relancer `install.sh` et choisir l'option 1
+(le venv est refait, les chansons et les modèles restent).
 
 **flash-attn : test fonctionnel.** Une roue précompilée qui ne contient pas l'architecture de la
 carte s'importe sans erreur, puis échoue au premier vrai appel (`no kernel image is available`).
