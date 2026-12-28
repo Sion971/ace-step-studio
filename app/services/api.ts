@@ -1,6 +1,7 @@
 // Use relative URLs so Vite proxy handles them (enables LAN access)
 import type { Song as AppSong } from '../types';
 import { toSong } from './songMapper';
+import type { GenerationParams } from '../shared/generation-params';
 
 const API_BASE = '';
 
@@ -384,140 +385,6 @@ export const songsApi = {
 
 
 // Generation API
-export interface GenerationParams {
-  /** The workspace open when the song was asked for: the server files the finished songs in it. */
-  workspaceId?: string;
-  // Mode
-  customMode: boolean;
-  songDescription?: string;
-
-  // Custom Mode
-  prompt?: string;
-  lyrics: string;
-  style: string;
-  title: string;
-
-  // Model Selection
-  ditModel?: string;
-
-  // Common
-  instrumental: boolean;
-  vocalLanguage?: string;
-  /** Not for the engine (the gender is in the style): kept with the song so Reuse sets the selector back. */
-  vocalGender?: 'male' | 'female';
-
-  // Music Parameters
-  duration?: number;
-  bpm?: number;
-  keyScale?: string;
-  timeSignature?: string;
-
-  // Generation Settings
-  inferenceSteps?: number;
-  guidanceScale?: number;
-  batchSize?: number;
-  randomSeed?: boolean;
-  seed?: number;
-  thinking?: boolean;
-  enhance?: boolean;
-  audioFormat?: 'mp3' | 'flac';
-  inferMethod?: 'ode' | 'sde';
-  shift?: number;
-
-  // LM Parameters
-  lmTemperature?: number;
-  lmCfgScale?: number;
-  lmTopK?: number;
-  lmTopP?: number;
-  lmNegativePrompt?: string;
-  lmBackend?: 'pt' | 'vllm';
-  lmModel?: string;
-
-  // Expert Parameters
-  referenceAudioUrl?: string;
-  sourceAudioUrl?: string;
-  referenceAudioTitle?: string;
-  sourceAudioTitle?: string;
-  audioCodes?: string;
-  repaintingStart?: number;
-  repaintingEnd?: number;
-  instruction?: string;
-  audioCoverStrength?: number;
-  taskType?: string;
-  useAdg?: boolean;
-  cfgIntervalStart?: number;
-  cfgIntervalEnd?: number;
-  customTimesteps?: string;
-  useCotMetas?: boolean;
-  useCotCaption?: boolean;
-  useCotLanguage?: boolean;
-  autogen?: boolean;
-  constrainedDecodingDebug?: boolean;
-  allowLmBatch?: boolean;
-  getScores?: boolean;
-  getLrc?: boolean;
-  scoreScale?: number;
-  lmBatchChunkSize?: number;
-  trackName?: string;
-  completeTrackClasses?: string[];
-  mixWithSource?: boolean;
-  mixStemLevel?: number;
-  isFormatCaption?: boolean;
-
-  // v1.5 XL parameters
-  coverNoiseStrength?: number;
-  samplerMode?: 'euler' | 'heun';
-  schedulerType?: string;
-  velocityNormThreshold?: number;
-  velocityEmaFactor?: number;
-  mp3Bitrate?: string;
-  mp3SampleRate?: number;
-  enableNormalization?: boolean;
-  normalizationDb?: number;
-  fadeInDuration?: number;
-  fadeOutDuration?: number;
-  latentShift?: number;
-  latentRescale?: number;
-  repaintMode?: 'conservative' | 'balanced' | 'aggressive' | 'most_natural';
-  repaintStrength?: number;
-
-  loraLoaded?: boolean;
-
-  // DCW (Differential Correction in Wavelet domain) cluster — already on the
-  // wire today (frontend builds them, App.tsx whitelist forwards them); add
-  // them here so the casts in App.tsx can drop the `as any`.
-  dcwEnabled?: boolean;
-  dcwMode?: 'low' | 'high' | 'double' | 'pix';
-  dcwScaler?: number;
-  dcwHighScaler?: number;
-  dcwWavelet?: string;
-
-  // Retake / Flow-edit — same story.
-  retakeSeed?: number;
-  retakeVariance?: number;
-  flowEditMorph?: boolean;
-  flowEditSourceCaption?: string;
-  flowEditSourceLyrics?: string;
-  flowEditNMin?: number;
-  flowEditNMax?: number;
-  flowEditNAvg?: number;
-
-  // Pre-created placeholder card id from CreatePanel — App.tsx promotes the
-  // existing card instead of creating a duplicate. Underscore-prefixed since
-  // it's a UI tunnel, not an audio-gen knob.
-  _tempId?: string;
-
-  // OpenRouter — model id used for the lyric/caption AI run (persisted on song row)
-  openrouterModel?: string | null;
-
-  // Local AI cover: when `ai` is true the server makes a cover from `prompt` once the audio is done (SDXL Turbo, GPU only).
-  cover?: {
-    ai: boolean;
-    seedMode?: 'song' | 'random';
-    prompt?: string;
-  };
-}
-
 export interface GenerationJob {
   jobId: string;
   id?: string;

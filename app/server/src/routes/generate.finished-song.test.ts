@@ -107,6 +107,19 @@ describe('a finished song', () => {
     expect((await status(id)).result.audioUrls).toEqual([stored[0].audio_url]);
   }, 20000);
 
+  it('keeps every setting it was made with, and nothing the page should not send', async () => {
+    const { GENERATION_FIELDS } = await import('../../../shared/generation-params.js');
+    const all = Object.fromEntries(Object.keys(GENERATION_FIELDS).map((k) => [k, 1]));
+    answers[0] = made('all.mp3');
+    const id = await create('every setting', { ...all, title: 'every setting', style: 's', lyrics: 'l', taskType: 'text2music', cover: undefined, workspaceId: undefined,
+      ditModel: 'acestep-v15-turbo', prompt: 'p', audioFormat: 'mp3', sourceAudioUrl: '', referenceAudioUrl: '', instrumental: false, completeTrackClasses: [], trackName: '', customMode: true, acestep_task_id: 'x' });
+    await until(() => row(id).status === 'succeeded');
+    const kept = JSON.parse(songsNamed('every setting')[0].generation_params);
+    const missing = Object.keys(GENERATION_FIELDS).filter((k) => !(k in kept) && !['cover', 'workspaceId'].includes(k));
+    expect(missing).toEqual([]);
+    expect(kept.acestep_task_id).toBeUndefined();
+  }, 20000);
+
   it('goes into the workspace it was asked from', async () => {
     db.prepare("INSERT INTO playlists (id, user_id, name, kind) VALUES ('w1', 'u1', 'My album', 'workspace')").run();
     answers[0] = made('w.mp3');

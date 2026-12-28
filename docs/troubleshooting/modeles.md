@@ -67,8 +67,8 @@ que si la taille ET la famille sont connues des deux côtés et égales ; sinon 
 a répondu) et la VRAM dans `/system-info` (`vram_total`, en Go), et les passe en `activeModel` et `vramGb`. Le serveur ne s'en sert pas comme repli : dans
 `generate.ts`, `getActiveLoadedModel()` vaut `DEFAULT_MODEL` (`acestep-v15-xl-turbo-bf16`) dès le démarrage, et ne devient le vrai modèle qu'après un sondage
 réussi ; avant cela c'est une valeur par défaut, pas un modèle chargé, et un verdict construit dessus serait assuré et faux. Sans `activeModel`, le verdict est
-`unknown` (raison `active_model_unknown`), et ce dont le LoRA a besoin est dit quand même. La table des modèles du serveur copie celle du client
-(`MODEL_INFO.vramMin`) : un test échoue si elles divergent. Raisons : `size_mismatch`, `family_mismatch`, `comparison_incomplete`, `conflicting_info`,
+`unknown` (raison `active_model_unknown`), et ce dont le LoRA a besoin est dit quand même. La mémoire annoncée vient de la table
+commune (`app/shared/models.ts`). Raisons : `size_mismatch`, `family_mismatch`, `comparison_incomplete`, `conflicting_info`,
 `vram_low`, `requirement_unknown`, `active_model_unknown`.
 
 **Ajouter une entrée au catalogue** : inspecter un dépôt (`try-lora-hub.mts`, ou `POST /inspect`), copier `catalogEntry`, la coller dans `lora-catalog.json`,
@@ -159,9 +159,8 @@ un texte d'état et ne le contrôlent pas. Le renommage corrigé n'a pas été e
 
 ## 42. Modèles : la liste, la VRAM et le téléchargement
 
-**Une seule table.** `services/model-downloads.ts` dit quels modèles DiT le Studio propose ET d'où chacun se télécharge (`MODEL_DOWNLOADS`, `LISTED_DIT_MODELS`). Avant, la liste
-(`GET /api/generate/models`) était écrite en dur dans `routes/generate.ts` avec les seuls XL, et une seconde copie servait au téléchargement : les 2B (Turbo, SFT, Base) n'apparaissaient
-dans aucun menu, et on ne pouvait pas les choisir depuis le Studio. Un test lit les deux côtés et échoue si la liste, la table de téléchargement, `MODEL_INFO` (client) ou l'ordre du menu divergent.
+**Une seule table.** `app/shared/models.ts` décrit chaque modèle une fois : nom, taille, VRAM, steps, dépôt. La page et le serveur la lisent tous les deux : le menu, le téléchargement,
+la fenêtre du premier lancement, les vérifications des LoRA et l'entraînement en découlent. Avant, sept fichiers tenaient chacun leur liste, et les modèles 2B avaient d'abord manqué dans l'une d'elles.
 
 **Le Turbo 2B n'a pas de dépôt à lui** : c'est le dossier `acestep-v15-turbo/` du dépôt `ACE-Step/Ace-Step1.5`. Il est donc téléchargé avec `--include 'acestep-v15-turbo/*'` dans
 `checkpoints/` (et non `--local-dir checkpoints/acestep-v15-turbo`, qui créerait un dossier de plus). Base et SFT ont chacun leur dépôt, dont les fichiers sont à la racine.
@@ -175,7 +174,7 @@ estimation (le déchargement CPU fait tourner des modèles plus gros, lentement)
 **Ce qui n'est jamais masqué** : tout si la mémoire est inconnue (pas de carte NVIDIA, serveur pas encore démarré, requête en échec) ; un modèle absent de `MODEL_INFO` (personnalisé,
 fusionné) ; le modèle sélectionné, le modèle chargé, et ceux déjà présents sur le disque.
 
-**Ajouter un modèle** : une entrée dans `MODEL_DOWNLOADS` et `LISTED_DIT_MODELS`, une dans `MODEL_INFO`, une dans `FIXED_ORDER` de `ModelMenu.tsx`. Le test échoue tant qu'il en manque une.
+**Ajouter un modèle** : une entrée dans `app/shared/models.ts`, sa description dans `app/i18n`, et sa famille de code dans `ACE-Step-1.5/acestep/model_downloader.py`.
 
 **Limites.** Vérifié dans un vrai navigateur (Chromium) avec le vrai serveur et un faux `nvidia-smi` à 8 Go : liste, lien, notes, anglais et français, six langues sans débordement.
 **Vérifié sur une vraie machine** (2026-10-08) : le téléchargement et la mise en mémoire de Turbo, Base et SFT depuis le menu, et le chargement d'un LoRA avec Base. **Pas examiné** : le réglage du moteur de langage propre à un 2B.
@@ -212,7 +211,7 @@ chinois ne sont pas relus par un locuteur natif.
 (`ensure_lm_model`, dans `acestep_v15_pipeline.py`), jamais par le chemin d'« Appliquer » (`init_service_wrapper`). Un LM absent du disque ne pouvait donc pas être choisi. Le menu du moteur pour
 le LM (`lm_model_path`) a en plus les choix fixés au démarrage, comme celui du DiT (voir la section précédente) : Gradio refuse « … is not in the list of choices ».
 
-**Ce qui est fait.** (1) `services/model-downloads.ts` a une seconde table, `LM_DOWNLOADS` : 0.6B et 4B ont leur dépôt ; le 1.7B est un dossier du dépôt principal `ACE-Step/Ace-Step1.5`
+**Ce qui est fait.** (1) `app/shared/models.ts` a une seconde table, `LM_MODELS` : 0.6B et 4B ont leur dépôt ; le 1.7B est un dossier du dépôt principal `ACE-Step/Ace-Step1.5`
 (`--include 'acestep-5Hz-lm-1.7B/*'`, environ 3,5 Go), comme le Turbo 2B. (2) La route de téléchargement n'applique PAS à un LM le post-traitement des DiT (renommage des poids, config empruntée au XL SFT). (3) `GET /api/generate/models`
 renvoie aussi `lm_models` : un LM est « sur le disque » quand son dossier a un `config.json` ET des poids (un fichier ou plusieurs) ; un dossier à moitié téléchargé n'y est pas. (4) « Appliquer les
 réglages du LM » télécharge d'abord un LM absent (avec progression), puis le charge (`services/lmSwitch.ts`, testé sans React) ; un échec s'affiche sous le bouton, quinze secondes. (5) Le sélecteur

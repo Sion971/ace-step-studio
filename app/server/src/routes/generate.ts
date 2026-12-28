@@ -22,6 +22,8 @@ import {
   hasUnfinishedGeneration,
   resolvePythonPath,
 } from '../services/acestep.js';
+import { generationFields, type GenerationParams } from '../../../shared/generation-params.js';
+import { DEFAULT_DIT_MODEL, isKnownDitModel } from '../../../shared/models.js';
 import { engineFetch } from '../services/engine-door.js';
 import { noteQuantizationSwitch, quantizationForModel } from '../services/quantization-switch.js';
 import { isVaeVariant, readVaeChoice, saveVaeChoice } from '../services/vae-choice.js';
@@ -81,135 +83,6 @@ const audioUpload = multer({
   }
 });
 
-interface GenerateBody {
-  // Mode
-  customMode: boolean;
-
-  // Simple Mode
-  songDescription?: string;
-  /** ACE-Step text prompt — alias of lyrics for custom mode. */
-  prompt?: string;
-
-  // Custom Mode
-  lyrics: string;
-  style: string;
-  title: string;
-
-  // Common
-  instrumental: boolean;
-  vocalLanguage?: string;
-  /** Not sent to the engine (it is in the style): kept with the song so Reuse sets the selector back. */
-  vocalGender?: 'male' | 'female';
-
-  // Music Parameters
-  duration?: number;
-  bpm?: number;
-  keyScale?: string;
-  timeSignature?: string;
-
-  // Generation Settings
-  inferenceSteps?: number;
-  guidanceScale?: number;
-  batchSize?: number;
-  randomSeed?: boolean;
-  seed?: number;
-  thinking?: boolean;
-  enhance?: boolean;
-  audioFormat?: 'mp3' | 'flac';
-  inferMethod?: 'ode' | 'sde';
-  shift?: number;
-
-  // LM Parameters
-  lmTemperature?: number;
-  lmCfgScale?: number;
-  lmTopK?: number;
-  lmTopP?: number;
-  lmNegativePrompt?: string;
-  lmBackend?: 'pt' | 'vllm';
-  lmModel?: string;
-
-  // Expert Parameters
-  referenceAudioUrl?: string;
-  sourceAudioUrl?: string;
-  referenceAudioTitle?: string;
-  sourceAudioTitle?: string;
-  audioCodes?: string;
-  repaintingStart?: number;
-  repaintingEnd?: number;
-  instruction?: string;
-  audioCoverStrength?: number;
-  taskType?: string;
-  useAdg?: boolean;
-  cfgIntervalStart?: number;
-  cfgIntervalEnd?: number;
-  customTimesteps?: string;
-  useCotMetas?: boolean;
-  useCotCaption?: boolean;
-  useCotLanguage?: boolean;
-  autogen?: boolean;
-  constrainedDecodingDebug?: boolean;
-  allowLmBatch?: boolean;
-  getScores?: boolean;
-  getLrc?: boolean;
-  scoreScale?: number;
-  lmBatchChunkSize?: number;
-  trackName?: string;
-  completeTrackClasses?: string[];
-  mixWithSource?: boolean;
-  mixStemLevel?: number;
-  isFormatCaption?: boolean;
-
-  // v1.5 XL parameters
-  coverNoiseStrength?: number;
-  samplerMode?: string;
-  schedulerType?: string;
-  velocityNormThreshold?: number;
-  velocityEmaFactor?: number;
-  mp3Bitrate?: string;
-  mp3SampleRate?: number;
-  enableNormalization?: boolean;
-  normalizationDb?: number;
-  fadeInDuration?: number;
-  fadeOutDuration?: number;
-  latentShift?: number;
-  latentRescale?: number;
-  repaintMode?: 'conservative' | 'balanced' | 'aggressive' | 'most_natural';
-  repaintStrength?: number;
-
-  // Model selection
-  ditModel?: string;
-
-  // DCW / Retake / FlowEdit / lora — mirrored from frontend GenerationParams
-  dcwEnabled?: boolean;
-  dcwMode?: 'low' | 'high' | 'double' | 'pix';
-  dcwScaler?: number;
-  dcwHighScaler?: number;
-  dcwWavelet?: string;
-  retakeSeed?: number;
-  retakeVariance?: number;
-  flowEditMorph?: boolean;
-  flowEditSourceCaption?: string;
-  flowEditSourceLyrics?: string;
-  flowEditNMin?: number;
-  flowEditNMax?: number;
-  flowEditNAvg?: number;
-  loraLoaded?: boolean;
-  /** The workspace open when the song was asked for: its songs go into it (services/workspace-file.ts). */
-  workspaceId?: string;
-
-  // OpenRouter
-  openrouterModel?: string;
-
-  // Local AI cover (SDXL Turbo, see services/ai-cover.ts). When `ai` is true, once the audio is done the server makes a
-  // cover from `prompt`, saves it under /audio/{userId}/covers/{songId} and writes that path into songs.cover_url.
-  // Without it the song keeps the default gradient (cover_url stays NULL).
-  cover?: {
-    ai: boolean;
-    seedMode?: 'song' | 'random';
-    prompt?: string;
-  };
-}
-
 router.post('/upload-audio', authMiddleware, (req: AuthenticatedRequest, res: Response, next: Function) => {
   audioUpload.single('audio')(req, res, (err: any) => {
     if (err) {
@@ -266,212 +139,19 @@ router.post('/upload-audio', authMiddleware, (req: AuthenticatedRequest, res: Re
 
 router.post('/', authMiddleware, blockWhileTraining, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const {
-      customMode,
-      songDescription,
-      // `prompt` is the ACE-Step text prompt — frontend sends it for custom mode
-      // (alias of lyrics). Was being silently dropped before.
-      prompt,
-      lyrics,
-      style,
-      title,
-      instrumental,
-      vocalLanguage,
-      vocalGender,
-      duration,
-      bpm,
-      keyScale,
-      timeSignature,
-      inferenceSteps,
-      guidanceScale,
-      batchSize,
-      randomSeed,
-      seed,
-      thinking,
-      enhance,
-      audioFormat,
-      inferMethod,
-      shift,
-      lmTemperature,
-      lmCfgScale,
-      lmTopK,
-      lmTopP,
-      lmNegativePrompt,
-      lmBackend,
-      lmModel,
-      referenceAudioUrl,
-      sourceAudioUrl,
-      referenceAudioTitle,
-      sourceAudioTitle,
-      audioCodes,
-      repaintingStart,
-      repaintingEnd,
-      instruction,
-      audioCoverStrength,
-      taskType,
-      useAdg,
-      cfgIntervalStart,
-      cfgIntervalEnd,
-      customTimesteps,
-      useCotMetas,
-      useCotCaption,
-      useCotLanguage,
-      autogen,
-      constrainedDecodingDebug,
-      allowLmBatch,
-      getScores,
-      getLrc,
-      scoreScale,
-      lmBatchChunkSize,
-      trackName,
-      completeTrackClasses,
-      mixWithSource,
-      mixStemLevel,
-      isFormatCaption,
-      coverNoiseStrength,
-      samplerMode,
-      schedulerType,
-      velocityNormThreshold,
-      velocityEmaFactor,
-      mp3Bitrate,
-      mp3SampleRate,
-      enableNormalization,
-      normalizationDb,
-      fadeInDuration,
-      fadeOutDuration,
-      latentShift,
-      latentRescale,
-      repaintMode,
-      repaintStrength,
-      ditModel,
-      openrouterModel,
-      cover,
-      // DCW / Retake / FlowEdit / lora — frontend has been forwarding these
-      // for a while, but the backend destructure was dropping them silently
-      // on the floor. Added so the persisted `params` blob actually mirrors
-      // what the user submitted (used by reuse-as-template, audit trails).
-      dcwEnabled,
-      dcwMode,
-      dcwScaler,
-      dcwHighScaler,
-      dcwWavelet,
-      retakeSeed,
-      retakeVariance,
-      flowEditMorph,
-      flowEditSourceCaption,
-      flowEditSourceLyrics,
-      flowEditNMin,
-      flowEditNMax,
-      flowEditNAvg,
-      loraLoaded,
-      workspaceId,
-    } = req.body as GenerateBody;
+    // Every field a generation has (shared/generation-params.ts), and nothing else the body may hold. Kept with the song.
+    const params = generationFields(req.body as GenerationParams) as GenerationParams;
+    if (typeof params.workspaceId !== 'string' || !params.workspaceId) delete params.workspaceId;
 
-    if (!customMode && !songDescription) {
+    if (!params.customMode && !params.songDescription) {
       res.status(400).json({ error: 'Song description required for simple mode' });
       return;
     }
 
-    if (customMode && !style && !lyrics && !referenceAudioUrl) {
+    if (params.customMode && !params.style && !params.lyrics && !params.referenceAudioUrl) {
       res.status(400).json({ error: 'Style, lyrics, or reference audio required for custom mode' });
       return;
     }
-
-    const params = {
-      customMode,
-      songDescription,
-      prompt,
-      lyrics,
-      style,
-      title,
-      instrumental,
-      vocalLanguage,
-      vocalGender,
-      duration,
-      bpm,
-      keyScale,
-      timeSignature,
-      inferenceSteps,
-      guidanceScale,
-      batchSize,
-      randomSeed,
-      seed,
-      thinking,
-      enhance,
-      audioFormat,
-      inferMethod,
-      shift,
-      lmTemperature,
-      lmCfgScale,
-      lmTopK,
-      lmTopP,
-      lmNegativePrompt,
-      lmBackend,
-      lmModel,
-      referenceAudioUrl,
-      sourceAudioUrl,
-      referenceAudioTitle,
-      sourceAudioTitle,
-      audioCodes,
-      repaintingStart,
-      repaintingEnd,
-      instruction,
-      audioCoverStrength,
-      taskType,
-      useAdg,
-      cfgIntervalStart,
-      cfgIntervalEnd,
-      customTimesteps,
-      useCotMetas,
-      useCotCaption,
-      useCotLanguage,
-      autogen,
-      constrainedDecodingDebug,
-      allowLmBatch,
-      getScores,
-      getLrc,
-      scoreScale,
-      lmBatchChunkSize,
-      trackName,
-      completeTrackClasses,
-      mixWithSource,
-      mixStemLevel,
-      isFormatCaption,
-      coverNoiseStrength,
-      samplerMode,
-      schedulerType,
-      velocityNormThreshold,
-      velocityEmaFactor,
-      mp3Bitrate,
-      mp3SampleRate,
-      enableNormalization,
-      normalizationDb,
-      fadeInDuration,
-      fadeOutDuration,
-      latentShift,
-      latentRescale,
-      repaintMode,
-      repaintStrength,
-      ditModel,
-      openrouterModel,
-      cover,
-      // mirror to persisted params blob
-      dcwEnabled,
-      dcwMode,
-      dcwScaler,
-      dcwHighScaler,
-      dcwWavelet,
-      retakeSeed,
-      retakeVariance,
-      flowEditMorph,
-      flowEditSourceCaption,
-      flowEditSourceLyrics,
-      flowEditNMin,
-      flowEditNMax,
-      flowEditNAvg,
-      loraLoaded,
-      workspaceId: typeof workspaceId === 'string' && workspaceId ? workspaceId : undefined,
-    };
 
     // Style box left empty, no language model to write the description, no track task: the user's favorite style
     // (the star in "My styles") rather than the "pop music" the engine call would fall back to. Written into the
@@ -703,7 +383,7 @@ router.get('/endpoints', authMiddleware, async (_req: AuthenticatedRequest, res:
 // Model loading status (real-time)
 let modelLoadingStatus: { state: string; model: string; progress?: string } = {
   state: 'ready',
-  model: 'acestep-v15-xl-turbo-bf16',
+  model: DEFAULT_DIT_MODEL,
 };
 
 // Longest duration the engine accepts for this machine (it depends on the GPU's memory, and on the language model).
@@ -1123,31 +803,12 @@ router.get('/models', async (_req, res: Response) => {
       }
     } catch { /* checkpoints dir may not exist */ }
 
-    // Modèles officiels du Model Zoo amont (github.com/ace-step/ACE-Step-1.5).
-    // Tout ce qui n'y figure pas est marqué « personnalisé » dans l'UI : la
-    // liste ne connaissait que la famille XL, d'où le badge sur des modèles
-    // officiels comme acestep-v15-base.
-    const KNOWN_MODELS = new Set([
-      // Famille 2B
-      'acestep-v15-base',
-      'acestep-v15-sft',
-      'acestep-v15-turbo',
-      'acestep-v15-merge-base-turbo30',
-      // Famille XL (DiT 4B)
-      'acestep-v15-xl-base',
-      'acestep-v15-xl-sft',
-      'acestep-v15-xl-turbo',
-      'acestep-v15-xl-turbo-bf16',
-      'acestep-v15-xl-base-bf16',
-      'acestep-v15-xl-merge-sft-turbo',
-      'acestep-v15-xl-merge-base-turbo30',
-    ]);
-
     const models = ALL_DIT_MODELS.map(name => ({
       name,
       is_active: name === activeModel || name === loaded.dit,
       is_preloaded: downloaded.has(name),
-      is_custom: !KNOWN_MODELS.has(name),
+      // Neither upstream's nor published by the Studio: the menu marks it.
+      is_custom: !isKnownDitModel(name),
     }));
 
     // Sort: active first, then downloaded, then alphabetical

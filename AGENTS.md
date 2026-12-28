@@ -94,6 +94,13 @@ the routes do is not in the page's code: `studio_api/song.py` (generation), `rel
 - What the engine runs: `services/loaded-models.ts`.
 - **Results worked out from an audio are kept** (`services/kept-results.ts`: stems, MIDI), found by the audio's bytes and what was asked. Change the `VERSION` of a route when what it produces changes.
 
+## What the page and the server share: `app/shared`
+
+Read by both, so nothing is imported there (neither React nor Node). The server imports it as `../../../shared/<file>.js`.
+
+- `generation-params.ts`: the fields of a generation. A new setting is one line in the type and one in `GENERATION_FIELDS`; the page then sends it and the server keeps it with the song. What the engine does with it: `buildGenerationRequest` in `services/acestep.ts`. How the panel saves and restores it: `utils/generationSettings.ts`.
+- `models.ts`: every model, once (name, size, VRAM, steps, repository), the default one, and the rules read from a name (`isTurboModel`, `isPureBaseModel`). Never write a list of models elsewhere: a test refuses it.
+
 ## Model Switching
 
 Models switch **in-process**, NO process restart: Express `/api/generate/switch-model` → `reloadEngine({...})` →

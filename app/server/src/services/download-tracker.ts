@@ -17,6 +17,7 @@
 
 import { existsSync, readFileSync, statfsSync } from 'fs';
 import path from 'path';
+import { DIT_MODELS, isKnownDitModel, LM_MODELS, modelFolder, type DiskSize } from '../../../shared/models.js';
 
 export const DOWNLOAD_MARKER = '[studio-download] ';
 const MAX_HELD_CHARS = 4096;
@@ -104,18 +105,14 @@ export class StdoutRouter {
 // ------------------------------------------------------------------------------------------------ plan --
 export type ComponentKind = 'main' | 'dit' | 'lm' | 'other';
 
-/** Sizes in bytes (decimal, as Hugging Face displays them). `approx` = estimated or announced, not measured. */
-const EXPECTED_SIZES: Record<string, { bytes: number; approx: boolean }> = {
-  main: { bytes: 1_540_000_000, approx: false }, // VAE + text encoder, measured
-  'acestep-v15-turbo': { bytes: 4_790_000_000, approx: false }, // measured
-  'acestep-5Hz-lm-1.7B': { bytes: 3_760_000_000, approx: false }, // measured
-  'acestep-5Hz-lm-0.6B': { bytes: 1_200_000_000, approx: true }, // 0.6 G parameters on 2 bytes
-  'acestep-v15-xl-turbo-bf16': { bytes: 9_300_000_000, approx: true }, // announced by download_model.sh
-  'acestep-v15-xl-base-bf16': { bytes: 9_975_000_000, approx: false }, // measured: model.safetensors is 9.97 GB (the Hugging Face page says 7.5)
-  'acestep-v15-xl-base': { bytes: 18_800_000_000, approx: true }, // same size as the other full XL models
-  'acestep-v15-xl-turbo': { bytes: 18_800_000_000, approx: true }, // announced by download_model.sh
-  'acestep-v15-xl-sft': { bytes: 18_800_000_000, approx: true }, // announced by download_model.sh
-};
+/** VAE + text encoder, measured. The models' own sizes are in shared/models.ts. */
+const MAIN_SIZE: DiskSize = { bytes: 1_540_000_000, approx: false };
+
+function expectedSize(id: string): DiskSize | undefined {
+  if (id === 'main') return MAIN_SIZE;
+  if (isKnownDitModel(id)) return DIT_MODELS[id].disk;
+  return Object.prototype.hasOwnProperty.call(LM_MODELS, id) ? LM_MODELS[id].disk : undefined;
+}
 
 /** The weight files the engine itself looks for (acestep/model_downloader.py::_contains_model_weights). */
 const WEIGHT_FILES = [
@@ -134,10 +131,6 @@ export function hasWeights(dir: string): boolean {
   return WEIGHT_FILES.some((file) => existsSync(path.join(dir, file)));
 }
 
-/** `marcorez8/acestep-v15-xl-turbo-bf16` -> `acestep-v15-xl-turbo-bf16` (the folder the engine uses). */
-export function modelFolderName(model: string): string {
-  return model.split('/').pop() || model;
-}
 
 export interface PlanInput {
   defaultModel: string;
@@ -155,7 +148,7 @@ export interface PlannedComponent {
 }
 
 function planned(id: string, kind: ComponentKind, present: boolean): PlannedComponent {
-  const size = EXPECTED_SIZES[id];
+  const size = expectedSize(id);
   return { id, kind, present, expectedBytes: size?.bytes, approx: size?.approx };
 }
 
@@ -163,10 +156,10 @@ function planned(id: string, kind: ComponentKind, present: boolean): PlannedComp
 export function buildPlan(input: PlanInput): PlannedComponent[] {
   const dir = input.checkpointsDir;
   const plan: PlannedComponent[] = [planned('main', 'main', MAIN_FOLDERS.every((f) => hasWeights(path.join(dir, f))))];
-  const dit = modelFolderName(input.defaultModel);
+  const dit = modelFolder(input.defaultModel);
   plan.push(planned(dit, 'dit', hasWeights(path.join(dir, dit))));
   if (input.initLlm) {
-    const lm = modelFolderName(input.lmModel);
+    const lm = modelFolder(input.lmModel);
     plan.push(planned(lm, 'lm', hasWeights(path.join(dir, lm))));
   }
   return plan;

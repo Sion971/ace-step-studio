@@ -12,32 +12,18 @@
 //  - Several sources speak (the author's metadata file, the repository, adapter_config.json, the tags): when they disagree, that is reported.
 
 import path from 'node:path';
+import { DIT_MODELS, type ModelFamily, type ModelSize } from '../../../shared/models.js';
 
-export type ModelFamily = 'turbo' | 'base' | 'sft' | 'other';
-export type ModelSize = '2B' | 'XL';
 
 export interface ModelSpec {
   family: ModelFamily | null;
   size: ModelSize | null;
 }
 
-/**
- * The Studio's own models (app/utils/modelNames.ts: MODEL_INFO). vramMin is the minimum VRAM in GB that the Studio announces for each one.
- * Kept in step with the client table by a test that reads it.
- */
-export const STUDIO_MODELS: Record<string, ModelSpec & { vramMin: number }> = {
-  'acestep-v15-base': { family: 'base', size: '2B', vramMin: 6 },
-  'acestep-v15-merge-base-turbo30': { family: 'other', size: '2B', vramMin: 6 },
-  'acestep-v15-sft': { family: 'sft', size: '2B', vramMin: 6 },
-  'acestep-v15-turbo': { family: 'turbo', size: '2B', vramMin: 6 },
-  'acestep-v15-xl-base': { family: 'base', size: 'XL', vramMin: 12 },
-  'acestep-v15-xl-base-bf16': { family: 'base', size: 'XL', vramMin: 8 },
-  'acestep-v15-xl-sft': { family: 'sft', size: 'XL', vramMin: 12 },
-  'acestep-v15-xl-turbo': { family: 'turbo', size: 'XL', vramMin: 12 },
-  'acestep-v15-xl-turbo-bf16': { family: 'turbo', size: 'XL', vramMin: 8 },
-  'acestep-v15-xl-merge-sft-turbo': { family: 'other', size: 'XL', vramMin: 8 },
-  'acestep-v15-xl-merge-base-turbo30': { family: 'other', size: 'XL', vramMin: 8 },
-};
+export type { ModelFamily, ModelSize };
+
+/** The Studio's own models. vramMin is the minimum VRAM in GB that the Studio announces for each one. */
+export const STUDIO_MODELS: Record<string, ModelSpec & { vramMin: number }> = DIT_MODELS;
 
 /** What can be read from a model name written by a person ("AceStep v1.5 Turbo (2B)") or by the Studio ("acestep-v15-xl-base"). */
 export function describeModel(text: string | null | undefined): ModelSpec {

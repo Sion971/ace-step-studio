@@ -7,6 +7,7 @@
 //     LoRA installed from the catalog (trigger word, recommended settings), marked source "studio-training".
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
 import path from 'path';
+import { DIT_MODELS, type DitModel } from '../../../shared/models.js';
 import type { TrainingParams } from './training-runner.js';
 import { boundedInteger, boundedNumber, plain } from './lora-text.js';
 
@@ -43,19 +44,14 @@ export interface TrainingSummary {
   modelVariant: string | null;
 }
 
-const STUDIO_MODELS: Record<string, string> = {
-  base: 'acestep-v15-base',
-  sft: 'acestep-v15-sft',
-  turbo: 'acestep-v15-turbo',
-  xl_base: 'acestep-v15-xl-base',
-  xl_sft: 'acestep-v15-xl-sft',
-  xl_turbo: 'acestep-v15-xl-turbo',
-};
+/** The engine's name of a variant ("xl_base") -> the Studio's model. */
+const VARIANTS = new Map<string, string>(Object.entries<DitModel>(DIT_MODELS).flatMap(([id, { variant }]) => (variant ? [[variant, id]] : [])));
 
 export function baseModelFor(variant: unknown): string | null {
   if (typeof variant !== 'string') return null;
   const v = variant.trim().toLowerCase();
-  if (STUDIO_MODELS[v]) return STUDIO_MODELS[v];
+  const known = VARIANTS.get(v);
+  if (known) return known;
   return /^acestep-v15-[a-z0-9-]{1,60}$/.test(v) ? v : null;
 }
 

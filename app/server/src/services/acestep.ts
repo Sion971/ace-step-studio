@@ -20,6 +20,8 @@ import { work } from './work.js';
 import { pipelineManager } from './pipeline-manager.js';
 import { isModelSwitching, waitForModelSwitch } from './model-switch.js';
 import { isEngineAvailable } from './engine-available.js';
+import type { GenerationParams } from '../../../shared/generation-params.js';
+import { isTurboModel } from '../../../shared/models.js';
 import { engineFetch } from './engine-door.js';
 import { gradioAudioExtension } from './gradio-audio-ext.js';
 import { runEngineGeneration } from './engine-generate.js';
@@ -154,7 +156,7 @@ async function buildGenerationRequest(params: GenerationParams): Promise<Record<
       console.log(`[Duration] auto: ${estimate} s estimated from the lyrics (STUDIO_AUTO_DURATION=off to keep the engine's 120 s)`);
     }
   }
-  const isTurbo = (params.ditModel || '').includes('turbo') && !(params.ditModel || '').includes('merge');
+  const isTurbo = isTurboModel(params.ditModel);
   const taskType = (params.taskType === 'audio2audio' ? 'cover' : params.taskType) || 'text2music';
 
   return {
@@ -272,122 +274,7 @@ async function copyEngineAudioFile(enginePath: string, destPath: string): Promis
 // Generation types & interfaces (unchanged public API)
 // ---------------------------------------------------------------------------
 
-export interface GenerationParams {
-  // Mode
-  customMode: boolean;
-
-  // Simple Mode
-  songDescription?: string;
-
-  // Custom Mode
-  lyrics: string;
-  style: string;
-  title: string;
-
-  // Common
-  instrumental: boolean;
-  vocalLanguage?: string;
-
-  // Music Parameters
-  duration?: number;
-  bpm?: number;
-  keyScale?: string;
-  timeSignature?: string;
-
-  // Generation Settings
-  inferenceSteps?: number;
-  guidanceScale?: number;
-  batchSize?: number;
-  randomSeed?: boolean;
-  seed?: number;
-  thinking?: boolean;
-  enhance?: boolean;
-  audioFormat?: 'mp3' | 'flac';
-  inferMethod?: 'ode' | 'sde';
-  shift?: number;
-
-  // LM Parameters
-  lmTemperature?: number;
-  lmCfgScale?: number;
-  lmTopK?: number;
-  lmTopP?: number;
-  lmNegativePrompt?: string;
-  lmBackend?: 'pt' | 'vllm';
-  lmModel?: string;
-
-  // Expert Parameters
-  referenceAudioUrl?: string;
-  sourceAudioUrl?: string;
-  referenceAudioTitle?: string;
-  sourceAudioTitle?: string;
-  audioCodes?: string;
-  repaintingStart?: number;
-  repaintingEnd?: number;
-  instruction?: string;
-  audioCoverStrength?: number;
-  taskType?: string;
-  useAdg?: boolean;
-  cfgIntervalStart?: number;
-  cfgIntervalEnd?: number;
-  customTimesteps?: string;
-  useCotMetas?: boolean;
-  useCotCaption?: boolean;
-  useCotLanguage?: boolean;
-  autogen?: boolean;
-  constrainedDecodingDebug?: boolean;
-  allowLmBatch?: boolean;
-  getScores?: boolean;
-  getLrc?: boolean;
-  scoreScale?: number;
-  lmBatchChunkSize?: number;
-  trackName?: string;
-  completeTrackClasses?: string[];
-  /** Lego / Complete : fabriquer aussi un mix (audio source + nouvelle piste). */
-  mixWithSource?: boolean;
-  /** Niveau de la nouvelle piste dans le mix, en % (defaut 80). */
-  mixStemLevel?: number;
-  isFormatCaption?: boolean;
-
-  // v1.5 XL parameters
-  coverNoiseStrength?: number;
-  samplerMode?: string;
-  schedulerType?: string;
-  velocityNormThreshold?: number;
-  velocityEmaFactor?: number;
-
-  // DCW (Differential Correction in Wavelet domain) — CVPR 2026 quality boost
-  dcwEnabled?: boolean;
-  dcwMode?: 'low' | 'high' | 'double' | 'pix';
-  dcwScaler?: number;
-  dcwHighScaler?: number;
-  dcwWavelet?: string;
-
-  // Retake — variance-preserving blend with an independent noise draw
-  retakeSeed?: number;
-  retakeVariance?: number;
-
-  // Flow-edit (#1156) — text-edit overlay morphing src toward target prompt/lyrics
-  flowEditMorph?: boolean;
-  flowEditSourceCaption?: string;
-  flowEditSourceLyrics?: string;
-  flowEditNMin?: number;
-  flowEditNMax?: number;
-  flowEditNAvg?: number;
-
-  mp3Bitrate?: string;
-  mp3SampleRate?: number;
-  enableNormalization?: boolean;
-  normalizationDb?: number;
-  fadeInDuration?: number;
-  fadeOutDuration?: number;
-  latentShift?: number;
-  latentRescale?: number;
-  repaintMode?: 'conservative' | 'balanced' | 'aggressive' | 'most_natural';
-  repaintStrength?: number;
-
-  // Model selection
-  ditModel?: string;
-}
+export type { GenerationParams };
 
 export interface GenerationResult {
   audioUrls: string[];

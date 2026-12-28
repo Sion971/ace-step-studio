@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LM_DOWNLOADS, LISTED_LM_MODELS, MODEL_DOWNLOADS, downloadArgs, isDownloadableModel, isLmModel } from './model-downloads.js';
+import { LM_MODELS } from '../../../shared/models.js';
+import { LISTED_LM_MODELS, MODEL_DOWNLOADS, downloadArgs, isDownloadableModel, isLmModel } from './model-downloads.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = (relative: string) => readFileSync(path.join(here, relative), 'utf-8');
@@ -11,13 +12,13 @@ const CHECKPOINTS = path.join('/studio', 'ACE-Step-1.5', 'checkpoints');
 
 describe('the language models of the download table', () => {
   it('offers exactly the models the table can download, smallest first, each once', () => {
-    expect([...LISTED_LM_MODELS].sort()).toEqual(Object.keys(LM_DOWNLOADS).sort());
+    expect([...LISTED_LM_MODELS].sort()).toEqual(Object.keys(LM_MODELS).sort());
     expect(new Set(LISTED_LM_MODELS).size).toBe(LISTED_LM_MODELS.length);
     expect(LISTED_LM_MODELS).toEqual(['acestep-5Hz-lm-0.6B', 'acestep-5Hz-lm-1.7B', 'acestep-5Hz-lm-4B']);
   });
 
   it('keeps the two tables apart: a language model is not a DiT model, and no name is in both', () => {
-    for (const name of Object.keys(LM_DOWNLOADS)) expect(Object.keys(MODEL_DOWNLOADS), name).not.toContain(name);
+    for (const name of Object.keys(LM_MODELS)) expect(Object.keys(MODEL_DOWNLOADS), name).not.toContain(name);
     expect(isLmModel('acestep-5Hz-lm-1.7B')).toBe(true);
     expect(isLmModel('acestep-v15-turbo')).toBe(false);
     for (const name of ['constructor', '__proto__', 'toString', 'acestep-5Hz-lm-9B']) expect(isLmModel(name), name).toBe(false);

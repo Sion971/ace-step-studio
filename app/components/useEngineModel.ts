@@ -11,6 +11,7 @@ import { watchEngineLimits, pickMaxDuration } from '../services/engineLimits';
 import type { FetchedModel, ModelLoadingState } from './ModelMenu';
 import type { LmState } from './useLmState';
 import { useI18n } from '../context/I18nContext';
+import { DEFAULT_DIT_MODEL } from '../shared/models';
 import { getModelDisplayName } from '../utils/modelNames';
 import { isStillChosen } from '../services/modelChoice';
 
@@ -31,7 +32,7 @@ interface Options {
 export function useEngineModel({ lm, selectModel, isGenerating }: Options) {
   // Model selection
   const [selectedModel, setSelectedModel] = useState<string>(() => {
-    return localStorage.getItem('ace-model') || 'acestep-v15-xl-turbo-bf16';
+    return localStorage.getItem('ace-model') || DEFAULT_DIT_MODEL;
   });
   const selectedModelRef = useRef(selectedModel);
   selectedModelRef.current = selectedModel;

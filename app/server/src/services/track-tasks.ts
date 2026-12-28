@@ -12,6 +12,8 @@
  * Ces tâches ne sont proposées par le moteur que pour un modèle base PUR : ni turbo, ni SFT, ni fusion (model_config.py).
  */
 
+import { isPureBaseModel } from '../../../shared/models.js';
+
 export const TRACK_TASKS = ['lego', 'extract', 'complete'] as const;
 export type TrackTask = (typeof TRACK_TASKS)[number];
 
@@ -22,12 +24,6 @@ export const TRACK_NAMES = [
 
 export const isTrackTask = (taskType?: string): taskType is TrackTask =>
   !!taskType && (TRACK_TASKS as readonly string[]).includes(taskType);
-
-/** Modèle base pur : « base » dans l'identifiant, sans « turbo », « sft » ni « merge ». */
-export const isPureBaseModel = (modelId?: string): boolean => {
-  const id = (modelId || '').toLowerCase();
-  return id.includes('base') && !id.includes('turbo') && !id.includes('sft') && !id.includes('merge');
-};
 
 /** Instruction du moteur pour une tâche par piste ; chaîne vide si la tâche n'en est pas une. */
 export const buildTrackInstruction = (

@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { DEFAULT_DIT_MODEL } from '../../../shared/models.js';
 import { loadJwtSecret } from './jwt-secret.js';
 
 dotenv.config();
@@ -21,7 +22,7 @@ export const config = {
   pipeline: {
     pythonPath: process.env.PYTHON_PATH || path.join(__dirname, '../../../../python/python.exe'),
     aceStepDir: process.env.ACESTEP_PATH || path.join(__dirname, '../../../../ACE-Step-1.5'),
-    defaultModel: process.env.DEFAULT_MODEL || 'marcorez8/acestep-v15-xl-turbo-bf16',
+    defaultModel: process.env.DEFAULT_MODEL || DEFAULT_DIT_MODEL,
     port: parseInt(process.env.ACESTEP_PORT || '8001', 10),
     healthCheckInterval: 10_000,  // 10 seconds
     startupTimeout: 300_000,     // 5 minutes (model loading is slow)

@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { isStillChosen, noteModelChoice } from '../services/modelChoice';
 import { useI18n } from '../context/I18nContext';
 import { getModelDisplayName, MODEL_INFO } from '../utils/modelNames';
+import { DIT_MODEL_IDS } from '../shared/models';
 import { fillTemplate } from '../utils/fillTemplate';
 import { formatGb, needsMoreVram, splitByVram } from '../utils/modelFit';
 
@@ -48,28 +49,7 @@ interface ModelMenuProps {
 }
 
 /** Ordre d'affichage préféré ; sert aussi de repli si le backend est injoignable. */
-const FIXED_ORDER = [
-  'acestep-v15-xl-turbo',
-  'acestep-v15-xl-base',
-  'acestep-v15-xl-sft',
-  // Sans le prefixe "marcorez8/" : le vrai nom de dossier sur le disque
-  // (download_model.sh) et l'alias interne d'ACE-Step-1.5 lui-meme
-  // (confirme via son propre journal de telechargement automatique)
-  // n'ont jamais ce prefixe. Le garder ici creait un doublon dans le
-  // menu — le meme modele apparaissant deux fois avec des tailles
-  // differentes (l'une reelle, l'autre une estimation figee), le
-  // rapprochement par egalite de chaine echouant silencieusement entre
-  // les deux formes.
-  'acestep-v15-xl-turbo-bf16',
-  'acestep-v15-xl-base-bf16',
-  'acestep-v15-xl-merge-sft-turbo',
-  'acestep-v15-xl-merge-base-turbo30',
-  // 2B : plus légers ; le menu ne les montre en premier que si la carte ne peut pas faire tourner les XL.
-  'acestep-v15-turbo',
-  'acestep-v15-sft',
-  'acestep-v15-base',
-  'acestep-v15-merge-base-turbo30',
-];
+const FIXED_ORDER: readonly string[] = DIT_MODEL_IDS;
 
 /**
  * En-tête du panneau Créer : voyant d'état du pipeline et menu de sélection

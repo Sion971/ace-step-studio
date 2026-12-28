@@ -141,15 +141,10 @@ describe('Reuse reads back what the request sent', () => {
   });
 
   it('the server keeps every one of them in the parameters it stores with the song', async () => {
-    const { readFileSync } = await import('node:fs');
-    const path = await import('node:path');
     const { GENERATION_SETTINGS } = await import('../utils/generationSettings');
-    const route = readFileSync(path.resolve(process.cwd(), 'server/src/routes/generate.ts'), 'utf-8');
-    const start = route.indexOf('const params = {');
-    const block = route.slice(start, route.indexOf('};', start));
-    expect(start).toBeGreaterThan(0);
+    const { GENERATION_FIELDS } = await import('../shared/generation-params');
     for (const key of Object.keys(GENERATION_SETTINGS) as (keyof typeof GENERATION_SETTINGS)[]) {
-      if ((GENERATION_SETTINGS[key] as { song?: string }).song) expect(block, key).toMatch(new RegExp(`\\b${key}\\b`));
+      if ((GENERATION_SETTINGS[key] as { song?: string }).song) expect(GENERATION_FIELDS, key).toHaveProperty(key);
     }
   });
 });

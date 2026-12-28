@@ -36,7 +36,7 @@ describe('buildGenerationRequest: what is sent', () => {
     const r = buildGenerationRequest(params, enrichFromSample(params, SAMPLE), 'w1');
     expect(r).toMatchObject({
       customMode: true, style: 'lofi beat, mellow keys', songDescription: 'a calm lofi beat', bpm: 84,
-      inferenceSteps: 8, seed: 42, thinking: true, isFormatCaption: true, _tempId: 'temp_1', workspaceId: 'w1',
+      inferenceSteps: 8, seed: 42, thinking: true, isFormatCaption: true, workspaceId: 'w1',
     });
   });
 
@@ -58,7 +58,7 @@ describe('buildGenerationRequest: what is sent', () => {
     };
     const fields = songFields({ style: 'pop', lyrics: '[Verse]\nla', title: 'T' }, state, null,
       { style: '', lyrics: '', title: '', bpm: 0, keyScale: '', timeSignature: '', duration: -1 });
-    const panel = { ...buildGenerationPayload(state, fields, { index: 0, count: 1, seed: 7 }), _tempId: 'temp_1' };
+    const panel = buildGenerationPayload(state, fields, { index: 0, count: 1, seed: 7 });
     const sent = buildGenerationRequest(panel, panel, 'w1');
     const dropped = Object.keys(panel).filter(k => (panel as any)[k] !== undefined && !(k in sent));
     expect(dropped).toEqual([]);

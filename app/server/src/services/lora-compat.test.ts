@@ -1,7 +1,5 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { STUDIO_MODELS, checkCompatibility, describeModel, requiredBase, vramNeeded, type CardEvidence } from './lora-compat.js';
 
 /** What the Hub, the adapter config and the author's metadata file said about a real LoRA (ryanontheinside/lo_fi-acestep1.5-v1). */
@@ -169,17 +167,6 @@ describe('checkCompatibility', () => {
 });
 
 describe('the model table', () => {
-  const clientSource = readFileSync(path.resolve(__dirname, '../../../utils/modelNames.ts'), 'utf-8');
-  const block = clientSource.slice(clientSource.indexOf('export const MODEL_INFO'));
-  const clientVram = Object.fromEntries(
-    [...block.matchAll(/'(acestep-v15-[a-z0-9-]+)':\s*\{[^}]*?vramMin:\s*(\d+)/g)].map((m) => [m[1], Number(m[2])]),
-  );
-
-  it('has the same models and the same minimum memory as the interface\'s own table', () => {
-    expect(Object.keys(clientVram).length).toBeGreaterThanOrEqual(6); // guards the reading of the client file itself
-    expect(Object.fromEntries(Object.entries(STUDIO_MODELS).map(([id, m]) => [id, m.vramMin]))).toEqual(clientVram);
-  });
-
   it('describes every model it lists consistently with how a name is read', () => {
     for (const [id, spec] of Object.entries(STUDIO_MODELS)) expect(describeModel(id), id).toEqual({ family: spec.family, size: spec.size });
   });

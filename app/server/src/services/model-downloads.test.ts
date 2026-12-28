@@ -19,7 +19,7 @@ describe('the models the Studio offers and where they come from', () => {
   });
 
   it('the XL SFT+Turbo merge comes from its own published repository (merge-dit.py output, with config and code), into checkpoints/<model>', () => {
-    expect(MODEL_DOWNLOADS['acestep-v15-xl-merge-sft-turbo']).toEqual({ repo: 'Sion971/ACE-Step-v1.5-XL-SFT-Turbo-0.5-Merge' });
+    expect(MODEL_DOWNLOADS['acestep-v15-xl-merge-sft-turbo']).toMatchObject({ repo: 'Sion971/ACE-Step-v1.5-XL-SFT-Turbo-0.5-Merge' });
     expect(LISTED_DIT_MODELS).toContain('acestep-v15-xl-merge-sft-turbo');
     expect(downloadArgs('acestep-v15-xl-merge-sft-turbo', CHECKPOINTS)).toEqual(['download', 'Sion971/ACE-Step-v1.5-XL-SFT-Turbo-0.5-Merge', '--local-dir', path.join(CHECKPOINTS, 'acestep-v15-xl-merge-sft-turbo')]);
   });
@@ -28,23 +28,12 @@ describe('the models the Studio offers and where they come from', () => {
     expect(new Set(LISTED_DIT_MODELS).size).toBe(LISTED_DIT_MODELS.length);
   });
 
-  it('every listed model is known to the menu: size, steps and memory (the client table, read as text: the server build cannot import from outside src)', () => {
-    const clientTable = source('../../../utils/modelNames.ts');
-    for (const id of LISTED_DIT_MODELS) expect(clientTable, id).toContain(`'${id}': {`);
-  });
-
   it('a key is the folder name on the disk, never prefixed by an organisation (the prefix belongs to the repository)', () => {
     for (const [key, { repo }] of Object.entries(MODEL_DOWNLOADS)) {
       expect(key, key).not.toContain('/');
       expect(repo, key).toMatch(/^[\w.-]+\/[\w.-]+$/);
     }
     expect(MODEL_DOWNLOADS['acestep-v15-xl-turbo-bf16'].repo).toBe('marcorez8/acestep-v15-xl-turbo-bf16');
-  });
-
-  it('the client menu lists every model the server offers: one forgotten there would be unreachable', () => {
-    const menu = source('../../../components/ModelMenu.tsx');
-    const order = menu.slice(menu.indexOf('const FIXED_ORDER = ['), menu.indexOf('];', menu.indexOf('const FIXED_ORDER = [')));
-    for (const id of LISTED_DIT_MODELS) expect(order, id).toContain(`'${id}'`);
   });
 });
 

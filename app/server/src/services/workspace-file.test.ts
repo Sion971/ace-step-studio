@@ -40,14 +40,9 @@ describe('songs made inside a workspace', () => {
 });
 
 describe('the path from the click to the workspace', () => {
-  it('the interface sends the open workspace, the server keeps it with the job and files the songs', async () => {
+  // The request holds it: components/generationRequest.test.ts. The job keeps it and the songs are filed: routes/generate.finished-song.test.ts.
+  it('the card being made shows in the workspace it was asked from', async () => {
     const { readFileSync } = await import('node:fs');
-    const generate = readFileSync(new URL('../routes/generate.ts', import.meta.url), 'utf8');
-    expect(generate).toMatch(/workspaceId: typeof workspaceId === 'string'/);
-    // The songs are filed as they are kept: routes/generate.finished-song.test.ts.
-    // The request is built in its own module (moved out of App.tsx, then out of useGenerationJobs, on 2026-12-04).
-    const app = readFileSync(new URL('../../../components/generationRequest.ts', import.meta.url), 'utf8');
-    expect(app).toMatch(/_tempId: params\._tempId,\s+\/\/[^\n]*\n\s+workspaceId,/);
     // The card being made shows in the workspace it was asked from (the list's filter stays in App.tsx).
     const appView = readFileSync(new URL('../../../App.tsx', import.meta.url), 'utf8');
     expect(appView).toContain('s.isGenerating ? s.workspaceId === activeWorkspaceFilter.id');

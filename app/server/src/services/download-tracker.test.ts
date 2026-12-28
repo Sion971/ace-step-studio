@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { modelFolder } from '../../../shared/models.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
@@ -9,7 +10,6 @@ import {
   StdoutRouter,
   buildPlan,
   hasWeights,
-  modelFolderName,
   parseEventLine,
   readHardwareProfile,
 } from './download-tracker.js';
@@ -143,7 +143,7 @@ describe('buildPlan and the disk', () => {
   });
 
   it('ignores the prefix of a model name, as the engine does', () => {
-    expect(modelFolderName('marcorez8/acestep-v15-xl-turbo-bf16')).toBe('acestep-v15-xl-turbo-bf16');
+    expect(modelFolder('marcorez8/acestep-v15-xl-turbo-bf16')).toBe('acestep-v15-xl-turbo-bf16');
     put('acestep-v15-xl-turbo-bf16');
     const dit = buildPlan(input({ defaultModel: 'marcorez8/acestep-v15-xl-turbo-bf16' }))[1];
     expect(dit.id).toBe('acestep-v15-xl-turbo-bf16');

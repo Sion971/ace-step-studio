@@ -15,7 +15,7 @@ ramait, et le modèle de langage restait activé alors qu'ACE-Step n'en propose 
 6 Gio.
 
 **Cause.** `run.sh` imposait `acestep-v15-xl-turbo-bf16` à tout le monde. Le Studio annonce
-lui-même 8 Go minimum pour ce modèle (`vramMin` dans `utils/modelNames.ts`), et la doc
+lui-même 8 Go minimum pour ce modèle (`vramMin` dans `app/shared/models.ts`), et la doc
 d'ACE-Step classe les modèles XL « non pris en charge » sous 12 Go (`GPU_COMPATIBILITY.md`).
 Le serveur, lui, active le LM par défaut (`INIT_LLM`).
 

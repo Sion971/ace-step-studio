@@ -2,6 +2,7 @@
 //
 // What the engine runs, for everyone who needs to know: the state shown by the page, the model written with a finished song, the
 // LoRA checks. It was kept in routes/generate.ts, so a service had to import a route.
+import { DEFAULT_DIT_MODEL } from '../../../shared/models.js';
 import { startupLmModel } from './lm-startup.js';
 
 export interface LoadedModels { dit: string; lm: string; lmBackend: string }
@@ -11,7 +12,7 @@ export interface LoadedModels { dit: string; lm: string; lmBackend: string }
 export function startupModels(env: NodeJS.ProcessEnv = process.env): LoadedModels {
   const isWithoutLm = env.INIT_LLM === 'false';
   return {
-    dit: env.DEFAULT_MODEL || 'acestep-v15-xl-turbo-bf16',
+    dit: env.DEFAULT_MODEL || DEFAULT_DIT_MODEL,
     lm: isWithoutLm ? '' : startupLmModel(),
     lmBackend: isWithoutLm ? '' : 'pt',
   };

@@ -1,3 +1,4 @@
+import type { GenerationParams as RequestParams } from './shared/generation-params';
 export interface Song {
   id: string;
   title: string;
@@ -55,135 +56,10 @@ export interface Playlist {
   kind?: 'playlist' | 'workspace';
 }
 
-export interface GenerationParams {
-  mixWithSource?: boolean;
-  mixStemLevel?: number;
-  // Mode
-  customMode: boolean;
-
-  // Simple Mode
-  songDescription?: string;
-
-  // Custom Mode
-  prompt: string;
-  lyrics: string;
-  style: string;
-  title: string;
-  ditModel?: string;
-
-  // Common
-  instrumental: boolean;
-  vocalLanguage: string;
-  /** Not for the engine (the gender is in the style): kept with the song so Reuse sets the selector back. */
-  vocalGender?: 'male' | 'female';
-
-  // Music Parameters (left out: the engine, or the language model, picks)
-  bpm?: number;
-  keyScale?: string;
-  timeSignature?: string;
-  duration?: number;
-
-  // Generation Settings
-  inferenceSteps: number;
-  guidanceScale: number;
-  batchSize: number;
-  randomSeed: boolean;
-  seed: number;
-  thinking: boolean;
-  enhance?: boolean;
-  audioFormat: 'mp3' | 'flac';
-  inferMethod: 'ode' | 'sde';
-  shift: number;
-
-  // LM Parameters
-  lmTemperature: number;
-  lmCfgScale: number;
-  lmTopK: number;
-  lmTopP: number;
-  lmNegativePrompt: string;
-  lmBackend?: 'pt' | 'vllm';
-  lmModel?: string;
-
-  // Expert Parameters
-  referenceAudioUrl?: string;
-  sourceAudioUrl?: string;
-  referenceAudioTitle?: string;
-  sourceAudioTitle?: string;
-  audioCodes?: string;
-  repaintingStart?: number;
-  repaintingEnd?: number;
-  instruction?: string;
-  audioCoverStrength?: number;
-  taskType?: string;
-  useAdg?: boolean;
-  cfgIntervalStart?: number;
-  cfgIntervalEnd?: number;
-  customTimesteps?: string;
-  useCotMetas?: boolean;
-  useCotCaption?: boolean;
-  useCotLanguage?: boolean;
-  autogen?: boolean;
-  constrainedDecodingDebug?: boolean;
-  allowLmBatch?: boolean;
-  getScores?: boolean;
-  getLrc?: boolean;
-  scoreScale?: number;
-  lmBatchChunkSize?: number;
-  trackName?: string;
-  completeTrackClasses?: string[];
-  isFormatCaption?: boolean;
-
-  // v1.5 XL parameters
-  coverNoiseStrength?: number;
-  samplerMode?: string;
-  schedulerType?: string;
-  velocityNormThreshold?: number;
-  velocityEmaFactor?: number;
-  mp3Bitrate?: string;
-  mp3SampleRate?: number;
-  enableNormalization?: boolean;
-  normalizationDb?: number;
-  fadeInDuration?: number;
-  fadeOutDuration?: number;
-  latentShift?: number;
-  latentRescale?: number;
-  repaintMode?: 'conservative' | 'balanced' | 'aggressive' | 'most_natural';
-  repaintStrength?: number;
-
-  // OpenRouter
-  openrouterModel?: string | null;
-
-  // DCW (Differential Correction in Wavelet domain) — present at runtime,
-  // typed here so the App.tsx whitelist can drop the `as any` casts.
-  dcwEnabled?: boolean;
-  dcwMode?: 'low' | 'high' | 'double' | 'pix';
-  dcwScaler?: number;
-  dcwHighScaler?: number;
-  dcwWavelet?: string;
-
-  // Retake / Flow-edit
-  retakeSeed?: number;
-  retakeVariance?: number;
-  flowEditMorph?: boolean;
-  flowEditSourceCaption?: string;
-  flowEditSourceLyrics?: string;
-  flowEditNMin?: number;
-  flowEditNMax?: number;
-  flowEditNAvg?: number;
-
-  // LoRA loaded flag
-  loraLoaded?: boolean;
-
-  // Pre-created placeholder card id from CreatePanel — App.tsx promotes the
-  // existing card instead of creating a duplicate.
+/** What the panel hands over: the request's own fields (shared with the server), and the card that waits for the song. */
+export interface GenerationParams extends RequestParams {
+  /** Placeholder card made at the click: promoted into the running song instead of adding a second one. Not sent. */
   _tempId?: string;
-
-  // Local AI cover — see GenerationParams in services/api.ts.
-  cover?: {
-    ai: boolean;
-    seedMode?: 'song' | 'random';
-    prompt?: string;
-  };
 }
 
 export interface PlayerState {

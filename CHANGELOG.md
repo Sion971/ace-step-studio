@@ -6,9 +6,11 @@
 - **Stems and MIDI are worked out once.** The same audio separated again, or asked by another window (stems, score, melody), is given at once, also after a restart. "Voice + instrumental" also keeps the whole voice that the score asks for. The store takes 2 GB at most: the results unused the longest go first. `STEMS_KEEP_GB` sets another size; 0 keeps nothing beyond half an hour.
 
 ### Fixed
+- First launch: the size of the download is now announced for every model (the merges, the 2B SFT and Base and the 4B language model had none), and it is the same as in the model menu.
 - Whisper's model: a download cut midway (the analysis window closed) started again from zero, and the cut file kept its name. It now goes on where it stopped, takes its name once whole, and the terminal says when it is fetched, and why.
 
 ### Internal
+- The settings of a generation and the models are each described once, in `app/shared`, read by the page and by the server. They were written by hand in six and seven places.
 - CI: when the Ubuntu mirror is too slow, ffmpeg comes from GitHub.
 
 ## 3.5.0 (28 December 2026)

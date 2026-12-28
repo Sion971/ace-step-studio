@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { buildTrackInstruction, isPureBaseModel, isTrackTask, validateTrackTask } from './track-tasks.js';
+import { buildTrackInstruction, isTrackTask, validateTrackTask } from './track-tasks.js';
+import { isPureBaseModel } from '../../../shared/models.js';
 
 describe('track tasks', () => {
   it('builds the engine instruction from the chosen track', () => {
