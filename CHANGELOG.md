@@ -13,6 +13,7 @@
 - Whisper's model: a download cut midway (the analysis window closed) started again from zero, and the cut file kept its name. It now goes on where it stopped, takes its name once whole, and the terminal says when it is fetched, and why.
 
 ### Internal
+- The page asks for the engine's state once for the sidebar, the Create panel and the training tab (`services/engineStatus.ts`), not three times: their lights cannot disagree any more.
 - One runner for the three tools (`services/tool-runs.ts`), on the server and in the page.
 - The settings of a generation and the models are each described once, in `app/shared`, read by the page and by the server. They were written by hand in six and seven places.
 - CI: when the Ubuntu mirror is too slow, ffmpeg comes from GitHub.

@@ -16,6 +16,7 @@ import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { FolderOpen, Play, Square, Pause, RotateCw, Copy, Check } from 'lucide-react';
 import { trainingApi } from '../../services/api';
 import { Section, FieldRow, ParamSlider } from './TrainingUIComponents';
+import { watchEngine } from '../../services/engineStatus';
 import { fillTemplate } from '../../utils/fillTemplate';
 import { markLogLines } from './logLines';
 import { initialTensorFolder, rememberedTensorFolder, rememberTensorFolder } from './tensorFolder';
@@ -253,24 +254,9 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
   // The model of the training is the one the engine has loaded now (the tensors were prepared with it).
   // Kept when the engine is stopped for the training; unknown until the engine has answered once.
   const [activeModel, setActiveModel] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    const read = async () => {
-      try {
-        const response = await fetch('/api/generate/model-status');
-        if (!response.ok) return;
-        const body = await response.json();
-        if (!cancelled && body?.connected && body?.state === 'ready' && typeof body.activeModel === 'string' && body.activeModel) {
-          setActiveModel(body.activeModel);
-        }
-      } catch {
-        /* moteur indisponible : on garde le dernier modele connu */
-      }
-    };
-    void read();
-    const timer = setInterval(read, 5000);
-    return () => { cancelled = true; clearInterval(timer); };
-  }, []);
+  useEffect(() => watchEngine((status) => {
+    if (status?.connected && status.state === 'ready' && status.activeModel) setActiveModel(status.activeModel);
+  }, { now: true }), []);
   useEffect(() => {
     if (activeModel) setParams(p => (p.modelVariant === activeModel ? p : { ...p, modelVariant: activeModel }));
   }, [activeModel]);

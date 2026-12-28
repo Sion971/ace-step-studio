@@ -13,10 +13,11 @@ import type { LmState } from './useLmState';
 import { useI18n } from '../context/I18nContext';
 import { DEFAULT_DIT_MODEL } from '../shared/models';
 import { getModelDisplayName } from '../utils/modelNames';
+import { watchEngine } from '../services/engineStatus';
 import { isStillChosen } from '../services/modelChoice';
 
-/** A poll request without an answer after this long is given up (the engine counts as unreachable). */
-const POLL_TIMEOUT_MS = 8000;
+/** A reading of the models list without an answer after this long is given up. */
+const MODELS_TIMEOUT_MS = 8000;
 /** The models list is read again at least this often while the engine's state does not change. */
 const MODELS_EVERY_MS = 30000;
 
@@ -51,75 +52,58 @@ export function useEngineModel({ lm, selectModel, isGenerating }: Options) {
   // Available models fetched from backend
   const [fetchedModels, setFetchedModels] = useState<FetchedModel[]>([]);
 
-  // Poll model loading status every 2s. One poll at a time: a slow engine used to pile them up (two requests every
-  // 2 s, each waiting on the last), and a request that never answers is given up after POLL_TIMEOUT_MS. The models
-  // list only changes with the engine's state (or a download, which reads it itself): it is read when that state
-  // changes, and at most every MODELS_EVERY_MS otherwise, not at each poll.
+  // The engine's state, every 2 s (services/engineStatus.ts). The models list only changes with that state (or a download,
+  // which reads it itself): it is read when the state changes, and at most every MODELS_EVERY_MS otherwise, not each time.
   useEffect(() => {
-    let busy = false;
+    let readingModels = false;
     let lastModelsKey = '';
     let lastModelsAt = 0;
-    const get = async (url: string) => {
+    const readModels = async (modelsKey: string) => {
+      readingModels = true;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), POLL_TIMEOUT_MS);
+      const timer = setTimeout(() => controller.abort(), MODELS_TIMEOUT_MS);
       try {
-        return await fetch(url, { signal: controller.signal });
-      } finally {
-        clearTimeout(timer);
-      }
-    };
-    const poll = setInterval(async () => {
-      if (busy) return;
-      busy = true;
-      try {
-        const res = await get('/api/generate/model-status');
-        if (res.ok) {
-          const data = await res.json();
-          setModelLoadingState({ ...data, backendDown: false });
-          // Sync selectedModel with real active model (only when ready + connected)
-          // Don't override during model switch (user already selected the target).
-          // Read from the ref (always current), NOT the `modelSwitchStatus` state —
-          // this effect only runs once ([] deps), so the state would otherwise stay
-          // stuck at its initial `null` value forever and this guard would never work.
-          if (data.state === 'ready' && data.activeModel && data.connected && !modelSwitchStatusRef.current) {
-            // The engine runs another model than the one shown (at start, or switched elsewhere): show it, with its settings.
-            if (selectedModelRef.current !== data.activeModel) {
-              localStorage.setItem('ace-model', data.activeModel);
-              selectModelRef.current(data.activeModel);
-            }
-            lmRef.current.syncFromEngine(data);
-          }
-          // During loading, show the target model
-          if (data.state === 'loading' && data.model && data.model !== selectedModelRef.current) {
-            selectModelRef.current(data.model);
-          }
-          // Refresh models list, when the engine's state has changed or it has not been read for a while
-          const modelsKey = [data.state, data.model, data.activeModel, data.activeLmModel, data.connected].join('|');
-          // In its own try: the state has just answered, so a slow list (the server scanning the disk) must not
-          // mark the engine as off. Not read: lastModelsKey is unchanged, so the next poll asks again.
-          if (modelsKey !== lastModelsKey || Date.now() - lastModelsAt >= MODELS_EVERY_MS) {
-            try {
-              const modelsRes = await get('/api/generate/models');
-              if (modelsRes.ok) {
-                const modelsData = await modelsRes.json();
-                if (modelsData.models) setFetchedModels(modelsData.models);
-                { const onDisk = lmOnDiskFrom(modelsData.lm_models); if (onDisk) lmRef.current.setLmOnDisk(onDisk); }
-                lastModelsKey = modelsKey;
-                lastModelsAt = Date.now();
-              }
-            } catch {
-              // No answer within POLL_TIMEOUT_MS: kept as it was, asked again at the next poll
-            }
-          }
+        const modelsRes = await fetch('/api/generate/models', { signal: controller.signal });
+        if (modelsRes.ok) {
+          const modelsData = await modelsRes.json();
+          if (modelsData.models) setFetchedModels(modelsData.models);
+          { const onDisk = lmOnDiskFrom(modelsData.lm_models); if (onDisk) lmRef.current.setLmOnDisk(onDisk); }
+          lastModelsKey = modelsKey;
+          lastModelsAt = Date.now();
         }
       } catch {
-        // Backend not reachable (or no answer within POLL_TIMEOUT_MS)
-        setModelLoadingState(prev => ({ ...prev, connected: false, backendDown: true }));
+        // No answer in time (the server scanning a slow disk): the list is kept as it was, and asked again next time
       } finally {
-        busy = false;
+        clearTimeout(timer);
+        readingModels = false;
       }
-    }, 2000);
-    return () => clearInterval(poll);
+    };
+    return watchEngine((data) => {
+      if (!data) {
+        setModelLoadingState(prev => ({ ...prev, connected: false, backendDown: true }));
+        return;
+      }
+      setModelLoadingState({ ...data, backendDown: false });
+      // Sync selectedModel with real active model (only when ready + connected)
+      // Don't override during model switch (user already selected the target).
+      // Read from the ref (always current), NOT the `modelSwitchStatus` state —
+      // this effect only runs once ([] deps), so the state would otherwise stay
+      // stuck at its initial `null` value forever and this guard would never work.
+      if (data.state === 'ready' && data.activeModel && data.connected && !modelSwitchStatusRef.current) {
+        // The engine runs another model than the one shown (at start, or switched elsewhere): show it, with its settings.
+        if (selectedModelRef.current !== data.activeModel) {
+          localStorage.setItem('ace-model', data.activeModel);
+          selectModelRef.current(data.activeModel);
+        }
+        lmRef.current.syncFromEngine(data);
+      }
+      // During loading, show the target model
+      if (data.state === 'loading' && data.model && data.model !== selectedModelRef.current) {
+        selectModelRef.current(data.model);
+      }
+      const modelsKey = [data.state, data.model, data.activeModel, data.activeLmModel, data.connected].join('|');
+      if (!readingModels && (modelsKey !== lastModelsKey || Date.now() - lastModelsAt >= MODELS_EVERY_MS)) void readModels(modelsKey);
+    });
   }, []);
 
   const refreshModels = useCallback(async () => {

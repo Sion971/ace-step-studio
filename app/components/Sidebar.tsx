@@ -8,6 +8,7 @@ import { llmStorage } from '../services/llm/storage';
 // Le logo est dessine par AnimatedLogo, avec le meme trace que le favicon de l'onglet (app/favicon.svg) ;
 // AnimatedLogo.test.tsx verifie que les deux restent identiques.
 import { AnimatedLogo } from './AnimatedLogo';
+import { watchEngine } from '../services/engineStatus';
 import { aiCoverStorage } from '../services/cover/settings';
 
 interface SidebarProps {
@@ -76,26 +77,18 @@ const stateLabel = (info: SystemInfo, t: (key: TranslationKey) => string): strin
 
 const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
   const { t } = useI18n();
-  const [info, setInfo] = useState<SystemInfo>({});
+  const [machine, setMachine] = useState<SystemInfo>({});
+  const [engine, setEngine] = useState<SystemInfo>({});
+  const info: SystemInfo = { ...machine, ...engine };
   const [hidden, setHidden] = useState(() => localStorage.getItem('hide-system-widget') === '1');
 
+  useEffect(() => watchEngine((status) => setEngine(status ? { ...status, backendDown: false } : { backendDown: true }), { now: true }), []);
   useEffect(() => {
-    const poll = async () => {
-      try {
-        const [sysRes, statusRes] = await Promise.all([
-          fetch('/api/generate/system-info').catch(() => null),
-          fetch('/api/generate/model-status').catch(() => null),
-        ]);
-        const sys = sysRes?.ok ? await sysRes.json() : {};
-        const status = statusRes?.ok ? await statusRes.json() : {};
-        const backendDown = !sysRes?.ok && !statusRes?.ok;
-        setInfo({ ...sys, ...status, backendDown });
-      } catch {
-        setInfo(prev => ({ ...prev, backendDown: true, connected: false }));
-      }
+    const read = () => {
+      fetch('/api/generate/system-info').then(async (r) => setMachine(r.ok ? await r.json() : {})).catch(() => setMachine({}));
     };
-    void poll();
-    const id = setInterval(poll, 3000);
+    read();
+    const id = setInterval(read, 3000);
     return () => clearInterval(id);
   }, []);
 

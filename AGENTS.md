@@ -102,6 +102,10 @@ Read by both, so nothing is imported there (neither React nor Node). The server 
 - `generation-params.ts`: the fields of a generation. A new setting is one line in the type and one in `GENERATION_FIELDS`; the page then sends it and the server keeps it with the song. What the engine does with it: `buildGenerationRequest` in `services/acestep.ts`. How the panel saves and restores it: `utils/generationSettings.ts`.
 - `models.ts`: every model, once (name, size, VRAM, steps, repository), the default one, and the rules read from a name (`isTurboModel`, `isPureBaseModel`). Never write a list of models elsewhere: a test refuses it.
 
+## The engine's state in the page
+
+`app/services/engineStatus.ts` asks `/api/generate/model-status` every 2 s for everybody: `watchEngine(listener)`. Never add a timer on that route. A value needed once, at the opening of a window, can be read directly.
+
 ## Model Switching
 
 Models switch **in-process**, NO process restart: Express `/api/generate/switch-model` → `reloadEngine({...})` →
