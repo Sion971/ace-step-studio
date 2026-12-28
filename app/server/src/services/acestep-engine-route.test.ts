@@ -18,7 +18,6 @@ vi.mock('./engine-generate.js', () => ({
   },
 }));
 vi.mock('./engine-available.js', () => ({ isEngineAvailable: async () => true }));
-vi.mock('./ai-cover.js', () => ({ aiCover: {}, waitForCoverBeforeGeneration: async () => {} }));
 vi.mock('./model-switch.js', () => ({ isModelSwitching: () => false, waitForModelSwitch: async () => true }));
 vi.mock('./pipeline-manager.js', () => ({ pipelineManager: { restartEngine: () => false, whenReady: async () => true, getLimits: () => null } }));
 vi.mock('./audio-duration.js', () => ({ getAudioDuration: () => 42 }));

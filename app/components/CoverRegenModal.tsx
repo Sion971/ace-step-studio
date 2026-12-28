@@ -131,6 +131,10 @@ export const CoverRegenModal: React.FC<Props> = ({ song, token, onClose, onCover
       if (e instanceof CoverApiError && e.code === 'AI_UNAVAILABLE') {
         setAiAvailable(false);
         setError(t('coverRegen.errUnavailable'));
+      } else if (e instanceof CoverApiError && e.code === 'training_running') {
+        setError(t('trainingRunningBusy'));
+      } else if (e instanceof CoverApiError && e.code === 'benchmark_running') {
+        setError(t('benchmarkRunningBusy'));
       } else if (e instanceof CoverApiError && e.code === 'EMPTY_PROMPT') {
         setError(t('coverRegen.errEmptyPrompt'));
       } else {

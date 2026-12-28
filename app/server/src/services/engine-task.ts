@@ -5,6 +5,7 @@
  */
 
 import { engineFetch } from './engine-door.js';
+import { work } from './work.js';
 
 export interface EngineTaskOptions {
   apiUrl: string;
@@ -29,6 +30,15 @@ export async function engineDetail(response: Response): Promise<string> {
 }
 
 export async function runEngineTask<T>(route: string, body: object, options: EngineTaskOptions): Promise<T> {
+  const held = work.begin('engine');
+  try {
+    return await followTask<T>(route, body, options);
+  } finally {
+    held.end();
+  }
+}
+
+async function followTask<T>(route: string, body: object, options: EngineTaskOptions): Promise<T> {
   const { apiUrl, what } = options;
   const engine = { apiUrl, fetchImpl: options.fetchImpl };
   const pollMs = options.pollMs ?? 1000;

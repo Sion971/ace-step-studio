@@ -1524,6 +1524,7 @@ export const ja = {
     quickVideoShowTitle: "タイトルとアーティスト",
     lossCurve: "損失曲線",
     trainStartFailed: "開始に失敗しました",
+    trainEngineWorking: 'エンジンが動作中です（曲の生成、分析、データセットの準備）。終わってから学習を始めてください。',
     trainStopFailed: "停止に失敗しました",
     pauseTraining: "このエポック後に一時停止",
     pauseTrainingPending: "一時停止を要求しました…",

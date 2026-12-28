@@ -4,10 +4,12 @@
 import path from 'path';
 import os from 'os';
 import { existsSync, realpathSync, promises as fs } from 'fs';
-import { spawn } from 'child_process';
+import { spawn, type ChildProcess } from 'child_process';
 import { fileURLToPath } from 'url';
 import { structureLyrics, wordsToLines, type TimedLine, type TimedWord } from './lyrics-structure.js';
 import { toLrc } from './lyrics-align.js';
+import { isCpuMode } from './hardware-mode.js';
+import { work, type Held } from './work.js';
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -161,6 +163,8 @@ const runWhisper = async (buffer: Buffer, originalFilename: string, signal?: Abo
   const whisperCmd = await findWhisperExecutable();
   if (!whisperCmd) return null;
 
+  let held: Held | undefined;
+  let running: ChildProcess | undefined;
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'whisper-'));
   const ext = path.extname(originalFilename) || '.mp3';
   const inputPath = path.join(tempDir, `input${ext}`);
@@ -182,17 +186,21 @@ const runWhisper = async (buffer: Buffer, originalFilename: string, signal?: Abo
     ];
 
     const run = whisperCommand(whisperCmd);
+    let isOnProcessor = work.isCardTaken();
+    if (isOnProcessor) console.log('[Whisper] the card is taken: on the processor, slower.');
+    held = work.begin('whisper', { card: !isOnProcessor && !isCpuMode(), stop: () => running?.kill() });
     let errTail = '';
     let outTail = '';
     let isWithoutFfmpeg = false;
-    const start = (deviceArgs: string[]) => new Promise<void>((resolve, reject) => {
+    const start = () => new Promise<void>((resolve, reject) => {
       errTail = '';
       outTail = '';
       if (signal?.aborted) {
         reject(new Error('Transcription cancelled'));
         return;
       }
-      const proc = spawn(run.command, [...run.args, ...args, ...deviceArgs], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      const proc = spawn(run.command, [...run.args, ...args, ...(isOnProcessor ? ['--device', 'cpu'] : [])], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      running = proc;
       proc.stdout?.on('data', (d: Buffer) => { outTail = (outTail + d.toString()).slice(-800); });
       // Long enough for PyTorch's whole message on a lack of memory, which starts with the words looked for.
       proc.stderr?.on('data', (d: Buffer) => { isWithoutFfmpeg ||= d.includes('[Whisper] ffmpeg'); errTail = (errTail + d.toString()).slice(-4000); });
@@ -212,11 +220,13 @@ const runWhisper = async (buffer: Buffer, originalFilename: string, signal?: Abo
 
     // A small card may have no room for the model, or run out during the song: Whisper then skips the file and ends without an error code.
     let failure: unknown;
-    try { await start([]); } catch (error) { failure = error; }
-    if (!signal?.aborted && !(await resultFile()) && /out of memory|OutOfMemoryError/i.test(errTail + outTail)) {
+    try { await start(); } catch (error) { failure = error; }
+    if (!signal?.aborted && !isOnProcessor && !(await resultFile()) && /out of memory|OutOfMemoryError/i.test(errTail + outTail)) {
       console.log('[Whisper] not enough memory on the card: again on the processor, slower.');
       failure = undefined;
-      await start(['--device', 'cpu']);
+      isOnProcessor = true;
+      held.leaveCard();
+      await start();
     }
     if (failure) throw failure;
 
@@ -234,6 +244,7 @@ const runWhisper = async (buffer: Buffer, originalFilename: string, signal?: Abo
     else console.warn('Whisper transcription failed:', error);
     return null;
   } finally {
+    held?.end();
     try {
       await fs.rm(tempDir, { recursive: true, force: true });
     } catch {

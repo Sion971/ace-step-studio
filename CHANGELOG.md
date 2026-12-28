@@ -14,6 +14,11 @@
 - **A finished song is always kept.** It went into the library only when a page asked how it was going: with the page closed (the desktop shortcut stops the Studio once the song is made), or after a restart, the song was made and lost. The server now keeps it itself. At its first start, the Studio also puts into the library the songs lost this way whose audio is still on the disk.
 - A song waiting or being made for more than an hour (long queue, small card, processor) is no longer forgotten ("Job not found").
 - `AUDIO_DIR`, the setting of the audio folder, was followed by one part of the Studio only.
+- **The card has one owner at a time.** A song now also waits for Whisper; Whisper goes to the processor while a song is made; an AI cover asked for by hand waits for the songs. They could run together and lack memory.
+- A LoRA training no longer starts under a song, an analysis or a dataset being prepared: it stopped the engine and they were lost. It also frees the memory the AI cover keeps on the card.
+- During a training, the audio analysis, the transcription of an import and the AI cover are refused with the reason, and the stem separation goes to the processor.
+- Desktop shortcut: closing the page no longer stops the Studio in the middle of a merge, a LoRA bake, a bf16 conversion, a separation, a transcription, a dataset being prepared or a benchmark.
+- Merge, LoRA bake and bf16 conversion: stopped midway, they no longer leave a cut model file that looks complete.
 
 ## 3.4.1 (28 December 2026)
 

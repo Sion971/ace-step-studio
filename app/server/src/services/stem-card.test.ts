@@ -2,49 +2,8 @@
 import { describe, it, expect } from 'vitest';
 import { EventEmitter } from 'node:events';
 import path from 'node:path';
-import { CardUse, deviceLine, demucsPythons, firstDevice, runDemucsScript, separateWithFallback, waitForStemsBeforeGeneration, type SeparateResult } from './stem-card.js';
-
-describe('CardUse', () => {
-  it('is busy between begin and end, and wakes the waiters', async () => {
-    const card = new CardUse();
-    expect(card.busy()).toBe(false);
-    expect(await card.whenIdle(10)).toBe(true);
-    card.begin();
-    expect(card.busy()).toBe(true);
-    const waiting = card.whenIdle(5_000);
-    card.end();
-    expect(await waiting).toBe(true);
-    expect(card.busy()).toBe(false);
-  });
-
-  it('counts two separations, and an extra end never goes below zero', () => {
-    const card = new CardUse();
-    card.begin(); card.begin(); card.end();
-    expect(card.busy()).toBe(true);
-    card.end(); card.end();
-    expect(card.busy()).toBe(false);
-    card.begin();
-    expect(card.busy()).toBe(true);
-  });
-
-  it('gives up waiting after maxMs', async () => {
-    const card = new CardUse();
-    card.begin();
-    expect(await card.whenIdle(20)).toBe(false);
-  });
-});
-
-describe('waitForStemsBeforeGeneration', () => {
-  it('does not wait when no separation holds the card, waits otherwise', async () => {
-    const card = new CardUse();
-    expect(await waitForStemsBeforeGeneration(card, 10)).toBe(true);
-    card.begin();
-    setTimeout(() => card.end(), 20);
-    expect(await waitForStemsBeforeGeneration(card, 5_000)).toBe(true);
-    card.begin();
-    expect(await waitForStemsBeforeGeneration(card, 20)).toBe(false);
-  });
-});
+import { deviceLine, demucsPythons, firstDevice, runDemucsScript, separateWithFallback, type SeparateResult } from './stem-card.js';
+import { Work } from './work.js';
 
 describe('deviceLine', () => {
   it('reads the device line of demucs_separate.py, wherever it sits in a chunk', () => {
@@ -136,11 +95,11 @@ class FakeChild extends EventEmitter {
 }
 
 function launch(opts: { holdCard: boolean; timeoutMs?: number; spawnThrows?: boolean }) {
-  const card = new CardUse();
+  const card = new Work();
   const child = new FakeChild();
   let env: NodeJS.ProcessEnv | undefined;
   const result = runDemucsScript({
-    python: 'py', args: ['a'], device: opts.holdCard ? 'auto' : 'cpu', holdCard: opts.holdCard, card,
+    python: 'py', args: ['a'], device: opts.holdCard ? 'auto' : 'cpu', holdCard: opts.holdCard, work: card,
     timeoutMs: opts.timeoutMs ?? 10_000, log: () => {},
     spawnFn: (_cmd, _args, o) => {
       if (opts.spawnThrows) throw new Error('spawn EINVAL');
@@ -154,22 +113,22 @@ function launch(opts: { holdCard: boolean; timeoutMs?: number; spawnThrows?: boo
 describe('runDemucsScript', () => {
   it('holds the card until the script ends, and passes the device', async () => {
     const { card, child, result, env } = launch({ holdCard: true });
-    expect(card.busy()).toBe(true);
+    expect(card.isCardHeld()).toBe(true);
     expect(env()?.DEMUCS_DEVICE).toBe('auto');
     child.stderr.emit('data', Buffer.from('[demucs] Appareil : cuda (2.6 Go libres)\n'));
-    expect(card.busy()).toBe(true);
+    expect(card.isCardHeld()).toBe(true);
     child.stdout.emit('data', Buffer.from('{"success": true, "device": "cuda"}\n'));
     child.emit('close', 0);
     expect((await result).device).toBe('cuda');
-    expect(card.busy()).toBe(false);
+    expect(card.isCardHeld()).toBe(false);
   });
 
   it('lets the card go as soon as the script says it runs on the processor (the line may come in two pieces)', async () => {
     const { card, child, result } = launch({ holdCard: true });
     child.stderr.emit('data', Buffer.from('[demucs] Appar'));
-    expect(card.busy()).toBe(true);
+    expect(card.isCardHeld()).toBe(true);
     child.stderr.emit('data', Buffer.from('eil : cpu (pas de carte)\n'));
-    expect(card.busy()).toBe(false);
+    expect(card.isCardHeld()).toBe(false);
     child.stdout.emit('data', Buffer.from('{"success": true}'));
     child.emit('close', 0);
     await result;
@@ -177,7 +136,7 @@ describe('runDemucsScript', () => {
 
   it('does not take the card for the processor', async () => {
     const { card, child, result, env } = launch({ holdCard: false });
-    expect(card.busy()).toBe(false);
+    expect(card.isCardHeld()).toBe(false);
     expect(env()?.DEMUCS_DEVICE).toBe('cpu');
     child.emit('close', 0);
     expect((await result).code).toBe('no-output');
@@ -190,22 +149,22 @@ describe('runDemucsScript', () => {
     const r = await result;
     expect(r.code).toBe('no-output');
     expect(r.error).toMatch(/Segmentation fault/);
-    expect(card.busy()).toBe(false);
+    expect(card.isCardHeld()).toBe(false);
   });
 
   it('lets the card go on a process error, a timeout, and a spawn that throws', async () => {
     const a = launch({ holdCard: true });
     a.child.emit('error', new Error('ENOENT'));
     await expect(a.result).rejects.toThrow('ENOENT');
-    expect(a.card.busy()).toBe(false);
+    expect(a.card.isCardHeld()).toBe(false);
 
     const b = launch({ holdCard: true, timeoutMs: 10 });
     await expect(b.result).rejects.toThrow(/timeout/);
     expect(b.child.killed).toBe(true);
-    expect(b.card.busy()).toBe(false);
+    expect(b.card.isCardHeld()).toBe(false);
 
     const c = launch({ holdCard: true, spawnThrows: true });
     await expect(c.result).rejects.toThrow('EINVAL');
-    expect(c.card.busy()).toBe(false);
+    expect(c.card.isCardHeld()).toBe(false);
   });
 });

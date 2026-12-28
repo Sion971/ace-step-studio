@@ -7,6 +7,7 @@ import path from 'node:path';
 import { config } from '../config/index.js';
 import { BenchmarkRunner } from './benchmark.js';
 import { readVramUsedMib } from './gpu-stats.js';
+import { work } from './work.js';
 
 const acestep = () => import('./acestep.js');
 
@@ -36,3 +37,4 @@ export const benchmarkRunner = new BenchmarkRunner({
   pollMs: 2000,
   songTimeoutMs: 2 * 60 * 60 * 1000,
 });
+work.watch('benchmark', () => benchmarkRunner.isRunning());

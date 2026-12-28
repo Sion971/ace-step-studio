@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { pool } from '../db/pool.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
+import { blockWhileTraining } from '../middleware/training-busy.js';
 import { prepareAudioPath, hasUnfinishedGeneration, resolveAudioPath } from '../services/acestep.js';
 import { analyzeWithEngine } from '../services/engine-service.js';
 import { promises as fsp } from 'fs';
@@ -30,7 +31,7 @@ async function ownSong(userId: string, audioUrl: string): Promise<{ lyrics: stri
 // One analysis at a time, and never during a generation: both use the card.
 let busy = false;
 
-router.post('/', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/', authMiddleware, blockWhileTraining, async (req: AuthenticatedRequest, res: Response) => {
   const audioUrl = typeof req.body?.audioUrl === 'string' ? req.body.audioUrl : '';
   if (!audioUrl) {
     res.status(400).json({ error: 'audioUrl is required' });

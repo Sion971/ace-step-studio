@@ -15,9 +15,8 @@ import { captionFor } from './empty-style.js';
 import { hasSungLyrics } from './sung-lyrics.js';
 import { clampLevel, mixSkipReason, mixStemWithSource, shouldMix } from './track-mix.js';
 import { classifyGenerationFailure, friendlyTimeoutMessage, friendlyCudaRestartMessage, CudaFailureTracker } from './generation-errors.js';
-import { aiCover, waitForCoverBeforeGeneration } from './ai-cover.js';
 import { setGenerationInProgress } from './loaded-models.js';
-import { stemCard, waitForStemsBeforeGeneration } from './stem-card.js';
+import { work } from './work.js';
 import { pipelineManager } from './pipeline-manager.js';
 import { isModelSwitching, waitForModelSwitch } from './model-switch.js';
 import { isEngineAvailable } from './engine-available.js';
@@ -442,10 +441,8 @@ setInterval(() => cleanupOldJobs(3600000), 600000);
 const jobQueue: string[] = [];
 let isProcessingQueue = false;
 
-/** True while a generation is queued or running: a stem separation then stays on the processor (routes/demucs.ts). */
-export function generationActive(): boolean {
-  return isProcessingQueue || jobQueue.length > 0;
-}
+/** How long a song waits for whoever holds the card (stems: some seconds; Whisper or an AI cover: a minute or more). */
+const CARD_WAIT_MAX_MS = 5 * 60_000;
 
 // A CUDA error that loses the engine's context makes every later generation fail: the engine is restarted (see processQueue).
 const cudaFailures = new CudaFailureTracker();
@@ -468,16 +465,23 @@ export async function discoverEndpoints(): Promise<unknown> {
 async function processQueue(): Promise<void> {
   if (isProcessingQueue) return;
   isProcessingQueue = true;
+  const held = work.begin('song');
 
   while (jobQueue.length > 0) {
     const jobId = jobQueue[0];
     const job = activeJobs.get(jobId);
 
     if (job && job.status === 'queued') {
-      // The AI cover of the previous song may still be using the card (the cover starts when the audio is done).
-      await waitForCoverBeforeGeneration(aiCover);
-      // A stem separation on the card (a few seconds): a generation started meanwhile could run out of card memory.
-      await waitForStemsBeforeGeneration(stemCard);
+      // Two on the card run out of memory (a CUDA error can even cost the engine its context).
+      if (work.isCardHeld()) {
+        const who = work.cardHolders().join(', ');
+        console.log(`[queue] the card is in use (${who}): the next generation waits for it`);
+        if (!(await work.until(() => !work.isCardHeld() || job.status !== 'queued', CARD_WAIT_MAX_MS))) {
+          console.warn(`[queue] the card is still in use (${who}) after ${CARD_WAIT_MAX_MS / 1000} s: the generation starts anyway`);
+        }
+      }
+    }
+    if (job && job.status === 'queued') {
       try {
         await processGeneration(jobId, job.params, job);
         if (activeJobs.get(jobId)?.status !== 'failed') cudaFailures.succeeded();
@@ -522,6 +526,7 @@ async function processQueue(): Promise<void> {
   }
 
   isProcessingQueue = false;
+  held.end();
 }
 
 /** Puts a generation in the queue. `onEnd`: what to do when the engine is done with it, whether it was made or failed. */

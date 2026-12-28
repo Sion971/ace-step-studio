@@ -1601,6 +1601,7 @@ export const fr = {
     quickVideoShowTitle: "Titre et artiste",
     lossCurve: "Courbe de perte",
     trainStartFailed: "Échec du démarrage",
+    trainEngineWorking: 'Le moteur travaille (une chanson, une analyse ou un jeu de données en préparation) : attendez qu’il ait fini avant d’entraîner.',
     trainStopFailed: "Échec de l'arrêt",
     pauseTraining: "Pause en fin d'époque",
     pauseTrainingPending: "Pause demandée…",

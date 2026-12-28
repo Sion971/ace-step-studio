@@ -18,6 +18,8 @@ vi.mock('../services/ai-cover.js', () => {
 
 import { aiCover, AiCoverError } from '../services/ai-cover.js';
 import songsRouter from './songs.js';
+import { work } from '../services/work.js';
+import { trainingRunner } from '../services/training-runner.js';
 
 describe('local AI cover routes', () => {
   let server: Server;
@@ -40,6 +42,24 @@ describe('local AI cover routes', () => {
     const res = await fetch(`${base}/cover-ai-status`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ available: false, reason: 'cpu-mode' });
+  });
+
+  it('waits for the song being made: both use the card', async () => {
+    vi.mocked(aiCover.generate).mockResolvedValue({ buffer: Buffer.from('x'), mimeType: 'image/jpeg' });
+    const song = work.begin('song');
+    const answer = post({ prompt: 'a red boat' });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(aiCover.generate).not.toHaveBeenCalled();
+    song.end();
+    expect((await answer).status).toBe(200);
+  });
+
+  it('is refused while a LoRA trains, with the reason', async () => {
+    const running = vi.spyOn(trainingRunner, 'isRunning').mockReturnValue(true);
+    const res = await post({ prompt: 'a red boat' });
+    running.mockRestore();
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as any).code).toBe('training_running');
   });
 
   it('returns the generated image with its seed, without saving anything', async () => {

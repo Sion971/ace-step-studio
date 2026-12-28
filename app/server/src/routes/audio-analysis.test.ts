@@ -20,6 +20,7 @@ const song = vi.hoisted(() => ({ rows: [] as unknown[], asked: [] as unknown[] }
 vi.mock('../db/pool.js', () => ({ pool: { query: async (_sql: string, values: unknown[]) => { song.asked = values; return { rows: song.rows }; } } }));
 
 const { default: router } = await import('./audio-analysis.js');
+const { trainingRunner } = await import('../services/training-runner.js');
 
 describe('POST /api/audio-analysis', () => {
   let server: Server;
@@ -41,6 +42,14 @@ describe('POST /api/audio-analysis', () => {
     await new Promise<void>((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); });
   });
   const post = (body: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  it('is refused while a LoRA trains: the engine is stopped', async () => {
+    const running = vi.spyOn(trainingRunner, 'isRunning').mockReturnValue(true);
+    const r = await post({ audioUrl: '/audio/a.mp3' });
+    running.mockRestore();
+    expect(r.status).toBe(409);
+    expect(analyze).not.toHaveBeenCalled();
+  });
 
   it('returns what the engine understood', async () => {
     analyze.mockResolvedValueOnce({ understood: true, status: 'ok', caption: 'pop', lyrics: 'la', bpm: 100, duration: 60, key_scale: 'C major', language: 'en', time_signature: '4' });

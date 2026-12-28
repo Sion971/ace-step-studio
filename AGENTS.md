@@ -86,6 +86,13 @@ the routes do is not in the page's code: `studio_api/song.py` (generation), `rel
 `gradio-page.py` puts `page-requirements.txt` in `page-packages/` when the page is asked for, first on its `PYTHONPATH`. A training is a separate process
 (`services/training-runner.ts`), the engine being stopped meanwhile.
 
+## Songs, the card, and who is working
+
+- **A song belongs to the server from the request to the library** (`services/finished-songs.ts`). The queue calls `finishSong` when the engine is done; the status route only reads. Never store a result in a route that the page has to call.
+- **`services/work.ts` knows who is working and who holds the card.** Anything that lasts (a process, an engine task) calls `work.begin(name, { card, stop })` and `end()` on every path. The Studio does not stop with its page while `work.busy()`.
+- The rules: a song waits for the holder of the card; stems and Whisper go to the processor when `work.isCardTaken()`; the AI cover waits for the songs; a training or a benchmark has the card alone (`blockWhileTraining` on the routes that use it), and a training starts only when the engine is idle.
+- What the engine runs: `services/loaded-models.ts`.
+
 ## Model Switching
 
 Models switch **in-process**, NO process restart: Express `/api/generate/switch-model` → `reloadEngine({...})` →

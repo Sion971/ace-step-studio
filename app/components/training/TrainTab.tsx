@@ -384,7 +384,10 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
       const fresh = await trainingApi.trainingStatus(token);
       setStatus(fresh);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : t('trainStartFailed'));
+      const code = (error as { code?: string })?.code;
+      setActionError(code === 'engine_working' ? t('trainEngineWorking')
+        : code === 'benchmark_running' ? t('benchmarkRunningBusy')
+        : error instanceof Error ? error.message : t('trainStartFailed'));
     }
   }, [token, params, t]);
 

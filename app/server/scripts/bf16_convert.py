@@ -21,6 +21,8 @@ import torch
 from safetensors import safe_open
 from safetensors.torch import save_file
 
+from safe_save import save_whole
+
 
 @dataclass
 class SourceInfo:
@@ -117,7 +119,7 @@ def convert_file(src: Path, dst: Path, file_idx: int, total_files: int) -> int:
     dst.parent.mkdir(parents=True, exist_ok=True)
     # Ensure 'format' metadata is set — transformers requires it to be 'pt'
     metadata['format'] = 'pt'
-    save_file(tensors, str(dst), metadata=metadata)
+    save_whole(save_file, tensors, dst, metadata)
     return len(keys)
 
 

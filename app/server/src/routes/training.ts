@@ -22,6 +22,8 @@ import { mkdir, writeFile } from 'fs/promises';
 import { getAudioDuration } from '../services/audio-duration.js';
 import { randomUUID } from 'crypto';
 import { benchmarkRunner } from '../services/benchmark-instance.js';
+import { aiCover } from '../services/ai-cover.js';
+import { work } from '../services/work.js';
 
 const router = Router();
 
@@ -606,6 +608,23 @@ router.post('/start', authMiddleware, async (req: AuthenticatedRequest, res: Res
       res.status(409).json({ error: 'A benchmark is running (Tools tab): stop it or let it end before training.', code: 'benchmark_running' });
       return;
     }
+
+    // It would stop the engine under them: the song, the analysis or the dataset would be lost.
+    const isEngineWorking = () => work.has('song') || work.has('engine');
+    const refuse = () => res.status(409).json({
+      error: 'The engine is working (a song, an analysis or a dataset being prepared): let it end before training.', code: 'engine_working',
+    });
+    if (isEngineWorking()) {
+      refuse();
+      return;
+    }
+    // The AI cover keeps its model on the card for a while; stems and Whisper give it back when they end.
+    if (work.isCardHeld()) await work.until(() => !work.isCardHeld(), 2 * 60_000);
+    if (isEngineWorking()) {
+      refuse();
+      return;
+    }
+    aiCover.shutdown();
 
     const params = req.body as TrainingParams;
     const aceStepDir = getAceStepDir();

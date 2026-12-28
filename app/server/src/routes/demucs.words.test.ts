@@ -12,10 +12,8 @@ vi.mock('../config/index.js', () => ({ config: {
   demucsStaging: { get dir() { return seen.dir; }, ttlMs: 1e9 }, pipeline: { pythonPath: 'python' },
   demucs: { pythonPath: 'python', scriptPath: 'demucs_separate.py', timeoutMs: 1000 },
 } }));
-vi.mock('../services/acestep.js', () => ({ generationActive: () => false }));
-vi.mock('../services/ai-cover.js', () => ({ aiCover: { busy: () => false } }));
 vi.mock('../services/stem-card.js', () => ({
-  stemCard: {}, demucsPythons: () => ['python'], firstDevice: () => 'cpu',
+  demucsPythons: () => ['python'], firstDevice: () => 'cpu',
   separateWithFallback: (_pythons: string[], run: (python: string, device: string) => unknown) => run('python', 'cpu'),
   runDemucsScript: async ({ args }: { args: string[] }) => {
     seen.argument = args[4];

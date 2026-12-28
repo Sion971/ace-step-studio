@@ -11,10 +11,10 @@ vi.mock('./engine-generate.js', () => ({
 const asked: string[] = [];
 vi.mock('./engine-door.js', () => ({ engineFetch: async (route: string) => { asked.push(route); return new Response('{}'); } }));
 vi.mock('./engine-available.js', () => ({ isEngineAvailable: async () => true }));
-vi.mock('./ai-cover.js', () => ({ aiCover: {}, waitForCoverBeforeGeneration: async () => {} }));
 vi.mock('./model-switch.js', () => ({ isModelSwitching: () => false, waitForModelSwitch: async () => true }));
 vi.mock('./pipeline-manager.js', () => ({ pipelineManager: { restartEngine: () => false, whenReady: async () => true } }));
 
+const { work } = await import('./work.js');
 const { generateMusicViaAPI, cancelJob, cancelAllJobs, getJobStatus, stopJob, stopAllJobs } = await import('./acestep.js');
 
 const until = async (check: () => boolean) => {
@@ -25,7 +25,38 @@ const until = async (check: () => boolean) => {
 const params = { taskType: 'text2music', prompt: 'test', lyrics: '', duration: 30 } as any;
 
 describe('the generation queue', () => {
+  it('a song waits for whoever holds the card (Whisper, stems, a cover), and is known as working meanwhile', async () => {
+    clients.length = 0;
+    const whisper = work.begin('whisper', { card: true });
+    const { jobId } = await generateMusicViaAPI(params);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(clients).toHaveLength(0);
+    expect(work.has('song')).toBe(true);
+    whisper.leaveCard(); // it goes on, on the processor
+    await until(() => clients.length === 1);
+    cancelJob(jobId);
+    clients[0].reject(new Error('Generation cancelled'));
+    await until(() => !work.has('song'));
+    whisper.end();
+  });
+
+  it('a song cancelled while it waits for the card is never made', async () => {
+    clients.length = 0;
+    const cover = work.begin('cover', { card: true });
+    const { jobId: a } = await generateMusicViaAPI(params);
+    const { jobId: b } = await generateMusicViaAPI(params);
+    cancelJob(a);
+    cover.end();
+    await until(() => clients.length === 1);
+    expect((await getJobStatus(b)).status).toBe('running');
+    cancelJob(b);
+    clients[0].reject(new Error('Generation cancelled'));
+    await until(() => !work.has('song'));
+    expect(clients).toHaveLength(1);
+  });
+
   it('runs B after A when A is cancelled while running (C waits behind B)', async () => {
+    clients.length = 0;
     const { jobId: a } = await generateMusicViaAPI(params);
     const { jobId: b } = await generateMusicViaAPI(params);
     const { jobId: c } = await generateMusicViaAPI(params);

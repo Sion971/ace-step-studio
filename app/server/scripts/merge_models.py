@@ -23,6 +23,8 @@ import torch
 from safetensors import safe_open
 from safetensors.torch import save_file
 
+from safe_save import save_whole
+
 METHODS = ['weighted_sum', 'add_difference', 'multiply']
 
 
@@ -112,7 +114,7 @@ def merge_single_file(
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     metadata_a['format'] = 'pt'
-    save_file(merged, str(output_path), metadata=metadata_a)
+    save_whole(save_file, merged, output_path, metadata_a)
     return len(merged)
 
 

@@ -5,6 +5,7 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import { pool } from '../db/pool.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
+import { blockWhileTraining } from '../middleware/training-busy.js';
 import { getStorageProvider } from '../services/storage/factory.js';
 import { withAnalysis } from '../services/track-analysis.js';
 import { findWhisperExecutable, transcribeWithWhisper } from '../services/whisper.js';
@@ -324,7 +325,7 @@ router.patch('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Resp
 });
 
 // Transcribe a reference track with whisper (if available)
-router.post('/:id/transcribe', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/:id/transcribe', authMiddleware, blockWhileTraining, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const whisperCmd = await findWhisperExecutable();
     if (!whisperCmd) {

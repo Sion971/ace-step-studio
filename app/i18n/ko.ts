@@ -1523,6 +1523,7 @@ export const ko = {
     quickVideoShowTitle: "제목과 아티스트",
     lossCurve: "손실 곡선",
     trainStartFailed: "시작에 실패했습니다",
+    trainEngineWorking: '엔진이 작업 중입니다(노래 생성, 분석 또는 데이터셋 준비). 끝난 뒤 학습을 시작하세요.',
     trainStopFailed: "중지에 실패했습니다",
     pauseTraining: "이번 에포크 후 일시정지",
     pauseTrainingPending: "일시정지 요청됨…",

@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { resolvePythonPath } from '../services/acestep.js';
 import { config } from '../config/index.js';
+import { work } from '../services/work.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { existsSync, statSync, readdirSync, readFileSync } from 'fs';
@@ -11,6 +12,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const router = Router();
+
+/** The Studio knows that a tool works: it does not stop with its page meanwhile, and stops the tool when it does stop. */
+function holdUntilOver(child: ChildProcess): void {
+  const held = work.begin('tool', { stop: () => child.kill() });
+  child.on('close', held.end);
+  child.on('error', held.end);
+}
 
 // Active conversion process (only one at a time)
 let activeConversion: {
@@ -176,6 +184,7 @@ router.post('/bf16/start', authMiddleware, async (req: AuthenticatedRequest, res
       cwd: aceStepDir,
       env: { ...process.env },
     });
+    holdUntilOver(child);
 
     activeConversion = {
       process: child,
@@ -393,6 +402,7 @@ router.post('/merge/start', authMiddleware, async (req: AuthenticatedRequest, re
       cwd: aceStepDir,
       env: { ...process.env },
     });
+    holdUntilOver(child);
 
     activeMerge = {
       process: child,
@@ -529,6 +539,7 @@ router.post('/bake/start', authMiddleware, async (req: AuthenticatedRequest, res
       cwd: aceStepDir,
       env: { ...process.env },
     });
+    holdUntilOver(child);
 
     activeBake = { process: child, events: [], done: false, error: null, startedAt: Date.now() };
 

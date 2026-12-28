@@ -28,6 +28,8 @@ import loraHubRoutes from './routes/lora-hub.js';
 import { createPresenceRouter } from './routes/presence.js';
 import { Presence } from './services/presence.js';
 import { studioIsBusy } from './services/studio-busy.js';
+import { aiCover } from './services/ai-cover.js';
+import { work } from './services/work.js';
 import { recoverLeftSongs } from './services/finished-songs.js';
 import trainingRoutes from './routes/training.js';
 import settingsRoutes from './routes/settings.js';
@@ -381,6 +383,8 @@ async function startServer() {
   // Graceful shutdown
   const shutdown = async () => {
     console.log('\nShutting down...');
+    work.stopAll();
+    aiCover.shutdown();
     if (managePipeline) {
       await pipelineManager.shutdown();
     }

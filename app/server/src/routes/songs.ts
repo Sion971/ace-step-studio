@@ -13,6 +13,7 @@ import { hearSong, MIN_HEARD_SHARE } from '../services/song-words.js';
 import { alignLyrics } from '../services/lyrics-align.js';
 import { audioKeyFromUrl, songVocalLanguage } from '../services/song-fields.js';
 import { blockWhileTraining } from '../middleware/training-busy.js';
+import { work } from '../services/work.js';
 
 // 10MB cap — a 512×512 AI cover is about 60KB; this leaves room for a photo the user uploads.
 const coverUpload = multer({
@@ -36,15 +37,25 @@ router.get('/cover-ai-status', authMiddleware, (_req: AuthenticatedRequest, res:
   res.json(aiCover.status());
 });
 
+/** How long the cover window waits for the songs being made. */
+const COVER_WAIT_MAX_MS = 15 * 60_000;
+
 // Makes ONE cover image from a prompt and returns it, without saving it: the cover window shows it, and the user keeps it
 // (regen-cover) or tries again. Serialised with the background covers by the engine.
-router.post('/generate-cover', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/generate-cover', authMiddleware, blockWhileTraining, async (req: AuthenticatedRequest, res: Response) => {
   const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 600) : '';
   if (!prompt) {
     res.status(400).json({ error: 'Prompt is empty', code: 'EMPTY_PROMPT' });
     return;
   }
   const seed = Number.isInteger(req.body?.seed) ? Number(req.body.seed) : Math.floor(Math.random() * 0x7fffffff);
+  // Both use the card: the cover waits for the songs, as the one made after a song does.
+  const gone = new AbortController();
+  res.on('close', () => { if (!res.writableFinished) gone.abort(); });
+  if (!(await work.until(() => !work.isCardReserved(), COVER_WAIT_MAX_MS, gone.signal))) {
+    if (!gone.signal.aborted) res.status(409).json({ error: 'Songs are still being made.', code: 'song_running' });
+    return;
+  }
   try {
     const cover = await aiCover.generate({ prompt, seed });
     res.setHeader('Content-Type', cover.mimeType);

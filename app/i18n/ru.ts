@@ -1534,6 +1534,7 @@ export const ru = {
     quickVideoShowTitle: "Название и исполнитель",
     lossCurve: "Кривая потерь",
     trainStartFailed: "Не удалось запустить",
+    trainEngineWorking: 'Движок занят (песня, анализ или подготовка набора данных): дождитесь окончания, прежде чем начинать обучение.',
     trainStopFailed: "Не удалось остановить",
     pauseTraining: "Пауза после этой эпохи",
     pauseTrainingPending: "Пауза запрошена…",

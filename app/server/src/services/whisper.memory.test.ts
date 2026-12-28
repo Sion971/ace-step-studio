@@ -4,6 +4,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import { transcribeWordsWithWhisper } from './whisper.js';
+import { work } from './work.js';
 
 // A stand-in for the whisper command: it notes how it was called, and has no room on the card.
 const JSON_OUT = '{"language":"fr","segments":[{"words":[{"word":" route","start":1,"end":2}]}]}';
@@ -41,6 +42,29 @@ if [ "$device" = cpu ]; then ${onProcessor}; else ${onCard}; fi
     vi.spyOn(console, 'log').mockImplementation(() => {});
     whisper(`echo '${OOM}' >&2; echo 'Skipping input.mp3 due to OutOfMemoryError'`, heard);
     expect((await run())?.words).toHaveLength(1);
+  });
+
+  it('goes to the processor at once when a song has the card, and says it works without holding it', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    whisper(`echo '${OOM}' >&2; exit 1`, `sleep 0.2; ${heard}`);
+    const song = work.begin('song');
+    const answer = run();
+    await vi.waitFor(() => expect(work.has('whisper')).toBe(true));
+    expect(work.isCardHeld()).toBe(false);
+    expect((await answer)?.words).toHaveLength(1);
+    song.end();
+    expect(calls()).toHaveLength(1);
+    expect(calls()[0]).toContain('--device cpu');
+    expect(log.mock.calls.flat().join()).toMatch(/card is taken/);
+    expect(work.busy()).toBe(false);
+  });
+
+  it('holds the card while it uses it', async () => {
+    whisper(`sleep 0.2; ${heard}`, heard);
+    const answer = run();
+    await vi.waitFor(() => expect(work.cardHolders()).toEqual(['whisper']));
+    await answer;
+    expect(work.busy()).toBe(false);
   });
 
   it('tries the processor once only', async () => {

@@ -21,9 +21,8 @@ import path from 'path';
 import os from 'os';
 import { randomUUID } from 'crypto';
 import { config } from '../config/index.js';
-import { generationActive } from '../services/acestep.js';
-import { aiCover } from '../services/ai-cover.js';
-import { stemCard, demucsPythons, firstDevice, runDemucsScript, separateWithFallback } from '../services/stem-card.js';
+import { work } from '../services/work.js';
+import { demucsPythons, firstDevice, runDemucsScript, separateWithFallback } from '../services/stem-card.js';
 
 const router = Router();
 
@@ -96,19 +95,19 @@ router.post('/separate', upload.single('audio'), async (req: Request, res: Respo
     if (words.length) await fs.writeFile(wordsPath, JSON.stringify(words));
 
     // Python du moteur d'abord (carte NVIDIA possible), puis celui des outils audio (processeur).
-    // Carte prise (stemCard) seulement pour le Python du moteur hors processeur impose : la prochaine generation attend.
+    // Carte prise (work.ts) seulement pour le Python du moteur hors processeur impose : la prochaine generation attend.
     const pythons = demucsPythons(config.pipeline.pythonPath, config.demucs.pythonPath, existsSync);
     const result = await separateWithFallback(pythons, (python, device) => runDemucsScript({
       python,
       args: [config.demucs.scriptPath, inputPath, rawOutputDir, stemMode, ...(words.length ? [wordsPath] : [])],
       device,
       holdCard: device !== 'cpu' && python === config.pipeline.pythonPath,
-      card: stemCard,
+      work,
       timeoutMs: config.demucs.timeoutMs,
       spawnFn: spawn,
       log: (text) => console.log(`[demucs] ${text}`),
-      // Une generation, ou une pochette IA en cours (elle prend aussi la carte) : processeur.
-    }), firstDevice(generationActive() || aiCover.busy(), process.env.DEMUCS_DEVICE));
+      // Une generation, un entrainement ou une pochette IA en cours : processeur.
+    }), firstDevice(work.isCardTaken(), process.env.DEMUCS_DEVICE));
     if (result.code === 'no-demucs') {
       result.error = `Demucs could not be loaded (${result.error ?? 'import failed'}). Run install.sh (or install.bat) again.`;
     }

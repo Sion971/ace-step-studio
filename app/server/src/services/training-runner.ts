@@ -17,6 +17,7 @@ import { spawn, ChildProcess } from 'child_process';
 import { existsSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
+import { work } from './work.js';
 
 /* ---------------------------------------------------------------------------
  * Types
@@ -506,3 +507,4 @@ class TrainingRunner {
 }
 
 export const trainingRunner = new TrainingRunner();
+work.watch('training', () => trainingRunner.isRunning());

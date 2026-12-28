@@ -16,6 +16,7 @@ import { loaded, type LoadedModels } from './loaded-models.js';
 import { localAudioFile, removeEngineCopy } from './local-audio.js';
 import { paramsWithSeed } from './seed-info.js';
 import { getStorageProvider } from './storage/factory.js';
+import { work } from './work.js';
 import { fileSongsInWorkspace } from './workspace-file.js';
 
 const UNFINISHED = "('pending', 'queued', 'running')";
@@ -84,24 +85,9 @@ export function autoTitle(params: { title?: string; lyrics?: string; instrumenta
   return 'Untitled';
 }
 
-/**
- * Lets the AI cover use the GPU only when no audio generation is queued or running: the cover model shares the card with
- * the audio engine. Polls the job table; gives up (the default gradient stays) after half an hour.
- */
-function makeCoverGate(jobId: string): CoverGate {
-  return async () => {
-    const deadline = Date.now() + 30 * 60_000;
-    while (Date.now() < deadline) {
-      const r = await pool.query(
-        `SELECT COUNT(*) AS c FROM generation_jobs WHERE status IN ('pending', 'queued', 'running') AND id != ?`,
-        [jobId],
-      );
-      if (Number(r.rows?.[0]?.c ?? 0) === 0) return true;
-      await new Promise((resolve) => setTimeout(resolve, 5000));
-    }
-    return false;
-  };
-}
+/** The AI cover shares the card with the songs: it waits until none is queued or being made. Given up after half an hour: the
+ *  default cover stays. */
+const whenNoSong: CoverGate = () => work.until(() => !work.isCardReserved(), 30 * 60_000);
 
 interface JobRow { id: string; user_id: string; username: string | null; status: string; error: string | null; acestep_task_id: string | null; params: any }
 
@@ -252,7 +238,7 @@ async function storeAudio(job: JobRow, result: GenerationResult, engineUrl: stri
 function startCover(job: JobRow, songIds: string[]): void {
   const { cover } = job.params;
   const entry = getCoverState(job.id)
-    ?? startCoverGen(job.id, { prompt: cover.prompt ?? '', seedMode: cover.seedMode ?? 'song' }, makeCoverGate(job.id));
+    ?? startCoverGen(job.id, { prompt: cover.prompt ?? '', seedMode: cover.seedMode ?? 'song' }, whenNoSong);
   const ready = entry.state === 'pending' ? entry.promise : Promise.resolve(entry);
   void ready
     .then((made) => (made.state === 'ready' ? attachCover(job.user_id, songIds, made) : undefined))
