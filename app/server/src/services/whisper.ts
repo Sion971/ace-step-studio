@@ -179,33 +179,42 @@ const runWhisper = async (buffer: Buffer, originalFilename: string, signal?: Abo
     let errTail = '';
     let outTail = '';
     let isWithoutFfmpeg = false;
-    await new Promise<void>((resolve, reject) => {
-      const proc = spawn(run.command, [...run.args, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const start = (deviceArgs: string[]) => new Promise<void>((resolve, reject) => {
+      errTail = '';
+      outTail = '';
+      if (signal?.aborted) {
+        reject(new Error('Transcription cancelled'));
+        return;
+      }
+      const proc = spawn(run.command, [...run.args, ...args, ...deviceArgs], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
       proc.stdout?.on('data', (d: Buffer) => { outTail = (outTail + d.toString()).slice(-800); });
-      proc.stderr?.on('data', (d: Buffer) => { isWithoutFfmpeg ||= d.includes('[Whisper] ffmpeg'); errTail = (errTail + d.toString()).slice(-800); });
+      // Long enough for PyTorch's whole message on a lack of memory, which starts with the words looked for.
+      proc.stderr?.on('data', (d: Buffer) => { isWithoutFfmpeg ||= d.includes('[Whisper] ffmpeg'); errTail = (errTail + d.toString()).slice(-4000); });
       const handleAbort = () => {
         proc.kill('SIGTERM');
         reject(new Error('Transcription cancelled'));
       };
-      if (signal) {
-        if (signal.aborted) {
-          handleAbort();
-          return;
-        }
-        signal.addEventListener('abort', handleAbort, { once: true });
-      }
+      signal?.addEventListener('abort', handleAbort, { once: true });
       proc.on('error', reject);
       proc.on('close', (code) => {
-        if (signal) {
-          signal.removeEventListener('abort', handleAbort);
-        }
+        signal?.removeEventListener('abort', handleAbort);
         if (code === 0) resolve();
         else reject(new Error(`Whisper exited with code ${code}${errTail.trim() ? `: ${errTail.trim().split('\n').slice(-3).join(' | ')}` : ''}`));
       });
     });
+    const resultFile = async () => (await fs.readdir(outputDir)).find((file) => file.endsWith('.json'));
 
-    const files = await fs.readdir(outputDir);
-    const jsonFile = files.find((file) => file.endsWith('.json'));
+    // A small card may have no room for the model, or run out during the song: Whisper then skips the file and ends without an error code.
+    let failure: unknown;
+    try { await start([]); } catch (error) { failure = error; }
+    if (!signal?.aborted && !(await resultFile()) && /out of memory|OutOfMemoryError/i.test(errTail + outTail)) {
+      console.log('[Whisper] not enough memory on the card: again on the processor, slower.');
+      failure = undefined;
+      await start(['--device', 'cpu']);
+    }
+    if (failure) throw failure;
+
+    const jsonFile = await resultFile();
     if (isWithoutFfmpeg) console.log('[Whisper] ffmpeg could not read the audio (refused by Windows?): read without it.');
     if (!jsonFile) {
       // Whisper skips a file it cannot read, and ends as if all went well.
@@ -214,7 +223,9 @@ const runWhisper = async (buffer: Buffer, originalFilename: string, signal?: Abo
     }
     return await fs.readFile(path.join(outputDir, jsonFile), 'utf8');
   } catch (error) {
-    console.warn('Whisper transcription failed:', error);
+    // Stopped by the user (window closed): not a failure.
+    if (signal?.aborted) console.log('[Whisper] stopped.');
+    else console.warn('Whisper transcription failed:', error);
     return null;
   } finally {
     try {

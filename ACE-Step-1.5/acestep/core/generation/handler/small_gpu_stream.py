@@ -1594,8 +1594,10 @@ def vae_decode_enabled() -> bool:
 
 
 ENV_VAE_ENCODE = "ACESTEP_STREAM_VAE_ENCODE"
-# Audio chunks (seconds) tried by the encoder on the card, biggest first; a lack of memory goes to the next one, then to the processor.
-VAE_ENCODE_SECONDS = (15, 10)
+# Audio chunks tried by the encoder on the card, biggest first, and the overlap on each side (seconds); a lack of memory goes to the
+# next one, then to the processor. The encoder reaches about 0.3 s on each side: beyond that the overlap changes nothing in the latents.
+# Every value is a whole number of latent frames (0.04 s): half a frame shifts the cut and overflows the end.
+VAE_ENCODE_CHUNKS = ((15, 2), (10, 2), (6, 1), (4, 0.48))
 
 
 def vae_encode_enabled() -> bool:
@@ -1689,7 +1691,7 @@ def tiled_encode_on_card(handler: Any, audio: torch.Tensor, chunk_size: Optional
 
     The engine's device is the processor in this mode, so its encoder ran there: 4 min 12 s for a 246 s song (a cover), 20 s for a
     reference audio, against 8 s to decode 300 s on the card. The tiling is the engine's own (``tiled_encode``), only the VAE and the
-    ``device`` it reads are on the card while it runs. A lack of memory retries with a smaller chunk (``VAE_ENCODE_SECONDS``), then
+    ``device`` it reads are on the card while it runs. A lack of memory retries with a smaller chunk (``VAE_ENCODE_CHUNKS``), then
     gives the work back to the processor. The VAE is moved back afterwards, like after a decode. The latents come back on the processor.
     """
     clock = PhaseClock()
@@ -1737,14 +1739,16 @@ def tiled_encode_on_card(handler: Any, audio: torch.Tensor, chunk_size: Optional
         handler.device = "cuda"
         clear(full=False)
         clock.lap("weights to the card")
-        sizes = [chunk_size] if chunk_size else [seconds * 48000 for seconds in VAE_ENCODE_SECONDS]
+        # An overlap asked by the caller is kept, unless it is too long for the smaller chunks.
+        sizes = [(chunk_size, overlap)] if chunk_size else [
+            (seconds * 48000, round(edge * 48000) if overlap is None else min(overlap, round(edge * 48000))) for seconds, edge in VAE_ENCODE_CHUNKS]
         t0 = time.perf_counter()
-        for size in sizes:
+        for size, edge in sizes:
             failed = False
             try:
                 logger.info("[small_gpu_stream] VAE encode on {} (float32, chunks of {:.0f} s, {:.2f} GB free)",
                             torch.cuda.get_device_name(device), size / 48000, torch.cuda.mem_get_info(device)[0] / 1024 ** 3)
-                result = handler.tiled_encode(audio, chunk_size=size, overlap=overlap, offload_latent_to_cpu=offload_latent_to_cpu)
+                result = handler.tiled_encode(audio, chunk_size=size, overlap=edge, offload_latent_to_cpu=offload_latent_to_cpu)
                 if result.device.type != "cpu":
                     result = result.to("cpu")
                 logger.info("[small_gpu_stream] VAE encode done in {:.1f} s", time.perf_counter() - t0)
@@ -1759,6 +1763,7 @@ def tiled_encode_on_card(handler: Any, audio: torch.Tensor, chunk_size: Optional
             logger.warning("[small_gpu_stream] VAE encode: the smallest chunks failed too; handing the work to the processor")
             move_back()
             result = handler.tiled_encode(audio, chunk_size=chunk_size, overlap=overlap, offload_latent_to_cpu=offload_latent_to_cpu)
+            clock.lap("encode on the processor")
         return result
     finally:
         failed_run = sys.exc_info()[0] is not None

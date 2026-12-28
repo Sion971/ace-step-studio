@@ -11,6 +11,7 @@ from unittest.mock import patch
 import torch
 
 from acestep.core.generation.handler import init_service_offload_context as offload
+from acestep.core.generation.handler import small_gpu_stream
 from acestep.core.generation.handler.audio_codes import AudioCodesMixin
 from acestep.core.generation.handler.conditioning_batch_test import _Host as _BatchHost
 from acestep.core.generation.handler.conditioning_target import ConditioningTargetMixin
@@ -21,6 +22,47 @@ from acestep.models.common.modeling_acestep_v15_test import _build
 
 CODES = "".join(f"<|audio_code_{n}|>" for n in (3, 1, 4, 1, 5, 9))
 OTHER_CODES = "".join(f"<|audio_code_{n}|>" for n in (2, 7, 1))
+
+
+class CodesOfAnAudioTests(unittest.TestCase):
+    """Song analysis: the audio tokenizer runs through the streamed blocks, and no decode gives the card back afterwards.
+
+    On a 2 GB card the engine kept 0.9 GB: Whisper ran out of memory and the stem separation went to the processor.
+    """
+
+    def _host(self, tokenize):
+        host = AudioCodesMixin()
+        host.device, host.silence_latent, host.vae = "cpu", None, object()
+        host.model = type("Model", (), {"tokenize": staticmethod(tokenize)})()
+        host.process_src_audio = lambda _file: torch.ones(2, 10)
+        host.is_silence = lambda _audio: False
+        host._encode_audio_to_latents = lambda _audio: torch.zeros(5, 64)
+
+        @contextmanager
+        def loaded(_name):
+            yield
+
+        host._load_model_context = loaded
+        return host
+
+    def test_the_card_is_given_back_once_the_codes_are_read(self):
+        order = []
+
+        def tokenize(*_args):
+            order.append("codes")
+            return None, torch.tensor([[7]]), None
+
+        with patch.object(small_gpu_stream, "give_card_back_if_active", side_effect=lambda: order.append("card given back")):
+            self.assertEqual(self._host(tokenize).convert_src_audio_to_codes("song.flac"), "<|audio_code_7|>")
+        self.assertEqual(order, ["codes", "card given back"])
+
+    def test_a_failure_gives_it_back_too(self):
+        def tokenize(*_args):
+            raise RuntimeError("no room")
+
+        with patch.object(small_gpu_stream, "give_card_back_after_failure") as back:
+            self.assertIn("no room", self._host(tokenize).convert_src_audio_to_codes("song.flac"))
+        back.assert_called_once_with()
 
 
 class _Host(InitServiceMemoryBasicMixin, InitServiceMemoryTransferMixin, offload.InitServiceOffloadContextMixin,

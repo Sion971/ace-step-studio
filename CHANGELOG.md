@@ -7,6 +7,9 @@
 
 ### Fixed
 - Benchmark on a new install: it took 12 steps, guidance 9 and shift 3 for any model, until a setting was changed in Create. It now takes the model's own (8 steps for a Turbo, 20 steps and guidance 5 for the XL merge). A Turbo already ran its 8 steps: only what was shown was wrong.
+- Small cards: after the analysis of a song, the engine kept up to 0.9 GB of the card. On 2 GB, Whisper ran out of memory and the stem separation went to the processor. The card is now given back.
+- Whisper: when the card has not enough memory, it goes again on the processor instead of hearing nothing.
+- Cover, melody and song analysis on a 2 GB card: the source audio is encoded on the card, in chunks of 6 or 4 seconds. It went to the processor, 5 to 7 minutes for 108 s of music.
 
 ## 3.4.0 (27 December 2026)
 

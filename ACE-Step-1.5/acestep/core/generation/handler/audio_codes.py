@@ -7,6 +7,8 @@ from typing import List, Optional
 import torch
 from loguru import logger
 
+from . import small_gpu_stream
+
 
 class AudioCodesMixin:
     """Mixin containing audio-code parsing and latent conversion helpers.
@@ -92,8 +94,11 @@ class AudioCodesMixin:
                     indices_flat = indices.flatten().cpu().tolist()
                     codes_string = "".join([f"<|audio_code_{idx}|>" for idx in indices_flat])
                     logger.info(f"[convert_src_audio_to_codes] Generated {len(indices_flat)} audio codes")
-                    return codes_string
+            # No decode follows, which would give the card back: Whisper and the stem separation need it next.
+            small_gpu_stream.give_card_back_if_active()
+            return codes_string
         except Exception as e:
             error_msg = f"❌ Error converting audio to codes: {str(e)}\n{traceback.format_exc()}"
             logger.exception("[convert_src_audio_to_codes] Error converting audio to codes")
+            small_gpu_stream.give_card_back_after_failure()
             return error_msg

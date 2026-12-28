@@ -2062,7 +2062,7 @@ class VaeEncodeOnCardTests(unittest.TestCase):
         seen = []
 
         def encode(audio, chunk_size=None, overlap=None, offload_latent_to_cpu=True):
-            seen.append({"chunk": chunk_size, "device": handler.device, "flag": handler._vae_encode_on_card})
+            seen.append({"chunk": chunk_size, "overlap": overlap, "device": handler.device, "flag": handler._vae_encode_on_card})
             outcome = results.pop(0)
             if isinstance(outcome, Exception):
                 raise outcome
@@ -2092,7 +2092,7 @@ class VaeEncodeOnCardTests(unittest.TestCase):
         handler, seen = self._handler([latents])
         out = self._run(handler)
         self.assertIs(out, latents)
-        self.assertEqual(seen, [{"chunk": 15 * 48000, "device": "cuda", "flag": True}])
+        self.assertEqual(seen, [{"chunk": 15 * 48000, "overlap": 2 * 48000, "device": "cuda", "flag": True}])
         self.assertEqual(handler.device, "cpu")
         self.assertFalse(handler._vae_encode_on_card)
         self.assertEqual(handler.vae.to.call_args_list[0].kwargs["device"], torch.device("cuda"))
@@ -2104,11 +2104,44 @@ class VaeEncodeOnCardTests(unittest.TestCase):
         self.assertEqual([x["chunk"] for x in seen], [15 * 48000, 10 * 48000])
         self.assertTrue(all(x["device"] == "cuda" for x in seen))
 
+    def test_a_2_gb_card_goes_down_to_chunks_of_6_then_4_seconds(self):
+        # GTX 1050: 10 s chunks did not fit, and the processor took 5 to 7 min for 108 s of music.
+        handler, seen = self._handler([torch.cuda.OutOfMemoryError() for _ in range(3)] + [torch.zeros(1, 64, 10)])
+        self._run(handler)
+        self.assertEqual([x["chunk"] // 48000 for x in seen], [15, 10, 6, 4])
+        self.assertTrue(all(x["device"] == "cuda" for x in seen))
+        self.assertTrue(all(x["overlap"] * 2 < x["chunk"] for x in seen))
+
+    def test_small_chunks_give_the_same_latents_as_big_ones(self):
+        """The real encoder's layers (few channels): its reach is about 0.3 s, less than every overlap used."""
+        from diffusers import AutoencoderOobleck
+
+        from acestep.core.generation.handler.vae_encode import VaeEncodeMixin
+        from acestep.core.generation.handler.vae_encode_chunks import VaeEncodeChunksMixin
+
+        class Handler(VaeEncodeMixin, VaeEncodeChunksMixin):
+            use_mlx_vae, mlx_vae, device, disable_tqdm = False, None, "cpu", True
+            _vae_encode_on_card = True
+
+        torch.manual_seed(0)
+        handler = Handler()
+        vae = AutoencoderOobleck(encoder_hidden_size=2, downsampling_ratios=[2, 4, 4, 6, 10], channel_multiples=[1, 1, 1, 1, 1],
+                                 decoder_channels=2, decoder_input_channels=2, audio_channels=2).eval()
+        # Without the random draw of the latents: only the cutting is compared.
+        handler.vae = types.SimpleNamespace(dtype=torch.float32, encode=lambda x: types.SimpleNamespace(
+            latent_dist=types.SimpleNamespace(sample=vae.encode(x).latent_dist.mode)))
+        audio = torch.randn(1, 2, 13 * 48000)
+        whole = handler.tiled_encode(audio, chunk_size=20 * 48000)
+        for seconds, overlap in sgs.VAE_ENCODE_CHUNKS:
+            cut = handler.tiled_encode(audio, chunk_size=seconds * 48000, overlap=round(overlap * 48000))
+            self.assertEqual(cut.shape, whole.shape)
+            self.assertLess((cut - whole).abs().max().item(), 1e-4, f"chunks of {seconds} s")
+
     def test_when_the_smallest_chunks_fail_the_processor_takes_over(self):
-        handler, seen = self._handler([torch.cuda.OutOfMemoryError(), torch.cuda.OutOfMemoryError(), torch.zeros(1, 64, 10)])
+        handler, seen = self._handler([torch.cuda.OutOfMemoryError() for _ in range(4)] + [torch.zeros(1, 64, 10)])
         out = self._run(handler)
         self.assertEqual(tuple(out.shape), (1, 64, 10))
-        self.assertEqual([x["device"] for x in seen], ["cuda", "cuda", "cpu"])
+        self.assertEqual([x["device"] for x in seen], ["cuda"] * 4 + ["cpu"])
         self.assertTrue(seen[-1]["flag"])  # still flagged: the processor path must not come back to the card
         self.assertFalse(handler._vae_encode_on_card)
 
