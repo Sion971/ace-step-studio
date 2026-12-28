@@ -142,6 +142,19 @@ def test_pytorch_216_stack():
     assert "cu132" in npp
 
 
+def test_pytorch_214_stack_takes_torchaudio_2111_from_pypi():
+    install = (HERE / "install.sh").read_text()
+    start = install.index('elif [ "$CUDA_VERSION" = "cu130" ]; then\n    .venv')
+    stack = install[start:install.index('elif [ "$CUDA_VERSION" = "cu132" ]; then', start)]
+    first, second = stack.split("-m pip install")[1:]
+    # The cu130 index has no torchaudio 2.11.1: asking it there stops the install.
+    assert "torch==2.14.1" in first and "whl/cu130" in first and "torchaudio==" not in first
+    # PyPI has it; --no-deps, so that it can never bring another torch.
+    assert "torchaudio==2.11.1" in second and "--no-deps" in second and "index-url" not in second
+    # The other stacks keep 2.11.0: CUDA 12, processor and ROCm have no 2.11.1 of their own.
+    assert install.count("torchaudio==2.11.0 \\\n") == 3
+
+
 def test_install_sh_amd_option():
     install = (HERE / "install.sh").read_text()
     start = install.index("  4)\n    # AMD (ROCm)")

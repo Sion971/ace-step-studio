@@ -410,8 +410,8 @@ uv pip install hatchling editables cmake "ninja>=1.13.0" setuptools wheel
 # PyTorch ne publie plus de roues CUDA 12.8 a partir de la 2.12, et la 2.14 est la derniere
 # serie a publier des roues CUDA 12.x : la 2.11 est donc la derniere pile cu128. La pile
 # cu130 est le defaut de PyTorch (valide sur RTX 5060 8 Go : generation, chargement de LoRA,
-# Cover, DCW ; entrainement complet non valide). Sur cu130, torchaudio reste epingle a
-# 2.11.0 (sa derniere version ; la roue +cu130 existe), comme sur les autres piles.
+# Cover, DCW ; entrainement complet non valide). Sur cu130, torchaudio est le
+# 2.11.1 de PyPI (voir plus bas) ; les piles CUDA 12, CPU et ROCm gardent le 2.11.0 de leur index.
 case "$CUDA_VERSION" in
     cu130) PYTORCH_VERSION="2.14.1" ;;
     cu132) PYTORCH_VERSION="2.16.0" ;;
@@ -436,9 +436,9 @@ echo "[5/12] PyTorch $PYTORCH_VERSION ($CUDA_NAME)..."
 # deja rencontre cote Windows avec un pin explicite devenu incompatible)
 # — le resolveur de pip choisit la version compagnon correcte de
 # torch==2.11.0. torchaudio EST epingle, a l'inverse, deliberement : le
-# projet est en fin de vie a partir de torch 2.11 (torchaudio 2.11.0 est
-# la DERNIERE version jamais publiee, ABI stable, fonctionnelle avec
-# toutes les versions futures sans nouvelle publication necessaire).
+# projet est en maintenance, et une meme version (ABI stable) convient a
+# torch 2.11 et aux suivants. La 2.11.1 ne change que la facon dont il est
+# distribue : rien a gagner pour les piles restees a la 2.11.0.
 #
 # Installation via pip CLASSIQUE, pas uv, pour ce paquet precis — uv
 # echouait de facon reproductible avec "The wheel is invalid: Invalid
@@ -479,9 +479,11 @@ elif [ "$CUDA_VERSION" = "cu130" ]; then
     .venv/bin/python -m pip install \
         torch==2.14.1 \
         torchvision \
-        torchaudio==2.11.0 \
         torchcodec \
         --index-url https://download.pytorch.org/whl/cu130
+    # torchaudio 2.11.1 : absent de l'index cu130, pris sur PyPI. Sa roue Linux est +cu132, et il n'exige que la
+    # meme version MAJEURE de CUDA que torch (13). --no-deps : il ne doit jamais ramener un autre torch.
+    .venv/bin/python -m pip install --no-deps torchaudio==2.11.1
 elif [ "$CUDA_VERSION" = "cu132" ]; then
     # Depuis PyPI : sous Linux, ses roues de ces quatre versions SONT celles de CUDA 13.2 (torch 2.16.0+cu132,
     # torchaudio 2.11.1+cu132, torchcodec 1.0.0+cu132). Versions exactes : la prochaine changera de pile CUDA.

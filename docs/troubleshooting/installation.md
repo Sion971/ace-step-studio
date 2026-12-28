@@ -162,6 +162,16 @@ passent, l'audio s'écrit et se relit en wav, flac et mp3. À mesurer sur carte 
 vitesse, l'entraînement. Pour revenir en arrière : relancer `install.sh` et choisir l'option 1
 (le venv est refait, les chansons et les modèles restent).
 
+**torchaudio 2.11.1 sur la pile 13.0 (Linux).** L'index cu130 de PyTorch s'arrête à la 2.11.0 :
+l'installateur prend la 2.11.1 sur PyPI, avec `--no-deps`. Sa roue y est `+cu132`, à côté d'un
+torch `+cu130` : ce mélange est permis, car depuis la 2.11.1 `torchaudio` ne compare plus que la version
+majeure de CUDA. Vérifié sans carte le 28 décembre 2026 : lecture et écriture en wav, flac et mp3,
+rééchantillonnage et mél identiques à l'octet à ceux de la 2.11.0, 1812 tests du moteur. Une
+installation existante peut rester à la 2.11.0 ; pour passer à la 2.11.1, dans `ACE-Step-1.5` :
+`.venv/bin/python -m pip install --no-deps torchaudio==2.11.1`. Pour revenir :
+`.venv/bin/python -m pip install --no-deps torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130`.
+Les autres piles, et Windows (où la 2.11.1 de PyPI est une version pour processeur), gardent la 2.11.0.
+
 **flash-attn : test fonctionnel.** Une roue précompilée qui ne contient pas l'architecture de la
 carte s'importe sans erreur, puis échoue au premier vrai appel (`no kernel image is available`).
 Après installation d'une roue précompilée, l'installateur lance un vrai `flash_attn_func` sur le

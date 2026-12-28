@@ -276,8 +276,8 @@ exit /b 1
 set "CUDA_VERSION=cu130"
 set "CUDA_NAME=CUDA 13.0"
 set "TORCH_VERSION=2.14.1"
-REM torchaudio reste epingle a 2.11.0 : derniere version publiee ^(projet en fin de vie,
-REM ABI stable, aucune dependance declaree vers torch^), comme sur Linux.
+REM torchaudio reste a 2.11.0 : l'index cu130 n'a pas la 2.11.1, et celle de PyPI est,
+REM sous Windows, une version pour processeur. Elle n'apporte aucune fonction.
 set "TORCHAUDIO_VERSION=2.11.0"
 REM torch epingle une version de Triton PRECISE par version mineure : torch 2.14 donne Triton 3.8
 REM ^(declare par torch 2.14.1 lui-meme : triton~=3.8.0^). triton-windows suit la meme numerotation.
