@@ -69,6 +69,16 @@ if [ "$device" = cpu ]; then ${onProcessor}; else ${onCard}; fi
     expect(work.busy()).toBe(false);
   });
 
+  it('says that the model is being fetched as it happens, not the rest of what Whisper writes', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    whisper(`echo '[Whisper] the model is not here yet: fetching small.pt' >&2; echo '100%|####' >&2; sleep 0.3; ${heard}`, heard);
+    const answer = run();
+    await vi.waitFor(() => expect(log.mock.calls.flat().join()).toContain('fetching small.pt'));
+    expect(work.has('whisper')).toBe(true);
+    await answer;
+    expect(log.mock.calls.flat().join()).not.toContain('100%');
+  });
+
   it('tries the processor once only', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});

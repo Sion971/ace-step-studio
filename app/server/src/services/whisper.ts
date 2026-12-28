@@ -204,7 +204,12 @@ const runWhisper = async (buffer: Buffer, originalFilename: string, signal?: Abo
       running = proc;
       proc.stdout?.on('data', (d: Buffer) => { outTail = (outTail + d.toString()).slice(-800); });
       // Long enough for PyTorch's whole message on a lack of memory, which starts with the words looked for.
-      proc.stderr?.on('data', (d: Buffer) => { isWithoutFfmpeg ||= d.includes('[Whisper] ffmpeg'); errTail = (errTail + d.toString()).slice(-4000); });
+      proc.stderr?.on('data', (d: Buffer) => {
+        isWithoutFfmpeg ||= d.includes('[Whisper] ffmpeg');
+        // The model being fetched: minutes on a slow line, so it is said at once.
+        for (const line of d.toString().split('\n')) if (line.startsWith('[Whisper] the model')) console.log(line.trim());
+        errTail = (errTail + d.toString()).slice(-4000);
+      });
       const handleAbort = () => {
         proc.kill('SIGTERM');
         reject(new Error('Transcription cancelled'));

@@ -5,6 +5,9 @@
 ### Changed
 - **Stems and MIDI are worked out once.** The same audio separated again, or asked by another window (stems, score, melody), is given at once, also after a restart. "Voice + instrumental" also keeps the whole voice that the score asks for. The store takes 2 GB at most: the results unused the longest go first. `STEMS_KEEP_GB` sets another size; 0 keeps nothing beyond half an hour.
 
+### Fixed
+- Whisper's model: a download cut midway (the analysis window closed) started again from zero, and the cut file kept its name. It now goes on where it stopped, takes its name once whole, and the terminal says when it is fetched, and why.
+
 ### Internal
 - CI: when the Ubuntu mirror is too slow, ffmpeg comes from GitHub.
 
