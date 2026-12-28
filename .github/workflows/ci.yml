@@ -26,13 +26,23 @@ jobs:
             app/package-lock.json
             app/server/package-lock.json
       - name: ffmpeg (the audio conversion tests use it)
-        # An Ubuntu mirror that stops answering held apt-get update for the whole job (run #33, 2026-12-03: 20 min,
-        # then cancelled): each request now gives up after 30 s and is tried 3 times, and the step has its own limit.
+        # A slow Ubuntu mirror held this step for its 8 minutes (3.5.0, 2026-12-28: 151 kB/s), and one that stopped answering
+        # for the whole job (run #33, 2026-12-03). The mirror has 3 minutes, then a ready-made build comes from GitHub itself.
         timeout-minutes: 8
         run: |
-          APT="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
-          if ! command -v ffmpeg >/dev/null; then sudo apt-get $APT update && sudo apt-get $APT install -y ffmpeg; fi
+          if ! command -v ffmpeg >/dev/null; then
+            APT="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+            sudo timeout -k 10 180 sh -c "apt-get $APT update && apt-get $APT install -y --no-install-recommends ffmpeg" || {
+              echo "The Ubuntu mirror is too slow: ffmpeg from GitHub"
+              mkdir -p "$RUNNER_TEMP/ffmpeg"
+              curl -fsSL --retry 3 --max-time 180 https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz \
+                | tar -xJ -C "$RUNNER_TEMP/ffmpeg" --strip-components=1
+              echo "$RUNNER_TEMP/ffmpeg/bin" >> "$GITHUB_PATH"
+              PATH="$RUNNER_TEMP/ffmpeg/bin:$PATH"
+            }
+          fi
           ffmpeg -version | head -1
+          ffprobe -version | head -1
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
