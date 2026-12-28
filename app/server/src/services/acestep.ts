@@ -16,6 +16,7 @@ import { hasSungLyrics } from './sung-lyrics.js';
 import { clampLevel, mixSkipReason, mixStemWithSource, shouldMix } from './track-mix.js';
 import { classifyGenerationFailure, friendlyTimeoutMessage, friendlyCudaRestartMessage, CudaFailureTracker } from './generation-errors.js';
 import { aiCover, waitForCoverBeforeGeneration } from './ai-cover.js';
+import { setGenerationInProgress } from './loaded-models.js';
 import { stemCard, waitForStemsBeforeGeneration } from './stem-card.js';
 import { pipelineManager } from './pipeline-manager.js';
 import { isModelSwitching, waitForModelSwitch } from './model-switch.js';
@@ -26,7 +27,7 @@ import { runEngineGeneration } from './engine-generate.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const AUDIO_DIR = path.join(__dirname, '../../public/audio');
+const AUDIO_DIR = config.storage.audioDir;
 
 const ACESTEP_API = config.acestep.apiUrl;
 
@@ -389,7 +390,7 @@ export interface GenerationParams {
   ditModel?: string;
 }
 
-interface GenerationResult {
+export interface GenerationResult {
   audioUrls: string[];
   /** Lego / Complete with a mix: how many of the first audioUrls are the new track alone (the mixes follow). */
   stemCount?: number;
@@ -422,7 +423,10 @@ interface ActiveJob {
   taskId?: string;
   result?: GenerationResult;
   error?: string;
-  processPromise?: Promise<void>;
+  /** When it ended, done or failed. */
+  endedAt?: number;
+  /** Called once the engine is done with it, before the next one starts (not waited for). */
+  onEnd?: (jobId: string) => Promise<void>;
   rawResponse?: unknown;
   queuePosition?: number;
   progress?: number;
@@ -431,7 +435,7 @@ interface ActiveJob {
 
 const activeJobs = new Map<string, ActiveJob>();
 
-// Periodic cleanup of old jobs (every 10 minutes, remove jobs older than 1 hour)
+// Every 10 minutes, the jobs that ended more than an hour ago are forgotten (see cleanupOldJobs)
 setInterval(() => cleanupOldJobs(3600000), 600000);
 
 // Job queue for sequential processing (GPU can only handle one job at a time)
@@ -511,13 +515,17 @@ async function processQueue(): Promise<void> {
     // Remove from queue after processing (whether success or failure). By its id, not by its place: a cancel (cancelJob,
     // cancelAllJobs) may already have taken it out, and then the first job of the queue is the next one, which must not be lost.
     removeFromQueue(jobId);
+    if (job) {
+      job.endedAt = Date.now();
+      job.onEnd?.(jobId).catch((error) => console.error(`[${jobId}] the end of the song could not be recorded:`, error));
+    }
   }
 
   isProcessingQueue = false;
 }
 
-// Submit generation job to queue
-export async function generateMusicViaAPI(params: GenerationParams): Promise<{ jobId: string }> {
+/** Puts a generation in the queue. `onEnd`: what to do when the engine is done with it, whether it was made or failed. */
+export async function generateMusicViaAPI(params: GenerationParams, onEnd?: ActiveJob['onEnd']): Promise<{ jobId: string }> {
   const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
   // Queue limit: max 10 jobs
@@ -531,6 +539,7 @@ export async function generateMusicViaAPI(params: GenerationParams): Promise<{ j
     startTime: Date.now(),
     status: 'queued',
     queuePosition: jobQueue.length + 1,
+    onEnd,
   };
 
   activeJobs.set(jobId, job);
@@ -617,18 +626,13 @@ async function processGenerationViaEngine(
   job.stage = 'generating';
 
   // Signal that generation is in progress (blocks model switch)
-  let setGenFlag: ((v: boolean) => void) | undefined;
-  try {
-    const genModule = await import('../routes/generate.js');
-    setGenFlag = genModule.setGenerationInProgress;
-    setGenFlag?.(true);
-  } catch {}
+  setGenerationInProgress(true);
 
   let result;
   try {
     result = await runEngineGeneration(args, { apiUrl: ACESTEP_API });
   } finally {
-    setGenFlag?.(false);
+    setGenerationInProgress(false);
   }
   const genDetails = result.generation_info;
   const genStatus = result.status;
@@ -985,10 +989,12 @@ export function cleanupJob(jobId: string): void {
   activeJobs.delete(jobId);
 }
 
+/** Forgets the jobs that ended long ago. Never one that waits or is being made: a long queue, or a song on the processor, takes hours. */
 export function cleanupOldJobs(maxAgeMs: number = 3600000): void {
   const now = Date.now();
   for (const [jobId, job] of activeJobs) {
-    if (now - job.startTime > maxAgeMs) {
+    if (job.status === 'queued' || job.status === 'running') continue;
+    if (now - (job.endedAt ??= now) > maxAgeMs) {
       activeJobs.delete(jobId);
     }
   }

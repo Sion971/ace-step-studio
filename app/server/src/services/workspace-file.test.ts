@@ -44,7 +44,7 @@ describe('the path from the click to the workspace', () => {
     const { readFileSync } = await import('node:fs');
     const generate = readFileSync(new URL('../routes/generate.ts', import.meta.url), 'utf8');
     expect(generate).toMatch(/workspaceId: typeof workspaceId === 'string'/);
-    expect(generate).toContain('fileSongsInWorkspace(req.user!.id, params.workspaceId, insertedSongIds)');
+    // The songs are filed as they are kept: routes/generate.finished-song.test.ts.
     // The request is built in its own module (moved out of App.tsx, then out of useGenerationJobs, on 2026-12-04).
     const app = readFileSync(new URL('../../../components/generationRequest.ts', import.meta.url), 'utf8');
     expect(app).toMatch(/_tempId: params\._tempId,\s+\/\/[^\n]*\n\s+workspaceId,/);

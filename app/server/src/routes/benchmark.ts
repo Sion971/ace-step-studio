@@ -3,6 +3,7 @@
 // The Tools tab's benchmark (services/benchmark.ts): its state, a run, its stop, the ACE Music report kept as the reference,
 // and a past run. The run plays the songs with the model the engine has and the settings the page built for it
 // (utils/benchmarkSettings.ts); a page that built them for another model is refused, so that a run never mixes the two.
+import { loaded } from '../services/loaded-models.js';
 import express, { Router, Response } from 'express';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { trainingRunner } from '../services/training-runner.js';
@@ -62,8 +63,7 @@ router.post('/run', authMiddleware, async (req: AuthenticatedRequest, res: Respo
     res.status(409).json({ error: 'A generation or a model change is under way: its time would count in the first song. Run the benchmark once it ends.', code: 'engine_busy' });
     return;
   }
-  const { getActiveLoadedModel } = await import('./generate.js');
-  const model = getActiveLoadedModel();
+  const model = loaded.dit;
   if (req.body?.model !== model) {
     res.status(409).json({ error: `The engine runs ${model}, not ${String(req.body?.model)}: reload the page.`, code: 'model_changed' });
     return;

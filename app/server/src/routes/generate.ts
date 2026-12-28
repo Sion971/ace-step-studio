@@ -1,13 +1,10 @@
 import { Router, Response } from 'express';
-import { paramsWithSeed } from '../services/seed-info.js';
 import multer from 'multer';
 import path from 'path';
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { pool } from '../db/pool.js';
 import { generateUUID } from '../db/sqlite.js';
-import { config } from '../config/index.js';
-import { removeEngineCopy } from '../services/local-audio.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { blockWhileTraining } from '../middleware/training-busy.js';
 import { wantsFavoriteStyle } from '../services/empty-style.js';
@@ -18,32 +15,28 @@ import {
   generateMusicViaAPI,
   getJobStatus,
   discoverEndpoints,
-  cleanupJob,
   cancelAllJobs,
   interruptEngine,
   stopAllJobs,
   stopJob,
   hasUnfinishedGeneration,
-  downloadAudioToBuffer,
   resolvePythonPath,
 } from '../services/acestep.js';
-import { startupLmModel } from '../services/lm-startup.js';
 import { engineFetch } from '../services/engine-door.js';
 import { noteQuantizationSwitch, quantizationForModel } from '../services/quantization-switch.js';
 import { isVaeVariant, readVaeChoice, saveVaeChoice } from '../services/vae-choice.js';
 import { getStorageProvider } from '../services/storage/factory.js';
-import { tagMp3Buffer, fetchCoverImage, updateMp3Cover } from '../services/id3-tagger.js';
-import {
-  startCoverGen,
-  consumeCoverState,
-  getCoverState,
-  type CoverGate,
-} from '../services/cover-jobs.js';
+import { consumeCoverState, getCoverState } from '../services/cover-jobs.js';
+import { finishSong } from '../services/finished-songs.js';
+import { isGenerationInProgress, loaded, setGenerationInProgress, startupModels } from '../services/loaded-models.js';
 
-/**
- * Lets the AI cover use the GPU only when no audio generation is queued or running: the cover model shares the card with
- * the audio engine. Polls the job table; gives up (the default gradient stays) after half an hour.
- */
+import { readGpuStats } from '../services/gpu-stats.js';
+import { hardwareCard, type GpuBackend } from '../services/hardware-mode.js';
+
+// Le serveur tourne en ESM : `__dirname` n'existe pas. On le reconstruit
+// depuis l'URL du module courant.
+const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+
 /**
  * True while the AI cover of a finished job is not yet saved on the song. The interface stops watching a job when its
  * audio is done, so it asks for this flag again and refreshes the list when it turns false (otherwise the cover only shows
@@ -53,92 +46,7 @@ function isCoverPending(jobId: string): boolean {
   return getCoverState(jobId) !== undefined;
 }
 
-function makeCoverGate(jobId: string): CoverGate {
-  return async () => {
-    const deadline = Date.now() + 30 * 60_000;
-    while (Date.now() < deadline) {
-      const r = await pool.query(
-        `SELECT COUNT(*) AS c FROM generation_jobs WHERE status IN ('pending', 'queued', 'running') AND id != ?`,
-        [jobId],
-      );
-      if (Number(r.rows?.[0]?.c ?? 0) === 0) return true;
-      await new Promise((resolve) => setTimeout(resolve, 5000));
-    }
-    return false;
-  };
-}
-
-import { readGpuStats } from '../services/gpu-stats.js';
-import { hardwareCard, type GpuBackend } from '../services/hardware-mode.js';
-
-// Le serveur tourne en ESM : `__dirname` n'existe pas. On le reconstruit
-// depuis l'URL du module courant.
-const moduleDir = path.dirname(fileURLToPath(import.meta.url));
-
 const router = Router();
-
-// Auto-generate a song title from lyrics or style when none is provided
-function autoTitle(params: { title?: string; lyrics?: string; instrumental?: boolean; style?: string; songDescription?: string }): string {
-  if (params.title?.trim()) return params.title.trim();
-
-  // Trim to max 2 phrases, cut at sentence end, max 50 chars
-  function trimTitle(raw: string): string {
-    // Strip parentheses wrappers like (Вою, спасу)
-    let t = raw.replace(/^\((.+)\)$/, '$1').trim();
-    // Cut at first sentence boundary (. ! ?) if present
-    const sentenceEnd = t.search(/[.!?]\s/);
-    if (sentenceEnd > 0 && sentenceEnd < 50) {
-      t = t.slice(0, sentenceEnd + 1).trim();
-    }
-    // Cut at second comma
-    const parts = t.split(',');
-    if (parts.length > 2) {
-      t = parts.slice(0, 2).join(',').trim();
-    }
-    // Cut at 50 chars on word boundary
-    if (t.length > 50) {
-      t = t.slice(0, 50).replace(/\s+\S*$/, '').trimEnd() + '…';
-    }
-    return t;
-  }
-
-  // Try first meaningful lyric line from chorus, then fallback to any section
-  if (!params.instrumental && params.lyrics) {
-    const lines = params.lyrics.split('\n');
-
-    // Look for first text line after [Chorus] / [Припев] / [Hook]
-    let inChorus = false;
-    for (const line of lines) {
-      const t = line.trim();
-      if (/^\[(chorus|припев|hook)/i.test(t)) {
-        inChorus = true;
-        continue;
-      }
-      if (inChorus && t && !/^\[.*\]$/.test(t)) {
-        return trimTitle(t);
-      }
-      if (inChorus && /^\[/.test(t)) {
-        inChorus = false;
-      }
-    }
-
-    // Fallback: first meaningful line from any section
-    for (const line of lines) {
-      const t = line.trim();
-      if (t && !/^\[.*\]$/.test(t)) {
-        return trimTitle(t);
-      }
-    }
-  }
-
-  // Fall back to style or description — max 2 phrases
-  const source = params.style || params.songDescription || '';
-  if (source) {
-    return trimTitle(source);
-  }
-
-  return 'Untitled';
-}
 
 const audioUpload = multer({
   storage: multer.memoryStorage(),
@@ -590,11 +498,13 @@ router.post('/', authMiddleware, blockWhileTraining, async (req: AuthenticatedRe
     // Generation params logged
 
     // Start generation
-    const { jobId: hfJobId } = await generateMusicViaAPI(params);
+    const { jobId: hfJobId } = await generateMusicViaAPI(params, (taskId) => finishSong(localJobId, taskId));
 
     // Update job with ACE-Step task ID
     await pool.query(
-      `UPDATE generation_jobs SET acestep_task_id = ?, status = 'running', updated_at = datetime('now') WHERE id = ?`,
+      // A song refused at once may have ended already: its status stays.
+      `UPDATE generation_jobs SET acestep_task_id = ?, status = CASE WHEN status = 'queued' THEN 'running' ELSE status END,
+              updated_at = datetime('now') WHERE id = ?`,
       [hfJobId, localJobId]
     );
 
@@ -623,283 +533,31 @@ router.get('/status/:jobId', authMiddleware, async (req: AuthenticatedRequest, r
       return;
     }
 
-    const job = jobResult.rows[0];
+    let job = jobResult.rows[0];
 
     if (job.user_id !== req.user!.id) {
       res.status(403).json({ error: 'Access denied' });
       return;
     }
 
-    // If job is still running, check ACE-Step status
+    // The server ends the song itself (services/finished-songs.ts), with or without a page: this only tells where it stands.
     if (['pending', 'queued', 'running'].includes(job.status) && job.acestep_task_id) {
-      try {
-        const aceStatus = await getJobStatus(job.acestep_task_id);
-
-        if (aceStatus.status !== job.status) {
-          // Use optimistic lock: only update if status hasn't changed (prevents duplicate song creation)
-          let updateQuery = `UPDATE generation_jobs SET status = ?, updated_at = datetime('now')`;
-          const updateParams: unknown[] = [aceStatus.status];
-
-          if (aceStatus.status === 'succeeded' && aceStatus.result) {
-            updateQuery += `, result = ?`;
-            updateParams.push(JSON.stringify(aceStatus.result));
-          } else if (aceStatus.status === 'failed' && aceStatus.error) {
-            updateQuery += `, error = ?`;
-            updateParams.push(aceStatus.error);
-            // Audio gen failed (CUDA OOM, timeout, model error). The cover-jobs
-            // entry never gets consumed by the success-path attachCover, so
-            // drop it here to prevent a Map leak per failed job.
-            consumeCoverState(req.params.jobId);
-          }
-
-          updateQuery += ` WHERE id = ? AND status = ?`;
-          updateParams.push(req.params.jobId, job.status);
-
-          const updateResult = await pool.query(updateQuery, updateParams);
-          const wasUpdated = updateResult.rowCount > 0;
-
-          // If succeeded AND we were the first to update (optimistic lock), create song records
-          if (aceStatus.status === 'succeeded' && aceStatus.result && wasUpdated) {
-            const params = typeof job.params === 'string' ? JSON.parse(job.params) : job.params;
-            const audioUrls = aceStatus.result.audioUrls.filter((url: string) => {
-              const lower = url.toLowerCase();
-              return lower.endsWith('.mp3') || lower.endsWith('.flac') || lower.endsWith('.wav');
-            });
-            const localPaths: string[] = [];
-            const insertedSongIds: string[] = [];
-            const storage = getStorageProvider();
-
-            for (let i = 0; i < audioUrls.length; i++) {
-              const audioUrl = audioUrls[i];
-              // Lego / Complete with a mix: first the new track alone (stemCount of them), then the mixes.
-              const stemCount: number = aceStatus.result.stemCount ?? 0;
-              const hasMix = stemCount > 0 && audioUrls.length > stemCount;
-              const variationSuffix = hasMix
-                ? ` (${i < stemCount ? 'stem' : 'mix'}${stemCount > 1 ? ` v${(i % stemCount) + 1}` : ''})`
-                : (audioUrls.length > 1 ? ` (v${i + 1})` : '');
-              const songTitle = autoTitle(params) + variationSuffix;
-
-              const songId = generateUUID();
-
-              try {
-                let { buffer } = await downloadAudioToBuffer(audioUrl);
-                const ext = audioUrl.includes('.flac') ? '.flac' : '.mp3';
-
-                // Tag MP3 with ID3 metadata (title, artist, default gradient cover, lyrics).
-                // We DO NOT block the audio-gen flow on the AI cover: it can take a while (model load) and would freeze
-                // the UI's create button. Instead:
-                //   1. Embed the default gradient (drawn locally, instant) in the ID3 tag.
-                //   2. After INSERT, if the AI cover is on, make it in the background and UPDATE songs.cover_url when
-                //      ready (the ID3 cover is replaced by it too).
-                if (ext === '.mp3') {
-                  try {
-                    const fastCover = await fetchCoverImage(songId);
-                    buffer = tagMp3Buffer(buffer, {
-                      title: songTitle,
-                      artist: req.user!.username || 'ACE-Step Studio',
-                      genre: params.style?.split(',')[0]?.trim(),
-                      lyrics: params.instrumental ? undefined : params.lyrics,
-                      bpm: aceStatus.result.bpm || params.bpm,
-                      coverBuffer: fastCover?.buffer,
-                      coverMimeType: fastCover?.mimeType,
-                    });
-                  } catch (tagErr) {
-                    console.warn('ID3 tagging failed, saving without tags:', tagErr);
-                  }
-                }
-                // cover_url is filled later by the background AI cover job
-                // (see "BACKGROUND COVER GEN" below). For now insert NULL.
-                const savedCoverUrl: string | null = null;
-
-                const storageKey = `${req.user!.id}/${songId}${ext}`;
-                await storage.upload(storageKey, buffer, `audio/${ext.slice(1)}`);
-                const storedPath = storage.getPublicUrl(storageKey);
-
-                // Get LRC for this specific audio track (by index)
-                const trackLrc = aceStatus.result.lrcData?.[i] || null;
-
-                await pool.query(
-                  `INSERT INTO songs (id, user_id, title, lyrics, style, caption, audio_url,
-                                      duration, bpm, key_scale, time_signature, tags, is_public, generation_params,
-                                      dit_model, lm_model, lm_backend, generation_time, lrc_content, openrouter_model, cover_url, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
-                  [
-                    songId,
-                    req.user!.id,
-                    songTitle,
-                    params.instrumental ? '[Instrumental]' : params.lyrics,
-                    params.style,
-                    params.style,
-                    storedPath,
-                    aceStatus.result.duration && aceStatus.result.duration > 0 ? aceStatus.result.duration : (params.duration && params.duration > 0 ? params.duration : 0),
-                    aceStatus.result.bpm || params.bpm,
-                    aceStatus.result.keyScale || params.keyScale,
-                    aceStatus.result.timeSignature || params.timeSignature,
-                    JSON.stringify([]),
-                    JSON.stringify(paramsWithSeed(params, aceStatus.result.seeds, i)),
-                    activeLoadedModel || params.ditModel || null,
-                    activeLmModel || params.lmModel || null,
-                    activeLmBackend || params.lmBackend || null,
-                    aceStatus.result.generationTime || null,
-                    trackLrc,
-                    params.openrouterModel || null,
-                    savedCoverUrl,
-                  ]
-                );
-
-                localPaths.push(storedPath);
-                insertedSongIds.push(songId);
-                // The song is stored under the user's folder: the engine's temporary copy at the root of the audio folder
-                // is never read again (it piled up, one per song and per rejected variation).
-                await removeEngineCopy(audioUrl, config.storage.audioDir);
-              } catch (downloadError) {
-                console.error(`Failed to download audio ${i + 1}:`, downloadError);
-                // Still create song record with remote URL.
-                // Fallback path: we don't have a local MP3 to tag, so cover_url
-                // stays NULL — UI shows the seeded gradient.
-                const trackLrcFallback = aceStatus.result.lrcData?.[i] || null;
-                await pool.query(
-                  `INSERT INTO songs (id, user_id, title, lyrics, style, caption, audio_url,
-                                      duration, bpm, key_scale, time_signature, tags, is_public, generation_params,
-                                      dit_model, lm_model, lm_backend, generation_time, lrc_content, openrouter_model, cover_url, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
-                  [
-                    songId,
-                    req.user!.id,
-                    songTitle,
-                    params.instrumental ? '[Instrumental]' : params.lyrics,
-                    params.style,
-                    params.style,
-                    audioUrl,
-                    aceStatus.result.duration && aceStatus.result.duration > 0 ? aceStatus.result.duration : (params.duration && params.duration > 0 ? params.duration : 0),
-                    aceStatus.result.bpm || params.bpm,
-                    aceStatus.result.keyScale || params.keyScale,
-                    aceStatus.result.timeSignature || params.timeSignature,
-                    JSON.stringify([]),
-                    JSON.stringify(paramsWithSeed(params, aceStatus.result.seeds, i)),
-                    activeLoadedModel || params.ditModel || null,
-                    activeLmModel || params.lmModel || null,
-                    activeLmBackend || params.lmBackend || null,
-                    aceStatus.result.generationTime || null,
-                    trackLrcFallback,
-                    params.openrouterModel || null,
-                    null,
-                  ]
-                );
-                localPaths.push(audioUrl);
-                // Track even fallback songs so the cover-attach loop can
-                // UPDATE their cover_url when the AI cover finishes
-                // (downloads can fail but the song row exists with the
-                // remote MP3 URL — covers still apply).
-                insertedSongIds.push(songId);
-              }
-            }
-
-            aceStatus.result.audioUrls = localPaths;
-            cleanupJob(job.acestep_task_id);
-
-            // Made while a workspace was open: the songs go into it, not into "My workspace".
-            if (params?.workspaceId && insertedSongIds.length) {
-              try {
-                const { fileSongsInWorkspace } = await import('../services/workspace-file.js');
-                await fileSongsInWorkspace(req.user!.id, params.workspaceId, insertedSongIds);
-              } catch (error) {
-                console.warn('[Generate] songs not filed in their workspace:', error);
-              }
-            }
-
-            // Local AI cover — only when the interface asked for it. Pure fire-and-forget: the status response goes
-            // out immediately, and cover_url is UPDATEd whenever the background generation finishes, however long it
-            // takes. This guarantees audio-gen flow + the bulk queue NEVER wait on image gen.
-            const coverCfg = params?.cover;
-            if (insertedSongIds.length > 0 && coverCfg?.ai && !getCoverState(req.params.jobId)) {
-              startCoverGen(
-                req.params.jobId,
-                { prompt: coverCfg.prompt ?? '', seedMode: coverCfg.seedMode ?? 'song' },
-                makeCoverGate(req.params.jobId),
-              );
-            }
-            const coverEntry = getCoverState(req.params.jobId);
-            if (insertedSongIds.length > 0 && coverEntry) {
-              const userId = req.user!.id;
-              const songIds = [...insertedSongIds];
-              const jobId = req.params.jobId;
-
-              const attachCover = async (cover: { buffer: Buffer; mimeType: 'image/jpeg' | 'image/png' }) => {
-                const coverExt = cover.mimeType === 'image/png' ? '.png' : '.jpg';
-                for (const sid of songIds) {
-                  try {
-                    const coverKey = `${userId}/covers/${sid}${coverExt}`;
-                    await storage.upload(coverKey, cover.buffer, cover.mimeType);
-                    const url = storage.getPublicUrl(coverKey);
-                    // `WHERE cover_url IS NULL` — guard against the race where
-                    // the user opened the manual CoverRegenModal mid-generation
-                    // and saved their pick before the auto-pipeline Promise
-                    // resolved. The auto-pipeline must NOT overwrite a cover
-                    // the user explicitly chose. (Manual save is the intent;
-                    // auto fill is best-effort default.)
-                    const updateResult = await pool.query('UPDATE songs SET cover_url = ?, updated_at = datetime(\'now\') WHERE id = ? AND cover_url IS NULL', [url, sid]);
-
-                    // Also re-embed the new cover into the MP3's ID3 frame —
-                    // without this the downloaded MP3 keeps showing the
-                    // initial gradient thumbnail forever, even though
-                    // songs.cover_url already points at the AI image. Skipped if (a) the manual modal
-                    // already won the cover_url race (rowCount=0), (b) audio
-                    // is remote-hosted, or (c) the storage provider has no
-                    // read() method — best-effort, never breaks audio gen.
-                    if (updateResult.rowCount > 0) {
-                      try {
-                        const audioRow = await pool.query(`SELECT audio_url FROM songs WHERE id = ?`, [sid]);
-                        const audioUrl: string | null = audioRow.rows?.[0]?.audio_url || null;
-                        if (audioUrl && audioUrl.startsWith('/audio/') && audioUrl.toLowerCase().endsWith('.mp3') && typeof storage.read === 'function') {
-                          const audioKey = audioUrl.replace('/audio/', '');
-                          const mp3Buffer: Buffer = await storage.read(audioKey);
-                          const retagged = updateMp3Cover(mp3Buffer, cover.buffer, cover.mimeType);
-                          await storage.upload(audioKey, retagged, 'audio/mpeg');
-                        }
-                      } catch (id3Err) {
-                        console.warn(`[cover] ID3 re-embed failed for song ${sid}:`, id3Err);
-                      }
-                    }
-                  } catch (e) {
-                    console.warn(`[cover] attach failed for song ${sid}:`, e);
-                  }
-                }
-              };
-
-              if (coverEntry.state === 'ready') {
-                // Already done by the time audio finished — schedule to a
-                // microtask so we still don't add latency to this response.
-                Promise.resolve()
-                  .then(() => attachCover(coverEntry))
-                  .finally(() => consumeCoverState(jobId));
-              } else if (coverEntry.state === 'pending') {
-                coverEntry.promise
-                  .then((result) => { if (result.state === 'ready') return attachCover(result); })
-                  .catch((e) => console.warn(`[cover] background attach failed for job ${jobId}:`, e))
-                  .finally(() => consumeCoverState(jobId));
-              } else {
-                consumeCoverState(jobId);
-              }
-            }
-          }
-        }
-
+      const live = await getJobStatus(job.acestep_task_id);
+      if (live.status === 'queued' || live.status === 'running') {
         res.json({
           jobId: req.params.jobId,
-          status: aceStatus.status,
-          queuePosition: aceStatus.queuePosition,
-          etaSeconds: aceStatus.etaSeconds,
-          progress: aceStatus.progress,
-          stage: aceStatus.stage,
-          result: aceStatus.result,
-          error: aceStatus.error,
+          status: live.status,
+          queuePosition: live.queuePosition,
+          etaSeconds: live.etaSeconds,
+          progress: live.progress,
+          stage: live.stage,
           coverPending: isCoverPending(req.params.jobId),
         });
         return;
-      } catch (aceError) {
-        console.error('ACE-Step status check error:', aceError);
       }
+      // Over: answered once its songs are in the library, so that the page finds them there.
+      await finishSong(req.params.jobId, job.acestep_task_id);
+      job = (await pool.query('SELECT status, result, error FROM generation_jobs WHERE id = ?', [req.params.jobId])).rows[0];
     }
 
     // Return stored status
@@ -1042,7 +700,7 @@ router.get('/endpoints', authMiddleware, async (_req: AuthenticatedRequest, res:
   }
 });
 
-// Model loading status (real-time) - initialized after activeLoadedModel
+// Model loading status (real-time)
 let modelLoadingStatus: { state: string; model: string; progress?: string } = {
   state: 'ready',
   model: 'acestep-v15-xl-turbo-bf16',
@@ -1070,9 +728,9 @@ router.get('/model-status', async (_req, res: Response) => {
       const health = await r.json() as any;
       const data = health?.data || health;
       // Sync model info from Gradio on every poll
-      if (data.dit_model) activeLoadedModel = data.dit_model;
-      if (data.lm_model) activeLmModel = data.lm_model;
-      if (data.lm_backend) activeLmBackend = data.lm_backend;
+      if (data.dit_model) loaded.dit = data.dit_model;
+      if (data.lm_model) loaded.lm = data.lm_model;
+      if (data.lm_backend) loaded.lmBackend = data.lm_backend;
       // VRAM optimization flags
       if (data.offload_to_cpu !== undefined) activeOffloadToCpu = data.offload_to_cpu;
       if (data.chunked_ffn !== undefined) activeChunkedFfn = data.chunked_ffn;
@@ -1083,9 +741,9 @@ router.get('/model-status', async (_req, res: Response) => {
   res.json({
     ...modelLoadingStatus,
     connected: gradioAlive,
-    activeModel: activeLoadedModel,
-    activeLmModel,
-    activeLmBackend,
+    activeModel: loaded.dit,
+    activeLmModel: loaded.lm,
+    activeLmBackend: loaded.lmBackend,
     activeVae: readVaeChoice(),
     offloadToCpu: activeOffloadToCpu,
     chunkedFfn: activeChunkedFfn,
@@ -1144,12 +802,6 @@ router.get('/system-info', async (_req, res: Response) => {
 });
 
 // Hot-swap the model in the engine, POST /v1/studio/service (no process restart)
-const DEFAULT_MODEL = process.env.DEFAULT_MODEL || 'acestep-v15-xl-turbo-bf16';
-let activeLoadedModel: string = DEFAULT_MODEL;
-// The engine's /health does not report its LM (its handler never records the name), so this is what the app shows until a
-// switch: it must be the LM the launcher started the engine with, not a hard-coded 0.6B (the panel said 0.6B with the 1.7B loaded).
-let activeLmModel: string = process.env.INIT_LLM === 'false' ? '' : startupLmModel();
-let activeLmBackend: string = process.env.INIT_LLM === 'false' ? '' : 'pt';
 let activeOffloadToCpu: boolean = false;
 let activeChunkedFfn: number = 2;
 let activePinnedMemory: boolean = false;
@@ -1160,20 +812,14 @@ let activePinnedMemory: boolean = false;
 import('../services/pipeline-manager.js').then(({ pipelineManager }) => {
   pipelineManager.onRestart(() => {
     console.log('[Model] Pipeline restarted — resetting model state to defaults');
-    activeLoadedModel = DEFAULT_MODEL;
-    activeLmModel = process.env.INIT_LLM === 'false' ? '' : startupLmModel();
-    activeLmBackend = process.env.INIT_LLM === 'false' ? '' : 'pt';
+    Object.assign(loaded, startupModels());
     modelLoadingStatus = { state: 'idle', model: '' };
-    generationInProgress = false;
+    setGenerationInProgress(false);
   });
 }).catch(() => {});
 
-// Generation lock — prevents switch-model during active generation
-let generationInProgress = false;
-export function setGenerationInProgress(v: boolean) { generationInProgress = v; }
-
 /** The DiT the engine runs, as the last successful switch left it. */
-export function getActiveLoadedModel(): string { return activeLoadedModel; }
+export function getActiveLoadedModel(): string { return loaded.dit; }
 
 router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: AuthenticatedRequest, res: Response) => {
   const { model, lmModel, lmBackend, vae } = req.body;
@@ -1193,14 +839,14 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
 
   // Wait for active generation to finish before switching model
   // CUDA graph capture during generation = instant crash
-  if (generationInProgress) {
+  if (isGenerationInProgress()) {
     console.log('[Model] Waiting for active generation to finish before switching...');
     const maxWait = 600_000; // 10 min max
     const start = Date.now();
-    while (generationInProgress && Date.now() - start < maxWait) {
+    while (isGenerationInProgress() && Date.now() - start < maxWait) {
       await new Promise(r => setTimeout(r, 500));
     }
-    if (generationInProgress) {
+    if (isGenerationInProgress()) {
       res.status(503).json({ error: 'Generation still in progress after timeout' });
       return;
     }
@@ -1215,11 +861,11 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
 
   // Check if DiT is actually changing
   const ditBasename = (n: string) => n.replace(/^.*\//, '').replace(/[\\/]+$/, '');
-  const ditChanging = ditBasename(model) !== ditBasename(activeLoadedModel);
+  const ditChanging = ditBasename(model) !== ditBasename(loaded.dit);
 
   if (ditChanging) {
-    modelLoadingStatus = { state: 'unloading', model: activeLoadedModel };
-    console.log(`[Model] Unloading current DiT: ${activeLoadedModel}`);
+    modelLoadingStatus = { state: 'unloading', model: loaded.dit };
+    console.log(`[Model] Unloading current DiT: ${loaded.dit}`);
     await new Promise(r => setTimeout(r, 500));
   }
 
@@ -1246,10 +892,10 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
     }
     if (vae) saveVaeChoice(vae);
 
-    activeLoadedModel = model;
-    if (lmModel) activeLmModel = lmModel;
-    if (lmBackend) activeLmBackend = lmBackend;
-    console.log(`[Model] Active: DiT=${activeLoadedModel}, LM=${activeLmModel} (${activeLmBackend})`);
+    loaded.dit = model;
+    if (lmModel) loaded.lm = lmModel;
+    if (lmBackend) loaded.lmBackend = lmBackend;
+    console.log(`[Model] Active: DiT=${loaded.dit}, LM=${loaded.lm} (${loaded.lmBackend})`);
     modelLoadingStatus = { state: 'ready', model };
 
     console.log(`[Model] Switched to ${model} successfully (in-process, no restart)`);
@@ -1499,7 +1145,7 @@ router.get('/models', async (_req, res: Response) => {
 
     const models = ALL_DIT_MODELS.map(name => ({
       name,
-      is_active: name === activeModel || name === activeLoadedModel,
+      is_active: name === activeModel || name === loaded.dit,
       is_preloaded: downloaded.has(name),
       is_custom: !KNOWN_MODELS.has(name),
     }));

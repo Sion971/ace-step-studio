@@ -1,11 +1,9 @@
+import { config } from '../../config/index.js';
 import { writeFile, unlink, stat, mkdir, copyFile, readFile } from 'fs/promises';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import type { StorageProvider } from './index.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const AUDIO_DIR = path.join(__dirname, '../../../public/audio');
+const AUDIO_DIR = config.storage.audioDir;
 
 export class LocalStorageProvider implements StorageProvider {
   private audioDir: string;

@@ -13,7 +13,7 @@ const engine = { healthy: true, busy: false };
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: unknown, next: () => void) => next() }));
 vi.mock('../services/training-runner.js', () => ({ trainingRunner: { isRunning: () => false } }));
 vi.mock('../services/gpu-stats.js', () => ({ readGpuStats: async () => ({ gpu: 'RTX 5060', vram_total: 7.6 }), readVramUsedMib: async () => 1000 }));
-vi.mock('./generate.js', () => ({ getActiveLoadedModel: () => 'acestep-v15-turbo' }));
+vi.mock('../services/loaded-models.js', () => ({ loaded: { dit: 'acestep-v15-turbo', lm: '', lmBackend: '' } }));
 vi.mock('../services/vae-choice.js', () => ({ readVaeChoice: () => 'scragvae' }));
 vi.mock('../services/acestep.js', () => ({ checkSpaceHealth: async () => engine.healthy, hasUnfinishedGeneration: () => engine.busy }));
 vi.mock('../services/model-switch.js', () => ({ isModelSwitching: () => false }));

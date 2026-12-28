@@ -3,12 +3,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const state = {
   generation: false,
+  saving: false,
   training: 'idle',
   components: [] as Array<{ state: string }>,
   install: false,
 };
 
 vi.mock('./acestep.js', () => ({ hasUnfinishedGeneration: () => state.generation }));
+vi.mock('./finished-songs.js', () => ({ songsBeingSaved: () => state.saving }));
 vi.mock('./training-runner.js', () => ({ trainingRunner: { getStatus: () => ({ state: state.training }) } }));
 vi.mock('./pipeline-manager.js', () => ({ pipelineManager: { getStatus: () => ({ download: { components: state.components } }) } }));
 vi.mock('../routes/lora-hub.js', () => ({ loraInstallRunning: () => state.install }));
@@ -16,7 +18,7 @@ vi.mock('../routes/lora-hub.js', () => ({ loraInstallRunning: () => state.instal
 import { studioIsBusy } from './studio-busy.js';
 
 beforeEach(() => {
-  Object.assign(state, { generation: false, training: 'idle', components: [], install: false });
+  Object.assign(state, { generation: false, saving: false, training: 'idle', components: [], install: false });
 });
 
 describe('studioIsBusy', () => {
@@ -26,6 +28,11 @@ describe('studioIsBusy', () => {
 
   it('is busy during a generation, whether running or waiting in the queue (both are unfinished jobs)', () => {
     state.generation = true;
+    expect(studioIsBusy()).toBe(true);
+  });
+
+  it('is busy while a finished song goes into the library', () => {
+    state.saving = true;
     expect(studioIsBusy()).toBe(true);
   });
 

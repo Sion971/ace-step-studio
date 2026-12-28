@@ -28,6 +28,7 @@ import loraHubRoutes from './routes/lora-hub.js';
 import { createPresenceRouter } from './routes/presence.js';
 import { Presence } from './services/presence.js';
 import { studioIsBusy } from './services/studio-busy.js';
+import { recoverLeftSongs } from './services/finished-songs.js';
 import trainingRoutes from './routes/training.js';
 import settingsRoutes from './routes/settings.js';
 import { createBackupRouter } from './routes/backup.js';
@@ -323,6 +324,9 @@ cron.schedule('0 3 * * *', async () => {
 const managePipeline = process.env.MANAGE_PIPELINE === 'true';
 
 async function startServer() {
+  // Before the page can ask about them: the songs an earlier run finished without keeping them.
+  await recoverLeftSongs().catch((error) => console.error('[Generate] the songs of the last run could not be checked:', error));
+
   if (managePipeline) {
     console.log('[Server] Starting pipeline manager...');
     pipelineManager.start().catch(err => {

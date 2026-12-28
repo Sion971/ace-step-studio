@@ -1,8 +1,8 @@
+import { config } from '../config/index.js';
 import { Router, Response } from 'express';
 import multer from 'multer';
 import path from 'path';
 import { promises as fs } from 'fs';
-import { fileURLToPath } from 'url';
 import { pool } from '../db/pool.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { getStorageProvider } from '../services/storage/factory.js';
@@ -14,9 +14,7 @@ import { localAudioFile } from '../services/local-audio.js';
 import { getAudioDuration } from '../services/audio-duration.js';
 
 const router = Router();
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const AUDIO_DIR = path.join(__dirname, '../../public/audio');
+const AUDIO_DIR = config.storage.audioDir;
 
 const coverUpload = multer({
   storage: multer.memoryStorage(),

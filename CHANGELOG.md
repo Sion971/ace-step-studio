@@ -10,6 +10,11 @@
 - Song analysis: a song made in the Studio gives its own lyrics and sung language, not what Whisper hears of them. It is also faster: Whisper does not run.
 - When Whisper recognises almost none of the lyrics (score, karaoke, realigned lyrics), it listens again and finds the language itself. French sung with the language left on English gave 1 word of 24.
 
+### Fixed
+- **A finished song is always kept.** It went into the library only when a page asked how it was going: with the page closed (the desktop shortcut stops the Studio once the song is made), or after a restart, the song was made and lost. The server now keeps it itself. At its first start, the Studio also puts into the library the songs lost this way whose audio is still on the disk.
+- A song waiting or being made for more than an hour (long queue, small card, processor) is no longer forgotten ("Job not found").
+- `AUDIO_DIR`, the setting of the audio folder, was followed by one part of the Studio only.
+
 ## 3.4.1 (28 December 2026)
 
 ### Changed

@@ -1,3 +1,4 @@
+import { loaded } from '../services/loaded-models.js';
 import { Router, Response } from 'express';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { engineLora, readEngineSettings, reloadEngine } from '../services/engine-service.js';
@@ -75,8 +76,7 @@ router.post('/load', authMiddleware, async (req: AuthenticatedRequest, res: Resp
       return;
     }
     // Normal mode, XL model, 8 GB card: the engine would send the whole model to the card and run out of memory (then restart). Say so first.
-    const { getActiveLoadedModel } = await import('./generate.js');
-    if (loraNeedsStreamMode(getActiveLoadedModel())) {
+    if (loraNeedsStreamMode(loaded.dit)) {
       console.warn('[LoRA] Refused before asking the engine: XL model in normal mode on a small card');
       res.status(409).json({ error: xlLoraRefusalMessage(), code: 'xl_needs_flux_mode' });
       return;
@@ -186,8 +186,7 @@ router.post('/toggle-quantization', authMiddleware, async (req: AuthenticatedReq
 
     // The engine keeps the rest as it runs (the language model...). The model is named all the same: an engine stopped for a
     // training starts again with its launch model, while the Studio still shows the one chosen since.
-    const { getActiveLoadedModel } = await import('./generate.js');
-    const status = await reloadEngine({ config_path: getActiveLoadedModel(), quantization: enabled });
+    const status = await reloadEngine({ config_path: loaded.dit, quantization: enabled });
     noteQuantizationSwitch(enabled);
 
     res.json({ message: status, quantization_enabled: enabled, lora_auto_unloaded: loraAutoUnloaded });
