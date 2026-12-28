@@ -188,6 +188,7 @@ const runWhisper = async (buffer: Buffer, originalFilename: string, signal?: Abo
     const run = whisperCommand(whisperCmd);
     let isOnProcessor = work.isCardTaken();
     if (isOnProcessor) console.log('[Whisper] the card is taken: on the processor, slower.');
+    const startedAt = Date.now();
     held = work.begin('whisper', { card: !isOnProcessor && !isCpuMode(), stop: () => running?.kill() });
     let errTail = '';
     let outTail = '';
@@ -237,6 +238,7 @@ const runWhisper = async (buffer: Buffer, originalFilename: string, signal?: Abo
       console.warn(`[Whisper] ended without a result: ${`${outTail}\n${errTail}`.trim().split('\n').slice(-6).join(' | ') || 'no message'}`);
       return null;
     }
+    console.log(`[Whisper] done in ${((Date.now() - startedAt) / 1000).toFixed(1)} s, on the ${isOnProcessor || isCpuMode() ? 'processor' : 'card'}`);
     return await fs.readFile(path.join(outputDir, jsonFile), 'utf8');
   } catch (error) {
     // Stopped by the user (window closed): not a failure.

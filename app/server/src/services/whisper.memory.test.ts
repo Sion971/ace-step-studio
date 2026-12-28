@@ -60,10 +60,12 @@ if [ "$device" = cpu ]; then ${onProcessor}; else ${onCard}; fi
   });
 
   it('holds the card while it uses it', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     whisper(`sleep 0.2; ${heard}`, heard);
     const answer = run();
     await vi.waitFor(() => expect(work.cardHolders()).toEqual(['whisper']));
     await answer;
+    expect(log.mock.calls.flat().join()).toMatch(/\[Whisper\] done in 0\.\d s, on the card/);
     expect(work.busy()).toBe(false);
   });
 

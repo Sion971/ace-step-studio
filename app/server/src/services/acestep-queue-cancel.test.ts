@@ -27,6 +27,7 @@ const params = { taskType: 'text2music', prompt: 'test', lyrics: '', duration: 3
 describe('the generation queue', () => {
   it('a song waits for whoever holds the card (Whisper, stems, a cover), and is known as working meanwhile', async () => {
     clients.length = 0;
+    const log = vi.spyOn(console, 'log');
     const whisper = work.begin('whisper', { card: true });
     const { jobId } = await generateMusicViaAPI(params);
     await new Promise((r) => setTimeout(r, 300));
@@ -34,6 +35,8 @@ describe('the generation queue', () => {
     expect(work.has('song')).toBe(true);
     whisper.leaveCard(); // it goes on, on the processor
     await until(() => clients.length === 1);
+    expect(log.mock.calls.flat().join()).toMatch(/the card is free after \d+\.\d s/);
+    log.mockRestore();
     cancelJob(jobId);
     clients[0].reject(new Error('Generation cancelled'));
     await until(() => !work.has('song'));

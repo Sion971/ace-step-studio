@@ -475,8 +475,11 @@ async function processQueue(): Promise<void> {
       // Two on the card run out of memory (a CUDA error can even cost the engine its context).
       if (work.isCardHeld()) {
         const who = work.cardHolders().join(', ');
+        const askedAt = Date.now();
         console.log(`[queue] the card is in use (${who}): the next generation waits for it`);
-        if (!(await work.until(() => !work.isCardHeld() || job.status !== 'queued', CARD_WAIT_MAX_MS))) {
+        if (await work.until(() => !work.isCardHeld() || job.status !== 'queued', CARD_WAIT_MAX_MS)) {
+          console.log(`[queue] the card is free after ${((Date.now() - askedAt) / 1000).toFixed(1)} s`);
+        } else {
           console.warn(`[queue] the card is still in use (${who}) after ${CARD_WAIT_MAX_MS / 1000} s: the generation starts anyway`);
         }
       }
