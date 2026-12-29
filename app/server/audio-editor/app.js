@@ -150,7 +150,7 @@
 			}
 
 			// Chargement audio direct via ?audioUrl= (Ouvrir dans l'editeur,
-			// voir SongDropdownMenu.tsx / demucs-web).
+			// voir SongDropdownMenu.tsx).
 			if (w.location.href.split('audioUrl=')[1]) {
 				var audioUrl = decodeURIComponent(w.location.href.split('audioUrl=')[1].split('&')[0]);
 				setTimeout(function () {
@@ -160,7 +160,7 @@
 				}, 500);
 			}
 			// Chargement audio direct via ?audioUrl= (Ouvrir dans l'editeur,
-			// voir SongDropdownMenu.tsx / demucs-web).
+			// voir SongDropdownMenu.tsx).
 			if (w.location.href.split('audioUrl=')[1]) {
 				var audioUrl = decodeURIComponent(w.location.href.split('audioUrl=')[1].split('&')[0]);
 				setTimeout(function () {

@@ -1,8 +1,6 @@
 /* ============================================================================
  * StemSeparationModal.tsx — separation de stems cote serveur (Demucs)
  *
- * Remplace l'ancien flux "ouvrir /demucs-web/ dans un nouvel onglet"
- * (navigateur/WASM, plafonne par la RAM du poste pour le mode 6 stems).
  * Appelle /api/demucs/separate (voir routes/demucs.ts), affiche la
  * progression, puis chaque stem avec lecture et telechargement individuel.
  * ==========================================================================*/
@@ -167,15 +165,7 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
     document.body.removeChild(link);
   };
 
-  // Ouvre toutes les pistes dans l'editeur multipiste integre (onglet Studio ; avant : page
-  // SEPAREE, /editor), meme convention deja etablie par l'ancienne
-  // version navigateur (voir demucs-web/app.js, "Open all in editor") :
-  // listes separees par des virgules, chaque valeur encodee
-  // individuellement. Contrairement a cette ancienne version, nos stems
-  // ont deja une vraie URL serveur directe (/api/demucs/stems/...) —
-  // pas besoin de les deposer d'abord via /api/audio-editor/stage, cette
-  // etape n'etait necessaire que pour d'anciens buffers en memoire sans
-  // fichier serveur reel.
+  // Opens every stem in the editor of the Studio tab.
   const handleOpenAllInEditor = () => {
     if (!result?.stems) return;
     // Sent to the Studio tab (the integrated editor), one track per stem, named after the song.

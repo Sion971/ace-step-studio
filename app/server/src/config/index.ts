@@ -48,11 +48,7 @@ export const config = {
   },
   // Separation de stems (Demucs, Meta AI), avec le Python du moteur (pipeline.pythonPath :
   // carte NVIDIA si elle est libre, voir services/stem-card.ts). Celui-ci, l'ancien
-  // environnement des outils audio, n'est essaye qu'apres un simple git pull. Remplace la
-  // separation precedente, cote navigateur uniquement (demucs-web/, WASM) :
-  // fonctionnelle mais plafonnee par la RAM du poste client, en particulier
-  // pour le mode 6 stems. L'inference Python native cote serveur n'a pas
-  // cette limite.
+  // environnement des outils audio, n'est essaye qu'apres un simple git pull.
   demucs: {
     pythonPath: process.env.DEMUCS_PYTHON_PATH || path.join(__dirname, '../../demucs-venv/bin/python3'),
     scriptPath: path.join(__dirname, '../../scripts/demucs_separate.py'),
@@ -90,20 +86,6 @@ export const config = {
   storage: {
     provider: 'local' as const,
     audioDir: process.env.AUDIO_DIR || path.join(__dirname, '../../public/audio'),
-  },
-
-  // Zone de depot temporaire pour "Ouvrir dans l'editeur" (stems separes
-  // par Demucs, existant uniquement comme buffers en memoire cote
-  // navigateur — jamais de fichier serveur reel). L'editeur AudioMass
-  // s'ouvre comme une page SEPAREE : une URL blob: creee dans la page
-  // React ne lui est pas accessible. On encode le stem en WAV cote
-  // client, on le depose ici temporairement, et l'editeur le recupere
-  // via une vraie URL HTTP de meme origine — voir routes/audio-editor.ts.
-  audioEditorStaging: {
-    dir: process.env.AUDIO_EDITOR_STAGING_DIR || path.join(__dirname, '../../temp/audio-editor-staging'),
-    ttlMs: 5 * 60 * 1000, // purge automatique 5 min apres depot — l'editeur
-    // recupere le fichier presque immediatement a l'ouverture, pas besoin
-    // de le garder plus longtemps.
   },
 
   // Training datasets (inside ACE-Step-1.5 so Gradio can access them)

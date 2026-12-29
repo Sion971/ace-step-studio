@@ -23,7 +23,7 @@ export const MAIN_PAGE_CSP = {
   objectSrc: ["'none'"],
   // Only the Studio's own script files. The built page has no inline script and nothing in it needs eval (the one
   // Function('') probe, in zod, is caught and falls back); checked in headless Chrome with this policy (2026-12-01).
-  // The audio editor (/editor) and Demucs (/demucs-web) pages set their own, looser policy.
+  // The audio editor (/editor) sets its own, looser policy.
   scriptSrc: ["'self'"],
   scriptSrcAttr: ["'none'"],
   // `blob:` — Tone.js (lecture MIDI du piano roll, voir

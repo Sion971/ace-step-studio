@@ -178,7 +178,7 @@ When a change to the engine breaks a test, decide which is right: the test descr
 - `npx vite build` → outputs to `app/dist/`
 - Express serves `dist/` as static files in production
 - No CDN: Tailwind (`@tailwindcss/vite`), React and Lucide are bundled by Vite from `node_modules`
-- Helmet CSP (main page, `app/server/src/services/main-csp.ts`): scripts from `'self'` only — no inline script, no eval, no outside host. Do not add an inline `<script>` to `index.html`. `/editor` and `/demucs-web` set their own looser policy
+- Helmet CSP (main page, `app/server/src/services/main-csp.ts`): scripts from `'self'` only — no inline script, no eval, no outside host. Do not add an inline `<script>` to `index.html`. `/editor` sets its own looser policy
 - After ANY frontend change, run `vite build` to update `dist/`
 
 ## Key Rules

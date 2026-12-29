@@ -1,18 +1,12 @@
 // routes/demucs.ts
 //
-// Separation de stems via Demucs, dans son venv Python ISOLE (voir
-// config.demucs, distinct de config.pipeline et config.basicPitch).
+// Separation de stems via Demucs, avec le Python du moteur (voir
+// services/stem-card.ts).
 // Appel PONCTUEL — spawn, attente, resultat, fin — meme principe que
 // routes/midi.ts, mais produit PLUSIEURS fichiers (4 ou 6 stems) au lieu
 // d'un seul : les stems sont gardes (services/kept-results.ts) et servis
 // en HTTP, plutot qu'envoyes directement en reponse. Le meme audio demande
 // de nouveau est rendu tout de suite.
-//
-// Remplace la separation precedente, cote navigateur uniquement
-// (demucs-web/, WASM) : fonctionnelle mais plafonnee par la RAM du poste
-// client, en particulier pour le mode 6 stems (confirme a l'epoque comme
-// un vrai blocage). L'inference Python native cote serveur n'a pas cette
-// limite.
 
 import { Router, Request, Response } from 'express';
 import multer from 'multer';

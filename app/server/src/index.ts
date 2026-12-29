@@ -43,7 +43,6 @@ import demucsRoutes from './routes/demucs.js';
 import loudnormRoutes from './routes/loudnorm.js';
 import audioAnalysisRoutes from './routes/audio-analysis.js';
 import sungWordsRoutes from './routes/sung-words.js';
-import audioEditorRoutes from './routes/audio-editor.js';
 import studioProjectsRoutes from './routes/studio-projects.js';
 import savedStylesRoutes from './routes/saved-styles.js';
 import { pipelineManager } from './services/pipeline-manager.js';
@@ -117,57 +116,11 @@ app.use(express.json({ limit: '50mb' }));
 // Serve static audio files
 app.use('/audio', express.static(path.join(__dirname, '../public/audio')));
 
-// Poids de modeles telecharges a l'installation (voir .gitignore).
-// Doit etre monte AVANT le catch-all SPA, sinon /models/... renvoie
-// index.html avec un statut 200 — et le parseur ONNX echoue sur du HTML.
-// COOP/COEP requis ici aussi : ces fichiers sont charges par la page
-// /demucs-web, et l'isolement cross-origin (necessaire pour SharedArrayBuffer
-// et le multithreading WASM) exige ces en-tetes sur TOUTE sous-ressource,
-// pas seulement sur le document HTML. Sans eux, le navigateur echoue de facon
-// intermittente et silencieuse, requete par requete (NS_ERROR_BLOCKED_BY_POLICY).
-app.use('/models', (_req, res, next) => {
-  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-  res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
-  next();
-}, express.static(path.join(__dirname, '../public/models')));
-
-// Runtimes JS/WASM rapatries a l'installation (voir .gitignore).
-// Meme contrainte que /models : doit preceder le catch-all SPA.
-// Meme contrainte que /models — voir le commentaire ci-dessus.
-app.use('/vendor', (_req, res, next) => {
-  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-  res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
-  next();
-}, express.static(path.join(__dirname, '../public/vendor')));
-
 // Audio Editor (AudioMass) - needs relaxed CSP for inline scripts and external images
 app.use('/editor', (_req, res, next) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' blob: data: http://localhost:* https:; connect-src 'self' http://localhost:* https:; worker-src 'self' blob:");
   next();
 }, express.static(path.join(__dirname, '../audio-editor')));
-
-// Depot temporaire "Ouvrir dans l'editeur" (voir routes/audio-editor.ts) —
-// sert les fichiers deposes via une vraie URL HTTP de meme origine, seul
-// moyen pour la page /editor (separee) de les charger.
-app.use('/audio-editor-staged', express.static(config.audioEditorStaging.dir));
-
-// Demucs Web (Stem Extraction) - requires COOP/COEP headers for SharedArrayBuffer and relaxed CSP for ONNX runtime
-app.use('/demucs-web', (_req, res, next) => {
-  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-  res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
-  res.setHeader('Content-Security-Policy', [
-    "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' data: https:",
-    "media-src 'self' blob: data: http://localhost:* https:",
-    "connect-src 'self' blob: http://localhost:* https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co",
-    "worker-src 'self' blob:",
-    "child-src 'self' blob:"
-  ].join('; '));
-  next();
-}, express.static(path.join(__dirname, '../public/demucs-web')));
 
 // Health check
 app.get('/health', (_req, res) => {
@@ -275,7 +228,6 @@ app.use('/api/demucs', demucsRoutes);
 app.use('/api/loudnorm', loudnormRoutes);
 app.use('/api/audio-analysis', audioAnalysisRoutes);
 app.use('/api/sung-words', sungWordsRoutes);
-app.use('/api/audio-editor', audioEditorRoutes);
 app.use('/api/studio-projects', studioProjectsRoutes);
 app.use('/api/saved-styles', savedStylesRoutes);
 

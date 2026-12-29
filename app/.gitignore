@@ -77,9 +77,6 @@ tmp/
 temp/
 *.tmp
 
-# Demucs working files
-server/public/demucs-web/output/
-
 # Python
 __pycache__/
 *.py[cod]

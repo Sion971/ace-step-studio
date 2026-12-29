@@ -181,6 +181,9 @@ avec une attente jusqu'à 50 ms chacune. Fonctionne, mais ralentit la capture.
 
 ## 28. Séparation de pistes (Demucs Web) — dépendances distantes et gel mémoire
 
+> **Page retirée en 3.6.0.** La séparation se fait côté serveur depuis longtemps (« Extraire les pistes »), et plus rien ne menait à `/demucs-web`.
+> Si `app/server/public/models/` et `app/server/public/vendor/` existent encore, ils ne servaient qu'à elle et peuvent être supprimés.
+
 **Contexte.** Video Studio possède déjà une séparation de pistes fonctionnant
 entièrement dans le navigateur via ONNX Runtime Web (`app/server/public/demucs-web/`),
 accessible depuis le menu d'un morceau (« Extraire les pistes (Stems) ») ou
