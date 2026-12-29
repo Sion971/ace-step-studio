@@ -294,5 +294,3 @@ export function SetupScreen() {
     </div>
   );
 }
-
-export default SetupScreen;

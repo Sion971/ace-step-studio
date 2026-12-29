@@ -340,11 +340,6 @@ export async function checkSpaceHealth(): Promise<boolean> {
   return isEngineAvailable();
 }
 
-// Discover endpoints (for compatibility)
-export async function discoverEndpoints(): Promise<unknown> {
-  return { provider: 'acestep-gradio', endpoint: ACESTEP_API };
-}
-
 // ---------------------------------------------------------------------------
 // Job queue
 // ---------------------------------------------------------------------------
@@ -551,7 +546,7 @@ async function processGenerationViaEngine(
     await copyEngineAudioFile(enginePath, destPath);
 
     if (audioUrls.length === 0) {
-      actualDuration = getAudioDuration(destPath);
+      actualDuration = await getAudioDuration(destPath);
     }
 
     audioUrls.push(`/audio/${filename}`);
@@ -562,7 +557,7 @@ async function processGenerationViaEngine(
   // Lego / Complete : the engine returns only the NEW track. A second file mixes it with the source audio.
   if (params.sourceAudioUrl && isTrackTask(params.taskType)) {
     const sourcePath = resolveAudioPath(params.sourceAudioUrl);
-    const sourceDuration = existsSync(sourcePath) ? getAudioDuration(sourcePath) : 0;
+    const sourceDuration = existsSync(sourcePath) ? await getAudioDuration(sourcePath) : 0;
     const skipReason = mixSkipReason(params, sourceDuration);
     if (skipReason) console.log(`[Mix] no mix made: ${skipReason}`);
     if (shouldMix(params, sourceDuration)) {

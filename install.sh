@@ -816,17 +816,7 @@ echo "[11/12] Compilation du frontend..."
 (cd app && npx vite build)
 
 echo "[12/12] Migration base de données (séparation Playlists/Espaces de travail)..."
-# La colonne 'kind' est desormais ajoutee directement dans
-# app/server/src/db/migrate.ts, qui s'execute automatiquement et de facon
-# fiable a CHAQUE demarrage de run.sh — plus besoin de ce script separe.
-# Ancienne approche (run-migration-kind.mjs, appele ici une seule fois
-# pendant l'installation) genait un vrai probleme sur une installation
-# neuve : ce script s'executait AVANT que la base existe, abandonnant
-# poliment sans jamais ajouter la colonne, puisque rien ne le rappelait
-# ensuite — confirme en pratique par une erreur "no such column: p.kind"
-# au moment de creer une playlist. La base de migrate.ts, elle, tourne a
-# chaque lancement, jamais seulement a l'installation : plus robuste par
-# construction face a ce genre de probleme de timing.
+# La colonne 'kind' est ajoutee par app/server/src/db/migrate.ts, a chaque demarrage de run.sh.
 echo "  Geree automatiquement au demarrage de run.sh — rien a faire ici."
 
 # Verification AudioMass (pas d'installation — les fichiers, deja corriges

@@ -11,7 +11,7 @@ const __dirname_init = path.dirname(__filename_init);
 dotenv.config({ path: path.join(__dirname_init, '../../.env') });
 import cron from 'node-cron';
 import { config } from './config/index.js';
-import { runCleanupJob, cleanupDeletedSongs } from './services/cleanup.js';
+import { cleanupDeletedSongs } from './services/cleanup.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -313,9 +313,7 @@ if (existsSync(distPath)) {
 
 // Schedule cleanup job to run daily at 3 AM
 cron.schedule('0 3 * * *', async () => {
-  console.log('Running scheduled cleanup job...');
   try {
-    await runCleanupJob();
     await cleanupDeletedSongs();
   } catch (error) {
     console.error('Cleanup job failed:', error);

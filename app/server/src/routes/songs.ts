@@ -1,5 +1,4 @@
 import { Router, Response } from 'express';
-import { Readable } from 'node:stream';
 import multer from 'multer';
 import { pool } from '../db/pool.js';
 import { SONG_COLUMNS } from '../db/song-columns.js';
@@ -72,19 +71,6 @@ router.post('/generate-cover', authMiddleware, blockWhileTraining, async (req: A
   }
 });
 
-// Helper: resolve audio URL (generates signed URL for S3)
-async function resolveAudioUrl(audioUrl: string | null): Promise<string | null> {
-  if (!audioUrl) return null;
-
-  if (audioUrl.startsWith('s3://')) {
-    const storageKey = audioUrl.replace('s3://', '');
-    const storage = getStorageProvider();
-    return storage.getUrl(storageKey, 3600); // 1 hour expiry
-  }
-
-  return audioUrl;
-}
-
 // Helper: resolve audio URL for direct playback
 async function resolveAccessibleAudioUrl(audioUrl: string | null, isPublic: boolean): Promise<string | null> {
   if (!audioUrl) return null;
@@ -95,76 +81,6 @@ async function resolveAccessibleAudioUrl(audioUrl: string | null, isPublic: bool
   }
   return audioUrl;
 }
-
-// Get audio - proxies from S3 to avoid CORS issues
-router.get('/:id/audio', optionalAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const result = await pool.query(
-      `SELECT s.audio_url, s.is_public, s.user_id FROM songs s WHERE s.id = $1`,
-      [req.params.id]
-    );
-
-    if (result.rows.length === 0) {
-      res.status(404).json({ error: 'Song not found' });
-      return;
-    }
-
-    const song = result.rows[0];
-
-    if (!song.is_public && (!req.user || req.user.id !== song.user_id)) {
-      res.status(403).json({ error: 'Access denied' });
-      return;
-    }
-
-    const audioUrl = await resolveAudioUrl(song.audio_url);
-    if (!audioUrl) {
-      res.status(404).json({ error: 'Audio not available' });
-      return;
-    }
-
-    // Local files - redirect
-    if (audioUrl.startsWith('/')) {
-      res.redirect(audioUrl);
-      return;
-    }
-
-    // S3/remote - proxy to avoid CORS
-    const range = req.headers.range;
-    const audioRes = await fetch(audioUrl, {
-      headers: range ? { Range: range } : undefined,
-    });
-    if (!audioRes.ok && audioRes.status !== 206) {
-      res.status(502).json({ error: 'Failed to fetch audio' });
-      return;
-    }
-
-    const contentType = audioRes.headers.get('content-type') || 'audio/mpeg';
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Accept-Ranges', 'bytes');
-
-    const contentLength = audioRes.headers.get('content-length');
-    if (contentLength) {
-      res.setHeader('Content-Length', contentLength);
-    }
-
-    const contentRange = audioRes.headers.get('content-range');
-    if (contentRange) {
-      res.status(206);
-      res.setHeader('Content-Range', contentRange);
-    }
-
-    if (audioRes.body) {
-      Readable.fromWeb(audioRes.body as any).pipe(res);
-      return;
-    }
-
-    const arrayBuffer = await audioRes.arrayBuffer();
-    res.send(Buffer.from(arrayBuffer));
-  } catch (error) {
-    console.error('Get audio error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
 
 // Get user's songs
 router.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {

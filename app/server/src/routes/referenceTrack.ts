@@ -190,7 +190,7 @@ async function importProcessedCopy(
     const key = `reference-tracks/${userId}/${Date.now()}.flac`;
     const storage = getStorageProvider();
     await storage.upload(key, processed, 'audio/flac');
-    const seconds = getAudioDuration(path.join(AUDIO_DIR, key));
+    const seconds = await getAudioDuration(path.join(AUDIO_DIR, key));
 
     const result = await pool.query(
       `INSERT INTO reference_tracks (user_id, filename, storage_key, file_size_bytes, tags, duration)

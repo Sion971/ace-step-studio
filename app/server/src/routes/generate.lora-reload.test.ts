@@ -31,7 +31,7 @@ vi.mock('../services/pipeline-manager.js', () => ({
   pipelineManager: { pauseHealthCheck: vi.fn(), resumeHealthCheck: vi.fn(), on: vi.fn(), isReady: () => false },
 }));
 vi.mock('../services/acestep.js', () => ({
-  generateMusicViaAPI: vi.fn(), getJobStatus: vi.fn(), getAudioStream: vi.fn(), discoverEndpoints: vi.fn(), checkSpaceHealth: vi.fn(), cleanupJob: vi.fn(),
+  generateMusicViaAPI: vi.fn(), getJobStatus: vi.fn(), getAudioStream: vi.fn(), checkSpaceHealth: vi.fn(), cleanupJob: vi.fn(),
   cancelJob: vi.fn(), cancelAllJobs: vi.fn(), getJobRawResponse: vi.fn(), downloadAudioToBuffer: vi.fn(), resolvePythonPath: vi.fn(() => 'python'),
 }));
 vi.mock('../services/storage/factory.js', () => ({ getStorageProvider: vi.fn() }));

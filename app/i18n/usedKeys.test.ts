@@ -55,4 +55,14 @@ describe('translation keys used by the interface', () => {
     const unused = KNOWN_GAP.filter((key) => !used.has(key));
     expect(unused, 'no longer used by any component: remove them from KNOWN_GAP').toEqual([]);
   });
+
+  // 116 of 1610 texts were left behind by removed screens, each kept in six languages. A key counts as used when its name stands
+  // anywhere in the app or the server (a table, a stage sent by the server...).
+  it('no text is left without a use', () => {
+    const words = new Set([APP_DIR, path.join(APP_DIR, 'server', 'src')].flatMap(sourceFiles)
+      .flatMap((file) => fs.readFileSync(file, 'utf-8').match(/[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*/g) ?? [])
+      .flatMap((word) => [word, ...word.split('.')]));
+    const unused = Object.keys(en).filter((key) => !words.has(key));
+    expect(unused, 'texts nothing shows: remove them from the six languages').toEqual([]);
+  });
 });

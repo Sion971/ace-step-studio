@@ -4,7 +4,6 @@
 // soon as the engine is done (the queue calls `finishSong`), with or without a page open. It used to be done by the status request
 // of the page: a song finished with the page closed was never kept.
 import { readdir } from 'node:fs/promises';
-import path from 'node:path';
 import { config } from '../config/index.js';
 import { pool } from '../db/pool.js';
 import { generateUUID } from '../db/sqlite.js';
@@ -289,7 +288,7 @@ export async function recoverLeftSongs(): Promise<number> {
   let recovered = 0;
   for (const { id, acestep_task_id: task } of rows) {
     try {
-      const result = task ? leftResult(files.filter((f) => f.startsWith(`${task}_`))) : null;
+      const result = task ? await leftResult(files.filter((f) => f.startsWith(`${task}_`))) : null;
       const job = result && await readJob(id);
       if (!result || !job) {
         await markFailed(id, LOST);
@@ -307,20 +306,22 @@ export async function recoverLeftSongs(): Promise<number> {
 }
 
 /** The result of a generation, from the files it left (`<task>_0.flac`, `<task>_mix_0.flac`); null when none can be read. */
-function leftResult(files: string[]): GenerationResult | null {
+async function leftResult(files: string[]): Promise<GenerationResult | null> {
   const isMix = (f: string) => f.includes('_mix_');
-  const seconds = (f: string) => {
+  const seconds = new Map<string, number>();
+  for (const f of files.filter((name) => /\.(mp3|flac|wav)$/i.test(name)).sort()) {
     const file = localAudioFile(`/audio/${f}`, config.storage.audioDir);
-    try { return file ? getAudioDuration(file) : 0; } catch { return 0; }
-  };
-  const whole = files.filter((f) => /\.(mp3|flac|wav)$/i.test(path.basename(f)) && seconds(f) > 0).sort();
+    const length = file ? await getAudioDuration(file) : 0;
+    if (length > 0) seconds.set(f, length);
+  }
+  const whole = [...seconds.keys()];
   const tracks = whole.filter((f) => !isMix(f));
   if (!tracks.length) return null;
   const mixes = whole.filter(isMix);
   return {
     audioUrls: [...tracks, ...mixes].map((f) => `/audio/${f}`),
     stemCount: mixes.length ? tracks.length : undefined,
-    duration: seconds(tracks[0]),
+    duration: seconds.get(tracks[0])!,
     status: 'succeeded',
   };
 }

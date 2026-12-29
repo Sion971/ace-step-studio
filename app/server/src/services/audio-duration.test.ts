@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { getAudioDuration, type DurationProbes } from './audio-duration.js';
 
-const refuses = (): never => {
+const refuses = async (): Promise<never> => {
   throw new Error('Command failed: ffprobe');
 };
 
@@ -11,29 +11,38 @@ function probes(over: Partial<DurationProbes>): DurationProbes {
 }
 
 describe('getAudioDuration', () => {
-  it('uses ffprobe when it answers, rounded to whole seconds', () => {
-    expect(getAudioDuration('a.mp3', probes({ ffprobe: () => '173.6\n' }))).toBe(174);
+  it('uses ffprobe when it answers, rounded to whole seconds', async () => {
+    expect(await getAudioDuration('a.mp3', probes({ ffprobe: async () => '173.6\n' }))).toBe(174);
   });
 
-  it('does not call Python when ffprobe answered', () => {
+  it('does not call Python when ffprobe answered', async () => {
     let pythonCalls = 0;
-    getAudioDuration('a.mp3', probes({ ffprobe: () => '10', python: () => { pythonCalls++; return '99'; } }));
+    await getAudioDuration('a.mp3', probes({ ffprobe: async () => '10', python: () => { pythonCalls++; return Promise.resolve('99'); } }));
     expect(pythonCalls).toBe(0);
   });
 
-  it('falls back to Python when ffprobe cannot be run (blocked by Windows)', () => {
-    expect(getAudioDuration('a.mp3', probes({ python: () => '200.04\n' }))).toBe(200);
+  it('falls back to Python when ffprobe cannot be run (blocked by Windows)', async () => {
+    expect(await getAudioDuration('a.mp3', probes({ python: async () => '200.04\n' }))).toBe(200);
   });
 
-  it('falls back to Python when ffprobe prints something that is not a length', () => {
-    expect(getAudioDuration('a.mp3', probes({ ffprobe: () => 'N/A\n', python: () => '30.2' }))).toBe(30);
+  it('falls back to Python when ffprobe prints something that is not a length', async () => {
+    expect(await getAudioDuration('a.mp3', probes({ ffprobe: async () => 'N/A\n', python: async () => '30.2' }))).toBe(30);
   });
 
-  it('answers 0 when nothing can read the file', () => {
-    expect(getAudioDuration('a.mp3', probes({}))).toBe(0);
+  it('answers 0 when nothing can read the file', async () => {
+    expect(await getAudioDuration('a.mp3', probes({}))).toBe(0);
   });
 
-  it('answers 0 when both print garbage, and never a negative or NaN length', () => {
-    expect(getAudioDuration('a.mp3', probes({ ffprobe: () => '-3', python: () => 'nan' }))).toBe(0);
+  it('answers 0 when both print garbage, and never a negative or NaN length', async () => {
+    expect(await getAudioDuration('a.mp3', probes({ ffprobe: async () => '-3', python: async () => 'nan' }))).toBe(0);
+  });
+
+  it('the server goes on answering meanwhile: the real probes do not block it', async () => {
+    let ticks = 0;
+    const timer = setInterval(() => { ticks++; }, 1);
+    // Nothing to read there: ffprobe, then Python, are really started.
+    expect(await getAudioDuration('/no/such/file.mp3')).toBe(0);
+    clearInterval(timer);
+    expect(ticks).toBeGreaterThan(0);
   });
 });

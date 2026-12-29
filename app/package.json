@@ -22,7 +22,6 @@
     "partial-json": "^0.1.7",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "react-resizable-panels": "^4.9.0",
     "tone": "^15.1.22"
   },
   "devDependencies": {

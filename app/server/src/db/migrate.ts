@@ -81,25 +81,6 @@ CREATE TABLE IF NOT EXISTS liked_songs (
   PRIMARY KEY (user_id, song_id)
 );
 
--- Comments table
-CREATE TABLE IF NOT EXISTS comments (
-  id TEXT PRIMARY KEY,
-  song_id TEXT NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  content TEXT NOT NULL,
-  created_at TEXT DEFAULT (datetime('now')),
-  updated_at TEXT DEFAULT (datetime('now'))
-);
-
--- Followers table
-CREATE TABLE IF NOT EXISTS followers (
-  follower_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  following_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  created_at TEXT DEFAULT (datetime('now')),
-  PRIMARY KEY (follower_id, following_id),
-  CHECK (follower_id != following_id)
-);
-
 -- Reference tracks (uploaded audio for use as references)
 CREATE TABLE IF NOT EXISTS reference_tracks (
   id TEXT PRIMARY KEY,
@@ -112,18 +93,6 @@ CREATE TABLE IF NOT EXISTS reference_tracks (
   created_at TEXT DEFAULT (datetime('now'))
 );
 
--- Contact submissions table
-CREATE TABLE IF NOT EXISTS contact_submissions (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  email TEXT NOT NULL,
-  subject TEXT NOT NULL,
-  message TEXT NOT NULL,
-  category TEXT DEFAULT 'general',
-  is_read INTEGER DEFAULT 0,
-  created_at TEXT DEFAULT (datetime('now'))
-);
-
 -- Indexes for performance
 CREATE INDEX IF NOT EXISTS idx_songs_user_id ON songs(user_id);
 CREATE INDEX IF NOT EXISTS idx_songs_created_at ON songs(created_at);
@@ -133,10 +102,6 @@ CREATE INDEX IF NOT EXISTS idx_generation_jobs_user_id ON generation_jobs(user_i
 CREATE INDEX IF NOT EXISTS idx_generation_jobs_status ON generation_jobs(status);
 CREATE INDEX IF NOT EXISTS idx_generation_jobs_created_at ON generation_jobs(created_at);
 CREATE INDEX IF NOT EXISTS idx_playlists_user_id ON playlists(user_id);
-CREATE INDEX IF NOT EXISTS idx_comments_song_id ON comments(song_id);
-CREATE INDEX IF NOT EXISTS idx_comments_created_at ON comments(created_at);
-CREATE INDEX IF NOT EXISTS idx_followers_follower ON followers(follower_id);
-CREATE INDEX IF NOT EXISTS idx_followers_following ON followers(following_id);
 CREATE INDEX IF NOT EXISTS idx_reference_tracks_user_id ON reference_tracks(user_id);
 CREATE INDEX IF NOT EXISTS idx_reference_tracks_created_at ON reference_tracks(created_at);
 `;
@@ -179,16 +144,7 @@ function migrate(): void {
     try { db.exec('ALTER TABLE songs ADD COLUMN generation_time INTEGER'); } catch {}
     try { db.exec('ALTER TABLE songs ADD COLUMN lrc_content TEXT'); } catch {}
     try { db.exec('ALTER TABLE songs ADD COLUMN openrouter_model TEXT'); } catch {}
-    // Distingue playlists et espaces de travail — auparavant ajoutee par un
-    // script separe (run-migration-kind.mjs, execute une seule fois pendant
-    // install.sh) plutot qu'ici, dans la migration qui tourne reellement a
-    // chaque demarrage. Sur une installation neuve, ce script separe
-    // s'executait AVANT que la base existe (creee par CETTE migration-ci,
-    // juste en dessous), le laissant abandonner poliment sans jamais
-    // reussir a ajouter la colonne — confirme en pratique par une vraie
-    // erreur "no such column: p.kind" au moment de creer une playlist.
-    // Integree ici, elle beneficie de la meme garantie de fiabilite que
-    // toutes les autres colonnes ajoutees au fil du temps sur cette liste.
+    // Playlist or workspace.
     try { db.exec("ALTER TABLE playlists ADD COLUMN kind TEXT DEFAULT 'playlist'"); } catch {}
     console.log('Migrations completed successfully!');
   } catch (error) {

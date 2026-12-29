@@ -6,6 +6,7 @@
 - **Stems and MIDI are worked out once.** The same audio separated again, or asked by another window (stems, score, melody), is given at once, also after a restart. "Voice + instrumental" also keeps the whole voice that the score asks for. The store takes 2 GB at most: the results unused the longest go first. `STEMS_KEEP_GB` sets another size; 0 keeps nothing beyond half an hour.
 
 ### Fixed
+- The Studio went on answering nothing while it read the length of audio files, one by one: a training folder of 100 songs froze the page for several seconds. It now reads four at a time and answers meanwhile.
 - **Tools, LoRA bake: it works.** It looked for the LoRAs in the wrong folder, and with one it said "Complete" but changed nothing: the baked model was a copy of the base. It now reads the LoRA with the engine's own reader (its alpha and rank included), takes the LoKr too, keeps one file at a time in memory, and refuses a LoRA made for another model.
 - Tools, model merge: two models cut into files differently (an XL in four files, a bf16 in one) gave a copy of the first without a word. Tensors now go by name, and two models of different kinds are refused. The name proposed contains "merge": without it, a merge with a Turbo was run as a Turbo.
 - Tools: a run is found again after leaving the tab, its log no longer repeats the same lines, a failure says why, and Stop leaves no half-written file of several GB (Linux). A model converted to bf16 is no longer offered for conversion.
@@ -13,6 +14,7 @@
 - Whisper's model: a download cut midway (the analysis window closed) started again from zero, and the cut file kept its name. It now goes on where it stopped, takes its name once whole, and the terminal says when it is fetched, and why.
 
 ### Internal
+- 116 texts that nothing showed any more are gone from the six languages, and a test refuses new ones. Also gone: two old scripts, a component, a dependency, two routes nothing called, and three empty tables of the online version (a new library no longer has them; an existing one keeps them).
 - The page asks for the engine's state once for the sidebar, the Create panel and the training tab (`services/engineStatus.ts`), not three times: their lights cannot disagree any more.
 - One runner for the three tools (`services/tool-runs.ts`), on the server and in the page.
 - The settings of a generation and the models are each described once, in `app/shared`, read by the page and by the server. They were written by hand in six and seven places.

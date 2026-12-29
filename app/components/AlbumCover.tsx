@@ -292,5 +292,3 @@ export const AlbumCover: React.FC<AlbumCoverProps> = ({ seed, size = 'md', class
     </div>
   );
 };
-
-export default AlbumCover;

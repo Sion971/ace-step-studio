@@ -7,7 +7,6 @@
     "build": "tsc --noEmit",
     "start": "tsx src/index.ts",
     "db:migrate": "tsx src/db/migrate.ts",
-    "storage:test": "tsx src/scripts/test-storage.ts",
     "lora:verify": "tsx src/scripts/verify-lora-catalog.ts"
   },
   "dependencies": {

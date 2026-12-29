@@ -14,7 +14,6 @@ import { modelDownloads, type DownloadEvent } from '../services/model-download-j
 import {
   generateMusicViaAPI,
   getJobStatus,
-  discoverEndpoints,
   cancelAllJobs,
   interruptEngine,
   stopAllJobs,
@@ -367,16 +366,6 @@ router.get('/history', authMiddleware, async (req: AuthenticatedRequest, res: Re
   } catch (error) {
     console.error('Get history error:', error);
     res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-router.get('/endpoints', authMiddleware, async (_req: AuthenticatedRequest, res: Response) => {
-  try {
-    const endpoints = await discoverEndpoints();
-    res.json({ endpoints });
-  } catch (error) {
-    console.error('Discover endpoints error:', error);
-    res.status(500).json({ error: 'Failed to discover endpoints' });
   }
 });
 

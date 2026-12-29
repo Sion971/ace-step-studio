@@ -14,7 +14,3 @@ export function getStorageProvider(): StorageProvider {
 
   return storageInstance;
 }
-
-export function resetStorageProvider(): void {
-  storageInstance = null;
-}

@@ -17,13 +17,11 @@ import { zh } from './zh';
 const KEYS = [
   'addAudio',
   'coverNoiseStrength',
-  'dcwTurboOnlyNotice',
   'end',
   'errNothingToGenerate',
   'generationSeed',
   'hintCoverNoiseRef',
   'hintCoverNoiseStrength',
-  'hintInstructionEmpty',
   'errLocalPreflightFailed',
   'hintPreflightActive',
   'hintPreflightLocalActive',
@@ -52,7 +50,6 @@ const KEYS = [
   'saveRecording',
   'soon',
   'warnCoverNoSource',
-  'warnInstructionStale',
   'warnPreflightFailed',
   'warnRetakeSeedRandom',
   'warnRetakeVariance',
@@ -81,7 +78,7 @@ describe('keys requested through tf(key, fallback)', () => {
 
   it('French keeps its accents (the fallbacks in the code were written without them)', () => {
     // (these keys are the ones this patch added to fr.ts; the few that fr.ts already had are the author's own text and are left untouched)
-    for (const key of ['micPermissionDenied', 'recordingSaveFailed', 'recordingUploadFailed', 'dcwTurboOnlyNotice', 'coverNoiseStrength']) {
+    for (const key of ['micPermissionDenied', 'recordingSaveFailed', 'recordingUploadFailed', 'coverNoiseStrength']) {
       expect(fr[key as keyof typeof fr], key).toMatch(/[éèêàùô]/i);
     }
   });

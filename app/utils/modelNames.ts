@@ -65,11 +65,3 @@ export const MODEL_INFO: Record<string, ModelInfoEntry> = Object.fromEntries(
     return [id, { size: sizeLabel(model.disk), steps, guidance, vramMin, descKey, descFallback }];
   }),
 );
-
-/**
- * VRAM minimale annoncée pour un modèle, ou `null` si inconnu.
- * Un modèle absent de MODEL_INFO (personnalisé, converti) ne déclenche
- * aucun avertissement : on ne sait rien de ses besoins.
- */
-export const getModelVramMin = (modelId: string): number | null =>
-  MODEL_INFO[modelId]?.vramMin ?? null;

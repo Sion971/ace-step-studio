@@ -27,6 +27,13 @@ import { work } from '../services/work.js';
 
 const router = Router();
 
+/** The lengths of the files of a folder, four at a time. */
+async function durationsOf(files: string[]): Promise<number[]> {
+  const lengths: number[] = [];
+  for (let i = 0; i < files.length; i += 4) lengths.push(...await Promise.all(files.slice(i, i + 4).map((f) => getAudioDuration(f))));
+  return lengths;
+}
+
 /** Error text for the browser: a clear sentence when the engine is simply stopped (training), the engine's own text otherwise. */
 function trainingErrorMessage(error: unknown, fallback: string): string {
   return engineDownMessage(error) ?? engineErrorMessage(error, fallback);
@@ -145,9 +152,10 @@ router.post('/build-dataset', authMiddleware, async (req: AuthenticatedRequest, 
       return;
     }
     // Build samples in the engine's format
-    const samples = audioFiles.map(filename => {
+    const durations = await durationsOf(audioFiles.map((f) => path.join(audioDir, f)));
+    const samples = audioFiles.map((filename, i) => {
       const audioPath = path.join(audioDir, filename);
-      const duration = getAudioDuration(audioPath);
+      const duration = durations[i];
       const baseName = path.basename(filename, path.extname(filename));
 
       // Check for companion .txt lyrics file
@@ -371,9 +379,9 @@ router.post('/scan-directory', authMiddleware, async (req: AuthenticatedRequest,
 
     // Build table data matching the engine's table: [#, Filename, Duration, Lyrics, Labeled, BPM, Key, Caption]
     const tableHeaders = ['#', 'Filename', 'Duration', 'Lyrics', 'Labeled', 'BPM', 'Key', 'Caption'];
+    const durations = await durationsOf(audioFiles.map((f) => path.join(resolvedDir, f)));
     const tableData = audioFiles.map((filename, i) => {
-      const audioPath = path.join(resolvedDir, filename);
-      const duration = getAudioDuration(audioPath);
+      const duration = durations[i];
       const baseName = path.basename(filename, path.extname(filename));
 
       // Check for companion .txt lyrics file
