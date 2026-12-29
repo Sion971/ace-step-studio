@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.6.1 (29 December 2026)
 
 ### Fixed
 - Song analysis: the language is looked for in the whole song. Whisper goes by the first 30 seconds only: a French song with a long intro was written down in Russian. The terminal says which language was found.
