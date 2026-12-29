@@ -28,6 +28,7 @@ hardware_profile.env
 # --- Portage Linux ---
 .venv/
 .venv.old/
+.venv.trash/
 # Gradio, installe a la demande pour la page du moteur (gradio-page.py)
 page-packages/
 page-packages.part/

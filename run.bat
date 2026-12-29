@@ -145,6 +145,17 @@ if "%NO_LM%"=="true" echo   No local LM mode
 echo ========================================
 
 REM === Checks ===================================================================
+REM install.bat coupe net ^(fenetre fermee, ordinateur eteint^) : l'environnement qui marchait est encore dans .venv.old.
+REM S'il tourne en ce moment, on lui laisse finir son travail.
+if not exist ".venv.old" goto :venv_checked
+powershell -NoProfile -Command "if (Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'uv.exe' -or ($_.Name -eq 'cmd.exe' -and $_.CommandLine -like '*install.bat*') }) { exit 1 }" >nul 2>nul
+if not errorlevel 1 goto :venv_back
+echo ERROR: install.bat is still running. Let it finish, then start the Studio again.
+pause
+exit /b 1
+:venv_back
+call venv-keep.bat back
+:venv_checked
 if not exist ".venv\Scripts\python.exe" (
     echo ERROR: Python not found! Run install.bat first
     pause
@@ -170,7 +181,7 @@ set "HF_HOME=%SCRIPT_DIR%models"
 set "HUGGINGFACE_HUB_CACHE=%SCRIPT_DIR%models"
 REM TRANSFORMERS_CACHE retiree : deprecie par la bibliotheque Transformers
 REM elle-meme (avertissement FutureWarning, retrait prevu en v5), et
-REM redondante ici — HF_HOME ci-dessus couvre deja exactement le meme
+REM redondante ici - HF_HOME ci-dessus couvre deja exactement le meme
 REM usage.
 set "HF_HUB_ENABLE_HF_TRANSFER=1"
 REM HF_XET_HIGH_PERFORMANCE : le reglage equivalent pour Xet, actif par

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Installing again (Windows): as on Linux since 3.6.2, the Python environment that works is put aside until the new one is complete, and comes back if the installation fails. If its window was closed or the computer switched off, `run.bat` gives it back.
+- `install.bat` now stops when the packages of the engine cannot be installed. A network cut there gave an incomplete environment, announced as a success.
+
 ## 3.6.2 (29 December 2026)
 
 ### Fixed

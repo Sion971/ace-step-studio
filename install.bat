@@ -381,19 +381,19 @@ REM === 4. Environnement virtuel Python 3.12 ===================================
 REM Python 3.12 ^(et non plus 3.11^) : la roue flash-attn est cp312. Comme install.sh, on
 REM repart d'un environnement vierge : un ancien .venv en Python 3.11 serait inutilisable.
 echo [4/12] Environnement virtuel Python 3.12...
-if exist ".venv" (
-    echo Suppression de l'ancien environnement pour un reset propre...
-    rmdir /s /q ".venv"
-)
-if exist ".venv\Scripts\python.exe" (
-    echo ERREUR : impossible de supprimer .venv ^(une fenetre run.bat est-elle encore ouverte ?^).
+REM L'ancien reste de cote ^(.venv.old^) jusqu'a ce que le nouveau soit complet : il revient si l'installation s'arrete avant.
+call venv-keep.bat aside
+if errorlevel 1 (
+    echo ERREUR : impossible de mettre .venv de cote ^(une fenetre run.bat est-elle encore ouverte ?^).
     echo Fermez-la, puis relancez ce script.
+    call venv-keep.bat back
     pause
     exit /b 1
 )
 uv venv --python 3.12 .venv
 if errorlevel 1 (
     echo ERREUR : la creation de l'environnement virtuel a echoue.
+    call venv-keep.bat back
     pause
     exit /b 1
 )
@@ -427,6 +427,7 @@ echo   controle d'application ^(Smart App Control, WDAC, AppLocker^), Windows bl
 echo   Python telecharge par uv. Solution : installer Python 3.12 depuis https://www.python.org/downloads/
 echo   ^(binaires signes par la Python Software Foundation^), puis relancer ce script.
 echo   Details et diagnostic : TROUBLESHOOTING.md.
+call venv-keep.bat back
 pause
 exit /b 1
 :python_ok
@@ -459,6 +460,7 @@ findstr /r /c:"torch-%TORCH_VERSION%.*%CUDA_VERSION%-cp312-cp312-win_amd64" "%TE
 if not errorlevel 1 goto :torch_index_ok
 echo ERREUR : l'index PyTorch ne propose pas torch %TORCH_VERSION% pour %CUDA_VERSION% ^(Windows, Python 3.12^).
 echo   Choisissez une autre pile, ou ouvrez un ticket : cette pile n'est plus installable telle quelle.
+call venv-keep.bat back
 pause
 exit /b 1
 :torch_index_ok
@@ -468,6 +470,7 @@ REM annexes ^(defaut connu de l'index cu130 : pytorch/pytorch#172926^) ; uv comp
 uv pip install torch==%TORCH_VERSION% torchvision --extra-index-url %PT_INDEX%
 if errorlevel 1 (
     echo ERREUR : l'installation de PyTorch a echoue.
+    call venv-keep.bat back
     pause
     exit /b 1
 )
@@ -497,6 +500,7 @@ type "%TEMP%\torch_check.txt"
 echo ERREUR : PyTorch est installe mais ne s'importe pas ^(erreur ci-dessus, 6 essais^).
 echo   Une strategie de controle d'application ^(Smart App Control, WDAC^) ou un Visual C++
 echo   Redistributable manquant sont les causes habituelles. Voir TROUBLESHOOTING.md ^(section 46^).
+call venv-keep.bat back
 pause
 exit /b 1
 :torch_import_ok
@@ -507,6 +511,7 @@ if "%CUDA_VERSION%"=="rocm" set "TORCH_TAG=+rocm"
 .venv\Scripts\python.exe -c "import sys, torch; print('torch', torch.__version__); sys.exit(0 if '%TORCH_TAG%' in torch.__version__ else 1)"
 if errorlevel 1 (
     echo ERREUR : PyTorch installe est la version CPU, pas %CUDA_VERSION%. Le GPU ne serait pas utilise.
+    call venv-keep.bat back
     pause
     exit /b 1
 )
@@ -530,6 +535,7 @@ goto :torch_check
 :torch_rocm_failed
 echo ERREUR : l'installation de PyTorch pour AMD a echoue.
 echo   Repli : ACE-Step-1.5\start_gradio_ui_rocm.bat ^(voir ACE-Step-1.5\requirements-rocm.txt^).
+call venv-keep.bat back
 pause
 exit /b 1
 
@@ -537,6 +543,7 @@ exit /b 1
 uv pip install torch==%TORCH_VERSION% torchvision torchaudio==%TORCHAUDIO_VERSION% torchcodec --index-url https://download.pytorch.org/whl/cpu
 if errorlevel 1 (
     echo ERREUR : l'installation de PyTorch a echoue.
+    call venv-keep.bat back
     pause
     exit /b 1
 )
@@ -622,14 +629,17 @@ REM peft inferieur a 1.0 : PEFT 1.0 n'a pas ete essaye avec les LoRA du Studio.
 REM opentelemetry-api inferieur a 1.46 : FastAPI 0.165 appelle get_logger avec des arguments positionnels, que
 REM opentelemetry-api 1.46.0 ^(2026-12-04^) n'accepte plus : chaque requete au moteur echouerait. Voir TROUBLESHOOTING.md, section 65.
 uv pip install "transformers>=5.24.1,<5.25" "huggingface-hub>=1.33,<2.0" "diffusers==0.43.0" python-multipart matplotlib scipy soundfile loguru einops accelerate fastapi "opentelemetry-api<1.46" diskcache "uvicorn[standard]" numba vector-quantize-pytorch toml "peft>=0.18.0,<1.0" modelscope tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors xxhash "pytorch-wavelets>=1.3.0" "pywavelets>=1.9.0" "bitsandbytes>=0.50.0"
+if errorlevel 1 goto :deps_failed
 
 REM torchao ^(compression int8 du modele^) : pas pour AMD sous Windows. Il importe torch.distributed, absent des paquets
 REM PyTorch d'AMD pour Windows ^(ACE-Step-1.5\requirements-rocm.txt le laisse de cote pour cette raison^). run.bat demande
 REM alors au moteur de ne pas compresser le modele ^(ACESTEP_QUANTIZATION=none^).
 if not "%CUDA_VERSION%"=="rocm" uv pip install "torchao>=0.18.0,<0.19.0"
+if errorlevel 1 goto :deps_failed
 
 REM Installer ace-step en dernier ^(toutes ses dependances sont deja satisfaites^).
 uv pip install -e ACE-Step-1.5/ --no-deps
+if errorlevel 1 goto :deps_failed
 
 REM Whisper ^(paroles reelles des audios importes, fenetre d analyse^). Installe en dernier pour ne pas
 REM modifier les versions deja resolues ; non bloquant : sans Whisper, paroles estimees par le modele seulement.
@@ -677,6 +687,16 @@ goto :site_done
 :site_missing
 echo   ATTENTION : studio_log_filters.py introuvable, messages connus non filtres.
 :site_done
+
+REM Le nouvel environnement est complet : l'ancien peut partir.
+call venv-keep.bat done
+goto :deps_done
+:deps_failed
+echo ERREUR : l'installation des dependances d'ACE-Step a echoue ^(message ci-dessus^). Verifiez la connexion, puis relancez ce script.
+call venv-keep.bat back
+pause
+exit /b 1
+:deps_done
 
 REM Fin des versions imposees : l'environnement des outils audio ^(etape 13^) fixe les siennes.
 set "UV_CONSTRAINT="
