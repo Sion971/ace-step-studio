@@ -24,7 +24,7 @@ export function listAvailableLoras(loraDir: string): AvailableLora[] {
   for (const entry of readdirSync(loraDir)) {
     if (EXCLUDED_LORA_DIRS.has(entry)) continue;
     const entryPath = path.join(loraDir, entry);
-    if (!statSync(entryPath).isDirectory()) continue;
+    if (!statSync(entryPath, { throwIfNoEntry: false })?.isDirectory()) continue; // a file, or a broken link
 
     if (existsSync(path.join(entryPath, LOKR_WEIGHTS))) {
       loras.push({ name: entry, path: `./lora_output/${entry}`, adapterType: 'lokr' });

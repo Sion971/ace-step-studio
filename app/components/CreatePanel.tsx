@@ -60,7 +60,7 @@ interface CreatePanelProps {
   onSongCreated?: (song: Song) => void;
   /** Told whenever the list of uploaded audio changes here (upload, delete, length filled in), so that the parent's own copy of the list
    *  (the workspace list, the library) follows at once instead of at the next visit. */
-  onReferenceTracksChanged?: () => void;
+  onReferenceTracksChanged?: (deletedId?: string) => void;
   /** A new import was made in the panel (upload, reversed copy): file it in the workspace open, then list it. */
   onImportCreated?: (trackId: string) => Promise<void> | void;
   /** Returns a promise that resolves when all currently-running generation

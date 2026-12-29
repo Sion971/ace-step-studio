@@ -108,7 +108,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
     }
   };
 
+  // Only the answer to the last search asked is shown: a slow one can come after the next.
+  const lastSearchRef = useRef(0);
   const performSearch = useCallback(async (query: string) => {
+    const search = ++lastSearchRef.current;
     if (!query.trim()) {
       setSearchResults(null);
       return;
@@ -117,16 +120,18 @@ export const SearchPage: React.FC<SearchPageProps> = ({
     setSearching(true);
     try {
       const results = await searchApi.search(query);
+      if (search !== lastSearchRef.current) return;
       setSearchResults({
         songs: (results.songs || []).slice(0, MAX_RESULTS).map(transformSong),
         creators: (results.creators || []).slice(0, MAX_RESULTS),
         playlists: (results.playlists || []).slice(0, MAX_RESULTS),
       });
     } catch (error) {
+      if (search !== lastSearchRef.current) return;
       console.error('Search failed:', error);
       setSearchResults({ songs: [], creators: [], playlists: [] });
     } finally {
-      setSearching(false);
+      if (search === lastSearchRef.current) setSearching(false);
     }
   }, []);
 
@@ -138,6 +143,8 @@ export const SearchPage: React.FC<SearchPageProps> = ({
     }
 
     if (!value.trim()) {
+      lastSearchRef.current++;
+      setSearching(false);
       setSearchResults(null);
       return;
     }

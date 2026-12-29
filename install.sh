@@ -389,10 +389,9 @@ if ! command -v uv &> /dev/null; then
 fi
 
 echo "[3/12] Environnement virtuel Python 3.12.3..."
-if [ -d ".venv" ]; then
-    echo "Suppression de l'ancien venv pour un reset propre..."
-    rm -rf .venv
-fi
+# L'ancien reste de cote jusqu'a ce que le nouveau marche (etape 7) : il revient si l'installation s'arrete avant.
+. ./venv-keep.sh
+set_old_venv_aside
 
 uv venv --python 3.12.3 .venv
 source .venv/bin/activate
@@ -793,6 +792,9 @@ elif [ "$CUDA_VERSION" != "cpu" ]; then
         echo "  échouera. Voir TROUBLESHOOTING.md (section libtorchcodec)."
     fi
 fi
+
+# Le nouvel environnement est complet : l'ancien peut partir.
+forget_old_venv
 
 # === 8. Node.js ==============================================================
 echo "[9/12] Vérification de Node.js..."

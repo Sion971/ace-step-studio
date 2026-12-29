@@ -70,7 +70,7 @@ def test_a_folder_takes_its_name_once_every_file_is_there(tmp_path):
 def test_a_folder_that_exists_is_changed_only_at_the_end_and_loses_only_the_weights_replaced(tmp_path):
     out = tmp_path / "model"
     (out / "other").mkdir(parents=True)
-    for name in ("model.safetensors", "config.json", "notes.txt", "other/model.safetensors"):
+    for name in ("model.safetensors", "config.json", "notes.txt", "other/model.safetensors", "model-00001-of-00004.safetensors", "model_mine.safetensors", "model-fp32.safetensors"):
         (out / name).write_text("former")
     with safe_save.whole_folder(out) as part:
         for name in ("model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors", "model.safetensors.index.json", "config.json"):
@@ -80,7 +80,7 @@ def test_a_folder_that_exists_is_changed_only_at_the_end_and_loses_only_the_weig
         assert (out / "model.safetensors").read_text() == "former"
     assert {str(p.relative_to(out)): p.read_text() for p in out.rglob("*") if p.is_file()} == {
         "model-00001-of-00002.safetensors": "new", "model-00002-of-00002.safetensors": "new", "model.safetensors.index.json": "new",
-        "config.json": "new", "notes.txt": "former", "other/model.safetensors": "former", "other/b": "new"}
+        "config.json": "new", "notes.txt": "former", "model_mine.safetensors": "former", "model-fp32.safetensors": "former", "other/model.safetensors": "former", "other/b": "new"}
     assert [p.name for p in tmp_path.iterdir()] == ["model"]
 
 

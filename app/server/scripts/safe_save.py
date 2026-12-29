@@ -1,5 +1,6 @@
 """Gives a model file, and a model folder, its name only once it is whole: a cut one (Stop, Studio closed, disk full) leaves nothing behind."""
 import os
+import re
 import shutil
 import signal
 import sys
@@ -43,11 +44,12 @@ def whole_folder(out):
 
 
 def move_into(part, out):
-    """The files of `part` replace those of `out`; what else is in there stays, but for the weights of the former model."""
+    """The files of `part` replace those of `out`; what else is in there stays, but for the weights of the former model (model.safetensors,
+    its pieces and their index): a "model-fp32.safetensors" put there by hand is not one of them."""
     files = [p.relative_to(part) for p in part.rglob("*") if p.is_file()]
     for file in files:
         (out / file).parent.mkdir(parents=True, exist_ok=True)
         os.replace(part / file, out / file)
-    for former in [*out.glob("model*.safetensors"), *out.glob("model*.safetensors.index.json")]:
-        if former.relative_to(out) not in files:
+    for former in list(out.iterdir()):
+        if re.fullmatch(r"model(-\d+-of-\d+)?\.safetensors(\.index\.json)?", former.name) and former.relative_to(out) not in files:
             former.unlink()

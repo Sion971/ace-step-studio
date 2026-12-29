@@ -6,6 +6,9 @@ import { songsApi } from '../services/api';
 import type { ToastType } from './Toast';
 import type { TranslationKey } from '../i18n/translations';
 
+/** What the space bar presses when the keyboard is on it. */
+const PRESSED_WITH_SPACE = ['button', 'a[href]', 'summary', ...['button', 'menuitem', 'option', 'checkbox', 'switch', 'tab', 'radio', 'slider'].map((role) => `[role="${role}"]`)].join(', ');
+
 export interface AudioPlayerDeps {
   songs: Song[];
   setSongs: React.Dispatch<React.SetStateAction<Song[]>>;
@@ -267,12 +270,17 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
     }
   }, [playbackRate]);
 
-  // Spacebar play/pause
+  // Spacebar play/pause. A button reached with the keyboard keeps it (it is how one presses it); one clicked with the mouse still has the
+  // focus, and there the bar plays and pauses: pressing Create again would be worse.
+  const keyboardFocusRef = useRef(false);
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' || e.key.startsWith('Arrow')) keyboardFocusRef.current = true;
       if (e.code !== 'Space') return;
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement)?.isContentEditable) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      if (keyboardFocusRef.current && target?.closest?.(PRESSED_WITH_SPACE)) return;
       e.preventDefault();
       if (currentSong) {
         if (currentSong.audioUrl) {
@@ -286,8 +294,13 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
         }
       }
     };
+    const handlePointerDown = () => { keyboardFocusRef.current = false; };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('pointerdown', handlePointerDown, true);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('pointerdown', handlePointerDown, true);
+    };
   }, [currentSong, songs]);
 
   const togglePlay = () => {

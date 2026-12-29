@@ -28,6 +28,9 @@ import loraHubRoutes from './routes/lora-hub.js';
 import { createPresenceRouter } from './routes/presence.js';
 import { Presence } from './services/presence.js';
 import { studioIsBusy } from './services/studio-busy.js';
+import { removeLeftovers } from './services/leftovers.js';
+import { LORA_OUTPUT_DIR } from './routes/lora.js';
+import { PROJECTS_DIR } from './routes/studio-projects.js';
 import { aiCover } from './services/ai-cover.js';
 import { work } from './services/work.js';
 import { recoverLeftSongs } from './services/finished-songs.js';
@@ -298,6 +301,10 @@ async function startServer() {
       } else {
         console.log(`ACE-Step API: ${config.acestep.apiUrl} (external)`);
       }
+
+      void removeLeftovers({
+        loraDir: LORA_OUTPUT_DIR, uploadsDir: config.datasets.uploadsDir, projectsDir: PROJECTS_DIR, audioDir: config.storage.audioDir,
+      });
 
       // Open the browser right away: the first-launch screen shows the model downloads while the engine starts.
       maybeOpenBrowser({ managed: managePipeline, port });

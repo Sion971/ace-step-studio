@@ -1,6 +1,7 @@
 import { config } from '../../config/index.js';
-import { writeFile, unlink, stat, mkdir, copyFile, readFile } from 'fs/promises';
+import { writeFile, unlink, stat, mkdir, copyFile, readFile, rm } from 'fs/promises';
 import path from 'path';
+import { wordsCacheFile } from '../words-file.js';
 import type { StorageProvider } from './index.js';
 
 const AUDIO_DIR = config.storage.audioDir;
@@ -31,6 +32,7 @@ export class LocalStorageProvider implements StorageProvider {
 
   async delete(key: string): Promise<void> {
     const filepath = path.join(this.audioDir, key);
+    await rm(wordsCacheFile(filepath), { force: true }).catch(() => undefined);
     try {
       await unlink(filepath);
     } catch (err) {

@@ -80,6 +80,13 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ token, onSongCreat
   // apres avoir ferme la fenetre sans enregistrer.
   const resetAll = useCallback(() => {
     sessionRef.current++;
+    // The browser ends the recorder a moment after its microphone: its recording showed in the window opened next.
+    const recorder = mediaRecorderRef.current;
+    if (recorder) {
+      recorder.ondataavailable = null;
+      recorder.onstop = null;
+      if (recorder.state !== 'inactive') recorder.stop();
+    }
     stopStream();
     clearTimer();
     revokePreviewUrl();

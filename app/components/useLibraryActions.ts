@@ -89,7 +89,8 @@ export function useLibraryActions({
 
       // If the current selection was a temp/generating song, replace it with newest real song
       const current = selectedSongRef.current;
-      if (current?.isGenerating || (current && !loadedSongs.some(s => s.id === current.id))) {
+      // An import is not in this list, and stays (it used to be replaced by the song just made).
+      if (current?.isGenerating || (current && !current.id.startsWith('upload_') && !loadedSongs.some(s => s.id === current.id))) {
         setSelectedSong(loadedSongs[0] ?? null);
       }
       return true;
@@ -145,6 +146,21 @@ export function useLibraryActions({
     }
   };
 
+  /** Songs or imports that are no longer there leave the right panel, the player and its queue. */
+  const forgetSongs = (ids: string[]) => {
+    if (selectedSong && ids.includes(selectedSong.id)) setSelectedSong(null);
+    if (currentSong && ids.includes(currentSong.id)) {
+      setCurrentSong(null);
+      setIsPlaying(false);
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = '';
+      }
+    }
+    setPlayQueue(prev => prev.filter(s => !ids.includes(s.id)));
+    onSongsDeleted?.(ids);
+  };
+
   const handleDeleteSong = (song: Song) => {
     handleDeleteSongs([song]);
   };
@@ -187,21 +203,7 @@ export function useLibraryActions({
             return next;
           });
 
-          if (selectedSong?.id && succeeded.includes(selectedSong.id)) {
-            setSelectedSong(null);
-          }
-
-          if (currentSong?.id && succeeded.includes(currentSong.id)) {
-            setCurrentSong(null);
-            setIsPlaying(false);
-            if (audioRef.current) {
-              audioRef.current.pause();
-              audioRef.current.src = '';
-            }
-          }
-
-          setPlayQueue(prev => prev.filter(s => !idsToDelete.has(s.id) || failed.includes(s.id)));
-          onSongsDeleted?.(succeeded);
+          forgetSongs(succeeded);
         }
 
         if (failed.length > 0) {
@@ -232,6 +234,7 @@ export function useLibraryActions({
             throw new Error('Failed to delete upload');
           }
           setReferenceTracks(prev => prev.filter(track => track.id !== trackId));
+          forgetSongs([`upload_${trackId}`]);
           showToast(t('songDeleted'));
         } catch (error) {
           console.error('Failed to delete upload:', error);
@@ -316,7 +319,7 @@ export function useLibraryActions({
   }, [setCurrentSong, setReferenceTracks, setSelectedSong, setSongForVideo, setSongs]);
 
   return {
-    refreshSongsList, toggleLike, handleDeleteSong, handleDeleteSongs, handleDeleteReferenceTrack, handleSelectWorkspace,
+    refreshSongsList, toggleLike, handleDeleteSong, handleDeleteSongs, handleDeleteReferenceTrack, forgetSongs, handleSelectWorkspace,
     handleBackToWorkspaces, handleClearWorkspaceFilter, handleRenameWorkspace, handlePlaylistDeleted, applyCoverUpdate,
   };
 }

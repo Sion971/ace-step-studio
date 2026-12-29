@@ -32,6 +32,28 @@ describe('training runner onFinish', () => {
     expect(runner.getStatus().state).toBe('error');
   });
 
+  it('says why it failed: the end of the traceback, not its first line', async () => {
+    const lines = ['Traceback (most recent call last):', '  File "train.py", line 3, in <module>', '    main()', "KeyError: 'x'", '',
+      'During handling of the above exception, another exception occurred:', '', 'Traceback (most recent call last):', '  File "train.py", line 9, in main', 'ValueError: no tensors in ./datasets'];
+    const runner = await run(`process.stderr.write(${JSON.stringify(lines.join('\n'))}); process.exitCode = 1;`); // no end of line
+    expect(runner.getStatus().lastError).toBe('ValueError: no tensors in ./datasets');
+  });
+
+  it.skipIf(process.platform === 'win32')('stopped, it is running until it has ended, by force if it must', async () => {
+    writeFileSync(path.join(dir, 'train.py'), "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); console.log('up');");
+    const { trainingRunner } = await import('./training-runner.js');
+    trainingRunner.killAfterMs = 300;
+    const finished = new Promise<void>((resolve) => trainingRunner.onFinish(resolve));
+    trainingRunner.start({} as any, process.execPath, dir);
+    while (!trainingRunner.getStatus().log.includes('up')) await new Promise((r) => setTimeout(r, 10));
+    expect(trainingRunner.stop()).toBe(true);
+    expect(trainingRunner.isRunning()).toBe(true);
+    expect(trainingRunner.getStatus().stopping).toBe(true);
+    expect(() => trainingRunner.start({} as any, process.execPath, dir)).toThrow(/already/);
+    await finished;
+    expect(trainingRunner.getStatus()).toMatchObject({ state: 'stopped', stopping: false, lastError: null });
+  }, 5000);
+
   it('does not call a listener twice, nor one registered for an earlier run', async () => {
     const { trainingRunner } = await import('./training-runner.js');
     let calls = 0;

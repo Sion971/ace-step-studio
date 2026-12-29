@@ -53,6 +53,7 @@ interface TrainingStatus {
   outputPath: string | null;
   /** A pause was asked: the run stops after the current epoch, with a checkpoint. */
   pauseRequested?: boolean;
+  stopping?: boolean;
 }
 
 interface TrainTabProps {
@@ -759,7 +760,7 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
             <button
               type="button"
               onClick={handlePause}
-              disabled={!!status?.pauseRequested}
+              disabled={!!status?.pauseRequested || !!status?.stopping}
               title={t('pauseTrainingHint')}
               data-testid="train-pause"
               className="flex-1 py-2.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-600 dark:text-amber-400 rounded-lg text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-60"
@@ -772,7 +773,8 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
             <button
               type="button"
               onClick={handleStop}
-              className="px-4 py-2.5 bg-red-500/20 hover:bg-red-500/30 text-red-500 dark:text-red-400 rounded-lg text-sm font-medium flex items-center justify-center gap-2"
+              disabled={!!status?.stopping}
+              className="disabled:opacity-60 px-4 py-2.5 bg-red-500/20 hover:bg-red-500/30 text-red-500 dark:text-red-400 rounded-lg text-sm font-medium flex items-center justify-center gap-2"
             >
               <Square size={16} />
               {t('stopTraining') || "Arrêter l'entraînement"}

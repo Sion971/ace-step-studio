@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync, symlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import { listAvailableLoras } from './lora-available.js';
@@ -26,6 +26,13 @@ describe('listAvailableLoras', () => {
       { name: 'rock', path: './lora_output/rock' },
       { name: 'rock-lokr', path: './lora_output/rock-lokr', adapterType: 'lokr' },
     ]);
+  });
+
+  it('a broken link, or a folder that cannot be read, does not hide the others', () => {
+    put('rock/adapter_config.json');
+    put('rock/adapter_model.safetensors');
+    symlinkSync(path.join(dir, 'gone'), path.join(dir, 'link'));
+    expect(listAvailableLoras(dir).map((l) => l.name)).toEqual(['rock']);
   });
 
   it('skips checkpoints, runs, incomplete folders and loose files', () => {

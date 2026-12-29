@@ -253,7 +253,7 @@ function AppContent() {
   // What changes the library: reloading the list, liking, deleting, the workspaces, a new cover
   // (components/useLibraryActions.ts).
   const {
-    refreshSongsList, toggleLike, handleDeleteSong, handleDeleteSongs, handleDeleteReferenceTrack,
+    refreshSongsList, toggleLike, handleDeleteSong, handleDeleteSongs, handleDeleteReferenceTrack, forgetSongs,
     handleSelectWorkspace, handleBackToWorkspaces, handleClearWorkspaceFilter, handleRenameWorkspace,
     handlePlaylistDeleted, applyCoverUpdate,
   } = useLibraryActions({
@@ -518,7 +518,7 @@ function AppContent() {
               style={{ width: window.innerWidth >= 768 ? leftPanel.width : undefined }}
             >
               <CreatePanel
-                onReferenceTracksChanged={loadReferenceTracks}
+                onReferenceTracksChanged={(deletedId) => { if (deletedId) forgetSongs([`upload_${deletedId}`]); void loadReferenceTracks(); }}
                 onImportCreated={handleImportCreated}
                 onGenerate={handleGenerate}
                 isGenerating={isGenerating}

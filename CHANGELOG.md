@@ -14,6 +14,15 @@
 - Player: the speed chosen went back to 1x at the next song, while the screen still showed it.
 - Player: "Repeat all" with a single song stopped after two plays, and shuffle with few songs stopped now and then.
 - Importing a file over 50 MB (a WAV of 5 minutes) only said "Internal server error". The limit is now 200 MB, also for the songs of a training, and the message gives it.
+- Installing again (Linux): the Python environment that works is put aside until the new one does, and comes back if the installation stops halfway. A network cut left the Studio without one.
+- Tools, replacing a model: only the weights of the former model go. Another file next to them, `model-fp32.safetensors` for example, was deleted too.
+- Training: stopped, it is shown as running until it has really ended, and it is ended by force after 8 seconds; that never came, and a song could start beside it. A failure gives the end of the error, no longer "Traceback (most recent call last):".
+- LoRA menu: one broken link in `lora_output` emptied it.
+- What a crash leaves behind (a LoRA half downloaded, a file half sent) is removed at the next start, and the words heard in a song go with the song.
+- Right panel: a song that ended took the place of the import being looked at. An import that is deleted stops playing.
+- Search: a slow answer could replace the one asked after it.
+- Space bar: on a button reached with the keyboard it presses it, instead of playing.
+- Microphone: closing the window during a recording made it come back at the next opening.
 - A song cancelled while the engine was starting was made all the same, for nobody, and the next ones waited for it.
 - A song cancelled before it was sent could be made all the same: with OpenRouter, cancelled while its lyrics were written (a style or lyrics being typed too) or while it waited its turn, and any song caught while it was being sent. "Cancel all" took the cards away and the song came out unseen.
 - Songs asked together: each card can be cancelled on its own while the lyrics are written. Only the first one could, and it took the others with it. The writing goes on for the others, and stops once all are cancelled.

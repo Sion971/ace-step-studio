@@ -40,7 +40,7 @@ export interface UseAudioSourceOptions {
   token: string | null;
   createdSongs: Song[];
   importedSongs: Song[];
-  onReferenceTracksChanged?: () => void;
+  onReferenceTracksChanged?: (deletedId?: string) => void;
   /** A new import was made here (an upload, a reversed copy): the app files it in the workspace open, then lists it. */
   onImportCreated?: (trackId: string) => Promise<void> | void;
   pendingAudioSelection?: PendingAudioSelection | null;
@@ -374,7 +374,7 @@ export function useAudioSource({
       });
       if (response.ok) {
         setReferenceTracks(prev => prev.filter(t => t.id !== trackId));
-        onReferenceTracksChanged?.();
+        onReferenceTracksChanged?.(trackId);
       }
     } catch (err) {
       console.error('Failed to delete track:', err);

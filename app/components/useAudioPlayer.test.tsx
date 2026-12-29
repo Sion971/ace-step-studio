@@ -123,3 +123,34 @@ describe('from one song to the next', () => {
     }
   });
 });
+
+describe('the space bar', () => {
+  it('presses the button chosen with the keyboard, and plays or pauses anywhere else, also after a click on a button', async () => {
+    let player: ReturnType<typeof useAudioPlayer>;
+    const song = { id: 'a', title: 'a', audioUrl: '/a.mp3' } as never;
+    const SpaceHost = () => {
+      player = useAudioPlayer({
+        songs: [song], setSongs: () => {}, selectedSong: null, setSelectedSong: () => {}, setShowRightSidebar: () => {},
+        token: 'tok', showToast: () => {}, t: (k) => k,
+      });
+      return <button><span /></button>;
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+    const box = document.body.appendChild(document.createElement('div'));
+    root = createRoot(box);
+    await act(async () => { root.render(<SpaceHost />); });
+    await act(async () => { player.playSong(song); });
+    const button = box.querySelector('button')!;
+    const press = async (code: string, target: EventTarget = button) => {
+      const e = new KeyboardEvent('keydown', { code, key: code, bubbles: true, cancelable: true });
+      await act(async () => { target.dispatchEvent(e); });
+      return e.defaultPrevented;
+    };
+    await act(async () => { button.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+    expect([await press('Space'), player!.isPlaying]).toEqual([true, false]);
+    await press('Tab');
+    expect([await press('Space'), player!.isPlaying]).toEqual([false, false]);
+    expect([await press('Space', document.body), player!.isPlaying]).toEqual([true, true]);
+    box.remove();
+  });
+});

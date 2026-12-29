@@ -29,10 +29,11 @@ describe('voice recorder: the microphone', () => {
       static isTypeSupported() { return true; }
       mimeType = 'audio/webm';
       ondataavailable: unknown = null;
-      onstop: unknown = null;
+      onstop: (() => void) | null = null;
       constructor() { recorders.push(this); }
-      start() {}
-      stop() {}
+      start() { this.state = 'recording'; }
+      state = 'inactive';
+      stop() { this.state = 'inactive'; setTimeout(() => this.onstop?.(), 0); } // like a browser: the end comes later
     }
     vi.stubGlobal('MediaRecorder', FakeRecorder);
   });
@@ -49,6 +50,22 @@ describe('voice recorder: the microphone', () => {
   };
   const micButton = () => [...document.body.querySelectorAll('button')].find((b) => b.className.includes('w-20 h-20')) as HTMLButtonElement;
   const closeButton = () => [...document.body.querySelectorAll('button')].find((b) => b.className.includes('p-1.5 rounded-lg')) as HTMLButtonElement;
+
+  it('closed during a recording, and opened again: nothing of the former one', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }));
+    await open();
+    await act(async () => { micButton().click(); });
+    await act(async () => { grant(fakeStream()); });
+    const recorder = recorders[0] as { state: string; onstop: (() => void) | null };
+    expect(recorder.state).toBe('recording');
+    await act(async () => { closeButton().click(); });
+    recorder.onstop?.(); // the tracks were stopped: the browser ends the recorder by itself
+    await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+    await act(async () => { [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Enregistrer'))!.click(); });
+    expect(recorder.state).toBe('inactive');
+    expect(micButton()).toBeDefined();
+    expect(container.querySelector('audio')).toBeNull();
+  });
 
   it('a window closed while access was being asked does not start recording, and lets go of the microphone', async () => {
     await open();

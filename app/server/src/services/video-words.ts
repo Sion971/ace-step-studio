@@ -12,12 +12,13 @@ import { compactWords, expandWords } from './audio-analysis.js';
 import type { TimedWord } from './lyrics-structure.js';
 import { songVocalLanguage } from './song-fields.js';
 import { hearSong, isWorthHearingAgain } from './song-words.js';
+import { wordsCacheFile } from './words-file.js';
 import { trainingRunner } from './training-runner.js';
 import type { transcribeWordsWithWhisper, WhisperWords } from './whisper.js';
 
 export type WordSource = 'analysis' | 'cache' | 'whisper' | 'none';
 
-export const wordsCacheFile = (audioFile: string): string => `${audioFile}.words.json`;
+export { wordsCacheFile };
 
 /** "/audio/reference-tracks/u/1.mp3?t=2" gives "reference-tracks/u/1.mp3". */
 export const storageKeyOf = (audioUrl: string): string => decodeURIComponent(audioUrl.split('?')[0]).replace(/^\/audio\//, '');

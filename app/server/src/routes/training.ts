@@ -460,7 +460,7 @@ router.get('/lora-checkpoints', authMiddleware, async (req: AuthenticatedRequest
     if (existsSync(checkpointsDir)) {
       const cpEntries = readdirSync(checkpointsDir);
       cpEntries.forEach(e => {
-        if (statSync(path.join(checkpointsDir, e)).isDirectory()) {
+        if (statSync(path.join(checkpointsDir, e), { throwIfNoEntry: false })?.isDirectory()) {
           checkpoints.push(path.join(checkpointsDir, e));
         }
       });

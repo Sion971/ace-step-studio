@@ -93,6 +93,8 @@ export interface TrainingStatus {
   log: string;
   lastError: string | null;
   outputPath: string | null;
+  /** Stop was asked: it is running until it has ended. */
+  stopping: boolean;
   /** A pause was asked: the run stops after the current epoch, with a checkpoint. */
   pauseRequested: boolean;
 }
@@ -133,7 +135,10 @@ const RE_FINAL = /Training complete!\s*LoRA saved to\s+(\S+)/i;
 const RE_VERIFIED = /Adapter verified:\s*([\d,]+)\s*params/i;
 
 /** Erreurs fatales */
-const RE_FAILED = /(?:Training failed|CUDA out of memory|OutOfMemoryError|Traceback \(most recent call last\))/i;
+const RE_FAILED = /(?:Training failed|CUDA out of memory|OutOfMemoryError)/i;
+
+/** Python says why at the end of a traceback: its first line not indented ("ValueError: ..."). */
+const RE_TRACEBACK = /^Traceback \(most recent call last\)/;
 
 /* ---------------------------------------------------------------------------
  * Service
@@ -165,6 +170,11 @@ class TrainingRunner {
   /** File whose creation asks train.py to pause after the current epoch (ACESTEP_TRAINING_PAUSE_FILE). */
   private pauseFile: string | null = null;
   private pauseRequested = false;
+  private isStopping = false;
+  private isInTraceback = false;
+  private killTimer: ReturnType<typeof setTimeout> | null = null;
+  /** After Stop, how long the run gets to end by itself. */
+  killAfterMs = 8000;
   private pausedAt: string | null = null;
 
   /* -- État --------------------------------------------------------------- */
@@ -208,6 +218,7 @@ class TrainingRunner {
       log: this.log,
       lastError: this.lastError,
       outputPath: this.outputPath,
+      stopping: this.isStopping,
       pauseRequested: this.pauseRequested && this.isRunning(),
     };
   }
@@ -226,6 +237,8 @@ class TrainingRunner {
     this.stdoutTail = '';
     this.lastError = null;
     this.pauseRequested = false;
+    this.isStopping = false;
+    this.isInTraceback = false;
     this.pausedAt = null;
     this.startedAt = Date.now();
   }
@@ -337,6 +350,7 @@ class TrainingRunner {
       this.lastError = err.message;
       this.message = `Lancement impossible : ${err.message}`;
       this.process = null;
+      this.endStopping();
       this.clearPauseFile();
       this.notifyFinished();
     });
@@ -344,8 +358,11 @@ class TrainingRunner {
     this.process.on('close', (code: number | null, signal: string | null) => {
       this.process = null;
       this.clearPauseFile();
-      if (signal === 'SIGTERM' || this.state === 'stopped') {
+      if (this.stdoutTail) this.parseLine(this.stdoutTail); // the last line, when nothing ends it
+      this.stdoutTail = '';
+      if (this.endStopping() || signal === 'SIGTERM') {
         this.state = 'stopped';
+        this.lastError = null;
         this.message = 'Entraînement arrêté';
       } else if (code === 0 && this.pausedAt) {
         this.state = 'paused';
@@ -380,7 +397,7 @@ class TrainingRunner {
   private parseLine(line: string): void {
     if (this.state === 'starting') {
       this.state = 'running';
-      this.message = 'Entraînement en cours';
+      if (!this.isStopping) this.message = 'Entraînement en cours';
     }
 
     const mEpoch = RE_EPOCH.exec(line);
@@ -432,6 +449,16 @@ class TrainingRunner {
       return;
     }
 
+    if (RE_TRACEBACK.test(line)) {
+      this.isInTraceback = true;
+      return;
+    }
+    if (this.isInTraceback) {
+      if (!line.trim() || /^\s/.test(line)) return;
+      this.isInTraceback = false;
+      this.lastError = line.trim();
+      return;
+    }
     if (RE_FAILED.test(line)) {
       this.lastError = line.trim();
     }
@@ -471,7 +498,7 @@ class TrainingRunner {
    * and exits; the state then becomes 'paused' with that checkpoint in lastCheckpoint.
    */
   pause(): boolean {
-    if (!this.process || !this.isRunning() || !this.pauseFile) return false;
+    if (!this.process || !this.isRunning() || this.isStopping || !this.pauseFile) return false;
     if (!this.pauseRequested) {
       writeFileSync(this.pauseFile, String(Date.now()));
       this.pauseRequested = true;
@@ -488,21 +515,28 @@ class TrainingRunner {
 
   /* -- Arrêt --------------------------------------------------------------- */
 
+  /** Asks the run to end, then ends it by force. It holds the card until then: it stays "running" up to its real end ('close'). */
   stop(): boolean {
-    if (!this.process) return false;
-    this.state = 'stopped';
-    this.message = 'Arrêt en cours...';
-    this.process.kill('SIGTERM');
-
-    // Filet de sécurité : SIGKILL si le process ne rend pas la main
     const proc = this.process;
-    setTimeout(() => {
-      if (proc && !proc.killed) {
-        try { proc.kill('SIGKILL'); } catch { /* déjà mort */ }
-      }
-    }, 8000);
-
+    if (!proc) return false;
+    if (this.isStopping) return true;
+    this.isStopping = true;
+    this.message = 'Arrêt en cours...';
+    proc.kill('SIGTERM');
+    // Not proc.killed: it only says that a signal was sent.
+    this.killTimer = setTimeout(() => {
+      if (proc.exitCode === null && proc.signalCode === null) proc.kill('SIGKILL');
+    }, this.killAfterMs);
     return true;
+  }
+
+  /** The run is over: true when it was asked to stop. */
+  private endStopping(): boolean {
+    if (this.killTimer) clearTimeout(this.killTimer);
+    this.killTimer = null;
+    const wasStopping = this.isStopping;
+    this.isStopping = false;
+    return wasStopping;
   }
 }
 
