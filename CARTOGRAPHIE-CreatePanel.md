@@ -4,13 +4,13 @@
 (1er–3 décembre), les trois suites (bloc audio, derniers réglages dans
 l'objet de réglages, modèle et modèle de langue dans leurs hooks) et deux
 rangements : la tâche audio dans `useAudioSource`, les indicateurs du pré-vol
-dans `useGenerateClick`. Le relevé précédent datait du 17 août.*
+dans `useGenerateClick`. Mesures refaites le 28 décembre. Le relevé précédent datait du 17 août.*
 
 ## Mesures
 
 | indicateur | aujourd'hui | 17 août 2026 | repère sain |
 |---|---|---|---|
-| lignes | **1 234** | 4 074 | < 300 |
+| lignes | **1 244** | 4 074 | < 300 |
 | déclarations `useState` | **16** (+ 1 objet de 63 réglages) | 126 | 5–15 |
 | `useEffect` | 12 | 22 | 2–5 |
 | `useRef` | 11 | 30 | 1–3 |
@@ -40,7 +40,7 @@ préparation de la requête : le rendu pèse désormais autant qu'elle.
 | `useGenerateClick.ts` | le clic sur Créer : garde, compteur N/10 et cartes provisoires, pré-vol OpenRouter ou local un clic à la fois, une soumission par tâche ; ce que le dernier pré-vol laisse à dire sous le bouton (`preflightFailed`, `localPreflightFailed`) |
 | `useAiAssist.ts` | les boutons IA Générer et Mettre en forme des champs Style et Paroles (OpenRouter en flux, sinon le modèle de langue local) |
 | `useAudioSource.ts` | l'audio chargé : emplacement unique, modes, envoi, glisser-déposer, bibliothèque ; la tâche qu'il fixe pour le moteur (`taskType`), la région de la forme d'onde (`repaintingStart` / `End`) et les codes audio |
-| `useEngineModel.ts` | le moteur vu du panneau : le modèle affiché, le changement de modèle en cours, l'état du moteur (sondé toutes les 2 s), les modèles proposés (relus après chaque génération), la durée maximale (selon le LM chargé). Quand le moteur tourne un autre modèle, il appelle le `selectModel` du panneau, qui apporte les réglages de ce modèle |
+| `useEngineModel.ts` | le moteur vu du panneau : le modèle affiché, le changement de modèle en cours, l'état du moteur (lu toutes les 2 s par `services/engineStatus.ts`, pour toute la page), les modèles proposés (relus après chaque génération), la durée maximale (selon le LM chargé). Quand le moteur tourne un autre modèle, il appelle le `selectModel` du panneau, qui apporte les réglages de ce modèle |
 | `useLmState.ts` | le modèle de langue : celui choisi (`lmModel`, `lmBackend`), celui chargé (`activeLmModel`), ceux sur le disque, OpenRouter à sa place, « Appliquer les réglages du LM ». Le sondage lui passe ce qu'il apprend (`syncFromEngine`) ; un LM de chanson réutilisée est gardé jusqu'à l'application (`keepUntilApplied`) |
 | `audioModes.ts`, `coverPrefill.ts`, `musicalOptions.ts` | tables et calculs purs autour de l'audio et des métadonnées |
 

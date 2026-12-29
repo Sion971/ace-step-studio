@@ -14,6 +14,7 @@
 - Whisper's model: a download cut midway (the analysis window closed) started again from zero, and the cut file kept its name. It now goes on where it stopped, takes its name once whole, and the terminal says when it is fetched, and why.
 
 ### Internal
+- `PLAN-DU-STUDIO.md`: the whole Studio on one page (who calls whom, who holds the card, where each result is kept). `AGENTS.md`, the maps of the page and `ENGINE_PATCHES.md` are up to date again, and a test refuses a file they name that no longer exists.
 - 116 texts that nothing showed any more are gone from the six languages, and a test refuses new ones. Also gone: two old scripts, a component, a dependency, two routes nothing called, and three empty tables of the online version (a new library no longer has them; an existing one keeps them).
 - The page asks for the engine's state once for the sidebar, the Create panel and the training tab (`services/engineStatus.ts`), not three times: their lights cannot disagree any more.
 - One runner for the three tools (`services/tool-runs.ts`), on the server and in the page.

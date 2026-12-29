@@ -1,7 +1,8 @@
 # App.tsx — cartographie
 
 *Établie le 4 décembre 2026, après le découpage d'`App.tsx` en hooks
-(plan : `docs/superpowers/plans/2026-12-04-app-split.md`). Même méthode que
+(plan : `docs/superpowers/plans/2026-12-04-app-split.md`) ; mesures refaites le
+28 décembre. Même méthode que
 pour `CreatePanel.tsx` : un filet de tests sur l'`App` entier d'abord, puis
 chaque groupe déplacé tel quel.*
 
@@ -9,10 +10,10 @@ chaque groupe déplacé tel quel.*
 
 | indicateur | aujourd'hui | avant le découpage | repère sain |
 |---|---|---|---|
-| lignes | **817** | 2 568 | < 300 |
-| déclarations `useState` | **18** (dont 1 dans `useResizablePanel`) | 49 | 5–15 |
-| `useEffect` | 3 | 21 | 2–5 |
-| `useRef` | 1 | 14 | 1–3 |
+| lignes | **877** | 2 568 | < 300 |
+| déclarations `useState` | **17** (dont 1 dans `useResizablePanel`) | 49 | 5–15 |
+| `useEffect` | 4 | 21 | 2–5 |
+| `useRef` | 2 | 14 | 1–3 |
 | `useCallback` | 0 | 27 | — |
 
 *Méthode de comptage :* déclarations réelles (`const [x, setX] = useState`,
@@ -29,12 +30,12 @@ L'ordre compte : chaque hook reçoit ce que les précédents rendent.
 
 | hook | lignes | ce qu'il tient | reçoit surtout |
 |---|---|---|---|
-| `useAppNavigation` | 160 | la page affichée et ce qu'elle montre (profil, chanson, playlist), l'adresse au démarrage et au retour / avance du navigateur (`popstate`), l'ouverture sur le profil (`OPEN_ON_PROFILE`), le Studio gardé en vie | l'utilisateur, `setMobileShowList`, `setLibraryInitialTab` |
-| `useLibraryData` | 214 | les chansons, playlists et espaces de travail, les favoris, les imports (`ReferenceTrack`), l'espace ouvert dans Créer et les chansons de chaque espace, leur chargement | le jeton, `currentView` |
-| `useAudioPlayer` | 346 | l'élément audio, la file, volume, vitesse, aléatoire, répétition, suivant / précédent, la barre d'espace | `songs`, la chanson sélectionnée |
-| `useLibraryActions` | 313 | ce qui change la bibliothèque : recharger la liste, aimer, supprimer (chansons, imports), ouvrir / quitter / renommer un espace, une playlist supprimée ailleurs, une nouvelle pochette | les données, le lecteur (il arrête la chanson supprimée) |
-| `useGenerationJobs` | 638 | de Créer à la chanson finie : carte provisoire, compteur, annulation du pré-vol, file d'attente des clics, requête, suivi de chaque tâche, pochette faite après l'audio, reprise après rechargement | `refreshSongsList`, les refs d'espace de travail |
-| `useStudioLinks` | 162 | les liens de l'onglet Studio : l'audio envoyé à l'éditeur, les chansons d'un espace, « Ajouter un instrument », « Exporter vers la bibliothèque », les projets | `refreshSongsList`, `setCurrentView` |
+| `useAppNavigation` | 164 | la page affichée et ce qu'elle montre (profil, chanson, playlist), l'adresse au démarrage et au retour / avance du navigateur (`popstate`), l'ouverture sur le profil (`OPEN_ON_PROFILE`), le Studio gardé en vie | l'utilisateur, `setMobileShowList`, `setLibraryInitialTab` |
+| `useLibraryData` | 218 | les chansons, playlists et espaces de travail, les favoris, les imports (`ReferenceTrack`), l'espace ouvert dans Créer et les chansons de chaque espace, leur chargement | le jeton, `currentView` |
+| `useAudioPlayer` | 360 | l'élément audio, la file, volume, vitesse, aléatoire, répétition, suivant / précédent, la barre d'espace | `songs`, la chanson sélectionnée |
+| `useLibraryActions` | 322 | ce qui change la bibliothèque : recharger la liste, aimer, supprimer (chansons, imports), ouvrir / quitter / renommer un espace, une playlist supprimée ailleurs, une nouvelle pochette | les données, le lecteur (il arrête la chanson supprimée) |
+| `useGenerationJobs` | 708 | de Créer à la chanson finie : carte provisoire, compteur, annulation du pré-vol, file d'attente des clics, requête, suivi de chaque tâche, pochette faite après l'audio, reprise après rechargement | `refreshSongsList`, les refs d'espace de travail |
+| `useStudioLinks` | 194 | les liens de l'onglet Studio : l'audio envoyé à l'éditeur, les chansons d'un espace, « Ajouter un instrument », « Exporter vers la bibliothèque », les projets | `refreshSongsList`, `setCurrentView` |
 | `usePlaylistModals` | 121 | les deux fenêtres pour ranger une chanson (nouvelle playlist / espace, ajouter à une playlist / un espace) et ce qu'elles font sur le serveur | `setPlaylists`, les rafraîchissements d'espace |
 
 **Pourquoi la bibliothèque est en deux hooks :** le lecteur lit `songs`, et
@@ -57,12 +58,12 @@ avant le lecteur, les actions après.
   l'instrument du Studio (`INSTRUMENT_POLL_FAILURES_MAX`, 45 min au plus).
 - **La fin d'une chanson enchaîne par `playNextRef`** : l'écouteur `ended` est
   créé une seule fois ; il lit toujours le dernier `playNext` par la ref.
-- **Un nouveau réglage restauré par Réutiliser** passe toujours par la charge
-  utile *et* par le `params` du serveur (règle de `CreatePanel`). La requête est
-  construite dans `components/generationRequest.ts` : un champ que le panneau
-  pose doit y être listé, sinon `startGeneration` le perd sans rien dire
-  (`generationRequest.test.ts` le vérifie sur une vraie charge utile du
-  panneau ; `workspace-file.test.ts` y lit l'espace de travail envoyé).
+- **Un nouveau réglage** se déclare dans `app/shared/generation-params.ts` (la
+  page l'envoie, le serveur le garde avec la chanson) et dans
+  `utils/generationSettings.ts` (Réutiliser et le fichier de paramètres le
+  restaurent). `components/generationRequest.ts` prend la liste telle quelle.
+- **L'état du moteur se lit par `watchEngine`** (`app/services/engineStatus.ts`),
+  une seule demande pour toute la page.
 
 ## Ce qui reste dans App.tsx
 

@@ -7,6 +7,8 @@ ACE-Step Studio is a local AI music studio built on the ACE-Step 1.5 pipeline, f
 **GitHub:** https://github.com/Sion971/ace-step-studio (a standalone repository, not a GitHub fork)
 **Origin:** started as a fork of [timoncool/ACE-Step-Studio](https://github.com/timoncool/ACE-Step-Studio) 1.x, itself built on [fspecii/ace-step-ui](https://github.com/fspecii/ace-step-ui). The two projects no longer share code: timoncool's 2.0 is a separate rewrite. Credits and the MIT licence are kept (see README and LICENSE).
 
+**The whole on one page:** `PLAN-DU-STUDIO.md` (in French): who calls whom, who holds the card, where each result is kept, where to go to change something.
+
 ## Architecture
 
 ```
@@ -20,18 +22,19 @@ ace-step-studio/
 │   │   ├── acestep_v15_pipeline.py  # Main entry point
 │   │   ├── llm_inference.py         # 5Hz LM (vLLM/nanovllm)
 │   │   ├── api/http/                # FastAPI routes (/v1/init, /v1/models, /health)
-│   │   └── ui/gradio/api/           # Gradio API routes
+│   │   └── studio_api/              # The routes the Studio calls (/v1/studio/...)
 │   └── checkpoints/           # DiT + LM model weights
 └── app/                       # Web application
     ├── index.html             # Entry point (everything bundled by Vite, no CDN)
-    ├── App.tsx                # Root component, generation logic
+    ├── App.tsx                # Root component: joins the hooks (CARTOGRAPHIE-App.md)
     ├── components/            # React components
     │   ├── CreatePanel.tsx    # Generation UI (Simple + Custom modes)
     │   ├── SongList.tsx       # Song list with model badges + generation time
     │   ├── RightSidebar.tsx   # Song details panel
     │   ├── Sidebar.tsx        # Left sidebar (GPU stats, navigation)
     │   └── ...
-    ├── services/api.ts        # API client + Song data transformation
+    ├── shared/                # Read by the page and the server (generation fields, models)
+    ├── services/api.ts        # API client
     ├── context/I18nContext.tsx # i18n provider
     ├── i18n/                  # Translations (en, fr, ru, zh, ja, ko)
     ├── types.ts               # TypeScript interfaces
@@ -54,12 +57,12 @@ Express is the supervisor. One `run.bat` → one terminal window:
 
 1. **Express** (port 3001) — API server + serves Vite build as static files
 2. **Python engine** (port 8001) — ML pipeline, spawned as child process by Express
-3. **Vite** — NOT running in prod. Only in dev mode (`run-dev.bat`)
+3. **Vite** — NOT running in prod. Only while working on the page (see Development)
 
 Pipeline Manager (`pipeline-manager.ts`):
 - Spawns Python with `child_process.spawn()`, pipes stdout/stderr with `[Engine]` prefix
-- Parses stdout for readiness: `"Running on local URL"` → state becomes `ready`
-- Health check: polls `GET /health` every 10s, 3 consecutive failures → restart
+- Parses stdout for readiness: `"Running on ..."` → state becomes `ready`
+- Health check: polls `GET /health` every 10s; restarted after 120 s of silence at least (`ACESTEP_GENERATION_TIMEOUT` if longer, or `PIPELINE_HEALTH_TOLERANCE_SEC`): the language model answers nothing while it decodes
 - Auto-restart with exponential backoff (500ms → 15s, max 10 attempts)
 - Graceful shutdown: `taskkill /pid PID /T /F` on Windows
 - Opens browser automatically when pipeline is ready (first start only)
@@ -123,15 +126,15 @@ Models switch **in-process**, NO process restart: Express `/api/generate/switch-
 
 Generation params are sent as **named fields**: `FIELDS` in `studio_api/generation.py`, filled by `buildGenerationRequest()` in
 `services/acestep.ts`. A missing or unknown field is refused by name (422). When adding a new param: `generation_wrapper()` in the
-engine, `FIELDS`, `buildGenerationRequest()`, and the `GenerationParams` interface.
+engine, `FIELDS`, `buildGenerationRequest()`, and `app/shared/generation-params.ts`.
 
-**Default LM:** `acestep-5Hz-lm-0.6B` with `pt` backend (set everywhere: `gpu_config.py`, `llm_inference.py`, `api_routes.py`, `pipeline-manager.ts`, `generate.ts`).
+**Default LM:** `acestep-5Hz-lm-0.6B` (`services/lm-startup.ts`) with the `pt` backend.
 
 ## Database
 
-SQLite via `better-sqlite3`. DB file: `app/server/data/acestep.db` (or `app/data/acestep.db`).
+SQLite via `better-sqlite3`. DB file: `app/server/data/acestep.db`.
 
-Key tables: `songs`, `users`, `playlists`, `playlist_songs`, `liked_songs`, `generation_jobs`. The tables `comments`, `followers` and `contact_submissions` are left over from the online version: still created, no longer read or written by any route.
+Key tables: `songs`, `users`, `playlists`, `playlist_songs`, `liked_songs`, `generation_jobs`. An older library may also hold `comments`, `followers` and `contact_submissions`, left over from the online version: nothing reads them.
 
 Songs table notable columns:
 - `dit_model`, `lm_model`, `lm_backend` — which models generated the track
@@ -141,10 +144,10 @@ Songs table notable columns:
 When adding a new song field, there are four places:
 1. `migrate.ts` — `ALTER TABLE songs ADD COLUMN ...`
 2. `app/server/src/db/song-columns.ts` — add the column to `SONG_COLUMN_NAMES`. Every route that returns songs (`songs.ts`, `playlists.ts`, `users.ts`, the search in `index.ts`) selects `${SONG_COLUMNS}`; `routes/song-fields.test.ts` checks that each of them returns every column.
-3. `app/services/songMapper.ts` — `toSong()`, the one conversion from a server row (snake_case) to the app's `Song`. App.tsx, SongProfile, UserProfile, SearchPage and the playlists (`playlistSongs.ts`) all go through it. Read `s.snake_case ?? s.camelCase` (it also receives objects already converted).
+3. `app/services/songMapper.ts` — `toSong()`, the one conversion from a server row (snake_case) to the app's `Song`. App.tsx, SongProfile, UserProfile, SearchPage and the playlists (`services/playlistSongs.ts`) all go through it. Read `s.snake_case ?? s.camelCase` (it also receives objects already converted).
 4. `types.ts` — `Song` interface (and the raw `Song` of `services/api.ts` if a component reads the raw field).
 
-Writing a field is separate: `acestep.ts` (`job.result`) and the INSERTs of `generate.ts` (2: success + fallback; use `activeLoadedModel`/`activeLmModel` for model fields, NOT `params.*`).
+Writing a field is separate: `acestep.ts` (`job.result`) and the one INSERT of `services/finished-songs.ts` (the model fields come from what the engine runs, `services/loaded-models.ts`, NOT from `params.*`).
 
 Never write a new hand-made `{ id: s.id, title: s.title, ... }` conversion: that is how fields used to get lost (each place had its own subset).
 
@@ -182,10 +185,10 @@ When a change to the engine breaks a test, decide which is right: the test descr
 
 1. **Never spawn new engine processes** — use `reloadEngine()` for model switching
 2. **Always rebuild dist/** after frontend changes — prod serves static files
-3. **Check ALL mappers** when adding song fields — App.tsx has manual mapping that drops unknown fields
+3. **One conversion for songs**: `toSong()` in `app/services/songMapper.ts`. See Database for a new field
 4. **Every `t()` needs `useI18n()`** — missing import crashes the entire app
 5. **Test in browser** — check console for errors after changes
-6. **Default model:** `marcorez8/acestep-v15-xl-turbo-bf16` (7.5GB, BF16 precision)
+6. **Default model:** `DEFAULT_DIT_MODEL` in `app/shared/models.ts` (XL Turbo bf16); the machine's profile chooses a lighter one on a small card
 7. **Default LM:** `acestep-5Hz-lm-0.6B` (smallest, fastest)
 8. **Portable app** — no internet dependency at runtime
 9. **Troubleshooting docs** — a new problem goes in the matching file of `docs/troubleshooting/` under the next free number (`## 65. …` with `<a id="s65"></a>` before it), and gets a row in the `TROUBLESHOOTING.md` index. Numbers never change: code and CHANGELOG cite them as « §N ». `CHANGELOG.md` keeps the recent months; older entries go to `docs/changelog/`.
@@ -194,28 +197,28 @@ When a change to the engine breaks a test, decide which is right: the test descr
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MANAGE_PIPELINE` | `false` | Set `true` for Express to spawn Python |
-| `INIT_LLM` | `true` | Set `false` to skip LM loading (run-no-lm.bat) |
+| `MANAGE_PIPELINE` | `false` | `true` for Express to spawn Python; `run.sh` and `run.bat` set it |
+| `INIT_LLM` | `true` | Set `false` to skip LM loading (`run.sh --no-lm`) |
 | `LM_MODEL` | `acestep-5Hz-lm-0.6B` | LM model name |
 | `LM_BACKEND` | `pt` | LM backend: `pt` or `vllm` |
-| `PYTHON_PATH` | `./python/python.exe` | Path to Python executable |
+| `PYTHON_PATH` | set by `run.sh` / `run.bat` (`.venv`) | Path to Python executable |
 | `ACESTEP_PATH` | `./ACE-Step-1.5` | Path to ML pipeline directory |
-| `DEFAULT_MODEL` | `marcorez8/acestep-v15-xl-turbo-bf16` | DiT model to load on startup |
+| `DEFAULT_MODEL` | `acestep-v15-xl-turbo-bf16` | DiT model to load on startup |
 | `PORT` | `3001` | Express server port |
 | `ACESTEP_PORT` | `8001` | Engine port |
 | `ENGINE_PAGE` | `false` | Set `true` to also build the engine's own Gradio page (http://127.0.0.1:8001); needs `page-packages/`, made by `gradio-page.py` |
-| `PYTORCH_CUDA_ALLOC_CONF` | `expandable_segments:True` | VRAM fragmentation mitigation |
+| `PYTORCH_ALLOC_CONF` | `expandable_segments:True` | VRAM fragmentation mitigation |
 
 ## Development
 
 ```bash
-# Dev mode (3 terminals, Vite HMR on port 3000)
-run-dev.bat
+# The Studio, page included (port 3001)
+./run.sh            # or run.bat
 
-# Production mode (1 terminal, static files on port 3001)
-run.bat
+# The page alone with hot reload (port 3000), the Studio running beside it
+cd app && npm run dev
 
-# Rebuild frontend after changes
+# Rebuild the page after changes (run.sh does it by itself when a file is newer)
 cd app && npx vite build
 ```
 
@@ -239,18 +242,16 @@ into an MP4 by ffmpeg on the server (no effect, no frame drawn in the browser).
 - Generated by ACE-Step via DiT cross-attention alignment (`auto_lrc=true`)
 - Stored in `songs.lrc_content` (TEXT column)
 - Parsed by `parseLrcEntries` in `app/server/src/services/simple-video.ts` for the videos
-- Gradio output position: `data[36]` as `{value: "...", visible: true}`
+- Comes back in `lrcs` of the task's result (`services/engine-generate.ts`)
 - Section markers (`[Verse]`, `[Chorus]`, etc.) = any `[text in brackets]`
 
 **Lucide icons:** removed from CDN importmap, bundled from node_modules by Vite.
 
 ## Known Tech Debt
 
-- [ ] App.tsx has 3 manual song mappers — every new field must be added to all 3
 - [ ] LRC timestamps from ACE-Step can be inaccurate (cross-attention alignment is approximate)
-- [ ] TrainingPanel has hardcoded English strings
-- [ ] Progress bar for generation (predict() is blocking in Gradio)
 - [ ] torchao INT8 quantization crashes after 7-8 GPU↔CPU offload cycles (AffineQuantizedTensor memory corruption)
+- [ ] `routes/generate.ts` still holds the models, the downloads and the system readings beside the generation
 - [ ] macOS support (Windows and Linux are supported)
 
 ## Commits
