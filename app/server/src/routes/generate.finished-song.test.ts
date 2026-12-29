@@ -3,7 +3,7 @@
 // engine that answers over HTTP. The song used to be stored by the status request of the page: with the page closed, it was made
 // and never kept, and a restart showed "Job not found".
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -107,6 +107,27 @@ describe('a finished song', () => {
     expect((await status(id)).result.audioUrls).toEqual([stored[0].audio_url]);
   }, 20000);
 
+  it('kept as a WAV by the engine (the MP3 could not be made) is stored as the WAV it is', async () => {
+    answers[0] = made('kept.wav');
+    const id = await create('wav kept');
+    await until(() => row(id).status === 'succeeded');
+    const url = songsNamed('wav kept')[0].audio_url;
+    expect(url).toMatch(/\.wav$/);
+    expect(readFileSync(path.join(audioDir, url.replace('/audio/', '')))).toEqual(Buffer.alloc(3000, 1)); // no MP3 tags before it
+  }, 20000);
+
+  it('says how long it took to make, not how long it waited', async () => {
+    const first = await create('first');
+    const second = await create('second');
+    await new Promise((r) => setTimeout(r, 5000));
+    answers[0] = made('t1.mp3');
+    answers[1] = made('t2.mp3');
+    await until(() => row(second).status === 'succeeded');
+    expect(row(first).status).toBe('succeeded');
+    expect(songsNamed('first')[0].generation_time).toBeGreaterThanOrEqual(5);
+    expect(songsNamed('second')[0].generation_time).toBeLessThan(5);
+  }, 30000);
+
   it('keeps every setting it was made with, and nothing the page should not send', async () => {
     const { GENERATION_FIELDS } = await import('../../../shared/generation-params.js');
     const all = Object.fromEntries(Object.keys(GENERATION_FIELDS).map((k) => [k, 1]));
@@ -170,6 +191,26 @@ describe('a finished song', () => {
     expect(songsNamed('stopped')).toEqual([]);
     expect(row(id)).toMatchObject({ status: 'failed', error: 'Cancelled by user' });
     expect(readdirSync(audioDir).filter((f) => f.startsWith('job_'))).toEqual([]);
+  }, 20000);
+});
+
+describe('a full queue', () => {
+  it('refuses the eleventh song, says so, and leaves no row waiting for ever', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 10; i++) ids.push(await create(`q${i}`));
+    const refused = await fetch(base, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customMode: true, style: 'eleventh', title: 'eleventh', lyrics: 'la' }),
+    });
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toMatchObject({ code: 'queue_full' });
+    const left = db.prepare("SELECT status FROM generation_jobs WHERE json_extract(params, '$.title') = 'eleventh'").all();
+    expect(left).toEqual([{ status: 'failed' }]);
+    await fetch(`${base}/cancel-all`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+    answers[0] = { status: 'failed', error: 'Generation cancelled' };
+    const { hasUnfinishedGeneration } = await import('../services/acestep.js');
+    const { work } = await import('../services/work.js');
+    await until(() => !hasUnfinishedGeneration() && !work.has('song'));
   }, 20000);
 });
 

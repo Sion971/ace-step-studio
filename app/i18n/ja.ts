@@ -129,6 +129,7 @@ export const ja = {
   benchStagesFlashNote: 'Flash はストリーミングのため、言語モデル・DiT・デコーダーが同時に動きます。各段階の合計は所要時間を超えます。',
   benchPeakVramRef: 'カードのメモリ ↔',
   benchmarkRunningBusy: 'ベンチマーク実行中 (ツールタブ)：終了または停止するまで生成は待機します。',
+  queueFull: 'キューがいっぱいです（10曲）：この曲は追加されませんでした。1曲完了したら、もう一度作成してください。',
   benchStatusStopped: '停止',
   benchStatusRunning: '実行中',
   benchInstrumental: 'インスト',

@@ -414,6 +414,8 @@ async function processQueue(): Promise<void> {
   held.end();
 }
 
+export class QueueFullError extends Error {}
+
 /** Puts a generation in the queue. `onEnd`: what to do when the engine is done with it, whether it was made or failed. */
 export async function generateMusicViaAPI(params: GenerationParams, onEnd?: ActiveJob['onEnd']): Promise<{ jobId: string }> {
   const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
@@ -421,7 +423,7 @@ export async function generateMusicViaAPI(params: GenerationParams, onEnd?: Acti
   // Queue limit: max 10 jobs
   const MAX_QUEUE_SIZE = 10;
   if (jobQueue.length >= MAX_QUEUE_SIZE) {
-    throw new Error(`Queue is full (${MAX_QUEUE_SIZE} jobs). Wait for current jobs to finish.`);
+    throw new QueueFullError(`Queue is full (${MAX_QUEUE_SIZE} jobs). Wait for current jobs to finish.`);
   }
 
   const job: ActiveJob = {
@@ -454,6 +456,7 @@ async function processGeneration(
 ): Promise<void> {
   job.status = 'running';
   job.stage = 'starting';
+  job.startTime = Date.now();
 
   // Guard: cover/audio2audio requires a source or audio codes
   if ((params.taskType === 'cover' || params.taskType === 'audio2audio') && !params.sourceAudioUrl && !params.audioCodes) {
@@ -476,6 +479,7 @@ async function processGeneration(
     job.stage = 'modelLoading'; // i18n key (SongList shows t(stage)): "Chargement du modèle..."
     for (let i = 0; i < 60; i++) {
       await new Promise(r => setTimeout(r, 2000));
+      stopIfCancelled(jobId);
       engineUp = await isEngineAvailable();
       if (engineUp) break;
     }
@@ -495,10 +499,14 @@ async function processGeneration(
       job.error = 'The model was still loading after 5 minutes';
       return;
     }
-    if (activeJobs.get(jobId)?.status === 'failed') throw new Error('Cancelled by user'); // cancelled during the wait
   }
 
   await processGenerationViaEngine(jobId, params, job);
+}
+
+/** A song cancelled while it waited (engine starting, model changing) is not given to the engine: the card would make it for nobody. */
+function stopIfCancelled(jobId: string): void {
+  if (activeJobs.get(jobId)?.status === 'failed') throw new Error('Cancelled by user');
 }
 
 async function processGenerationViaEngine(
@@ -511,9 +519,11 @@ async function processGenerationViaEngine(
   try {
     loraSnapshot = (await import('../routes/lora.js')).getLoraState();
   } catch {}
+  stopIfCancelled(jobId);
   console.log(describeGenerationArgs(args, loraSnapshot));
 
   job.stage = 'generating';
+  job.startTime = Date.now(); // the time shown with the song: neither the queue nor the start of the engine
 
   // Signal that generation is in progress (blocks model switch)
   setGenerationInProgress(true);

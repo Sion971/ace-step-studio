@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Fixed
+- A song cancelled while the engine was starting was made all the same, for nobody, and the next ones waited for it.
+- The time shown with a song counted its wait in the queue: the fifth of five songs of one minute said five minutes. It is now the time it took to make.
+- An eleventh song, refused because the queue is full, stayed "queued" and came back at every reload of the page. It is refused with a clear message.
+- When the engine could make no MP3 and kept a WAV, the song was stored as an `.mp3` with a WAV inside. It is now stored as the WAV it is.
 - Tools (merge, bf16, LoRA bake): stopped halfway, they left a folder with some of the files of an XL, which the menus offered as a model. Stopped while replacing a model, they left a mix of the two. They now work in a folder named `<model>.partial`, which takes its name at the end; the model already there is not touched before. Replacing one takes the room of both meanwhile.
 - The model menus and the Tools tab no longer offer a model with missing files (a tool stopped, a download cut). The folder stays on the disk: delete it, or download the model again.
 

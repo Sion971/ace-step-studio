@@ -9,6 +9,7 @@ describe('a request refused during a benchmark', () => {
   const read = (f: string) => readFileSync(path.resolve(process.cwd(), 'components', f), 'utf-8');
   it('is explained in the user language where a training refusal is', () => {
     expect(read('useGenerationJobs.ts')).toMatch(/code === 'benchmark_running'\) \{\s*showToast\(t\('benchmarkRunningBusy'\), 'error'\)/);
+    expect(read('useGenerationJobs.ts')).toMatch(/code === 'queue_full'\) \{\s*showToast\(t\('queueFull'\), 'error'\)/);
     expect(read('RightSidebar.tsx')).toContain("code === 'benchmark_running' ? t('benchmarkRunningBusy')");
   });
 });

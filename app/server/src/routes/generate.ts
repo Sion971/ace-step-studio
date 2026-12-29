@@ -12,6 +12,7 @@ import { favoriteStyleText } from './saved-styles.js';
 import { LISTED_DIT_MODELS, LISTED_LM_MODELS, downloadPlan, isDownloadableModel, isLmModel } from '../services/model-downloads.js';
 import { modelDownloads, type DownloadEvent } from '../services/model-download-jobs.js';
 import {
+  QueueFullError,
   generateMusicViaAPI,
   getJobStatus,
   cancelAllJobs,
@@ -178,7 +179,17 @@ router.post('/', authMiddleware, blockWhileTraining, async (req: AuthenticatedRe
     // Generation params logged
 
     // Start generation
-    const { jobId: hfJobId } = await generateMusicViaAPI(params, (taskId) => finishSong(localJobId, taskId));
+    let hfJobId: string;
+    try {
+      ({ jobId: hfJobId } = await generateMusicViaAPI(params, (taskId) => finishSong(localJobId, taskId)));
+    } catch (error) {
+      // Never queued: its row must not go on waiting (a page that reloads would show it for ever).
+      await pool.query(
+        "UPDATE generation_jobs SET status = 'failed', error = ?, updated_at = datetime('now') WHERE id = ?", [(error as Error).message, localJobId]);
+      if (!(error instanceof QueueFullError)) throw error;
+      res.status(429).json({ error: error.message, code: 'queue_full' });
+      return;
+    }
 
     // Update job with ACE-Step task ID
     await pool.query(

@@ -10,7 +10,8 @@ vi.mock('./engine-generate.js', () => ({
 }));
 const asked: string[] = [];
 vi.mock('./engine-door.js', () => ({ engineFetch: async (route: string) => { asked.push(route); return new Response('{}'); } }));
-vi.mock('./engine-available.js', () => ({ isEngineAvailable: async () => true }));
+let isEngineUp = true;
+vi.mock('./engine-available.js', () => ({ isEngineAvailable: async () => isEngineUp }));
 vi.mock('./model-switch.js', () => ({ isModelSwitching: () => false, waitForModelSwitch: async () => true }));
 vi.mock('./pipeline-manager.js', () => ({ pipelineManager: { restartEngine: () => false, whenReady: async () => true } }));
 
@@ -57,6 +58,24 @@ describe('the generation queue', () => {
     await until(() => !work.has('song'));
     expect(clients).toHaveLength(1);
   });
+
+  it('a song cancelled while the engine starts is never made', async () => {
+    clients.length = 0;
+    isEngineUp = false;
+    const { jobId: a } = await generateMusicViaAPI(params);
+    const { jobId: b } = await generateMusicViaAPI(params);
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await getJobStatus(a)).status).toBe('running');
+    cancelJob(a);
+    isEngineUp = true;
+    await until(() => clients.length === 1);
+    expect((await getJobStatus(b)).status).toBe('running'); // the one asked of the engine is B
+    expect(await getJobStatus(a)).toMatchObject({ status: 'failed', error: 'Cancelled by user' });
+    cancelJob(b);
+    clients[0].reject(new Error('Generation cancelled'));
+    await until(() => !work.has('song'));
+    expect(clients).toHaveLength(1);
+  }, 10000);
 
   it('runs B after A when A is cancelled while running (C waits behind B)', async () => {
     clients.length = 0;

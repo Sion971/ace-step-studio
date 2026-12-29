@@ -129,6 +129,7 @@ export const ko = {
     benchStagesFlashNote: 'Flash는 스트리밍이라 언어 모델, DiT, 디코더가 동시에 실행되므로 단계 합계가 전체 시간보다 큽니다.',
     benchPeakVramRef: '카드 메모리 ↔',
     benchmarkRunningBusy: '벤치마크 실행 중 (도구 탭): 끝나거나 중지될 때까지 생성은 대기합니다.',
+    queueFull: '대기열이 가득 찼습니다(10곡): 이 곡은 추가되지 않았습니다. 한 곡이 끝나면 다시 만들어 주세요.',
     benchStatusStopped: '중지됨',
     benchStatusRunning: '실행 중',
     benchInstrumental: '연주곡',

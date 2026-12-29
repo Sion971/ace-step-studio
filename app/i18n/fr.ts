@@ -129,6 +129,7 @@ export const fr = {
     benchStagesFlashNote: 'Flash diffuse en continu : son modèle de langage, son DiT et son décodeur tournent en même temps, donc ses étapes additionnées dépassent son temps.',
     benchPeakVramRef: 'Mémoire de la carte ↔',
     benchmarkRunningBusy: 'Un banc d’essai est en cours (onglet Outils) : la génération attend qu’il se termine ou soit arrêté.',
+    queueFull: 'La file est pleine (10 chansons) : celle-ci n’a pas été ajoutée. Relancez-la quand une chanson sera terminée.',
     benchStatusStopped: 'arrêté',
     benchStatusRunning: 'en cours',
     benchInstrumental: 'instrumental',

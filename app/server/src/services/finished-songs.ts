@@ -4,6 +4,7 @@
 // soon as the engine is done (the queue calls `finishSong`), with or without a page open. It used to be done by the status request
 // of the page: a song finished with the page closed was never kept.
 import { readdir } from 'node:fs/promises';
+import path from 'node:path';
 import { config } from '../config/index.js';
 import { pool } from '../db/pool.js';
 import { generateUUID } from '../db/sqlite.js';
@@ -210,7 +211,7 @@ async function keepSongs(job: JobRow, result: GenerationResult, models: LoadedMo
 async function storeAudio(job: JobRow, result: GenerationResult, engineUrl: string, songId: string, title: string): Promise<string> {
   const { params } = job;
   let { buffer } = await downloadAudioToBuffer(engineUrl);
-  const ext = engineUrl.includes('.flac') ? '.flac' : '.mp3';
+  const ext = path.extname(engineUrl).toLowerCase(); // a WAV when the engine could not make the MP3
   if (ext === '.mp3') {
     try {
       const cover = await fetchCoverImage(songId);

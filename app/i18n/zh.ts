@@ -129,6 +129,7 @@ export const zh = {
     benchStagesFlashNote: 'Flash 采用流式：语言模型、DiT 与解码器同时运行，因此各阶段相加会超过其总耗时。',
     benchPeakVramRef: '显卡内存 ↔',
     benchmarkRunningBusy: '基准测试运行中（工具标签）：生成将等待其结束或停止。',
+    queueFull: '队列已满（10 首）：这首歌未加入。等有歌曲完成后再重新创建。',
     benchStatusStopped: '已停止',
     benchStatusRunning: '运行中',
     benchInstrumental: '纯音乐',

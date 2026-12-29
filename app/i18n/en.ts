@@ -129,6 +129,7 @@ export const en = {
     benchStagesFlashNote: 'Flash streams: its language model, DiT and decoder run at the same time, so its stages add up to more than its time.',
     benchPeakVramRef: 'Card memory ↔',
     benchmarkRunningBusy: 'A benchmark is running (Tools tab): generation is paused until it ends or is stopped.',
+    queueFull: 'The queue is full (10 songs): this one was not added. Create it again once a song is finished.',
     benchStatusStopped: 'stopped',
     benchStatusRunning: 'running',
     benchInstrumental: 'instrumental',
