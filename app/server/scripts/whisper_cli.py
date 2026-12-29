@@ -8,6 +8,9 @@ echoue, le fichier est lu par sphn (le lecteur de Demucs, deja installe dans l'e
 Le modele (484 Mo pour small) est aussi telecharge ici. Whisper ecrit directement sous le nom final, et repart de zero
 quand le fichier est coupe : fermer la fenetre d'analyse pendant le telechargement le faisait recommencer a chaque fois.
 
+La langue, quand elle n'est pas donnee, est cherchee dans toute la chanson : Whisper ne regarde que les 30 premieres
+secondes, souvent une intro sans voix, et ecrit ensuite tout le chant dans la langue qu'il a cru y entendre.
+
 Usage : les memes options que `whisper`, avec le Python ou openai-whisper est installe.
 """
 import hashlib
@@ -55,6 +58,53 @@ def fetch_model(url, root, in_memory):
     return file
 
 
+RATE = 16000
+LANGUAGE_SECONDS = 30  # what Whisper hears at once
+LANGUAGE_WINDOWS = 8
+
+
+def song_language(audio, recognise):
+    """(language, share): the one recognised the most in windows spread over the whole song, each giving its probabilities."""
+    size = LANGUAGE_SECONDS * RATE
+    last = max(0, len(audio) - size)
+    count = min(LANGUAGE_WINDOWS, 1 + -(-last // size))
+    shares = {}
+    for i in range(count):
+        start = last * i // max(1, count - 1)
+        for language, probability in recognise(audio[start:start + size]).items():
+            shares[language] = shares.get(language, 0) + probability / count
+    language = max(shares, key=shares.get)
+    return language, shares[language]
+
+
+def whisper_recogniser(model):
+    """What the model says of 30 s of audio: language -> probability."""
+    from whisper.audio import N_FRAMES, log_mel_spectrogram, pad_or_trim
+
+    def recognise(samples):
+        mel = log_mel_spectrogram(pad_or_trim(samples), model.dims.n_mels)
+        return model.detect_language(pad_or_trim(mel, N_FRAMES).to(model.device))[1]
+    return recognise
+
+
+def listen_for_the_language(transcribe, load_audio, recogniser=whisper_recogniser):
+    """Makes the whisper command look for the language in the whole song when none is asked for."""
+    of_whisper = transcribe.transcribe
+
+    def with_language(model, audio, **options):
+        if options.get("language") is None and model.is_multilingual:
+            try:
+                samples = load_audio(audio)
+                language, share = song_language(samples, recogniser(model))
+                say(f"the language heard over the whole song: {language} ({share:.0%})")
+                audio, options = samples, {**options, "language": language}
+            except Exception as e:  # noqa: BLE001 - Whisper then chooses, as before
+                say(f"language not looked for ({type(e).__name__}: {str(e)[:200]})")
+        return of_whisper(model, audio, **options)
+
+    transcribe.transcribe = with_language
+
+
 def main():
     # `from . import transcribe` donne la fonction du meme nom : le module est pris par son chemin.
     import importlib
@@ -75,6 +125,8 @@ def main():
             return pcm.mean(axis=0).astype("float32")
 
     audio.load_audio = load_audio
+    if hasattr(transcribe, "transcribe"):
+        listen_for_the_language(transcribe, load_audio)
     transcribe.cli()
 
 

@@ -80,11 +80,22 @@ export interface WhisperResult {
   words?: TimedWord[];
 }
 
+/**
+ * Where nobody sings, Whisper writes what ends many of the films it learned from: the credits of the subtitles ("Sous-titres réalisés
+ * par la communauté d'Amara.org", "Редактор субтитров…").
+ */
+const SUBTITLE_CREDITS = /amara\.org|^\W*sous-titr(?:age|es)\b.*(?:réalis|société|communauté|radio-canada|\bst\b)|^\W*subtitl(?:es|ed|ing) by\b|редактор субтитров|субтитры (?:сделал|создавал|подготов)/i;
+
+/** The segments of Whisper's JSON file, the subtitle credits left out. */
+function sungSegments<T extends { text?: unknown }>(segments: T[] | undefined): T[] {
+  return (Array.isArray(segments) ? segments : []).filter((s) => !(typeof s?.text === 'string' && SUBTITLE_CREDITS.test(s.text.trim())));
+}
+
 /** What Whisper's JSON file says: the lyrics (phrases, grouped into sections) and the language. */
 export function parseWhisperJson(raw: string): WhisperResult | null {
   try {
     const data = JSON.parse(raw) as { text?: unknown; language?: unknown; segments?: Array<{ text?: unknown; start?: unknown; end?: unknown; words?: Array<{ word?: unknown; start?: unknown; end?: unknown }> }> };
-    const segments = Array.isArray(data.segments) ? data.segments : [];
+    const segments = sungSegments(data.segments);
     const segmentLines: TimedLine[] = segments.map((s) => ({ start: Number(s?.start), end: Number(s?.end), text: typeof s?.text === 'string' ? s.text : '' }));
     // The words carry the real pauses (the segments follow each other without a gap).
     const words: TimedWord[] = segments.flatMap((s) => (Array.isArray(s?.words) ? s.words : []))
@@ -96,7 +107,7 @@ export function parseWhisperJson(raw: string): WhisperResult | null {
     }
     // The [Verse] / [Chorus] tags are only a guess: WHISPER_SECTIONS=1 turns them on, otherwise the stanzas are just separated by a blank line.
     const structured = structureLyrics(timed, process.env.WHISPER_SECTIONS === '1');
-    const text = structured || (timed.length ? '' : typeof data.text === 'string' ? data.text.trim() : '');
+    const text = structured || (timed.length || (Array.isArray(data.segments) && data.segments.length) ? '' : typeof data.text === 'string' ? data.text.trim() : '');
     // An imported audio has no LRC from the engine: the phrases Whisper heard, with their times, make one.
     const lrc = toLrc(timed
       .filter((l) => Number.isFinite(l.start) && l.text.trim())
@@ -133,8 +144,8 @@ export interface WhisperWords {
 /** The words of Whisper's JSON file, in order, with their times. */
 export function parseWhisperWords(raw: string): WhisperWords | null {
   try {
-    const data = JSON.parse(raw) as { language?: unknown; segments?: Array<{ words?: Array<{ word?: unknown; start?: unknown; end?: unknown }> }> };
-    const segments = Array.isArray(data.segments) ? data.segments : [];
+    const data = JSON.parse(raw) as { language?: unknown; segments?: Array<{ text?: unknown; words?: Array<{ word?: unknown; start?: unknown; end?: unknown }> }> };
+    const segments = sungSegments(data.segments);
     const words: TimedWord[] = segments.flatMap((s) => (Array.isArray(s?.words) ? s.words : []))
       .map((w) => ({ start: Number(w?.start), end: Number(w?.end), word: typeof w?.word === 'string' ? w.word : '' }))
       .filter((w) => w.word.trim() && Number.isFinite(w.start) && Number.isFinite(w.end));
@@ -206,8 +217,8 @@ const runWhisper = async (buffer: Buffer, originalFilename: string, signal?: Abo
       // Long enough for PyTorch's whole message on a lack of memory, which starts with the words looked for.
       proc.stderr?.on('data', (d: Buffer) => {
         isWithoutFfmpeg ||= d.includes('[Whisper] ffmpeg');
-        // The model being fetched: minutes on a slow line, so it is said at once.
-        for (const line of d.toString().split('\n')) if (line.startsWith('[Whisper] the model')) console.log(line.trim());
+        // The model being fetched (minutes on a slow line), the language found: said at once.
+        for (const line of d.toString().split('\n')) if (/^\[Whisper\] the (?:model|language) /.test(line)) console.log(line.trim());
         errTail = (errTail + d.toString()).slice(-4000);
       });
       const handleAbort = () => {

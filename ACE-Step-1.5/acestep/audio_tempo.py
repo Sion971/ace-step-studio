@@ -20,6 +20,10 @@ FFT = 1024
 FRAMES_PER_SEC = RATE / HOP
 MAX_SECONDS = 240
 MIN_SECONDS = 8
+# The song is read and cut into frequencies piece by piece, always in the same memory. In one go it asked for about 500 MB of new
+# memory, which a system short of RAM hands over slowly: up to 13 s for 1 s of work (RTX 5060 machine, 2026-12-29).
+PIECE_SECONDS = 10
+PIECE_FRAMES = 512
 WINDOW_SECONDS = 12  # the regularity is read in windows this long, so that a tempo drifting a little is still found
 
 SEARCHED = np.geomspace(40, 240, 1000)
@@ -42,14 +46,18 @@ class Tempo(NamedTuple):
 
 def _attacks(mono: np.ndarray) -> np.ndarray:
     """What each instant brings that is new, in the bass, the middle and the treble (3 rows)."""
-    freqs, _, spectrum = signal.stft(mono, RATE, nperseg=FFT, noverlap=FFT - HOP, boundary=None, padded=False)
-    power = np.abs(spectrum) ** 2
+    freqs = np.fft.rfftfreq(FFT, 1 / RATE)
     edges = np.geomspace(40, 10000, 25)
-    bands = []
-    for low, high in zip(edges[:-1], edges[1:]):
-        inside = (freqs >= low) & (freqs < high)
-        bands.append(power[inside].sum(0) if inside.any() else power[np.argmin(np.abs(freqs - low))])
-    level = 10 * np.log10(np.stack(bands) + 1e-10)
+    inside = [(freqs >= low) & (freqs < high) for low, high in zip(edges[:-1], edges[1:])]
+    inside = [bins if bins.any() else np.arange(len(freqs)) == np.argmin(np.abs(freqs - low)) for bins, low in zip(inside, edges)]
+    frames = 1 + (len(mono) - FFT) // HOP
+    pieces = []
+    for first in range(0, frames, PIECE_FRAMES):
+        last = min(first + PIECE_FRAMES, frames) - 1
+        part = mono[first * HOP:last * HOP + FFT]
+        power = np.abs(signal.stft(part, RATE, nperseg=FFT, noverlap=FFT - HOP, boundary=None, padded=False)[2]) ** 2
+        pieces.append(np.stack([power[bins].sum(0) for bins in inside]))
+    level = 10 * np.log10(np.concatenate(pieces, axis=1) + 1e-10)
     level = np.maximum(level, level.max() - 70)
     rise = np.maximum(0, level[:, 2:] - level[:, :-2])
     around = np.hanning(int(FRAMES_PER_SEC) | 1)
@@ -79,7 +87,7 @@ def _sharpen(attacks: np.ndarray, bpm: float) -> float:
     x = (x - x.mean()) * np.hanning(len(x))
     times = np.arange(len(x)) / FRAMES_PER_SEC
     near = np.linspace(bpm * 0.97, bpm * 1.03, 121)
-    strength = sum(np.abs(np.exp(-2j * np.pi * np.outer(near / 60 * k, times)) @ x) for k in (1, 2, 4))
+    strength = np.array([sum(abs(np.exp(-2j * np.pi * bps * k * times) @ x) for k in (1, 2, 4)) for bps in near / 60])
     return float(near[int(strength.argmax())])
 
 
@@ -100,15 +108,38 @@ def measure(mono: np.ndarray) -> Optional[Tempo]:
     return Tempo(_sharpen(attacks, float(SEARCHED[best])), float(pulse[best]))
 
 
+def _resampled(file: sf.SoundFile) -> np.ndarray:
+    """The start of an open file, mono at ``RATE``: the same samples as when it is resampled whole."""
+    common = math.gcd(file.samplerate, RATE)
+    up, down = RATE // common, file.samplerate // common
+    # What the filter needs on each side of a piece. Every length is a multiple of ``down``, so that the pieces fall on whole samples.
+    margin = down * math.ceil((10 * max(up, down) / up + 1) / down)
+    piece = down * max(1, PIECE_SECONDS * file.samplerate // down)
+    left = MAX_SECONDS * file.samplerate
+    before = np.zeros(0, np.float32)  # already used, kept for the filter
+    ahead = np.zeros(0, np.float32)  # read, not used yet
+    done = []
+    while True:
+        wanted = min(left, piece + margin - len(ahead))
+        read = file.read(wanted, dtype="float32", always_2d=True).mean(1) if wanted > 0 else np.zeros(0, np.float32)
+        left = left - len(read) if len(read) == wanted else 0
+        ahead = np.concatenate([ahead, read])
+        is_last = len(ahead) <= piece
+        used = len(ahead) if is_last else piece
+        sound = signal.resample_poly(np.concatenate([before, ahead]), up, down)
+        skipped = len(before) // down * up
+        done.append(sound[skipped:] if is_last else sound[skipped:skipped + piece // down * up])
+        if is_last:
+            return np.concatenate(done)
+        before, ahead = ahead[used - margin:used], ahead[used:]
+
+
 def _read_mono(path: str) -> np.ndarray:
     """The start of an audio file, mono at ``RATE``. soundfile reads wav, flac, ogg and mp3 with nothing else installed;
     the engine's reader (torchcodec or ffmpeg) takes the others."""
     try:
         with sf.SoundFile(path) as file:
-            rate = file.samplerate
-        audio, rate = sf.read(path, frames=MAX_SECONDS * rate, dtype="float32", always_2d=True)
-        common = math.gcd(rate, RATE)
-        return signal.resample_poly(audio.mean(1), RATE // common, rate // common)
+            return _resampled(file)
     except Exception:
         from acestep.training.dataset_builder_modules.preprocess_audio import load_audio_stereo
 

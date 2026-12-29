@@ -119,3 +119,69 @@ def test_whisper_uses_it(tmp_path):
     done = run(tmp_path, "return 'by ffmpeg'", init="def _download(url, root, in_memory): pass\n",
                cli="import whisper; print(whisper._download.__name__)")
     assert done.stdout.strip().splitlines()[0] == "fetch_model", done.stdout + done.stderr
+
+
+# --- the language of a song ------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def tool():
+    spec = importlib.util.spec_from_file_location("whisper_cli", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def heard(windows):
+    """A model that recognises, in each window of 30 s, what the list says."""
+    asked = []
+
+    def recognise(samples):
+        index = int(samples[0])
+        asked.append(index)
+        return windows[index]
+    return recognise, asked
+
+
+def song(seconds):
+    import numpy as np
+    return (np.arange(seconds * 16000) // (30 * 16000)).astype("float32")
+
+
+def test_the_language_is_that_of_the_song_not_of_its_intro(tool):
+    """A French song of 4:34 was written down in Russian: Whisper goes by the first 30 s, here without a voice."""
+    recognise, asked = heard([{"ru": .5, "fr": .1}] + [{"fr": .8, "ru": .05}] * 7 + [{"en": .3, "fr": .2}] * 2)
+    language, share = tool.song_language(song(290), recognise)
+    assert language == "fr" and 0.5 < share < 0.8
+    assert len(asked) == tool.LANGUAGE_WINDOWS and asked[0] == 0 and asked[-1] >= 8
+
+
+def test_a_short_audio_is_heard_once(tool):
+    recognise, asked = heard([{"ko": .9}])
+    assert tool.song_language(song(20), recognise) == ("ko", .9)
+    assert asked == [0]
+
+
+def transcribed(tool, language=None, multilingual=True, fails=False):
+    import types
+    calls = []
+    module = types.SimpleNamespace(transcribe=lambda model, audio, **options: calls.append((audio, options)) or {"language": options.get("language")})
+
+    def recognise(samples):
+        if fails:
+            raise RuntimeError("no memory")
+        return {"fr": .9}
+    tool.listen_for_the_language(module, load_audio=lambda file: song(90), recogniser=lambda model: recognise)
+    module.transcribe(types.SimpleNamespace(is_multilingual=multilingual), "a.mp3", language=language, beam_size=5)
+    return calls[0]
+
+
+def test_whisper_is_given_the_language_found(tool):
+    audio, options = transcribed(tool)
+    assert options == {"language": "fr", "beam_size": 5}
+    assert len(audio) == 90 * 16000  # already read: not a second time
+
+
+def test_a_language_asked_for_is_kept_and_a_failure_leaves_the_choice_to_whisper(tool):
+    assert transcribed(tool, language="ru") == ("a.mp3", {"language": "ru", "beam_size": 5})
+    assert transcribed(tool, multilingual=False)[1]["language"] is None
+    assert transcribed(tool, fails=True)[1]["language"] is None

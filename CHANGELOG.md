@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Song analysis: the language is looked for in the whole song. Whisper goes by the first 30 seconds only: a French song with a long intro was written down in Russian. The terminal says which language was found.
+- Song analysis: the subtitle credits Whisper makes up where nobody sings ("Sous-titres réalisés par…", "Редактор субтитров…") are no longer taken for lyrics.
+- Song analysis: measuring the tempo no longer asks for large blocks of new memory. On a computer short of RAM, 1 second of work took up to 13. The tempo found is the same.
+
 ## 3.6.0 (28 December 2026)
 
 ### Changed

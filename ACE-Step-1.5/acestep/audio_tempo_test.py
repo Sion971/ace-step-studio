@@ -1,5 +1,6 @@
 """The tempo is measured in the audio; the language model's figure only settles between a tempo and its double."""
 import tempfile
+import tracemalloc
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -54,6 +55,35 @@ class MeasureTests(unittest.TestCase):
             sf.write(path, np.stack([drums(100)] * 2, axis=1), RATE)
             self.assertAlmostEqual(measure_file(str(path)).bpm, 100, delta=1)
             self.assertIsNone(measure_file(str(Path(folder) / "missing.wav")))
+
+    def test_takes_little_new_memory(self):
+        """Each new page of memory took 0.1 ms on a computer short of RAM: 500 MB of them made 1 s of work last 13."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "song.wav"
+            song = signal.resample_poly(drums(100, seconds=240), 320, 147).astype(np.float32)
+            sf.write(path, np.stack([song] * 2, axis=1), 48000)
+            del song
+            measure_file(str(path))  # the modules and the tables are loaded
+            tracemalloc.start()
+            try:
+                self.assertAlmostEqual(measure_file(str(path)).bpm, 100, delta=1)
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+        self.assertLess(peak / 1e6, 60)
+
+    def test_reading_in_pieces_changes_nothing(self):
+        rng = np.random.default_rng(3)
+        for rate in (48000, 44100, 22050, 32000, 8000):
+            with self.subTest(rate=rate), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "song.wav"
+                song = rng.normal(0, 0.1, (int(25.3 * rate), 2)).astype(np.float32)
+                sf.write(path, song, rate, subtype="FLOAT")
+                common = np.gcd(rate, RATE)
+                whole = signal.resample_poly(song.mean(1), RATE // common, rate // common)
+                read = audio_tempo._read_mono(str(path))
+                self.assertEqual(len(read), len(whole))
+                np.testing.assert_allclose(read, whole, atol=1e-5)
 
     def test_needs_neither_torchcodec_nor_ffmpeg(self):
         """As on a computer without them (GitHub's, or Windows without ffmpeg): soundfile reads the usual formats."""
