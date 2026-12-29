@@ -11,6 +11,7 @@ import { parseDatasetSettings } from '../services/dataset-settings.js';
 import { engineDownMessage, engineErrorMessage } from '../services/engine-error.js';
 import { healDatasetAudioPaths } from '../services/dataset-paths.js';
 import { decodedName, keepDescriptions, keepSong } from '../services/training-files.js';
+import { noRoomFor, preparedBytes, trainingBytes } from '../services/disk-space.js';
 import { exportLora, LoraExportError } from '../services/lora-export.js';
 import { recordTrainingStart } from '../services/training-info.js';
 import { config } from '../config/index.js';
@@ -330,6 +331,11 @@ router.post('/preprocess', authMiddleware, async (req: AuthenticatedRequest, res
     const resolvedOutput = outputDir
       ? (path.isAbsolute(outputDir) ? outputDir : path.resolve(aceStepDir, outputDir))
       : path.join(config.datasets.dir, 'preprocessed_tensors');
+    const noRoom = noRoomFor(preparedBytes(path.resolve(aceStepDir, String(datasetPath))), resolvedOutput);
+    if (noRoom) {
+      res.status(507).json(noRoom);
+      return;
+    }
     await mkdir(resolvedOutput, { recursive: true });
 
     // Le pretraitement passe par le moteur deja demarre, comme l'etiquetage et la sauvegarde : pas de second python.exe
@@ -636,6 +642,16 @@ router.post('/start', authMiddleware, async (req: AuthenticatedRequest, res: Res
       refuse();
       return;
     }
+    // Before anything is stopped for it.
+    const params = req.body as TrainingParams;
+    const aceStepDir = getAceStepDir();
+    const noRoom = noRoomFor(
+      trainingBytes(params, path.resolve(aceStepDir, params.checkpointDir ?? './checkpoints')), path.resolve(aceStepDir, params.outputDir ?? './lora_output'),
+    );
+    if (noRoom) {
+      res.status(507).json(noRoom);
+      return;
+    }
     // The AI cover keeps its model on the card for a while; stems and Whisper give it back when they end.
     if (work.isCardHeld()) await work.until(() => !work.isCardHeld(), 2 * 60_000);
     if (isEngineWorking()) {
@@ -644,8 +660,6 @@ router.post('/start', authMiddleware, async (req: AuthenticatedRequest, res: Res
     }
     aiCover.shutdown();
 
-    const params = req.body as TrainingParams;
-    const aceStepDir = getAceStepDir();
     const pythonPath = resolvePythonPath(aceStepDir);
 
     // Libération de la VRAM : le moteur garde le DiT résident (~6,8 Go).

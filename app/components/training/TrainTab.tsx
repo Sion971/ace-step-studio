@@ -12,6 +12,7 @@
  * (voir les instructions en bas de training-routes.ts).
  * ==========================================================================*/
 
+import { diskFullText } from '../../utils/diskFull';
 import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { FolderOpen, Play, Square, Pause, RotateCw, Copy, Check } from 'lucide-react';
 import { trainingApi } from '../../services/api';
@@ -374,7 +375,7 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
       const code = (error as { code?: string })?.code;
       setActionError(code === 'engine_working' ? t('trainEngineWorking')
         : code === 'benchmark_running' ? t('benchmarkRunningBusy')
-        : error instanceof Error ? error.message : t('trainStartFailed'));
+        : diskFullText(error, t) ?? (error instanceof Error ? error.message : t('trainStartFailed')));
     }
   }, [token, params, t]);
 

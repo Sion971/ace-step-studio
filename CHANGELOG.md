@@ -6,6 +6,9 @@
 - Installing again (Windows): as on Linux since 3.6.2, the Python environment that works is put aside until the new one is complete, and comes back if the installation fails. If its window was closed or the computer switched off, `run.bat` gives it back.
 - `install.bat` now stops when the packages of the engine cannot be installed. A network cut there gave an incomplete environment, announced as a success.
 
+### Added
+- The room on the disk is checked before a merge, a bf16 conversion, a LoRA bake, the preparation of a dataset and a training (all its checkpoints counted). When there is not enough, nothing starts, and the message says how much is needed and how much is left. 1 GB is always left to the rest of the computer.
+
 ## 3.6.2 (29 December 2026)
 
 ### Fixed

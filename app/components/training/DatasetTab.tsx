@@ -1,3 +1,4 @@
+import { diskFullText } from '../../utils/diskFull';
 import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { Upload, FileAudio, X, Search, Loader2, FolderOpen, Wand2, Volume2, Edit3, Save, Zap } from 'lucide-react';
 import { trainingApi, getTrainingAudioUrl, TrainingSample, DatasetSettings } from '../../services/api';
@@ -549,7 +550,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
       setPreprocessStatus(safeString(result.message || result.status));
       markStep('preprocess');
     } catch (error) {
-      setPreprocessStatus(fillTemplate(t('errorWith'), { message: error instanceof Error ? error.message : safeString(error) }));
+      setPreprocessStatus(diskFullText(error, t) ?? fillTemplate(t('errorWith'), { message: error instanceof Error ? error.message : safeString(error) }));
     } finally {
       setPreprocessing(false);
     }

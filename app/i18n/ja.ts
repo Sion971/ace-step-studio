@@ -1411,6 +1411,7 @@ export const ja = {
     quickVideoShowTitle: "タイトルとアーティスト",
     lossCurve: "損失曲線",
     trainStartFailed: "開始に失敗しました",
+    diskFull: 'ディスクの空き容量が足りません：{{needed}} GB 必要ですが、空きは {{free}} GB です。何も開始されていません。',
     trainEngineWorking: 'エンジンが動作中です（曲の生成、分析、データセットの準備）。終わってから学習を始めてください。',
     trainStopFailed: "停止に失敗しました",
     pauseTraining: "このエポック後に一時停止",

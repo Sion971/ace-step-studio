@@ -15,7 +15,8 @@
 // So the status is built per COMPONENT (pending / downloading / done / failed) with elapsed time, and the byte
 // counts are passed on as they come. The remaining time is a labelled estimate, never a promise.
 
-import { existsSync, readFileSync, statfsSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
+import { freeDiskBytes } from './disk-space.js';
 import path from 'path';
 import { DIT_MODELS, isKnownDitModel, LM_MODELS, modelFolder, type DiskSize } from '../../../shared/models.js';
 
@@ -254,18 +255,7 @@ export interface TrackerDeps {
   freeBytes: (dir: string) => number | undefined;
 }
 
-function defaultFreeBytes(dir: string): number | undefined {
-  let probe = dir;
-  for (let i = 0; i < 8 && !existsSync(probe); i++) probe = path.dirname(probe);
-  try {
-    const stats = statfsSync(probe);
-    return Number(stats.bavail) * Number(stats.bsize);
-  } catch {
-    return undefined;
-  }
-}
-
-const defaultDeps: TrackerDeps = { now: () => Date.now(), freeBytes: defaultFreeBytes };
+const defaultDeps: TrackerDeps = { now: () => Date.now(), freeBytes: freeDiskBytes };
 
 interface Tracked {
   state: 'downloading' | 'done' | 'failed';

@@ -1410,6 +1410,7 @@ export const zh = {
     quickVideoShowTitle: "标题和艺术家",
     lossCurve: "损失曲线",
     trainStartFailed: "启动失败",
+    diskFull: '磁盘空间不足：需要 {{needed}} GB，剩余 {{free}} GB。未启动任何任务。',
     trainEngineWorking: '引擎正在工作（生成歌曲、分析或准备数据集）：请等待其结束后再开始训练。',
     trainStopFailed: "停止失败",
     pauseTraining: "本轮结束后暂停",

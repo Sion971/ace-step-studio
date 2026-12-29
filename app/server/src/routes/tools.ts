@@ -4,6 +4,7 @@ import { resolvePythonPath } from '../services/acestep.js';
 import { config } from '../config/index.js';
 import { listAvailableLoras } from '../services/lora-available.js';
 import { hasWholeWeights, isBeingWritten } from '../services/model-folder.js';
+import { bf16Bytes, folderBytes, noRoomFor } from '../services/disk-space.js';
 import { ToolRun } from '../services/tool-runs.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -139,6 +140,8 @@ interface Tool {
   inputs: string[];
   /** Script options, besides --output. */
   args: (body: Record<string, unknown>) => string[];
+  /** What it writes, in bytes, and in which folder. */
+  writes: (body: Record<string, unknown>) => [number, string];
 }
 
 const MERGE_METHODS = ['weighted_sum', 'add_difference', 'multiply'];
@@ -148,16 +151,19 @@ const TOOLS: Record<string, Tool> = {
     script: 'bf16_convert.py',
     inputs: ['sourcePath'],
     args: (b) => ['--source', String(b.sourcePath)],
+    writes: (b) => [bf16Bytes(String(b.sourcePath)), path.join(String(b.outputDir), `${path.basename(String(b.sourcePath)).replace(/\.safetensors$/i, '')}-bf16`)],
   },
   merge: {
     script: 'merge_models.py',
     inputs: ['modelA', 'modelB'],
     args: (b) => ['--model-a', String(b.modelA), '--model-b', String(b.modelB), '--alpha', String(b.alpha ?? 0.5), '--method', String(b.method ?? MERGE_METHODS[0])],
+    writes: (b) => [folderBytes(String(b.modelA), false), String(b.outputDir)],
   },
   bake: {
     script: 'bake_lora.py',
     inputs: ['basePath', 'loraPath'],
     args: (b) => ['--base', String(b.basePath), '--lora', String(b.loraPath), '--strength', String(b.strength ?? 1)],
+    writes: (b) => [folderBytes(String(b.basePath), false), String(b.outputDir)],
   },
 };
 
@@ -185,6 +191,12 @@ for (const [name, tool] of Object.entries(TOOLS)) {
       // One just stopped is still removing its folder, which may have the same name.
       await run.gone();
       const aceStepDir = getAceStepDir();
+      const [bytes, folder] = tool.writes(body);
+      const noRoom = noRoomFor(bytes, path.resolve(aceStepDir, folder));
+      if (noRoom) {
+        res.status(507).json(noRoom);
+        return;
+      }
       const script = path.resolve(__dirname, '../../scripts', tool.script);
       run.start(resolvePythonPath(aceStepDir), [script, ...tool.args(body), '--output', String(body.outputDir)], aceStepDir);
       res.json({ status: 'started' });

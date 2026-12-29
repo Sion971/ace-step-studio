@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, statfsSync, writeFileSync } from 'fs';
 import type http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
@@ -11,6 +11,8 @@ const engine = mkdtempSync(path.join(os.tmpdir(), 'tools-'));
 process.env.ACESTEP_PATH = engine;
 process.env.PYTHON_PATH = process.execPath; // node cannot read the Python script: the tool starts, and fails
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_q: unknown, _s: unknown, next: () => void) => next() }));
+
+vi.mock('fs', async (orig) => { const fs = await orig<typeof import('fs')>(); return { ...fs, statfsSync: vi.fn(fs.statfsSync) }; });
 
 let server: http.Server;
 let base = '';
@@ -62,6 +64,18 @@ describe('the tools', () => {
       if (file !== 'model.safetensors') writeFileSync(path.join(dir, 'model.safetensors.index.json'), index);
     }
     expect((await get('/models')).models.map((m: { name: string }) => m.name).sort()).toEqual(['org/whole', 'whole']);
+  });
+
+  it.each([
+    ['bf16', { sourcePath: 'big' }], ['merge', { modelA: 'big', modelB: 'big' }], ['bake', { basePath: 'big', loraPath: 'big' }],
+  ])('%s: refuses before it starts when the disk has no room', async (tool, inputs) => {
+    const big = path.join(engine, 'checkpoints', 'big');
+    mkdirSync(big, { recursive: true });
+    writeFileSync(path.join(big, 'model.safetensors'), Buffer.alloc(3000));
+    vi.mocked(statfsSync).mockReturnValueOnce({ bavail: 1024 ** 3 + 2000, bsize: 1 } as never);
+    const body = Object.fromEntries(Object.keys(inputs).map((k) => [k, big]));
+    expect(await post(`/${tool}/start`, { ...body, outputDir: path.join(engine, 'checkpoints', 'new') })).toMatchObject({ code: 507, body: { code: 'disk_full', neededBytes: 1024 ** 3 + 3000 } });
+    expect((await get(`/${tool}/status`)).status).toBe('idle');
   });
 
   it('merge refuses an unknown method', async () => {

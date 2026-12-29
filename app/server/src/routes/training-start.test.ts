@@ -3,8 +3,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { statfsSync } from 'fs';
 import express from 'express';
 
+vi.mock('fs', async (orig) => { const fs = await orig<typeof import('fs')>(); return { ...fs, statfsSync: vi.fn(fs.statfsSync) }; });
 const runner = vi.hoisted(() => ({ isRunning: vi.fn(() => false), start: vi.fn(), onFinish: vi.fn(), buildArgs: vi.fn(() => ['fixed']) }));
 const pipeline = vi.hoisted(() => ({ stopForTraining: vi.fn(async () => {}), start: vi.fn(async () => {}) }));
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_q: unknown, _s: unknown, next: () => void) => next() }));
@@ -40,6 +42,16 @@ describe('POST /api/training/start', () => {
     expect(res.status).toBe(409);
     expect(((await res.json()) as any).code).toBe('engine_working');
     expect(pipeline.stopForTraining).not.toHaveBeenCalled();
+    expect(runner.start).not.toHaveBeenCalled();
+  });
+
+  it('is refused when the disk has no room for its checkpoints, and the engine goes on', async () => {
+    vi.mocked(statfsSync).mockReturnValueOnce({ bavail: 1000, bsize: 1 } as never);
+    const res = await start();
+    expect(res.status).toBe(507);
+    expect(await res.json()).toMatchObject({ code: 'disk_full', freeBytes: 1000 });
+    expect(pipeline.stopForTraining).not.toHaveBeenCalled();
+    expect(cover.shutdown).not.toHaveBeenCalled();
     expect(runner.start).not.toHaveBeenCalled();
   });
 

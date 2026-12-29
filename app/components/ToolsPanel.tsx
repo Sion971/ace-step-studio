@@ -1,3 +1,4 @@
+import { diskFullText } from '../utils/diskFull';
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import {
   Square, Loader2,
@@ -158,7 +159,7 @@ function useTool(name: 'bf16' | 'merge' | 'bake', title: string, onDone: () => v
       await call('reset');
       const res = await call('start', body);
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to start');
+      if (!res.ok) throw new Error(diskFullText(data, t) ?? data.error ?? 'Failed to start');
       startPolling();
     } catch (e) {
       setStatus({ status: 'error', error: e instanceof Error ? e.message : 'Failed' });

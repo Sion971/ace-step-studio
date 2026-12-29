@@ -106,7 +106,9 @@ async function api<T>(endpoint: string, options: ApiOptions = {}): Promise<T> {
     const error = await response.json().catch(() => ({ error: 'Request failed' }));
     const errorMessage = error.error || error.message || 'Request failed';
     // Include status code in error for proper handling
-    throw Object.assign(new Error(`${response.status}: ${errorMessage}`), { code: error.code as string | undefined });
+    throw Object.assign(new Error(`${response.status}: ${errorMessage}`), {
+      code: error.code as string | undefined, neededBytes: error.neededBytes as number | undefined, freeBytes: error.freeBytes as number | undefined,
+    });
   }
 
   return response.json();

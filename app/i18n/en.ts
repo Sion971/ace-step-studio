@@ -1425,6 +1425,7 @@ export const en = {
     quickVideoShowTitle: "Title and artist",
     lossCurve: "Loss curve",
     trainStartFailed: "Failed to start",
+    diskFull: 'Not enough room on the disk: {{needed}} GB needed, {{free}} GB free. Nothing was started.',
     trainEngineWorking: 'The engine is working (a song, an analysis or a dataset being prepared): let it end before training.',
     trainStopFailed: "Failed to stop",
     pauseTraining: "Pause after this epoch",
