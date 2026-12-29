@@ -110,6 +110,7 @@ def listen_for_the_language(transcribe, load_audio, recogniser=whisper_recognise
 
 
 STARTS = (0, 5, 10, 15, 20, 25)
+CLEAR = -.5  # avg_logprob: sung lines are at -0.17 to -0.40, a window with humming in it at -0.53 and below
 # What it writes where nobody sings (the full list is SUBTITLE_CREDITS in whisper.ts), and a voice without words.
 NOT_SUNG = re.compile(r"amara\.org|sous-titr|subtitl|субтитр|merci d.avoir regard|thanks? (you )?for watching", re.I)
 NO_WORD = re.compile(r"(a+h*|o+h+|e+h+|u+h+|ou+h+|h+[ue]*m+|m+h*|(la)+|(na)+|h?e+y+|yeah+)", re.I)
@@ -126,13 +127,24 @@ def is_heard(phrases):
 
 
 def good_start(listen, seconds):
-    """The first start from which words are heard, as Whisper's clip_timestamps; None: from the beginning, as usual."""
+    """Where words are heard clearly, or else the least badly, as Whisper's clip_timestamps; None: from the beginning, as usual."""
+    best, best_sure = None, -float("inf")
     for start in STARTS:
-        if start < seconds and is_heard(listen(start, start + LANGUAGE_SECONDS)):
-            if start == 0:
-                return None
-            return [0, start, start] if is_heard(listen(0, start)) else [start]
-    return None
+        if start >= seconds:
+            break
+        phrases = listen(start, start + LANGUAGE_SECONDS)
+        if not is_heard(phrases):
+            continue
+        if start == 0:
+            return None
+        sure = min(p["avg_logprob"] for p in phrases)
+        if sure > best_sure:
+            best, best_sure = start, sure
+        if sure > CLEAR:
+            break
+    if best is None:
+        return None
+    return [0, best, best] if is_heard(listen(0, best)) else [best]
 
 
 def listen_from_a_good_start(transcribe, load_audio):

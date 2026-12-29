@@ -224,6 +224,15 @@ def test_after_a_hummed_opening_it_starts_where_the_words_are_heard(tool, openin
     assert trials == [[0, 30], [5, 35], [10, 40], [0, 10]]
 
 
+def test_a_start_heard_with_difficulty_gives_way_to_a_clearer_one(tool):
+    # In the Studio the same song passed from 0:05, humming included: "Dis" was lost and the rest took several attempts.
+    hard = [phrase("Lalalala", sure=-.57, words=.4), phrase("te rappelles-tu quand nous parlions de lui", sure=-.57)]
+    assert started(tool, {(5, 35): hard, (10, 40): SUNG})[0] == [10]
+    harder = [phrase("te rappelles-tu", sure=-.8)]
+    start, trials = started(tool, {(5, 35): harder, (15, 45): hard, (25, 55): harder})
+    assert start == [15] and len(trials) == 7  # nowhere clear: the best of all
+
+
 def test_words_sung_before_the_new_start_are_kept(tool):
     assert started(tool, {(5, 35): SUNG, (0, 5): SUNG})[0] == [0, 5, 5]
 
