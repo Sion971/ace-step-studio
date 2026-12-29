@@ -2,6 +2,7 @@ import { trainingRunner, TrainingParams } from '../services/training-runner.js';
 import { pipelineManager } from '../services/pipeline-manager.js';
 
 import { Router, Request, Response } from 'express';
+import { receiveUpload } from '../middleware/receive-upload.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import {
   applyDatasetSettings, currentDataset, datasetSample, describeTensors, editDatasetSample, labelDataset, loadDataset, preprocessDataset, saveDataset,
@@ -65,9 +66,9 @@ const audioStorage = multer.diskStorage({
   filename: (_req, _file, cb) => cb(null, `.upload-${randomUUID()}.tmp`),
 });
 
-const audioUpload = multer({
+const receiveSongs = receiveUpload((limits) => multer({
   storage: audioStorage,
-  limits: { fileSize: 100 * 1024 * 1024 }, // 100MB per file
+  limits,
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     if (AUDIO_EXTENSIONS.includes(ext)) {
@@ -76,7 +77,7 @@ const audioUpload = multer({
       cb(new Error(`Unsupported file type: ${ext}. Allowed: ${AUDIO_EXTENSIONS.join(', ')}`));
     }
   },
-});
+}).array('audio', 50), 200);
 
 // Resolve ACE-Step base directory
 function getAceStepDir(): string {
@@ -99,7 +100,7 @@ async function writeHeldDataset(jsonPath: string, name: string): Promise<void> {
 // ================== NEW ROUTES ==================
 
 // POST /api/training/upload-audio — Upload audio files for a dataset
-router.post('/upload-audio', authMiddleware, audioUpload.array('audio', 50), async (req: AuthenticatedRequest, res: Response) => {
+router.post('/upload-audio', authMiddleware, receiveSongs, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const files = req.files as Express.Multer.File[];
     if (!files || files.length === 0) {

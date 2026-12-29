@@ -53,6 +53,25 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
     return songs;
   }, [playQueue, songs]);
 
+  /** The song playing, from its start. */
+  const replay = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.currentTime = 0;
+    setIsPlaying(true);
+    // A refused replay shows the player stopped (it was an unhandled error, with the play button still on pause).
+    audio.play().catch((err: unknown) => {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      setIsPlaying(false);
+    });
+  }, []);
+
+  /** Shuffle: any song of the queue that can be played, but the one playing. */
+  const shuffled = (queue: Song[], currentIndex: number): number | null => {
+    const others = queue.flatMap((s, i) => (i !== currentIndex && s.audioUrl && !s.isGenerating ? [i] : []));
+    return others.length ? others[Math.floor(Math.random() * others.length)] : null;
+  };
+
   const playNext = useCallback(() => {
     if (!currentSong) return;
     const queue = getActiveQueue(currentSong);
@@ -64,33 +83,19 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
     if (currentIndex === -1) return;
 
     if (repeatMode === 'one') {
-      if (audioRef.current) {
-        audioRef.current.currentTime = 0;
-        // A refused replay shows the player stopped (it was an unhandled error, with the play button still on pause).
-        audioRef.current.play().catch((err: unknown) => {
-          if (err instanceof Error && err.name === 'AbortError') return;
-          setIsPlaying(false);
-        });
-      }
+      replay();
       return;
     }
 
     // Find next playable song (has audioUrl and not generating)
     const queueLen = queue.length;
-    for (let i = 1; i <= queueLen; i++) {
-      let nextIndex;
-      if (isShuffle) {
-        nextIndex = Math.floor(Math.random() * queueLen);
-        if (queueLen > 1 && nextIndex === currentIndex) continue;
-      } else {
-        nextIndex = currentIndex + i;
-        // In 'none' repeat mode, stop at end of queue
-        if (repeatMode === 'none' && nextIndex >= queueLen) {
-          setIsPlaying(false);
-          return;
-        }
-        nextIndex = nextIndex % queueLen;
-      }
+    const other = isShuffle ? shuffled(queue, currentIndex) : null;
+    for (let i = 1; i < queueLen; i++) {
+      if (isShuffle && other === null) break;
+      let nextIndex = other ?? currentIndex + i;
+      // In 'none' repeat mode, stop at end of queue
+      if (repeatMode === 'none' && nextIndex >= queueLen) break;
+      nextIndex = nextIndex % queueLen;
 
       const candidate = queue[nextIndex];
       if (candidate.audioUrl && !candidate.isGenerating) {
@@ -101,9 +106,10 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
       }
     }
 
-    // No playable songs found
-    setIsPlaying(false);
-  }, [currentSong, queueIndex, isShuffle, repeatMode, getActiveQueue]);
+    // No other song to play: this one again, or the end
+    if (repeatMode === 'all' && currentSong.audioUrl) replay();
+    else setIsPlaying(false);
+  }, [currentSong, queueIndex, isShuffle, repeatMode, getActiveQueue, replay]);
 
   const playPrevious = useCallback(() => {
     if (!currentSong) return;
@@ -122,20 +128,13 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
 
     // Find previous playable song (has audioUrl and not generating)
     const queueLen = queue.length;
-    for (let i = 1; i <= queueLen; i++) {
-      let prevIndex;
-      if (isShuffle) {
-        prevIndex = Math.floor(Math.random() * queueLen);
-        if (queueLen > 1 && prevIndex === currentIndex) continue;
-      } else {
-        prevIndex = currentIndex - i;
-        // In 'none' repeat mode, stop at beginning of queue
-        if (repeatMode === 'none' && prevIndex < 0) {
-          if (audioRef.current) audioRef.current.currentTime = 0;
-          return;
-        }
-        prevIndex = (prevIndex + queueLen) % queueLen;
-      }
+    const other = isShuffle ? shuffled(queue, currentIndex) : null;
+    for (let i = 1; i < queueLen; i++) {
+      if (isShuffle && other === null) break;
+      let prevIndex = other ?? currentIndex - i;
+      // In 'none' repeat mode, stop at beginning of queue
+      if (repeatMode === 'none' && prevIndex < 0) break;
+      prevIndex = (prevIndex + queueLen) % queueLen;
 
       const candidate = queue[prevIndex];
       if (candidate.audioUrl && !candidate.isGenerating) {
@@ -146,8 +145,8 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
       }
     }
 
-    // No playable songs found
-    setIsPlaying(false);
+    // No other song to play: this one from its start
+    if (audioRef.current) audioRef.current.currentTime = 0;
   }, [currentSong, queueIndex, currentTime, isShuffle, repeatMode, getActiveQueue]);
 
   useEffect(() => {
@@ -263,6 +262,7 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
   // Handle Playback Rate
   useEffect(() => {
     if (audioRef.current) {
+      audioRef.current.defaultPlaybackRate = playbackRate; // what the next song starts with: loading one puts the speed back to it
       audioRef.current.playbackRate = playbackRate;
     }
   }, [playbackRate]);

@@ -10,6 +10,10 @@
 - An AI cover stopped halfway (a training starting) kept the card for up to 3 minutes, or 45 when its model was still loading: the next song waited for nothing.
 - LoRA: loaded, it played at full strength whatever the slider showed, also the strength the catalog recommends. It now plays at the one shown.
 - LoRA: it can no longer be loaded, removed or changed, nor the quantization, while a song is waiting or being made.
+- Synchronised lyrics: not one word was recognised in Korean, Arabic, Hebrew, Greek, Hindi or Thai, and the lines were spread evenly. Every alphabet is read now; Chinese, Japanese and Thai, written without spaces, go one character at a time. "cœur" matches "coeur".
+- Player: the speed chosen went back to 1x at the next song, while the screen still showed it.
+- Player: "Repeat all" with a single song stopped after two plays, and shuffle with few songs stopped now and then.
+- Importing a file over 50 MB (a WAV of 5 minutes) only said "Internal server error". The limit is now 200 MB, also for the songs of a training, and the message gives it.
 - A song cancelled while the engine was starting was made all the same, for nobody, and the next ones waited for it.
 - A song cancelled before it was sent could be made all the same: with OpenRouter, cancelled while its lyrics were written (a style or lyrics being typed too) or while it waited its turn, and any song caught while it was being sent. "Cancel all" took the cards away and the song came out unseen.
 - Songs asked together: each card can be cancelled on its own while the lyrics are written. Only the first one could, and it took the others with it. The writing goes on for the others, and stops once all are cancelled.

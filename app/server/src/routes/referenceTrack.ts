@@ -5,6 +5,7 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import { pool } from '../db/pool.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
+import { receiveUpload } from '../middleware/receive-upload.js';
 import { blockWhileTraining } from '../middleware/training-busy.js';
 import { getStorageProvider } from '../services/storage/factory.js';
 import { withAnalysis } from '../services/track-analysis.js';
@@ -59,9 +60,10 @@ async function backfillCovers(rows: { id: string; storage_key: string }[]): Prom
   }
 }
 
-const upload = multer({
+// 200 MB: a WAV of 5 minutes is over 50 MB already.
+const receiveAudio = receiveUpload((limits) => multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB max
+  limits,
   fileFilter: (_req, file, cb) => {
     const allowedTypes = [
       'audio/mpeg',
@@ -85,7 +87,7 @@ const upload = multer({
       cb(new Error('Invalid file type. Only MP3, WAV, FLAC, M4A, and MP4 are allowed.'));
     }
   }
-});
+}).single('audio'), 200);
 
 // Get user's reference tracks
 router.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
@@ -115,7 +117,7 @@ router.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response)
 });
 
 // Upload a new reference track
-router.post('/', authMiddleware, upload.single('audio'), async (req: AuthenticatedRequest, res: Response) => {
+router.post('/', authMiddleware, receiveAudio, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (!req.file) {
       res.status(400).json({ error: 'No file uploaded' });

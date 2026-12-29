@@ -28,6 +28,29 @@ describe('normalizeWords and similarity', () => {
     expect(normalizeWords('« Ô Seigneur ! »')).toEqual(['o', 'seigneur']);
   });
 
+  it('knows every alphabet, and takes the languages written without spaces one character at a time', () => {
+    expect(normalizeWords('Au cœur, ex æquo, Straße')).toEqual(['au', 'coeur', 'ex', 'aequo', 'strasse']);
+    expect(normalizeWords('사랑해요, 주님!')).toEqual(['사랑해요', '주님']);
+    expect(normalizeWords('主愛我。')).toEqual(['主', '愛', '我']);
+    expect(normalizeWords('君が好きだ')).toEqual(['君', 'が', '好', 'き', 'だ']);
+    expect(normalizeWords('รักเธอ')).toEqual(['รั', 'ก', 'เ', 'ธ', 'อ']);
+    expect(normalizeWords('أُحِبُّكَ يا ربّي')).toEqual(normalizeWords('أحبك يا ربي'));
+    expect(normalizeWords('שָׁלוֹם עולם')).toEqual(['שלום', 'עולם']);
+    expect(normalizeWords('Σ’ αγαπώ, Θεός')).toEqual(['σ', 'αγαπω', 'θεοσ']);
+    expect(normalizeWords('मैं तुमसे प्यार')).toEqual(['मैं', 'तुमसे', 'प्यार']);
+    expect(normalizeWords('Любовь моя, ёлка')).toEqual(['любовь', 'моя', 'елка']);
+  });
+
+  it.each([
+    ['Korean', '주님을 사랑해요\n영원히 함께해'], ['Chinese', '主愛我\n永遠不離開'], ['Japanese', '君が好きだ\n空を見上げて'], ['Arabic', 'أحبك يا ربي\nأنت نوري'],
+    ['Hebrew', 'שלום עולם\nאני אוהב אותך'], ['Greek', 'Σ’ αγαπώ Θεέ\nφως μου'], ['Hindi', 'मैं तुमसे प्यार\nतुम मेरे हो'], ['Thai', 'รักเธอ\nตลอดไป'],
+  ])('times lyrics in %s', (_language, lyrics) => {
+    const [one, two] = lyrics.split('\n');
+    const { lines, matchedWords, totalWords } = alignLyrics(lyrics, [...say(one, 5), ...say(two, 12)], 30);
+    expect(matchedWords).toBe(totalWords);
+    expect(lines.map((l) => [l.time, l.heard])).toEqual([[5, true], [12, true]]);
+  });
+
   it('scores a misheard word close to the written one', () => {
     expect(similarity('agneau', 'agneau')).toBe(1);
     expect(similarity('lumiere', 'lumieres')).toBeGreaterThan(0.8);

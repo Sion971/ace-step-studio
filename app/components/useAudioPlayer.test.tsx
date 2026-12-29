@@ -9,10 +9,10 @@ import { useAudioPlayer } from './useAudioPlayer';
 
 class FakeAudio extends EventTarget {
   static last: FakeAudio | null = null;
-  src = ''; volume = 1; playbackRate = 1; currentTime = 0; duration = 0; paused = true; error: { code: number } | null = null;
+  src = ''; volume = 1; playbackRate = 1; defaultPlaybackRate = 1; plays = 0; currentTime = 0; duration = 0; paused = true; error: { code: number } | null = null;
   seekable = { length: 0 }; crossOrigin: string | null = null;
   constructor() { super(); FakeAudio.last = this; }
-  load() {} play() { this.paused = false; return Promise.resolve(); } pause() { this.paused = true; }
+  load() { this.playbackRate = this.defaultPlaybackRate; /* as a browser does */ } play() { this.paused = false; this.plays++; return Promise.resolve(); } pause() { this.paused = true; }
 }
 
 const toasts: string[] = [];
@@ -66,5 +66,60 @@ describe('repeat one', () => {
     process.off('unhandledRejection', onUnhandled);
     expect(unhandled).toEqual([]);
     expect(player!.isPlaying).toBe(false);
+  });
+});
+
+describe('from one song to the next', () => {
+  let player: ReturnType<typeof useAudioPlayer>;
+  const song = (id: string, over = {}) => ({ id, title: id, audioUrl: `/audio/${id}.mp3`, ...over }) as never;
+  const start = async (songs: never[]) => {
+    const ListHost = () => {
+      player = useAudioPlayer({
+        songs, setSongs: () => {}, selectedSong: null, setSelectedSong: () => {}, setShowRightSidebar: () => {},
+        token: 'tok', showToast: () => {}, t: (k) => k,
+      });
+      return null;
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+    root = createRoot(document.createElement('div'));
+    await act(async () => { root.render(<ListHost />); });
+    await act(async () => { player.playSong(songs[0], songs); });
+    return FakeAudio.last!;
+  };
+  const end = (audio: FakeAudio) => act(async () => { audio.paused = true; audio.currentTime = 60; audio.dispatchEvent(new Event('ended')); });
+
+  it('keeps the speed chosen', async () => {
+    const audio = await start([song('a'), song('b')]);
+    await act(async () => { player.setPlaybackRate(1.5); });
+    await end(audio);
+    expect(player.currentSong!.id).toBe('b');
+    expect(audio.playbackRate).toBe(1.5);
+  });
+
+  it.each([[false], [true]])('"repeat all" goes on with a single song (shuffle: %s)', async (shuffle) => {
+    const audio = await start([song('a'), song('making', { audioUrl: '', isGenerating: true })]);
+    if (shuffle) await act(async () => { player.setIsShuffle(true); });
+    for (let i = 0; i < 5; i++) {
+      await end(audio);
+      expect([audio.paused, audio.currentTime, player.isPlaying]).toEqual([false, 0, true]);
+    }
+    await act(async () => { player.setRepeatMode('none'); });
+    await end(audio);
+    expect(player.isPlaying).toBe(false);
+  });
+
+  it('shuffle always finds another song to play', async () => {
+    const audio = await start([song('a'), song('making', { audioUrl: '', isGenerating: true }), song('b')]);
+    await act(async () => { player.setIsShuffle(true); });
+    let before = 'a';
+    for (let i = 0; i < 40; i++) {
+      await end(audio);
+      expect([player.isPlaying, player.currentSong!.id]).toEqual([true, before === 'a' ? 'b' : 'a']);
+      before = player.currentSong!.id;
+      await act(async () => { audio.currentTime = 1; audio.dispatchEvent(new Event('timeupdate')); });
+      await act(async () => { player.playPrevious(); });
+      expect(player.currentSong!.id).not.toBe(before);
+      before = player.currentSong!.id;
+    }
   });
 });

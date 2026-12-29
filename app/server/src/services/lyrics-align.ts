@@ -31,14 +31,22 @@ export interface AlignResult {
 
 const SECTION_RE = /^\s*\[[^\]]*\]\s*$/;
 
-/** Lower case, no accents, letters and digits only; "s'éteindre" gives "s" and "eteindre". */
+/** The accents of the Latin, Greek and Cyrillic letters, and the vowel signs that Arabic and Hebrew mostly leave out. */
+const ACCENTS = /[\u0300-\u036f\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0640\u064b-\u065f\u0670]/g;
+const LIGATURES: Record<string, string> = { œ: 'oe', æ: 'ae', ß: 'ss', ς: 'σ' };
+/** A character (with its marks) of a language written without spaces: Whisper cuts these where it likes, so they go one by one. */
+const NO_SPACES = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}ー\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]\p{M}*/gu;
+
+/** Lower case, no accents, letters and digits only, in every alphabet; "s'éteindre" gives "s" and "eteindre", "主愛" gives "主" and "愛". */
 export function normalizeWords(text: string): string[] {
   return text
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9Ѐ-ӿ぀-ヿ一-鿿가-힯]+/g, ' ')
-    .split(' ')
+    .replace(ACCENTS, '')
+    .normalize('NFC') // the Korean syllables and the Japanese "が" together again
+    .replace(/[œæßς]/g, (c) => LIGATURES[c])
+    .replace(NO_SPACES, ' $& ')
+    .split(/[^\p{L}\p{N}\p{M}]+/u)
     .filter(Boolean);
 }
 
