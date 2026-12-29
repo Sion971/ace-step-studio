@@ -289,7 +289,7 @@ const runWhisper = async (buffer: Buffer, originalFilename: string, signal?: Abo
       console.warn(`[Whisper] ended without a result: ${`${outTail}\n${errTail}`.trim().split('\n').slice(-6).join(' | ') || 'no message'}`);
       return null;
     }
-    console.log(`[Whisper] done in ${((Date.now() - startedAt) / 1000).toFixed(1)} s, on the ${isOnProcessor || isCpuMode() ? 'processor' : 'card'}`);
+    console.log(`[Whisper] done in ${((Date.now() - startedAt) / 1000).toFixed(1)} s, ${whisperModel()} model, on the ${isOnProcessor || isCpuMode() ? 'processor' : 'card'}`);
     return await fs.readFile(path.join(outputDir, jsonFile), 'utf8');
   } catch (error) {
     // Stopped by the user (window closed): not a failure.

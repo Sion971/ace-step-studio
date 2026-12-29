@@ -9,6 +9,8 @@
 - Song analysis: the length shown is that of the file, no longer the language model's estimate.
 - Song analysis: words Whisper makes up in an intro or an ending without words (instruments, humming) are left out when it hardly believes them, and an instrumental gets no lyrics.
 - Linux: the engine sometimes waited seconds for new memory (up to 13 s to measure a tempo, 1 s of work). Once the memory was broken into small pieces, the large blocks numpy asks for took 3 s where small ones take 0.03 s. The Studio no longer asks for large blocks, and the tempo is measured piece by piece, with the same result.
+- Linux: when the NVIDIA driver was updated while the computer was on, the Studio says to restart it instead of going on, very slowly, on the processor until an unreadable error.
+- The terminal names the Whisper model with the time it took (`small`, or the one of `WHISPER_MODEL`).
 
 ## 3.6.0 (28 December 2026)
 

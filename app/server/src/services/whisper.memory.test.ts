@@ -65,7 +65,7 @@ if [ "$device" = cpu ]; then ${onProcessor}; else ${onCard}; fi
     const answer = run();
     await vi.waitFor(() => expect(work.cardHolders()).toEqual(['whisper']));
     await answer;
-    expect(log.mock.calls.flat().join()).toMatch(/\[Whisper\] done in 0\.\d s, on the card/);
+    expect(log.mock.calls.flat().join()).toMatch(/\[Whisper\] done in 0\.\d s, small model, on the card/);
     expect(work.busy()).toBe(false);
   });
 

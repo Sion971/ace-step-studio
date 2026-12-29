@@ -207,6 +207,21 @@ export ACESTEP_PATH="$SCRIPT_DIR/ACE-Step-1.5"
 if [ -f "$SCRIPT_DIR/hardware_profile.env" ]; then
     source "$SCRIPT_DIR/hardware_profile.env"
 fi
+# --- pilote NVIDIA mis a jour pendant que l'ordinateur tournait : l'ancien est encore en memoire, les fichiers sont ceux du nouveau.
+# PyTorch echoue alors sur la carte, et le moteur continuait sur le processeur, sans le dire (2026-12-29).
+if [ "${HW_MODE:-}" != "cpu" ] && command -v nvidia-smi >/dev/null 2>&1; then
+    NVIDIA_ANSWER="$(timeout 10 nvidia-smi 2>&1 || true)"
+    if [[ "$NVIDIA_ANSWER" == *"Driver/library version mismatch"* ]]; then
+        echo ""
+        echo "Le pilote NVIDIA a été mis à jour depuis le démarrage de l'ordinateur : la carte ne répond plus."
+        echo "Redémarre l'ordinateur, puis relance le Studio. Rien n'est à réinstaller."
+        echo "(The NVIDIA driver was updated since the computer started: restart it, then start the Studio again.)"
+        # Lance par le raccourci sans terminal : ces lignes ne se voient pas, une notification si.
+        [ -t 1 ] || notify-send "ACE-Step Studio" "Le pilote NVIDIA a été mis à jour : redémarre l'ordinateur. (NVIDIA driver updated: restart the computer.)" 2>/dev/null || true
+        exit 1
+    fi
+fi
+# --- fin du pilote NVIDIA
 # --mode normal|flux : enregistre le choix dans le profil, puis le relit (carte NVIDIA de 4 a 8 Go seulement).
 if [ -n "$HW_MODE_ARG" ]; then
     if [ -f "$SCRIPT_DIR/hardware-mode.sh" ] && [ -f "$SCRIPT_DIR/hardware_profile.env" ]; then
