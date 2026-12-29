@@ -11,10 +11,14 @@ quand le fichier est coupe : fermer la fenetre d'analyse pendant le telechargeme
 La langue, quand elle n'est pas donnee, est cherchee dans toute la chanson : Whisper ne regarde que les 30 premieres
 secondes, souvent une intro sans voix, et ecrit ensuite tout le chant dans la langue qu'il a cru y entendre.
 
+Le debut est d'abord ecoute a l'essai : quand un fredonnement empeche Whisper d'y entendre des mots, il invente des paroles et
+perd la premiere phrase chantee, prise dans les memes 30 secondes. L'ecoute part alors d'un peu plus loin.
+
 Usage : les memes options que `whisper`, avec le Python ou openai-whisper est installe.
 """
 import hashlib
 import os
+import re
 import sys
 import urllib.request
 
@@ -105,6 +109,57 @@ def listen_for_the_language(transcribe, load_audio, recogniser=whisper_recognise
     transcribe.transcribe = with_language
 
 
+STARTS = (0, 5, 10, 15, 20, 25)
+# What it writes where nobody sings (the full list is SUBTITLE_CREDITS in whisper.ts), and a voice without words.
+NOT_SUNG = re.compile(r"amara\.org|sous-titr|subtitl|субтитр|merci d.avoir regard|thanks? (you )?for watching", re.I)
+NO_WORD = re.compile(r"(a+h*|o+h+|e+h+|u+h+|ou+h+|h+[ue]*m+|m+h*|(la)+|(na)+|h?e+y+|yeah+)", re.I)
+
+
+def is_heard(phrases):
+    """Whisper hears words there at its first attempt: within its own bars, more often sure of them than not."""
+    if any(p["avg_logprob"] < -1 or p["compression_ratio"] > 2.4 or NOT_SUNG.search(p["text"]) for p in phrases):
+        return False
+    words = [w for p in phrases for w in p.get("words", [])]
+    if all(NO_WORD.fullmatch(w) for w in re.findall(r"\w+", " ".join(p["text"] for p in phrases))):
+        return False
+    return bool(words) and sum(w["probability"] for w in words) / len(words) >= .5
+
+
+def good_start(listen, seconds):
+    """The first start from which words are heard, as Whisper's clip_timestamps; None: from the beginning, as usual."""
+    for start in STARTS:
+        if start < seconds and is_heard(listen(start, start + LANGUAGE_SECONDS)):
+            if start == 0:
+                return None
+            return [0, start, start] if is_heard(listen(0, start)) else [start]
+    return None
+
+
+def listen_from_a_good_start(transcribe, load_audio):
+    """Makes the whisper command begin where words are heard, when the opening is hummed or played."""
+    of_whisper = transcribe.transcribe
+
+    def from_a_good_start(model, audio, **options):
+        if options.get("clip_timestamps", "0") != "0":
+            return of_whisper(model, audio, **options)
+        try:
+            samples = load_audio(audio) if isinstance(audio, str) else audio
+            seconds = len(samples) / RATE
+
+            def listen(start, end):
+                trial = {**options, "temperature": 0, "clip_timestamps": [start, end], "word_timestamps": True, "verbose": None}
+                return of_whisper(model, samples, **trial)["segments"]
+            clips = good_start(listen, seconds) if seconds > LANGUAGE_SECONDS else None
+            if clips:
+                say(f"the opening has no clear words: listening from {clips[-1]} s")
+                audio, options = samples, {**options, "clip_timestamps": clips}
+        except Exception as e:  # noqa: BLE001 - from the beginning, as before
+            say(f"opening not tried ({type(e).__name__}: {str(e)[:200]})")
+        return of_whisper(model, audio, **options)
+
+    transcribe.transcribe = from_a_good_start
+
+
 def main():
     # `from . import transcribe` donne la fonction du meme nom : le module est pris par son chemin.
     import importlib
@@ -126,6 +181,7 @@ def main():
 
     audio.load_audio = load_audio
     if hasattr(transcribe, "transcribe"):
+        listen_from_a_good_start(transcribe, load_audio)
         listen_for_the_language(transcribe, load_audio)
     transcribe.cli()
 

@@ -67,12 +67,16 @@ export interface AnalysisDeps {
   /** The local file the engine reads, or null. */
   preparePath: (audioUrl: string) => Promise<string | null>;
   analyze: (path: string) => Promise<unknown>;
+  /** The length of the file in seconds, 0 when unknown. */
+  measure?: (path: string) => Promise<number>;
 }
 
 export async function analyzeAudio(audioUrl: string, deps: AnalysisDeps): Promise<AudioAnalysis> {
   const file = await deps.preparePath(audioUrl);
   if (!file) throw new Error('Audio file not found');
-  return parseAnalysis(await deps.analyze(file));
+  const analysis = parseAnalysis(await deps.analyze(file));
+  // The language model only estimates the length: 4:11 for a file of 4:35.
+  return { ...analysis, duration: (await deps.measure?.(file)) || analysis.duration };
 }
 
 /** A song made here has its own lyrics: better than what Whisper hears of them, mistakes included. */

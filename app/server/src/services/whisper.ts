@@ -101,16 +101,16 @@ const isWithoutWords = (text: unknown): boolean => {
 };
 
 /**
- * Its words are hardly believed (sung ones are at 0.6 and more; "You" in an instrumental was at 0.01 and 0.06). Or Whisper was not
- * satisfied with its first attempts (it then draws words at random, `temperature`) or with the last one (`avg_logprob` below its own
- * bar), and the phrase is more often wrong than right, or has no words.
+ * Its words are hardly believed (sung ones are at 0.6 and more; "You" in an instrumental was at 0.01, "Je l'aime" in a hummed intro at
+ * 0.38). Or Whisper was not satisfied with its first attempt (it then draws words at random, `temperature`) or with the last one
+ * (`avg_logprob` below its own bar), and the phrase is more often wrong than right, or has no words.
  */
 function isDoubtful(segment: Segment): boolean {
   const sure = (Array.isArray(segment?.words) ? segment.words : []).map((w) => Number(w?.probability)).filter(Number.isFinite);
   if (!sure.length) return false;
   const mean = sure.reduce((a, b) => a + b, 0) / sure.length;
-  const isHardToHear = Number(segment?.avg_logprob) < -1 || Number(segment?.temperature) >= 0.5;
-  return mean < 0.2 || (isHardToHear && (mean < 0.5 || isWithoutWords(segment?.text)));
+  const isHardToHear = Number(segment?.avg_logprob) < -1 || Number(segment?.temperature) > 0;
+  return mean < 0.4 || (isHardToHear && (mean < 0.5 || isWithoutWords(segment?.text)));
 }
 
 /**
@@ -253,7 +253,7 @@ const runWhisper = async (buffer: Buffer, originalFilename: string, signal?: Abo
       proc.stderr?.on('data', (d: Buffer) => {
         isWithoutFfmpeg ||= d.includes('[Whisper] ffmpeg');
         // The model being fetched (minutes on a slow line), the language found: said at once.
-        for (const line of d.toString().split('\n')) if (/^\[Whisper\] the (?:model|language) /.test(line)) console.log(line.trim());
+        for (const line of d.toString().split('\n')) if (/^\[Whisper\] the (?:model|language|opening) /.test(line)) console.log(line.trim());
         errTail = (errTail + d.toString()).slice(-4000);
       });
       const handleAbort = () => {

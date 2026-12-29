@@ -9,6 +9,7 @@ import importlib.util
 import subprocess
 import sys
 import threading
+import types
 from pathlib import Path
 
 import pytest
@@ -162,7 +163,6 @@ def test_a_short_audio_is_heard_once(tool):
 
 
 def transcribed(tool, language=None, multilingual=True, fails=False):
-    import types
     calls = []
     module = types.SimpleNamespace(transcribe=lambda model, audio, **options: calls.append((audio, options)) or {"language": options.get("language")})
 
@@ -185,3 +185,67 @@ def test_a_language_asked_for_is_kept_and_a_failure_leaves_the_choice_to_whisper
     assert transcribed(tool, language="ru") == ("a.mp3", {"language": "ru", "beam_size": 5})
     assert transcribed(tool, multilingual=False)[1]["language"] is None
     assert transcribed(tool, fails=True)[1]["language"] is None
+
+
+# --- where the listening starts ------------------------------------------------------------------------------------------------------
+def phrase(text, sure=-.3, words=.8, repeats=1.2):
+    return {"text": text, "avg_logprob": sure, "compression_ratio": repeats, "words": [{"word": w, "probability": words} for w in text.split()]}
+
+
+HUMMED = [phrase("Lalalala", sure=-.57, words=.35), phrase("Oh", sure=-.57, words=.3)]
+CREDITS = [phrase("Sous-titres réalisés par l'Amara.org", sure=-.74, words=.66)]
+SUNG = [phrase("Dis, te rappelles-tu quand nous parlions de lui", sure=-.36)]
+
+
+def started(tool, heard, seconds=200, **asked):
+    """The clip_timestamps of the real listening, and those of the trials before it; `heard`: (start, end) -> phrases."""
+    calls = []
+
+    def transcribe(model, audio, **options):
+        calls.append(options)
+        return {"segments": heard.get(tuple(options.get("clip_timestamps") or ()), [])}
+    module = types.SimpleNamespace(transcribe=transcribe)
+    tool.listen_from_a_good_start(module, load_audio=lambda file: song(seconds))
+    module.transcribe("model", "a.mp3", language="fr", temperature=(0, .2), **{"clip_timestamps": "0", **asked})
+    *trials, real = calls
+    assert all(t["temperature"] == 0 for t in trials) and real["temperature"] == (0, .2)
+    return real["clip_timestamps"], [t["clip_timestamps"] for t in trials]
+
+
+def test_a_song_heard_from_its_start_is_listened_to_from_there(tool):
+    assert started(tool, {(0, 30): SUNG}) == ("0", [[0, 30]])
+
+
+@pytest.mark.parametrize("opening", [HUMMED, CREDITS, [], [phrase("ooh " * 30, sure=-.2, repeats=9)], [phrase("oui", sure=-1.3)], [phrase("Ah... ooh", sure=-.2)]])
+def test_after_a_hummed_opening_it_starts_where_the_words_are_heard(tool, opening):
+    # Measured on "Dis, te rappelles-tu" (2026-12-29): hummed until 0:21, heard at the first attempt from 0:10 and not from 0:05.
+    start, trials = started(tool, {(0, 30): opening, (5, 35): HUMMED, (10, 40): SUNG})
+    assert start == [10]
+    assert trials == [[0, 30], [5, 35], [10, 40], [0, 10]]
+
+
+def test_words_sung_before_the_new_start_are_kept(tool):
+    assert started(tool, {(5, 35): SUNG, (0, 5): SUNG})[0] == [0, 5, 5]
+
+
+def test_nothing_better_found_the_whole_song_is_listened_to_as_before(tool):
+    start, trials = started(tool, {})
+    assert start == "0" and len(trials) == 6
+
+
+def test_a_short_audio_or_a_passage_asked_for_is_left_alone(tool):
+    assert started(tool, {}, seconds=29) == ("0", [])
+    assert started(tool, {}, clip_timestamps="12,20") == ("12,20", [])
+
+
+def test_a_failed_trial_leaves_whisper_as_it_was(tool):
+    calls = []
+
+    def transcribe(model, audio, **options):
+        calls.append((audio, options))
+        if options["temperature"] == 0:
+            raise RuntimeError("no memory")
+    module = types.SimpleNamespace(transcribe=transcribe)
+    tool.listen_from_a_good_start(module, load_audio=lambda file: song(90))
+    module.transcribe("model", "a.mp3", temperature=(0, .2), clip_timestamps="0")
+    assert calls[-1] == ("a.mp3", {"temperature": (0, .2), "clip_timestamps": "0"})

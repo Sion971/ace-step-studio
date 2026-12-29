@@ -6,6 +6,7 @@ import { prepareAudioPath, hasUnfinishedGeneration, resolveAudioPath } from '../
 import { analyzeWithEngine } from '../services/engine-service.js';
 import { promises as fsp } from 'fs';
 import path from 'path';
+import { getAudioDuration } from '../services/audio-duration.js';
 import { analyzeAudio, compactWords, expandWords, withSongLyrics, withWhisperLyrics } from '../services/audio-analysis.js';
 import { hasSungLines, songVocalLanguage } from '../services/song-fields.js';
 import { transcribeWithWhisperDetailed, transcribeWordsWithWhisper } from '../services/whisper.js';
@@ -46,6 +47,7 @@ router.post('/', authMiddleware, blockWhileTraining, async (req: AuthenticatedRe
     const modelAnalysis = await analyzeAudio(audioUrl, {
       preparePath: prepareAudioPath,
       analyze: (file) => analyzeWithEngine(file),
+      measure: getAudioDuration,
     });
     // Real lyrics and language from Whisper when it is installed (the model's are an estimate).
     const controller = new AbortController();

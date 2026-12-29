@@ -35,6 +35,11 @@ describe('analyzeAudio', () => {
     expect(analyze).toHaveBeenCalledWith('/tmp/a.mp3');
     expect(a.bpm).toBe(96);
   });
+  it('gives the real length of the file, not the one the language model imagines', async () => {
+    const deps = { preparePath: async () => '/tmp/a.mp3', analyze: async () => answer };
+    expect((await analyzeAudio('/audio/a.mp3', { ...deps, measure: async () => 275 })).duration).toBe(275);
+    expect((await analyzeAudio('/audio/a.mp3', { ...deps, measure: async () => 0 })).duration).toBe(187.4);
+  });
   it('fails clearly when the file is missing', async () => {
     await expect(analyzeAudio('/x.mp3', { preparePath: async () => null, analyze: vi.fn() })).rejects.toThrow('not found');
   });

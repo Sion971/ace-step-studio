@@ -63,4 +63,9 @@ describe('what Whisper makes up in an intro or an ending without a voice', () =>
   it('an audio with nothing but "ah" has no lyrics', () => {
     expect(heard(sure(146, 'Ah...', -0.5, 0.8), sure(200, 'Ah...', -0.5, 0.8), sure(250, 'Ooh, la-la', -0.5, 0.8))).toBe('');
   });
+
+  it('one or two words hardly believed before the first line are left out, even heard at the first attempt', () => {
+    expect(heard({ ...sure(28.9, "Je l'aime", -0.36, 0.38), temperature: 0 }, sure(29.5, 'Dis te rappelles-tu', -0.36, 0.78))).toBe('Dis te rappelles-tu');
+    expect(heard({ ...sure(9.8, 'Oh', -0.57, 0.66), temperature: 0.2 }, sure(28.6, 'Dis te rappelles-tu', -0.57, 0.81))).toBe('Dis te rappelles-tu');
+  });
 });
