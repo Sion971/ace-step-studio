@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.6.2 (29 December 2026)
 
 ### Fixed
 - **LoRA export: it no longer deletes what is at the "Export path".** `./checkpoints` there deleted every model, `./datasets` the datasets, and a name already taken the LoRA that had it. An existing folder is now refused, except for an earlier export of the same training.
