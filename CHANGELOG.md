@@ -6,6 +6,10 @@
 - **LoRA export: it no longer deletes what is at the "Export path".** `./checkpoints` there deleted every model, `./datasets` the datasets, and a name already taken the LoRA that had it. An existing folder is now refused, except for an earlier export of the same training.
 - **Training, songs sent: they all arrive.** Names with accents or in another alphabet became the same row of `_` and replaced each other: of five songs, three were left, without a word. Names are kept as they are, and two songs of the same name get `-2`.
 - **Training, a dataset built again under the same name keeps the captions and lyrics written**, also those not saved yet; adding a song used to erase them all. The file before is copied to `<name>.json.bak`.
+- An engine that crashed just before a training started was started again during it, and took the card from it. One that froze was restarted twice, and two engines ran together. There is now one restart at most, and none during a training.
+- An AI cover stopped halfway (a training starting) kept the card for up to 3 minutes, or 45 when its model was still loading: the next song waited for nothing.
+- LoRA: loaded, it played at full strength whatever the slider showed, also the strength the catalog recommends. It now plays at the one shown.
+- LoRA: it can no longer be loaded, removed or changed, nor the quantization, while a song is waiting or being made.
 - A song cancelled while the engine was starting was made all the same, for nobody, and the next ones waited for it.
 - A song cancelled before it was sent could be made all the same: with OpenRouter, cancelled while its lyrics were written (a style or lyrics being typed too) or while it waited its turn, and any song caught while it was being sent. "Cancel all" took the cards away and the song came out unseen.
 - Songs asked together: each card can be cancelled on its own while the lyrics are written. Only the first one could, and it took the others with it. The writing goes on for the others, and stops once all are cancelled.

@@ -441,6 +441,7 @@ export const zh = {
     loraScale: 'LoRA 强度',
     loraScaleDescription: '调整 LoRA 模型的影响强度',
     loraScaleLocked: '生成期间已锁定：更改只会在曲目中途生效',
+    loraLockedGenerating: '正在生成歌曲：完成后才能更换 LoRA',
 
     // CreatePanel - Audio
     reference: '参考',

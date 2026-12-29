@@ -76,6 +76,8 @@ export interface AiCoverOptions {
   retryAfterMs?: number;
 }
 
+const STOPPED = 'the cover worker was stopped';
+
 interface Pending {
   resolve: (r: AiCoverResult) => void;
   reject: (e: Error) => void;
@@ -87,6 +89,8 @@ export class AiCoverEngine {
   private ready = false;
   private nextId = 1;
   private pending = new Map<number, Pending>();
+  /** Goes up at each shutdown: the covers asked before it are not made. */
+  private stops = 0;
   private tail: Promise<unknown> = Promise.resolve();
   private idleTimer?: NodeJS.Timeout;
   private failure: { at: number; detail: string } | null = null;
@@ -116,14 +120,32 @@ export class AiCoverEngine {
   /** Makes a cover. The card is held from the call (work.ts): the next song waits for it. */
   generate(req: AiCoverRequest): Promise<AiCoverResult> {
     const held = work.begin('cover', { card: true });
-    const run = this.tail.then(() => this.runOne(req));
+    const { stops } = this;
+    const run = this.tail.then(() => {
+      if (stops !== this.stops) throw new AiCoverError('failed', STOPPED);
+      return this.runOne(req);
+    });
     this.tail = run.catch(() => undefined);
     run.then(held.end, held.end);
     return run;
   }
 
-  /** Stops the worker now (server shutdown, tests). */
+  /** Stops the worker now and gives the card back: the cover being made and those waiting are refused (a training, the server closing). */
   shutdown(): void {
+    this.stops++;
+    this.stopWorker();
+    this.refusePending(STOPPED);
+  }
+
+  private refusePending(detail: string): void {
+    for (const [id, entry] of this.pending) {
+      clearTimeout(entry.timer);
+      this.pending.delete(id);
+      entry.reject(new AiCoverError('failed', detail));
+    }
+  }
+
+  private stopWorker(): void {
     clearTimeout(this.idleTimer);
     const worker = this.worker;
     this.worker = null;
@@ -148,7 +170,7 @@ export class AiCoverEngine {
       if (!(e instanceof AiCoverError)) throw new AiCoverError('failed', String(e?.message || e));
       throw e;
     } finally {
-      this.idleTimer = setTimeout(() => this.shutdown(), this.idleMs);
+      this.idleTimer = setTimeout(() => this.stopWorker(), this.idleMs);
       this.idleTimer.unref?.();
     }
   }
@@ -158,7 +180,7 @@ export class AiCoverEngine {
     entry.timer = setTimeout(() => {
       this.pending.delete(id);
       entry.reject(new AiCoverError('failed', `no answer from the cover worker after ${Math.round(ms / 1000)} s`));
-      this.shutdown();
+      this.stopWorker();
     }, ms);
     entry.timer.unref?.();
   }
@@ -216,11 +238,7 @@ export class AiCoverEngine {
     this.worker = null;
     this.ready = false;
     clearTimeout(this.idleTimer);
-    for (const [id, entry] of this.pending) {
-      clearTimeout(entry.timer);
-      entry.reject(new AiCoverError('failed', detail));
-      this.pending.delete(id);
-    }
+    this.refusePending(detail);
   }
 }
 

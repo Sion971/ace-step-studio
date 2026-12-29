@@ -13,14 +13,17 @@ describe('LoraPanel after a change of tab', () => {
   let status: Record<string, unknown>;
   let loadStatus: number;
   let loadCalls: number;
+  let posted: Array<[string, unknown]>;
 
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem('language', 'en');
     loadCalls = 0;
+    posted = [];
     loadStatus = 200;
     status = { loaded: true, active: true, scale: 0.7, path: './lora_output/rap', small_gpu: true };
-    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      if (init?.method === 'POST') posted.push([String(input), init.body ? JSON.parse(String(init.body)) : null]);
       const path = String(input).split('?')[0];
       if (path === '/api/lora/load') {
         loadCalls += 1;
@@ -31,6 +34,7 @@ describe('LoraPanel after a change of tab', () => {
       const bodies: Record<string, unknown> = {
         '/api/lora/available': { loras: [{ name: 'rap', path: './lora_output/rap' }, { name: 'other', path: './lora_output/other' }] },
         '/api/lora/quantization-status': { quantization_enabled: false },
+        '/api/lora/unload': { message: 'ok' },
         '/api/lora/status': status,
         '/api/lora-hub/installed': { installed: [] },
       };
@@ -52,11 +56,11 @@ describe('LoraPanel after a change of tab', () => {
   const button = (label: string) => [...document.body.querySelectorAll('button')].find((b) => b.textContent === label) as HTMLButtonElement | undefined;
 
   // The Create page is mounted fresh, as after a visit to another tab: its own state says "not loaded".
-  async function mountFresh() {
+  async function mountFresh(isGenerating = false) {
     const Page: React.FC = () => {
       const { t } = useI18n();
       const [loaded, setLoaded] = useState(false);
-      return <LoraPanel token="tok" t={t as unknown as (k: string) => string} selectedModel="acestep-v15-xl-turbo-bf16" loraLoaded={loaded} onLoadedChange={setLoaded} />;
+      return <LoraPanel token="tok" t={t as unknown as (k: string) => string} selectedModel="acestep-v15-xl-turbo-bf16" loraLoaded={loaded} onLoadedChange={setLoaded} isGenerating={isGenerating} />;
     };
     await act(async () => { root.render(<I18nProvider><Page /></I18nProvider>); });
     await act(async () => { button('LoRA')?.click(); });
@@ -69,6 +73,23 @@ describe('LoraPanel after a change of tab', () => {
     expect(button('Load')).toBeUndefined();
     expect((document.body.querySelector('select') as HTMLSelectElement).value).toBe('./lora_output/rap');
     expect((document.body.querySelector('input[type="range"]') as HTMLInputElement).value).toBe('0.7');
+  });
+
+  it('loads with the strength shown', async () => {
+    await mountFresh(); // 0.7
+    status = { ...status, loaded: false };
+    await act(async () => { button('Unload')?.click(); });
+    await settle(20);
+    await act(async () => { button('Load')?.click(); });
+    await settle(20);
+    expect(posted.find(([url]) => url === '/api/lora/load')?.[1]).toEqual({ lora_path: './lora_output/rap', scale: 0.7 });
+  });
+
+  it('neither loads nor unloads while a song is being made', async () => {
+    await mountFresh(true);
+    expect(button('Unload')?.disabled).toBe(true);
+    expect(button('Unload')?.title).toMatch(/song/);
+    expect((document.body.querySelector('input[type="checkbox"]') as HTMLInputElement).disabled).toBe(true);
   });
 
   it('keeps showing "not loaded" when the engine holds nothing', async () => {

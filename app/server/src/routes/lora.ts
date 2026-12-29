@@ -1,11 +1,12 @@
 import { loaded } from '../services/loaded-models.js';
-import { Router, Response } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { engineLora, readEngineSettings, reloadEngine } from '../services/engine-service.js';
 import { noteQuantizationSwitch } from '../services/quantization-switch.js';
 import { listAvailableLoras } from '../services/lora-available.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { work } from '../services/work.js';
 import { describeLoadFailure } from '../services/lora-engine-status.js';
 import { isStreamMode, loraNeedsStreamMode, xlLoraRefusalMessage } from '../services/hardware-mode.js';
 import { SMALL_GPU_QUANTIZATION_MESSAGE } from '../services/lora-text.js';
@@ -67,12 +68,25 @@ export async function reapplyLoraAfterReload(ditChanged: boolean): Promise<'none
   }
 }
 
-// POST /api/lora/load — Load a LoRA adapter
-router.post('/load', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+/** The LoRA changes the model the song is being made with: changed in the middle, the song is half one, half the other, or fails. */
+function refuseDuringSong(_req: Request, res: Response, next: NextFunction): void {
+  if (work.has('song')) {
+    res.status(409).json({ error: 'A song is waiting or being made: change the LoRA once it is done.', code: 'song_running' });
+    return;
+  }
+  next();
+}
+
+// POST /api/lora/load — Load a LoRA adapter, at the strength the interface shows (the engine starts at 1 each time)
+router.post('/load', authMiddleware, refuseDuringSong, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { lora_path } = req.body;
+    const { lora_path, scale = 1 } = req.body;
     if (!lora_path || typeof lora_path !== 'string') {
       res.status(400).json({ error: 'lora_path is required' });
+      return;
+    }
+    if (typeof scale !== 'number' || !(scale >= 0 && scale <= 1)) {
+      res.status(400).json({ error: 'scale must be a number between 0 and 1' });
       return;
     }
     // Normal mode, XL model, 8 GB card: the engine would send the whole model to the card and run out of memory (then restart). Say so first.
@@ -91,9 +105,14 @@ router.post('/load', authMiddleware, async (req: AuthenticatedRequest, res: Resp
       return;
     }
 
-    loraState = { loaded: true, active: true, scale: loraState.scale, path: lora_path };
+    loraState = { loaded: true, active: true, scale: 1, path: lora_path };
+    if (scale !== 1) {
+      const answer = await engineLora.setScale(scale);
+      if (describeLoadFailure(answer, lora_path)) console.warn(`[LoRA] strength ${scale} refused, it plays at 1: ${answer}`);
+      else loraState.scale = scale;
+    }
 
-    res.json({ message: status, lora_path, loaded: true });
+    res.json({ message: status, lora_path, loaded: true, scale: loraState.scale });
   } catch (error) {
     console.error('[LoRA] Load error:', error);
     res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to load LoRA' });
@@ -101,7 +120,7 @@ router.post('/load', authMiddleware, async (req: AuthenticatedRequest, res: Resp
 });
 
 // POST /api/lora/unload — Unload the current LoRA adapter
-router.post('/unload', authMiddleware, async (_req: AuthenticatedRequest, res: Response) => {
+router.post('/unload', authMiddleware, refuseDuringSong, async (_req: AuthenticatedRequest, res: Response) => {
   try {
     const status = await engineLora.unload();
 
@@ -115,7 +134,7 @@ router.post('/unload', authMiddleware, async (_req: AuthenticatedRequest, res: R
 });
 
 // POST /api/lora/scale — Set LoRA scale (0.0 - 1.0)
-router.post('/scale', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/scale', authMiddleware, refuseDuringSong, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { scale } = req.body;
     if (typeof scale !== 'number' || scale < 0 || scale > 1) {
@@ -136,7 +155,7 @@ router.post('/scale', authMiddleware, async (req: AuthenticatedRequest, res: Res
 });
 
 // POST /api/lora/toggle — Toggle LoRA on/off
-router.post('/toggle', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/toggle', authMiddleware, refuseDuringSong, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { enabled } = req.body;
     const useLoRA = typeof enabled === 'boolean' ? enabled : !loraState.active;
@@ -156,7 +175,7 @@ router.post('/toggle', authMiddleware, async (req: AuthenticatedRequest, res: Re
 // INT8 du DiT sans redemarrer le service complet. Necessaire pour charger
 // un LoRA (incompatible avec la quantification, conflit PEFT/TorchAO
 // documente en amont) sans editer .env + relancer run.sh/run.bat.
-router.post('/toggle-quantization', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/toggle-quantization', authMiddleware, refuseDuringSong, async (req: AuthenticatedRequest, res: Response) => {
   try {
     // Small-card mode: the engine keeps the DiT unquantized whatever this switch says; re-initialising it for nothing would only cost a minute.
     if (isStreamMode()) {

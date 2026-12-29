@@ -445,6 +445,7 @@ export const ru = {
     loraScale: 'Масштаб LoRA',
     loraScaleDescription: 'Регулировка силы влияния модели LoRA',
     loraScaleLocked: 'Заблокировано во время генерации: изменение сработало бы только в середине трека',
+    loraLockedGenerating: 'Песня создаётся: LoRA можно будет сменить, когда она будет готова',
 
     // CreatePanel - Audio
     reference: 'Референс',

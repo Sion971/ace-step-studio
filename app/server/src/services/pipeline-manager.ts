@@ -60,6 +60,8 @@ class PipelineManager {
   private readyResolve: (() => void) | null = null;
   private readyReject: ((err: Error) => void) | null = null;
   private startupTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The restart planned after a crash: one at most, and none once the engine was started, stopped for a training or closed. */
+  private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private onRestartCallbacks: Array<() => void> = [];
   private tracker = new DownloadTracker();
   private router = new StdoutRouter();
@@ -138,7 +140,8 @@ class PipelineManager {
 
   /** Spawn Python pipeline and wait for readiness. */
   async start(): Promise<void> {
-    if (this.state === 'ready' || this.state === 'starting') return;
+    if (this.state === 'ready' || this.state === 'starting' || this.state === 'loading_model') return;
+    this.clearRestartTimer();
     this.isStoppedForTraining = false;
 
     const { pythonPath, aceStepDir, defaultModel, port, startupTimeout } = config.pipeline;
@@ -165,6 +168,7 @@ class PipelineManager {
       this.message = msg;
       throw new Error(msg);
     }
+    if (this.isStoppedForTraining || this.isShuttingDown) return; // asked for meanwhile
     this.tracker.reset();
     this.router = new StdoutRouter();
 
@@ -221,14 +225,16 @@ class PipelineManager {
       throw err;
     }
 
-    this.process.stdout!.on('data', (data: Buffer) => {
+    const proc = this.process;
+    proc.stdout!.on('data', (data: Buffer) => {
       this.ingestStdout(data.toString());
     });
 
     // stderr is inherited — writes directly to console (tqdm works)
 
-    this.process.on('exit', (code, signal) => {
+    proc.on('exit', (code, signal) => {
       console.log(`[Pipeline] Process exited: code=${code} signal=${signal}`);
+      if (this.process && this.process !== proc) return; // one that took its time to die: another runs since
       const leftover = this.router.flush();
       if (leftover) process.stdout.write(`[Engine] ${leftover}`);
       this.process = null;
@@ -253,7 +259,7 @@ class PipelineManager {
       }
     });
 
-    this.process.on('error', (err) => {
+    proc.on('error', (err) => {
       console.error(`[Pipeline] Spawn error:`, err);
       this.state = 'error';
       this.lastError = err.message;
@@ -410,8 +416,12 @@ class PipelineManager {
     this.lastError = 'Pipeline unresponsive (zombie)';
     this.message = 'Pipeline stopped responding. Killing and restarting...';
     console.error('[Pipeline] Zombie detected, killing process...');
-    this.killProcess();
-    this.scheduleRestart();
+    this.stopHealthCheck();
+    // Its 'exit' handler restarts it, once it is gone: planned here too, the restart was made twice, and two engines ran together.
+    void this.killProcess().then(() => {
+      // No sign of its end after the longest wait: restarted all the same.
+      if (this.state === 'error' && !this.process && !this.isShuttingDown && !this.isStoppedForTraining) this.scheduleRestart();
+    });
   }
 
   /**
@@ -471,6 +481,7 @@ class PipelineManager {
   }
 
   private scheduleRestart() {
+    if (this.restartTimer) return;
     const { maxRestarts, backoffBase, backoffMax } = config.pipeline;
 
     if (this.restartCount >= maxRestarts) {
@@ -486,7 +497,8 @@ class PipelineManager {
     this.message = `Restarting in ${Math.round(delay / 1000)}s (attempt ${this.restartCount}/${maxRestarts})`;
     console.log(`[Pipeline] ${this.message}`);
 
-    setTimeout(() => {
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null;
       if (!this.isShuttingDown) {
         // Notify listeners to reset model state before restarting
         for (const cb of this.onRestartCallbacks) {
@@ -497,6 +509,11 @@ class PipelineManager {
         });
       }
     }, delay);
+  }
+
+  private clearRestartTimer() {
+    if (this.restartTimer) clearTimeout(this.restartTimer);
+    this.restartTimer = null;
   }
 
   /** The start-up delay only concerns the engine being started: once it is ready, stopped or gone, it must not speak. */
@@ -589,6 +606,7 @@ class PipelineManager {
 /** Arrêt temporaire (entraînement LoRA) : libère la VRAM, restart possible. */
   async stopForTraining(): Promise<void> {
     this.isStoppedForTraining = true;
+    this.clearRestartTimer();
     this.stopHealthCheck();
     console.log('[Pipeline] Stopping to free VRAM for training...');
     await this.killProcess();
@@ -598,6 +616,7 @@ class PipelineManager {
 
   async shutdown(): Promise<void> {
     this.isShuttingDown = true;
+    this.clearRestartTimer();
     this.stopHealthCheck();
     console.log('[Pipeline] Shutting down...');
     await this.killProcess();

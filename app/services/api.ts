@@ -487,9 +487,12 @@ export const generateApi = {
   // LoRA Inference (requires ACE-Step training fork)
   loadLora: (params: {
     lora_path: string;
+    scale: number;
   }, token: string): Promise<{
     message: string;
     lora_path: string;
+    /** The strength it plays at. */
+    scale: number;
   }> => api('/api/lora/load', { method: 'POST', body: params, token }),
 
   unloadLora: (token: string): Promise<{

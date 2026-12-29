@@ -449,6 +449,7 @@ export const en = {
     loraScale: 'LoRA Scale',
     loraScaleDescription: 'Adjust the influence strength of the LoRA model',
     loraScaleLocked: 'Locked during generation: a change would only apply mid-track',
+    loraLockedGenerating: 'A song is being made: the LoRA can be changed once it is done',
 
     // CreatePanel - Audio
     reference: 'Reference',

@@ -461,6 +461,7 @@ export const fr = {
     loraScale: 'Échelle du LoRA',
     loraScaleDescription: 'Ajuster l’intensité de l’influence du modèle LoRA',
     loraScaleLocked: 'Verrouillée pendant la génération : un changement ne serait pris en compte qu’en milieu de morceau',
+    loraLockedGenerating: 'Une chanson est en cours : le LoRA pourra être changé une fois qu’elle sera finie',
 
     // CreatePanel - Audio
     reference: 'Référence',

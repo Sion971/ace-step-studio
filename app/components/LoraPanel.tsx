@@ -116,8 +116,10 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
     setIsLoading(true);
     setLoraError(null);
     try {
-      const result = await generateApi.loadLora({ lora_path: loraPath }, token);
+      const result = await generateApi.loadLora({ lora_path: loraPath, scale: loraScale }, token);
       onLoadedChange(true);
+      setLoraEnabled(true);
+      if (typeof result?.scale === 'number') setLoraScale(result.scale);
       console.log('LoRA loaded:', result?.message);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'LoRA operation failed';
@@ -131,7 +133,7 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [token, loraPath, loraLoaded, handleUnload, onLoadedChange, t]);
+  }, [token, loraPath, loraScale, loraLoaded, handleUnload, onLoadedChange, t]);
 
   const handleScaleChange = useCallback(async (newScale: number) => {
     setLoraScale(newScale);
@@ -300,10 +302,12 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
   /* -- Déchargement automatique au changement de modèle -------------------- */
   useEffect(() => {
     if (previousModelRef.current !== selectedModel && loraLoaded) {
-      void handleUnload();
+      // While a song is made, the change of model waits for its end, and the server then forgets the LoRA by itself.
+      if (isGenerating) onLoadedChange(false);
+      else void handleUnload();
     }
     previousModelRef.current = selectedModel;
-  }, [selectedModel, loraLoaded, handleUnload]);
+  }, [selectedModel, loraLoaded, handleUnload, isGenerating, onLoadedChange]);
 
   /* -- Rendu --------------------------------------------------------------- */
   return (
@@ -398,8 +402,8 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
               <button
                 type="button"
                 onClick={handleToggle}
-                disabled={!loraPath.trim() || isLoading || (!loraLoaded && quantizationEnabled === true)}
-                title={(!loraLoaded && quantizationEnabled === true) ? (t('quantizationBlocksLora') || 'Quantification active — desactivez-la pour charger un LoRA.') : undefined}
+                disabled={!loraPath.trim() || isLoading || isGenerating || (!loraLoaded && quantizationEnabled === true)}
+                title={isGenerating ? t('loraLockedGenerating') : (!loraLoaded && quantizationEnabled === true) ? (t('quantizationBlocksLora') || 'Quantification active — desactivez-la pour charger un LoRA.') : undefined}
                 className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
                   loraLoaded
                     ? 'bg-gradient-to-r from-green-500 to-emerald-600 text-white shadow-lg shadow-green-500/20 hover:from-green-600 hover:to-emerald-700'
@@ -426,7 +430,7 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => handleToggleQuantization(!quantizationEnabled)}
-                  disabled={isTogglingQuantization}
+                  disabled={isTogglingQuantization || isGenerating}
                   className={`w-10 h-5 rounded-full flex items-center transition-colors duration-200 px-0.5 border border-zinc-200 dark:border-white/5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${quantizationEnabled ? 'bg-amber-600' : 'bg-zinc-300 dark:bg-black/40'}`}
                   aria-pressed={quantizationEnabled}
                   aria-label={t('quantizationToggleLabel') || 'Quantification INT8'}
@@ -449,7 +453,7 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
                 type="checkbox"
                 checked={loraEnabled}
                 onChange={handleEnabledToggle}
-                disabled={!loraLoaded}
+                disabled={!loraLoaded || isGenerating}
                 className="accent-pink-600"
               />
               {t('useLora') || 'Use LoRA'}

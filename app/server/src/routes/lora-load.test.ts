@@ -7,15 +7,17 @@ import type { AddressInfo } from 'node:net';
 // The engine and the authentication are replaced: what is under test is what the route does with the engine's ANSWER.
 const loadLora = vi.fn();
 const unload = vi.fn(async () => '✅ LoRA unloaded');
+const setScale = vi.fn(async (_scale: number) => 'ok');
 const reloadEngine = vi.fn(async (_changes: object) => '✅ loaded');
 const readEngineSettings = vi.fn(async () => ({ quantization: true }));
 vi.mock('../services/engine-service.js', () => ({
-  engineLora: { load: loadLora, unload, setScale: vi.fn(async () => 'ok'), setEnabled: vi.fn(async () => 'ok') },
+  engineLora: { load: loadLora, unload, setScale, setEnabled: vi.fn(async () => 'ok') },
   reloadEngine, readEngineSettings,
 }));
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: unknown, next: () => void) => next() }));
 
 const { default: router } = await import('./lora.js');
+const { work } = await import('../services/work.js');
 const { getActiveLoadedModel } = await import('./generate.js');
 
 describe('POST /api/lora/load: what the engine answered', () => {
@@ -48,6 +50,36 @@ describe('POST /api/lora/load: what the engine answered', () => {
     return { status: response.status, body: (await response.json()) as Record<string, unknown> };
   };
   const state = async () => (await (await fetch(`${base}/status`)).json()) as { loaded: boolean; path: string };
+
+  const post = async (route: string, body: object) => {
+    const r = await fetch(`${base}/${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: r.status, body: (await r.json()) as Record<string, unknown> };
+  };
+
+  it('gives the engine the strength shown, which it forgets at each load (it starts at 1)', async () => {
+    setScale.mockClear();
+    loadLora.mockResolvedValue('✅ loaded');
+    expect((await post('load', { lora_path: './lora_output/a', scale: 0.5 })).body).toMatchObject({ loaded: true, scale: 0.5 });
+    expect(setScale.mock.calls).toEqual([[0.5]]);
+    expect(await state()).toMatchObject({ loaded: true, scale: 0.5 });
+    setScale.mockResolvedValueOnce('❌ no such adapter'); // what plays is then said as it is
+    expect((await post('load', { lora_path: './lora_output/a', scale: 0.4 })).body).toMatchObject({ loaded: true, scale: 1 });
+    expect((await post('load', { lora_path: './lora_output/a', scale: 7 })).status).toBe(400);
+  });
+
+  it('changes nothing in the engine while a song is waiting or being made', async () => {
+    loadLora.mockResolvedValue('✅ loaded');
+    await post('load', { lora_path: './lora_output/a' });
+    loadLora.mockClear(); unload.mockClear(); setScale.mockClear();
+    const song = work.begin('song');
+    for (const [route, body] of [['load', { lora_path: './lora_output/b' }], ['unload', {}], ['toggle', { enabled: false }], ['scale', { scale: 0.2 }], ['toggle-quantization', { enabled: true }]] as const) {
+      expect(await post(route, body), route).toMatchObject({ status: 409, body: { code: 'song_running' } });
+    }
+    expect([loadLora, unload, setScale, reloadEngine].flatMap((f) => f.mock.calls)).toEqual([]);
+    expect(await state()).toMatchObject({ loaded: true, path: './lora_output/a' });
+    song.end();
+    expect((await post('unload', {})).status).toBe(200);
+  });
 
   it('loads a LoRA in small-card mode like anywhere else: the engine adds it to each block as it passes through the card', async () => {
     vi.stubEnv('HW_MODE', 'stream');

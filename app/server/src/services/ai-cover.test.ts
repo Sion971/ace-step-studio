@@ -72,6 +72,19 @@ describe('AiCoverEngine', () => {
     expect(textA.split(':')[3]).toBe(textB.split(':')[3]);
   });
 
+  it('stopped in the middle of a cover: the card is given back at once, and those waiting behind do not start it again', async () => {
+    make();
+    const refused = [engine.generate({ prompt: 'slow', seed: 1 }), engine.generate({ prompt: 'next', seed: 2 })].map((p) => p.catch((e) => e));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(work.isCardHeld()).toBe(true);
+    engine.shutdown();
+    const errors = await Promise.race([Promise.all(refused), new Promise<string>((r) => setTimeout(() => r('still waiting'), 300))]);
+    expect(errors).toEqual([expect.any(AiCoverError), expect.any(AiCoverError)]);
+    expect(work.isCardHeld()).toBe(false);
+    expect(engine.status().available).toBe(true); // stopped, not broken
+    expect((await engine.generate({ prompt: 'after', seed: 3 })).buffer.toString()).toMatch(/^JPEG:after/);
+  });
+
   it('serves concurrent requests one after the other', async () => {
     make();
     const results = await Promise.all([1, 2, 3].map((n) => engine.generate({ prompt: `p${n}`, seed: n })));
