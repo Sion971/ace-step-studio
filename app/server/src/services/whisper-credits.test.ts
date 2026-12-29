@@ -39,4 +39,12 @@ describe('what Whisper makes up in an intro or an ending without a voice', () =>
   it('nothing is left of an audio where nobody sings', () => {
     expect(heard(sure(5, 'oh', -1.9, 0.2), sure(60, 'yeah', -1.4, 0.3))).toBe('');
   });
+
+  it('an instrumental has no words, even when Whisper doubts the phrase less than its words', () => {
+    // Measured on "Via Dolorosa", an instrumental (2026-12-29): dots, and "You" twice.
+    const dots = [[243.6, 0], [251, 0.06], [254.1, 0.88], [255.5, 0.94], [260, 0.96]].map(([start, probability]) => sure(start, '...', -0.6, probability));
+    const segments = [sure(145.9, 'You', -0.97, 0.01), ...dots, sure(270.9, 'You', -0.96, 0.06)];
+    expect(heard(...segments)).toBe('');
+    expect(parseWhisperWords(JSON.stringify({ language: 'en', segments }))!.words).toEqual([]);
+  });
 });

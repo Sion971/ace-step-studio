@@ -92,18 +92,25 @@ interface Segment {
   words?: Array<{ probability?: unknown }>;
 }
 
-/** Below Whisper's own bar for a phrase (it listened again, in vain), and more often wrong than right on its words. */
+/**
+ * Its words are hardly believed (sung ones are at 0.7 and more; "You" in an instrumental was at 0.01 and 0.06), or it is below Whisper's
+ * own bar for a phrase (it listened again, in vain) and more often wrong than right on its words.
+ */
 function isDoubtful(segment: Segment): boolean {
   const sure = (Array.isArray(segment?.words) ? segment.words : []).map((w) => Number(w?.probability)).filter(Number.isFinite);
-  return Number(segment?.avg_logprob) < -1 && sure.length > 0 && sure.reduce((a, b) => a + b, 0) / sure.length < 0.5;
+  if (!sure.length) return false;
+  const mean = sure.reduce((a, b) => a + b, 0) / sure.length;
+  return mean < 0.2 || (mean < 0.5 && Number(segment?.avg_logprob) < -1);
 }
 
 /**
- * The segments of Whisper's JSON file without the subtitle credits, nor the doubtful phrases before the first sure one and after the
- * last: an intro without a voice gave "chacune", "l'amour, l'amour". In the middle of a song, a doubtful phrase is hard singing: kept.
+ * The segments of Whisper's JSON file without the subtitle credits, those with no letter ("..."), nor the doubtful phrases before the
+ * first sure one and after the last: an intro without a voice gave "chacune", an instrumental "You". In the middle of a song, a doubtful
+ * phrase is hard singing: kept.
  */
 function sungSegments<T extends Segment>(segments: T[] | undefined): T[] {
-  const sung = (Array.isArray(segments) ? segments : []).filter((s) => !(typeof s?.text === 'string' && SUBTITLE_CREDITS.test(s.text.trim())));
+  const sung = (Array.isArray(segments) ? segments : [])
+    .filter((s) => typeof s?.text !== 'string' || (/[\p{L}\p{N}]/u.test(s.text) && !SUBTITLE_CREDITS.test(s.text.trim())));
   const sure = sung.map((s) => !isDoubtful(s));
   return sure.includes(true) ? sung.slice(sure.indexOf(true), sure.lastIndexOf(true) + 1) : [];
 }
