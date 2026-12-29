@@ -14,7 +14,8 @@ import { boundedInteger, boundedNumber, plain } from './lora-text.js';
 export const TRAINING_INFO_FILE = 'training_info.json';
 export const TRAINED_LORA_SOURCE = 'studio-training';
 const WEIGHT_FILES = ['adapter_model.safetensors', 'lokr_weights.safetensors'];
-const RESERVED_NAMES = new Set(['checkpoints', 'runs']);
+/** The folders the trainer makes for itself in the LoRA output folder. */
+export const RESERVED_NAMES = new Set(['checkpoints', 'runs']);
 
 export interface TrainingInfo {
   startedAt: string;
@@ -168,7 +169,7 @@ export function autoExportName(loraDir: string, info: TrainingInfo | null): stri
 }
 
 /** Writes the lora_hub.json that lists the exported folder in the LoRA menu with what is known about its training. */
-export function writeTrainedLoraRecord(destination: string, info: TrainingInfo, now: Date = new Date()): void {
+export function writeTrainedLoraRecord(destination: string, info: TrainingInfo, name = path.basename(destination), now: Date = new Date()): void {
   const record = {
     schema: 1,
     source: TRAINED_LORA_SOURCE,
@@ -180,7 +181,7 @@ export function writeTrainedLoraRecord(destination: string, info: TrainingInfo, 
     baseModel: info.baseModel ? [info.baseModel] : [],
     tags: [],
     adapter: null,
-    sidecar: { name: path.basename(destination), triggerWord: info.trigger, recommended: {} },
+    sidecar: { name, triggerWord: info.trigger, recommended: {} },
     installedAt: now.toISOString(),
     training: {
       adapterType: info.adapterType,

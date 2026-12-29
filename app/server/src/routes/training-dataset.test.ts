@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import express from 'express';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -171,5 +171,98 @@ describe('the tensors', () => {
     answers = { 'dataset/tensors': { status: '3 tensors' } };
     expect((await post('load-tensors', { tensorDir: '/t' })).body).toEqual({ status: '3 tensors' });
     expect(seen[0].body).toEqual({ path: '/t' });
+  });
+});
+
+describe('sending the songs', () => {
+  const send = async (dataset: string, files: Array<[string, string]>) => {
+    const form = new FormData();
+    form.append('datasetName', dataset);
+    for (const [name, content] of files) form.append('audio', new Blob([content]), name);
+    const r = await fetch(`${base}/upload-audio`, { method: 'POST', body: form });
+    return { status: r.status, body: await r.json() as { files: Array<{ filename: string; originalName: string; path: string }>; count: number } };
+  };
+  const kept = (dataset: string) => Object.fromEntries(readdirSync(path.join(config.datasets.uploadsDir, dataset))
+    .map((f) => [f, readFileSync(path.join(config.datasets.uploadsDir, dataset, f), 'utf8')]));
+
+  it('keeps every song, whatever the alphabet of its name', async () => {
+    const r = await send('names', [['été.mp3', 'a'], ['ûtû.mp3', 'b'], ['主愛.mp3', 'c'], ['사랑.MP3', 'd'], ['Любовь: 1.wav', 'e']]);
+    expect(r.status).toBe(200);
+    expect(kept('names')).toEqual({ 'été.mp3': 'a', 'ûtû.mp3': 'b', '主愛.mp3': 'c', '사랑.mp3': 'd', 'Любовь_ 1.wav': 'e' });
+    expect(r.body.files[0]).toMatchObject({ filename: 'été.mp3', originalName: 'été.mp3', path: path.join(config.datasets.uploadsDir, 'names', 'été.mp3') });
+  });
+
+  it('two songs of the same name are both kept, the same song sent again is not doubled', async () => {
+    await send('same', [['01.mp3', 'first'], ['01.mp3', 'second']]);
+    expect(kept('same')).toEqual({ '01.mp3': 'first', '01-2.mp3': 'second' });
+    await send('same', [['01.mp3', 'second'], ['01.mp3', 'third']]);
+    expect(kept('same')).toEqual({ '01.mp3': 'first', '01-2.mp3': 'second', '01-3.mp3': 'third' });
+  });
+
+  it('a song sent before under the name it had then is recognised', async () => {
+    mkdirSync(path.join(config.datasets.uploadsDir, 'before'), { recursive: true });
+    writeFileSync(path.join(config.datasets.uploadsDir, 'before', '__t__.mp3'), 'a'); // what "été.mp3" gave
+    const r = await send('before', [['été.mp3', 'a']]);
+    expect(kept('before')).toEqual({ '__t__.mp3': 'a' });
+    expect(r.body.files[0].filename).toBe('__t__.mp3');
+  });
+});
+
+describe('building a dataset of the same name again', () => {
+  const file = path.join(config.datasets.dir, 'again.json');
+  const read = (f = file) => JSON.parse(readFileSync(f, 'utf8'));
+  const described = {
+    id: 'abc', audio_path: song, filename: 'one.wav', caption: 'slow gospel', genre: 'gospel', lyrics: 'my words', raw_lyrics: '', formatted_lyrics: '',
+    bpm: 72, keyscale: 'D major', timesignature: '4', duration: 60, language: 'fr', is_instrumental: false, custom_tag: 'old', labeled: true, prompt_override: 'genre',
+  };
+  beforeEach(() => {
+    rmSync(`${file}.bak`, { force: true });
+    writeFileSync(file, JSON.stringify({ metadata: { name: 'again', genre_ratio: 30 }, samples: [described] }));
+  });
+
+  it('keeps the songs already described, takes the new ones, and leaves a copy of the file before', async () => {
+    await post('build-dataset', { datasetName: 'again', sourceDir: songs, customTag: 'new' });
+    const { metadata, samples } = read();
+    expect(samples).toHaveLength(2);
+    expect(samples.find((s: { filename: string }) => s.filename === 'one.wav')).toEqual({ ...described, custom_tag: 'new' });
+    expect(samples.find((s: { filename: string }) => s.filename === 'other.wav')).toMatchObject({ caption: '', labeled: false });
+    expect(metadata).toMatchObject({ custom_tag: 'new', genre_ratio: 30, num_samples: 2 });
+    expect(read(`${file}.bak`).samples).toEqual([described]);
+  });
+
+  it('the copy is not replaced by a dataset where nothing was written', async () => {
+    writeFileSync(`${file}.bak`, 'the good one');
+    writeFileSync(file, JSON.stringify({ metadata: {}, samples: [{ audio_path: song, filename: 'one.wav', caption: '', lyrics: '[Instrumental]', labeled: false }] }));
+    await post('build-dataset', { datasetName: 'again', sourceDir: songs });
+    expect(readFileSync(`${file}.bak`, 'utf8')).toBe('the good one');
+  });
+
+  it('a song of the same name in another folder is another song, unless it was only moved', async () => {
+    const moved = path.join(root, 'moved');
+    mkdirSync(moved, { recursive: true });
+    writeFileSync(path.join(moved, 'one.wav'), 'audio');
+    await post('build-dataset', { datasetName: 'again', sourceDir: moved }); // the first is still in its folder
+    expect(read().samples[0].caption).toBe('');
+    writeFileSync(file, JSON.stringify({ metadata: {}, samples: [{ ...described, audio_path: '/gone/one.wav' }] }));
+    await post('build-dataset', { datasetName: 'again', sourceDir: moved });
+    expect(read().samples[0]).toMatchObject({ caption: 'slow gospel', audio_path: path.join(moved, 'one.wav') });
+  });
+
+  it('asks the engine first for what it holds of this dataset and has not written', async () => {
+    answers = { dataset: { ...loaded, path: './datasets/again.json' }, 'dataset/save': { status: '✅ Saved' }, 'dataset/load': loaded };
+    await post('build-dataset', { datasetName: 'again', sourceDir: songs });
+    expect(seen.map((s) => s.route)).toEqual(['dataset', 'dataset/save', 'dataset/load']);
+    expect(seen[1].body).toEqual({ path: file, name: 'again' });
+    seen.length = 0;
+    answers = { dataset: { ...loaded, path: './datasets/another.json' }, 'dataset/load': loaded };
+    await post('build-dataset', { datasetName: 'again', sourceDir: songs });
+    expect(seen.map((s) => s.route)).toEqual(['dataset', 'dataset/load']);
+  });
+
+  it('a file that cannot be read is put aside, not lost', async () => {
+    writeFileSync(file, '{ "samples": [ cut');
+    expect((await post('build-dataset', { datasetName: 'again', sourceDir: songs })).status).toBe(200);
+    expect(readFileSync(`${file}.bak`, 'utf8')).toBe('{ "samples": [ cut');
+    expect(existsSync(file)).toBe(true);
   });
 });

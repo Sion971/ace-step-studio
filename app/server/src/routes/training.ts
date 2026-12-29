@@ -9,6 +9,7 @@ import {
 import { parseDatasetSettings } from '../services/dataset-settings.js';
 import { engineDownMessage, engineErrorMessage } from '../services/engine-error.js';
 import { healDatasetAudioPaths } from '../services/dataset-paths.js';
+import { decodedName, keepDescriptions, keepSong } from '../services/training-files.js';
 import { exportLora, LoraExportError } from '../services/lora-export.js';
 import { recordTrainingStart } from '../services/training-info.js';
 import { config } from '../config/index.js';
@@ -60,13 +61,8 @@ const audioStorage = multer.diskStorage({
       cb(err as Error, dest);
     }
   },
-  filename: (_req, file, cb) => {
-    // Preserve original filename but ensure uniqueness
-    const ext = path.extname(file.originalname).toLowerCase();
-    const base = path.basename(file.originalname, ext);
-    const safeName = base.replace(/[^a-zA-Z0-9_\-. ]/g, '_');
-    cb(null, `${safeName}${ext}`);
-  },
+  // Its own name once whole (keepSong): until then, not a name that a scan would take for a song.
+  filename: (_req, _file, cb) => cb(null, `.upload-${randomUUID()}.tmp`),
 });
 
 const audioUpload = multer({
@@ -91,6 +87,15 @@ function getAceStepDir(): string {
   return path.resolve(config.datasets.dir, '..');
 }
 
+/** What was written about the songs and not saved is only in the engine: before the file is built again, it writes it. */
+async function writeHeldDataset(jsonPath: string, name: string): Promise<void> {
+  if (!existsSync(jsonPath)) return;
+  try {
+    const { datasetPath } = await currentDataset();
+    if (datasetPath && path.resolve(getAceStepDir(), datasetPath) === path.resolve(jsonPath)) await saveDataset(jsonPath, name);
+  } catch { /* the engine is stopped, or holds none: the file is all there is */ }
+}
+
 // ================== NEW ROUTES ==================
 
 // POST /api/training/upload-audio — Upload audio files for a dataset
@@ -105,13 +110,15 @@ router.post('/upload-audio', authMiddleware, audioUpload.array('audio', 50), asy
     const datasetName = (req.body?.datasetName as string) || 'default';
     const uploadDir = path.join(config.datasets.uploadsDir, datasetName);
 
+    const kept: Array<{ filename: string; originalName: string; size: number; path: string }> = [];
+    for (const f of files) {
+      const originalName = decodedName(f.originalname);
+      const filename = await keepSong(f.path, f.destination, f.originalname);
+      kept.push({ filename, originalName, size: f.size, path: path.join(f.destination, filename) });
+    }
+
     res.json({
-      files: files.map(f => ({
-        filename: f.filename,
-        originalName: f.originalname,
-        size: f.size,
-        path: f.path,
-      })),
+      files: kept,
       uploadDir,
       count: files.length,
     });
@@ -151,9 +158,13 @@ router.post('/build-dataset', authMiddleware, async (req: AuthenticatedRequest, 
       res.status(400).json({ error: 'No audio files found in directory' });
       return;
     }
+    await mkdir(config.datasets.dir, { recursive: true });
+    const jsonPath = path.join(config.datasets.dir, `${datasetName}.json`);
+    await writeHeldDataset(jsonPath, datasetName);
+
     // Build samples in the engine's format
     const durations = await durationsOf(audioFiles.map((f) => path.join(audioDir, f)));
-    const samples = audioFiles.map((filename, i) => {
+    const { samples, genreRatio } = await keepDescriptions(jsonPath, audioFiles.map((filename, i) => {
       const audioPath = path.join(audioDir, filename);
       const duration = durations[i];
       const baseName = path.basename(filename, path.extname(filename));
@@ -188,7 +199,7 @@ router.post('/build-dataset', authMiddleware, async (req: AuthenticatedRequest, 
         labeled: false,
         prompt_override: null as string | null,
       };
-    });
+    }));
 
     // Build dataset JSON
     const dataset = {
@@ -199,14 +210,12 @@ router.post('/build-dataset', authMiddleware, async (req: AuthenticatedRequest, 
         created_at: new Date().toISOString(),
         num_samples: samples.length,
         all_instrumental: allInstrumental,
-        genre_ratio: 0,
+        genre_ratio: genreRatio,
       },
       samples,
     };
 
     // Save JSON to datasets dir
-    await mkdir(config.datasets.dir, { recursive: true });
-    const jsonPath = path.join(config.datasets.dir, `${datasetName}.json`);
     await writeFile(jsonPath, JSON.stringify(dataset, null, 2), 'utf-8');
 
     // Now load it in the engine, for the preview and the labels
@@ -240,7 +249,7 @@ router.post('/build-dataset', authMiddleware, async (req: AuthenticatedRequest, 
           customTag,
           tagPosition,
           allInstrumental,
-          genreRatio: 0,
+          genreRatio,
         },
         datasetPath: jsonPath,
       });

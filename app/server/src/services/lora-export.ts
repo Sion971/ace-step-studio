@@ -7,9 +7,9 @@
 // The copy is also listed in the LoRA menu with what the Studio recorded when the run started (trigger word, base model, adapter, size): a
 // lora_hub.json is written next to the weights (see training-info.ts). Without a path, the export is named after the dataset.
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
-import { cp, mkdir, rm } from 'fs/promises';
+import { cp, mkdir, rename, rm } from 'fs/promises';
 import path from 'path';
-import { TRAINED_LORA_SOURCE, autoExportName, loadTrainingInfo, trainingInfoIsCurrent, writeTrainedLoraRecord } from './training-info.js';
+import { RESERVED_NAMES, TRAINED_LORA_SOURCE, autoExportName, loadTrainingInfo, trainingInfoIsCurrent, writeTrainedLoraRecord } from './training-info.js';
 
 /** A problem the user can fix (bad path, nothing trained yet): reported as HTTP 400, not as a server fault. */
 export class LoraExportError extends Error {}
@@ -57,18 +57,29 @@ export function findTrainedLora(loraDir: string): string {
   return path.join(checkpointsDir, epochs[epochs.length - 1].name);
 }
 
-/** A LoRA installed from the catalog must not be replaced by an export: only a folder this export wrote itself may be overwritten. */
-function refuseOverwritingInstalled(destination: string): void {
-  const file = path.join(destination, 'lora_hub.json');
-  if (!existsSync(file)) return;
-  let source: unknown;
+/** The start of the training a folder was exported from, when the Studio exported it. */
+function exportedRun(folder: string): string | null {
   try {
-    source = JSON.parse(readFileSync(file, 'utf8'))?.source;
+    const record = JSON.parse(readFileSync(path.join(folder, 'lora_hub.json'), 'utf8'));
+    return record.source === TRAINED_LORA_SOURCE ? record.training?.trainedAt ?? null : null;
   } catch {
-    source = undefined;
+    return null;
   }
-  if (source !== TRAINED_LORA_SOURCE) {
-    throw new LoraExportError(`"${path.basename(destination)}" is a LoRA installed from the catalog; choose another name`);
+}
+
+/**
+ * An export replaces nothing but an earlier export of the same training. It used to empty its destination first: "./checkpoints" deleted
+ * every model, "./datasets" the datasets, and a name already taken the LoRA that had it. The training's own folders are refused by name,
+ * there or not.
+ */
+function refuseTakenPlace(destination: string, loraDirs: string[], run: string | null): void {
+  for (const dir of loraDirs) {
+    const first = path.relative(dir, destination).split(path.sep)[0].toLowerCase();
+    if (RESERVED_NAMES.has(first)) throw new LoraExportError(`"${first}" is a folder of the training itself; choose another name`);
+  }
+  if (!existsSync(destination) || (run && exportedRun(destination) === run)) return;
+  if (!statSync(destination).isDirectory() || hasFiles(destination)) {
+    throw new LoraExportError(`${destination} already exists; choose another name, or delete it first`);
   }
 }
 
@@ -130,19 +141,26 @@ export async function exportLora(opts: LoraExportOptions): Promise<LoraExportRes
       ? resolveInside(baseDir, requested, 'Export path')
       : path.join(menuDir, autoExportName(menuDir, info));
 
-  // The destination is emptied before the copy: never let that be the trained adapter or a folder holding it.
   if (isInside(destination, source) || isInside(source, destination)) {
     throw new LoraExportError('The export path would overwrite the trained LoRA itself; choose another folder');
   }
-  refuseOverwritingInstalled(destination);
+  refuseTakenPlace(destination, [menuDir, loraDir], info?.startedAt ?? null);
 
   await mkdir(path.dirname(destination), { recursive: true });
-  await rm(destination, { recursive: true, force: true });
   const stale = staleFilesFor(source, info?.adapterType ?? null);
-  await cp(source, destination, {
-    recursive: true,
-    filter: (file) => path.dirname(file) !== source || !stale.has(path.basename(file)),
-  });
-  if (info) writeTrainedLoraRecord(destination, info);
+  const partial = path.join(path.dirname(destination), `.export-${path.basename(destination)}`); // takes the name once whole
+  try {
+    await rm(partial, { recursive: true, force: true });
+    await cp(source, partial, {
+      recursive: true,
+      filter: (file) => path.dirname(file) !== source || !stale.has(path.basename(file)),
+    });
+    if (info) writeTrainedLoraRecord(partial, info, path.basename(destination));
+    await rm(destination, { recursive: true, force: true }); // empty, or the same training
+    await rename(partial, destination);
+  } catch (error) {
+    await rm(partial, { recursive: true, force: true });
+    throw error;
+  }
   return { source, destination, inMenuFolder: path.dirname(destination) === menuDir, listed: info !== null };
 }

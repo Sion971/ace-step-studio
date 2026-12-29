@@ -44,11 +44,34 @@ describe('LoRA export by file copy', () => {
     expect(readFileSync(path.join(out.destination, 'a.safetensors'), 'utf8')).toBe('ten');
   });
 
-  it('replaces an earlier export instead of mixing the two', async () => {
+  it('never writes over a folder that holds something: the models, the datasets, another LoRA', async () => {
     put('lora_output/final/new.safetensors');
-    put('out/lora/old.safetensors');
+    put('checkpoints/acestep-v15-base/model.safetensors', 'model');
+    put('datasets/mine.json', 'dataset');
+    put('lora_output/mine/adapter_model.safetensors', 'lora');
+    // An export of the Studio, of another training: hours of work
+    put('lora_output/earlier/lora_hub.json', JSON.stringify({ source: 'studio-training' }));
+    for (const target of ['./checkpoints', 'datasets/', './datasets', 'mine', './lora_output/earlier', 'datasets/mine.json']) {
+      await expect(exportLora({ baseDir: base, exportPath: target }), target).rejects.toThrow(/already exists/);
+    }
+    expect(readFileSync(path.join(base, 'checkpoints/acestep-v15-base/model.safetensors'), 'utf8')).toBe('model');
+    expect(readFileSync(path.join(base, 'datasets/mine.json'), 'utf8')).toBe('dataset');
+    expect(readFileSync(path.join(base, 'lora_output/mine/adapter_model.safetensors'), 'utf8')).toBe('lora');
+    expect(existsSync(path.join(base, 'lora_output/earlier/lora_hub.json'))).toBe(true);
+  });
+
+  it('keeps the names of the training folders for the training', async () => {
+    put('lora_output/checkpoints/epoch_5/a.safetensors', 'five');
+    for (const target of ['checkpoints', 'runs', 'Checkpoints', './lora_output/runs', './lora_output/checkpoints/copy']) {
+      await expect(exportLora({ baseDir: base, exportPath: target }), target).rejects.toBeInstanceOf(LoraExportError);
+    }
+    expect(readFileSync(path.join(base, 'lora_output/checkpoints/epoch_5/a.safetensors'), 'utf8')).toBe('five');
+  });
+
+  it('an empty folder is a free place', async () => {
+    put('lora_output/final/new.safetensors');
+    mkdirSync(path.join(base, 'out/lora'), { recursive: true });
     await exportLora({ baseDir: base, exportPath: 'out/lora' });
-    expect(existsSync(path.join(base, 'out/lora/old.safetensors'))).toBe(false);
     expect(existsSync(path.join(base, 'out/lora/new.safetensors'))).toBe(true);
   });
 
@@ -183,15 +206,18 @@ describe('LoRA export by file copy', () => {
     expect(inside.inMenuFolder).toBe(true);
   });
 
-  it('refuses to overwrite a LoRA installed from the catalog, but re-exports over its own earlier export', async () => {
+  it('refuses to overwrite a LoRA installed from the catalog, but re-exports the same training under its name', async () => {
     put('lora_output/final/adapter_model.safetensors');
     put('lora_output/lofi/adapter_model.safetensors');
     put('lora_output/lofi/lora_hub.json', JSON.stringify({ schema: 1, source: 'huggingface', repo: 'a/b' }));
-    await expect(exportLora({ baseDir: base, exportPath: 'lora_output/lofi' })).rejects.toThrow(/installed from the catalog/);
+    await expect(exportLora({ baseDir: base, exportPath: 'lora_output/lofi' })).rejects.toThrow(/already exists/);
     expect(existsSync(path.join(base, 'lora_output/lofi/lora_hub.json'))).toBe(true);
 
     record();
     await exportLora({ baseDir: base, exportPath: 'lora_output/mine' });
     await expect(exportLora({ baseDir: base, exportPath: 'lora_output/mine' })).resolves.toMatchObject({ listed: true });
+    expect(hub('lora_output/mine').sidecar.name).toBe('mine');
+    record({ startedAt: new Date(Date.now() - 1000).toISOString() }); // trained again since: the first one is not lost
+    await expect(exportLora({ baseDir: base, exportPath: 'lora_output/mine' })).rejects.toThrow(/already exists/);
   });
 });
