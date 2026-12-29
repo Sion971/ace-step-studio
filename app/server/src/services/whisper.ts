@@ -82,19 +82,36 @@ export interface WhisperResult {
 
 /**
  * Where nobody sings, Whisper writes what ends many of the films it learned from: the credits of the subtitles ("Sous-titres réalisés
- * par la communauté d'Amara.org", "Редактор субтитров…").
+ * par la communauté d'Amara.org", "Редактор субтитров…") or the goodbye of a video ("Merci d'avoir regardé cette vidéo !").
  */
-const SUBTITLE_CREDITS = /amara\.org|^\W*sous-titr(?:age|es)\b.*(?:réalis|société|communauté|radio-canada|\bst\b)|^\W*subtitl(?:es|ed|ing) by\b|редактор субтитров|субтитры (?:сделал|создавал|подготов)/i;
+const SUBTITLE_CREDITS = /amara\.org|^\W*sous-titr(?:age|es)\b.*(?:réalis|société|communauté|radio-canada|\bst\b)|^\W*subtitl(?:es|ed|ing) by\b|редактор субтитров|субтитры (?:сделал|создавал|подготов)|^\W*merci d['’]avoir regardé (?:cette|la|ma) vidéo\W*$|^\W*thanks? (?:you )?for watching\W*$/i;
 
-/** The segments of Whisper's JSON file, the subtitle credits left out. */
-function sungSegments<T extends { text?: unknown }>(segments: T[] | undefined): T[] {
-  return (Array.isArray(segments) ? segments : []).filter((s) => !(typeof s?.text === 'string' && SUBTITLE_CREDITS.test(s.text.trim())));
+interface Segment {
+  text?: unknown;
+  avg_logprob?: unknown;
+  words?: Array<{ probability?: unknown }>;
+}
+
+/** Below Whisper's own bar for a phrase (it listened again, in vain), and more often wrong than right on its words. */
+function isDoubtful(segment: Segment): boolean {
+  const sure = (Array.isArray(segment?.words) ? segment.words : []).map((w) => Number(w?.probability)).filter(Number.isFinite);
+  return Number(segment?.avg_logprob) < -1 && sure.length > 0 && sure.reduce((a, b) => a + b, 0) / sure.length < 0.5;
+}
+
+/**
+ * The segments of Whisper's JSON file without the subtitle credits, nor the doubtful phrases before the first sure one and after the
+ * last: an intro without a voice gave "chacune", "l'amour, l'amour". In the middle of a song, a doubtful phrase is hard singing: kept.
+ */
+function sungSegments<T extends Segment>(segments: T[] | undefined): T[] {
+  const sung = (Array.isArray(segments) ? segments : []).filter((s) => !(typeof s?.text === 'string' && SUBTITLE_CREDITS.test(s.text.trim())));
+  const sure = sung.map((s) => !isDoubtful(s));
+  return sure.includes(true) ? sung.slice(sure.indexOf(true), sure.lastIndexOf(true) + 1) : [];
 }
 
 /** What Whisper's JSON file says: the lyrics (phrases, grouped into sections) and the language. */
 export function parseWhisperJson(raw: string): WhisperResult | null {
   try {
-    const data = JSON.parse(raw) as { text?: unknown; language?: unknown; segments?: Array<{ text?: unknown; start?: unknown; end?: unknown; words?: Array<{ word?: unknown; start?: unknown; end?: unknown }> }> };
+    const data = JSON.parse(raw) as { text?: unknown; language?: unknown; segments?: Array<{ text?: unknown; avg_logprob?: unknown; start?: unknown; end?: unknown; words?: Array<{ word?: unknown; start?: unknown; end?: unknown; probability?: unknown }> }> };
     const segments = sungSegments(data.segments);
     const segmentLines: TimedLine[] = segments.map((s) => ({ start: Number(s?.start), end: Number(s?.end), text: typeof s?.text === 'string' ? s.text : '' }));
     // The words carry the real pauses (the segments follow each other without a gap).
@@ -144,7 +161,7 @@ export interface WhisperWords {
 /** The words of Whisper's JSON file, in order, with their times. */
 export function parseWhisperWords(raw: string): WhisperWords | null {
   try {
-    const data = JSON.parse(raw) as { language?: unknown; segments?: Array<{ text?: unknown; words?: Array<{ word?: unknown; start?: unknown; end?: unknown }> }> };
+    const data = JSON.parse(raw) as { language?: unknown; segments?: Array<{ text?: unknown; avg_logprob?: unknown; words?: Array<{ word?: unknown; start?: unknown; end?: unknown; probability?: unknown }> }> };
     const segments = sungSegments(data.segments);
     const words: TimedWord[] = segments.flatMap((s) => (Array.isArray(s?.words) ? s.words : []))
       .map((w) => ({ start: Number(w?.start), end: Number(w?.end), word: typeof w?.word === 'string' ? w.word : '' }))

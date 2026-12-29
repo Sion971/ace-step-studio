@@ -191,6 +191,11 @@ export PYTHONUNBUFFERED=1
 export PYTORCH_ALLOC_CONF=expandable_segments:True
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 
+# Pour chaque tableau de plus de 4 Mo, numpy demande au systeme des "grandes pages". Quand la memoire est morcelee et que le mode flux en
+# a verrouille une grande part, le systeme la range sur-le-champ, en vain : 40 Mo ont pris 3 s, contre 0,03 s en petites pages
+# (RTX 5060, 2026-12-29).
+export NUMPY_MADVISE_HUGEPAGE="${NUMPY_MADVISE_HUGEPAGE:-0}"
+
 # === 5. Configuration du pipeline ACE-Step ===================================
 export PYTHON_PATH="$SCRIPT_DIR/.venv/bin/python"
 # Filtres de messages connus (studio_log_filters.pth) : deployes a chaque lancement, sans effet si deja a jour.

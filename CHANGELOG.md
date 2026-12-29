@@ -4,8 +4,9 @@
 
 ### Fixed
 - Song analysis: the language is looked for in the whole song. Whisper goes by the first 30 seconds only: a French song with a long intro was written down in Russian. The terminal says which language was found.
-- Song analysis: the subtitle credits Whisper makes up where nobody sings ("Sous-titres réalisés par…", "Редактор субтитров…") are no longer taken for lyrics.
-- Song analysis: measuring the tempo no longer asks for large blocks of new memory. On a computer short of RAM, 1 second of work took up to 13. The tempo found is the same.
+- Song analysis: the subtitle credits Whisper makes up where nobody sings ("Sous-titres réalisés par…", "Редактор субтитров…", "Merci d'avoir regardé cette vidéo !") are no longer taken for lyrics.
+- Song analysis: words Whisper makes up in an intro or an ending without a voice are left out, when it is sure neither of the phrase nor of its words.
+- Linux: the engine sometimes waited seconds for new memory (up to 13 s to measure a tempo, 1 s of work). Once the memory was broken into small pieces, the large blocks numpy asks for took 3 s where small ones take 0.03 s. The Studio no longer asks for large blocks, and the tempo is measured piece by piece, with the same result.
 
 ## 3.6.0 (28 December 2026)
 

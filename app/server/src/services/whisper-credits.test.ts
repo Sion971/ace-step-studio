@@ -7,7 +7,7 @@ const json = (...texts: string[]) => JSON.stringify({ language: 'fr', segments: 
 
 describe('the subtitle credits Whisper writes when nobody sings', () => {
   it('are not lyrics', () => {
-    const credits = ['Редактор субтитров Е.Воинова Корректор А.Кулакова', "Sous-titres réalisés para la communauté d'Amara.org", 'Sous-titrage Société Radio-Canada', "Sous-titrage ST' 501", 'Subtitles by the Amara.org community'];
+    const credits = ['Редактор субтитров Е.Воинова Корректор А.Кулакова', "Sous-titres réalisés para la communauté d'Amara.org", 'Sous-titrage Société Radio-Canada', "Sous-titrage ST' 501", 'Subtitles by the Amara.org community', "Merci d'avoir regardé cette vidéo !", 'Merci d’avoir regardé la vidéo.', 'Thanks for watching!'];
     const raw = json('Non rien ne me séparera', ...credits, 'de ton amour');
     expect(parseWhisperJson(raw)!.text.replace(/\s+/g, ' ')).toBe('Non rien ne me séparera de ton amour');
     expect(parseWhisperWords(raw)!.words.map((w) => w.word.trim()).join(' ')).toBe('Non rien ne me séparera de ton amour');
@@ -16,5 +16,27 @@ describe('the subtitle credits Whisper writes when nobody sings', () => {
   it('a song that only speaks of a title or an editor keeps its words', () => {
     const line = 'Sans sous-titres je comprends ton regard';
     expect(parseWhisperJson(json(line, 'et tes silences'))!.text).toContain('Sans sous-titres');
+    expect(parseWhisperJson(json("Merci d'avoir regardé mon coeur", 'et tes silences'))!.text).toContain('regardé mon coeur');
+  });
+});
+
+describe('what Whisper makes up in an intro or an ending without a voice', () => {
+  const sure = (start: number, text: string, avg_logprob: number, probability: number) => {
+    const s = segment(start, text);
+    return { ...s, avg_logprob, words: s.words.map((w) => ({ ...w, probability })) };
+  };
+  const heard = (...segments: object[]) => parseWhisperJson(JSON.stringify({ language: 'fr', segments }))!.text.replace(/\s+/g, ' ');
+
+  it('is left out: Whisper is sure neither of the phrase nor of its words', () => {
+    // Measured on "Dis, te rappelles-tu" (2026-12-29): the first is made up, the second is sung.
+    expect(heard(sure(2.6, 'chacune', -2.25, 0.35), sure(30, 'Te rappelles-tu', -0.23, 0.76), sure(200, 'encore', -1.8, 0.3))).toBe('Te rappelles-tu');
+  });
+
+  it('a phrase hard to hear in the middle of the song stays, and so does one only half doubted', () => {
+    expect(heard(sure(10, 'Dis', -1.3, 0.8), sure(20, 'mots difficiles', -2, 0.3), sure(30, 'la fin', -0.9, 0.4))).toBe('Dis mots difficiles la fin');
+  });
+
+  it('nothing is left of an audio where nobody sings', () => {
+    expect(heard(sure(5, 'oh', -1.9, 0.2), sure(60, 'yeah', -1.4, 0.3))).toBe('');
   });
 });
