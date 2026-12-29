@@ -53,6 +53,17 @@ describe('the tools', () => {
     expect(await get(`/${tool}/status`)).toEqual({ status: 'idle' });
   });
 
+  it('offers only whole models', async () => {
+    const index = JSON.stringify({ weight_map: { a: 'model-1.safetensors', b: 'model-2.safetensors' } });
+    for (const [name, file] of [['whole', 'model.safetensors'], ['stopped', 'model-1.safetensors'], ['x.partial', 'model.safetensors'], ['x.partial/sub', 'model.safetensors'], ['org/whole', 'model.safetensors'], ['org/stopped', 'model-1.safetensors']]) {
+      const dir = path.join(engine, 'checkpoints', name);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, file), 'x');
+      if (file !== 'model.safetensors') writeFileSync(path.join(dir, 'model.safetensors.index.json'), index);
+    }
+    expect((await get('/models')).models.map((m: { name: string }) => m.name).sort()).toEqual(['org/whole', 'whole']);
+  });
+
   it('merge refuses an unknown method', async () => {
     expect((await post('/merge/start', { modelA: engine, modelB: engine, outputDir: engine, method: 'x' })).code).toBe(400);
   });

@@ -25,6 +25,7 @@ import { generationFields, type GenerationParams } from '../../../shared/generat
 import { DEFAULT_DIT_MODEL, isKnownDitModel } from '../../../shared/models.js';
 import { engineFetch } from '../services/engine-door.js';
 import { noteQuantizationSwitch, quantizationForModel } from '../services/quantization-switch.js';
+import { hasWholeWeights, isBeingWritten } from '../services/model-folder.js';
 import { isVaeVariant, readVaeChoice, saveVaeChoice } from '../services/vae-choice.js';
 import { getStorageProvider } from '../services/storage/factory.js';
 import { consumeCoverState, getCoverState } from '../services/cover-jobs.js';
@@ -723,24 +724,17 @@ router.get('/models', async (_req, res: Response) => {
     // Matches Gradio's handler.py check_model_exists() and get_available_acestep_v15_models()
     const { existsSync, statSync } = await import('fs');
     const downloaded = new Set<string>();
-    // Un dossier vide ou partiel (telechargement interrompu) ne compte pas : il faut au moins un fichier de poids,
-    // comme le verifie le moteur (« DiT model ... not found, starting auto-download »).
-    const { readdirSync: readModelDir } = await import('fs');
+    // Un dossier vide ou incomplet (telechargement interrompu, outil arrete) ne compte pas : services/model-folder.ts.
     const isVaeFolder = (dir: string): boolean => {
       try {
         const cfg = JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8')) as { _class_name?: unknown };
         return cfg._class_name === 'AutoencoderOobleck';
       } catch { return false; }
     };
-    const hasModelWeights = (dir: string): boolean => {
-      try {
-        return readModelDir(dir).some((f: string) => f.endsWith('.safetensors'));
-      } catch { return false; }
-    };
     for (const model of ALL_DIT_MODELS) {
       const modelPath = path.join(checkpointsDir, model);
       try {
-        if (existsSync(modelPath) && statSync(modelPath).isDirectory() && hasModelWeights(modelPath)) {
+        if (existsSync(modelPath) && statSync(modelPath).isDirectory() && hasWholeWeights(modelPath)) {
           downloaded.add(model);
         }
       } catch { /* skip */ }
@@ -748,7 +742,6 @@ router.get('/models', async (_req, res: Response) => {
 
     // Scan for any additional models on disk not in the registry
     // Detects: user-converted (BF16), merged, community, or LoRA-trained models
-    // A valid model folder contains at least one .safetensors file
     try {
       const { readdirSync } = await import('fs');
       for (const entry of readdirSync(checkpointsDir)) {
@@ -759,10 +752,7 @@ router.get('/models', async (_req, res: Response) => {
           // another name): its config.json names the VAE class, AutoencoderOobleck.
           if (entry.startsWith('acestep-5Hz-lm-') || entry === 'vae' || entry.startsWith('Qwen')) continue;
           if (isVaeFolder(entryPath)) continue;
-          // Check if folder contains safetensors files (= it's a model)
-          const files = readdirSync(entryPath);
-          const hasSafetensors = files.some((f: string) => f.endsWith('.safetensors'));
-          if (hasSafetensors) {
+          if (hasWholeWeights(entryPath)) {
             downloaded.add(entry);
             if (!ALL_DIT_MODELS.includes(entry)) {
               ALL_DIT_MODELS.push(entry);
@@ -774,13 +764,12 @@ router.get('/models', async (_req, res: Response) => {
       for (const entry of readdirSync(checkpointsDir)) {
         const entryPath = path.join(checkpointsDir, entry);
         try {
-          if (!statSync(entryPath).isDirectory()) continue;
+          if (!statSync(entryPath).isDirectory() || isBeingWritten(entry)) continue;
           // Check for nested model folders (HuggingFace org/repo style)
           for (const sub of readdirSync(entryPath)) {
             const subPath = path.join(entryPath, sub);
             if (!statSync(subPath).isDirectory()) continue;
-            const subFiles = readdirSync(subPath);
-            if (subFiles.some((f: string) => f.endsWith('.safetensors'))) {
+            if (hasWholeWeights(subPath)) {
               const fullName = `${entry}/${sub}`;
               downloaded.add(fullName);
               if (!ALL_DIT_MODELS.includes(fullName)) {
@@ -811,7 +800,7 @@ router.get('/models', async (_req, res: Response) => {
     const lmOnDisk = (name: string): boolean => {
       try {
         const dir = path.join(checkpointsDir, name);
-        return existsSync(path.join(dir, 'config.json')) && readdirSync(dir).some((f: string) => f.endsWith('.safetensors'));
+        return existsSync(path.join(dir, 'config.json')) && hasWholeWeights(dir);
       } catch { return false; }
     };
     const lmNames = [...LISTED_LM_MODELS];

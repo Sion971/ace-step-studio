@@ -42,8 +42,13 @@ describe('a tool of the Tools tab', () => {
     expect(() => run.start(...node(''))).toThrow(/already/);
     run.stop();
     expect(run.status()).toMatchObject({ status: 'error', cancelled: true });
+    let isGone = false;
+    const gone = run.gone().then(() => { isGone = true; });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(isGone).toBe(false);
     run.start(...node('setTimeout(() => {}, 900)'));
     await new Promise((r) => setTimeout(r, 600));
+    await gone;
     expect(run.status()).toMatchObject({ status: 'running', error: null });
     expect(await over(run)).toMatchObject({ status: 'done' });
   });

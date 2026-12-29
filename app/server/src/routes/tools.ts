@@ -3,6 +3,7 @@ import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { resolvePythonPath } from '../services/acestep.js';
 import { config } from '../config/index.js';
 import { listAvailableLoras } from '../services/lora-available.js';
+import { hasWholeWeights, isBeingWritten } from '../services/model-folder.js';
 import { ToolRun } from '../services/tool-runs.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -75,7 +76,7 @@ router.get('/models', authMiddleware, async (_req: AuthenticatedRequest, res: Re
 
         const files = readdirSync(entryPath);
         const safetensors = files.filter((f: string) => f.endsWith('.safetensors'));
-        if (safetensors.length === 0) continue;
+        if (!hasWholeWeights(entryPath)) continue;
 
         let totalSize = 0;
         for (const f of safetensors) {
@@ -96,13 +97,13 @@ router.get('/models', authMiddleware, async (_req: AuthenticatedRequest, res: Re
     for (const entry of readdirSync(checkpointsDir)) {
       const entryPath = path.join(checkpointsDir, entry);
       try {
-        if (!statSync(entryPath).isDirectory()) continue;
+        if (!statSync(entryPath).isDirectory() || isBeingWritten(entry)) continue;
         for (const sub of readdirSync(entryPath)) {
           const subPath = path.join(entryPath, sub);
           if (!statSync(subPath).isDirectory()) continue;
           const files = readdirSync(subPath);
           const safetensors = files.filter((f: string) => f.endsWith('.safetensors'));
-          if (safetensors.length === 0) continue;
+          if (!hasWholeWeights(subPath)) continue;
 
           let totalSize = 0;
           for (const f of safetensors) {
@@ -164,7 +165,7 @@ const TOOLS: Record<string, Tool> = {
 for (const [name, tool] of Object.entries(TOOLS)) {
   const run = new ToolRun(name);
 
-  router.post(`/${name}/start`, authMiddleware, (req: AuthenticatedRequest, res: Response) => {
+  router.post(`/${name}/start`, authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const missing = [...tool.inputs, 'outputDir'].find((field) => typeof body[field] !== 'string' || !body[field]);
     const absent = missing ? undefined : tool.inputs.find((field) => !existsSync(String(body[field])));
@@ -181,6 +182,8 @@ for (const [name, tool] of Object.entries(TOOLS)) {
       return;
     }
     try {
+      // One just stopped is still removing its folder, which may have the same name.
+      await run.gone();
       const aceStepDir = getAceStepDir();
       const script = path.resolve(__dirname, '../../scripts', tool.script);
       run.start(resolvePythonPath(aceStepDir), [script, ...tool.args(body), '--output', String(body.outputDir)], aceStepDir);

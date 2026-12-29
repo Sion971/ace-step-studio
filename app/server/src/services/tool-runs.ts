@@ -19,6 +19,8 @@ interface Run {
   error: string | null;
   startedAt: number;
   endedAt?: number;
+  /** Settles when the program is really over, some time after a stop. */
+  gone: Promise<void>;
 }
 
 export class ToolRun {
@@ -30,7 +32,8 @@ export class ToolRun {
     if (this.run && !this.run.done) throw new Error(`${this.label} is already running`);
     const child = spawn(command, args, { cwd, env: { ...process.env } });
     // Held here, not read from `this.run`: a stopped tool may end after the next one has started.
-    const run: Run = { child, events: [], done: false, cancelled: false, error: null, startedAt: Date.now() };
+    const run: Run = { child, events: [], done: false, cancelled: false, error: null, startedAt: Date.now(),
+      gone: new Promise((resolve) => { child.once('close', () => resolve()).once('error', () => resolve()); }) };
     this.run = run;
     // The Studio does not stop with its page meanwhile, and stops the tool when it does stop.
     const held = work.begin('tool', { stop: () => child.kill() });
@@ -78,6 +81,9 @@ export class ToolRun {
       elapsed: (run.endedAt ?? Date.now()) - run.startedAt,
     };
   }
+
+  /** Once the last run, stopped or not, is really over. */
+  async gone(): Promise<void> { await this.run?.gone; }
 
   stop(): void {
     const run = this.run;

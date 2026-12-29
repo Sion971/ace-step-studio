@@ -21,7 +21,7 @@ import torch
 from safetensors import safe_open
 from safetensors.torch import save_file
 
-from safe_save import save_whole
+from safe_save import save_whole, whole_folder
 
 
 @dataclass
@@ -143,33 +143,32 @@ def main():
              is_sharded=info.is_sharded, has_index=info.has_index)
 
         base_dir, mapping = build_output_paths(info, output_dir, create_subfolder)
-        base_dir.mkdir(parents=True, exist_ok=True)
+        with whole_folder(base_dir) as part:
+            # Copy support files
+            if info.source_type == "folder" and info.support_files:
+                emit("status", message=f"Copying {len(info.support_files)} support files...")
+                for src_file in info.support_files:
+                    relative = src_file.relative_to(info.source_path)
+                    dst_file = part / relative
+                    dst_file.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src_file, dst_file)
 
-        # Copy support files
-        if info.source_type == "folder" and info.support_files:
-            emit("status", message=f"Copying {len(info.support_files)} support files...")
-            for src_file in info.support_files:
-                relative = src_file.relative_to(info.source_path)
-                dst_file = base_dir / relative
-                dst_file.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src_file, dst_file)
+            # The copied config says what the weights are now.
+            config_file = part / "config.json"
+            if config_file.is_file():
+                config = json.loads(config_file.read_text(encoding="utf-8"))
+                for key in ("dtype", "torch_dtype"):
+                    if key in config:
+                        config[key] = "bfloat16"
+                config_file.write_text(json.dumps(config, indent=2, ensure_ascii=False), encoding="utf-8")
 
-        # The copied config says what the weights are now.
-        config_file = base_dir / "config.json"
-        if config_file.is_file():
-            config = json.loads(config_file.read_text(encoding="utf-8"))
-            for key in ("dtype", "torch_dtype"):
-                if key in config:
-                    config[key] = "bfloat16"
-            config_file.write_text(json.dumps(config, indent=2, ensure_ascii=False), encoding="utf-8")
-
-        # Convert safetensors
-        total_tensors = 0
-        for file_idx, (src, dst) in enumerate(mapping, 1):
-            emit("file_start", file=src.name, file_idx=file_idx, total_files=len(mapping))
-            count = convert_file(src, dst, file_idx, len(mapping))
-            total_tensors += count
-            emit("file_done", file=src.name, tensors=count)
+            # Convert safetensors
+            total_tensors = 0
+            for file_idx, (src, dst) in enumerate(mapping, 1):
+                emit("file_start", file=src.name, file_idx=file_idx, total_files=len(mapping))
+                count = convert_file(src, part / dst.relative_to(base_dir), file_idx, len(mapping))
+                total_tensors += count
+                emit("file_done", file=src.name, tensors=count)
 
         # Calculate sizes
         src_size = sum(f.stat().st_size for f in info.safetensor_files)

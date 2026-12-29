@@ -25,7 +25,7 @@ from pathlib import Path
 import torch
 from safetensors import safe_open
 from safetensors.torch import load_file, save_file
-from safe_save import save_whole
+from safe_save import save_whole, whole_folder
 
 READER = Path(__file__).resolve().parents[3] / "ACE-Step-1.5/acestep/core/generation/handler/small_gpu_stream_lora.py"
 BLOCK_WEIGHT = re.compile(r"^decoder\.layers\.(\d+)\.(.+)$")
@@ -101,25 +101,25 @@ def main():
         changes = read_changes(lora, files)
         emit("status", message=f"{lora.name}: {len(changes)} weights to change, strength {args.strength}")
 
-        out.mkdir(parents=True, exist_ok=True)
-        for file in base.iterdir():
-            if file.is_file() and file.suffix.lower() != ".safetensors":
-                shutil.copy2(file, out / file.name)
+        with whole_folder(out) as part:
+            for file in base.iterdir():
+                if file.is_file() and file.suffix.lower() != ".safetensors":
+                    shutil.copy2(file, part / file.name)
 
-        applied = 0
-        for index, file in enumerate(files, 1):
-            emit("file_start", file=file.name, file_idx=index, total_files=len(files))
-            with safe_open(str(file), framework="pt", device="cpu") as f:
-                metadata = f.metadata() or {}
-            tensors = load_file(str(file), device="cpu")
-            for name in [n for n in tensors if n in changes]:
-                weight = tensors[name]
-                tensors[name] = (weight.float() + args.strength * delta(changes[name])).to(weight.dtype)
-                applied += 1
-                emit("tensor_progress", file=file.name, current=applied, total=len(changes), file_idx=index, total_files=len(files))
-            save_whole(save_file, tensors, out / file.name, {**metadata, "format": "pt"})
-            emit("file_done", file=file.name, tensors=len(tensors))
-            del tensors
+            applied = 0
+            for index, file in enumerate(files, 1):
+                emit("file_start", file=file.name, file_idx=index, total_files=len(files))
+                with safe_open(str(file), framework="pt", device="cpu") as f:
+                    metadata = f.metadata() or {}
+                tensors = load_file(str(file), device="cpu")
+                for name in [n for n in tensors if n in changes]:
+                    weight = tensors[name]
+                    tensors[name] = (weight.float() + args.strength * delta(changes[name])).to(weight.dtype)
+                    applied += 1
+                    emit("tensor_progress", file=file.name, current=applied, total=len(changes), file_idx=index, total_files=len(files))
+                save_whole(save_file, tensors, part / file.name, {**metadata, "format": "pt"})
+                emit("file_done", file=file.name, tensors=len(tensors))
+                del tensors
 
         size = sum((out / f.name).stat().st_size for f in files)
         emit("done", output_dir=str(out), applied=applied, output_size_mb=round(size / 1024 / 1024, 1))

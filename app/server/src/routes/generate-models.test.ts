@@ -100,6 +100,21 @@ describe('GET /api/generate/models', () => {
     expect(models).toHaveLength(12);
   });
 
+  it('does not take a model with missing files, or one being written, for a model', async () => {
+    const index = JSON.stringify({ weight_map: { a: 'model-1.safetensors', b: 'model-2.safetensors' } });
+    for (const name of ['stopped-merge', 'acestep-v15-xl-sft', 'someone/stopped', 'acestep-5Hz-lm-4B']) {
+      mkdirSync(path.join(engineDir, 'checkpoints', name), { recursive: true });
+      writeFileSync(path.join(engineDir, 'checkpoints', name, 'config.json'), '{}');
+      writeFileSync(path.join(engineDir, 'checkpoints', name, 'model.safetensors.index.json'), index);
+      writeFileSync(path.join(engineDir, 'checkpoints', name, 'model-1.safetensors'), 'x');
+    }
+    install('my-merge.partial', 'my-merge.partial/sub');
+    const answer = (await (await fetch(`${base}/models`)).json()) as { models: Listed[]; lm_models: { name: string; is_preloaded: boolean }[] };
+    expect(names(answer.models)).toHaveLength(11);
+    expect(answer.models.some((m) => m.is_preloaded)).toBe(false);
+    expect(answer.lm_models.find((m) => m.name === 'acestep-5Hz-lm-4B')!.is_preloaded).toBe(false);
+  });
+
   it('does not take a VAE variant (ScragVAE, or a copy under another name) for a DiT model', async () => {
     for (const name of ['scragvae', 'scragvae-bf16']) {
       mkdirSync(path.join(engineDir, 'checkpoints', name), { recursive: true });

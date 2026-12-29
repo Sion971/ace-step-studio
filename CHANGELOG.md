@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Tools (merge, bf16, LoRA bake): stopped halfway, they left a folder with some of the files of an XL, which the menus offered as a model. Stopped while replacing a model, they left a mix of the two. They now work in a folder named `<model>.partial`, which takes its name at the end; the model already there is not touched before. Replacing one takes the room of both meanwhile.
+- The model menus and the Tools tab no longer offer a model with missing files (a tool stopped, a download cut). The folder stays on the disk: delete it, or download the model again.
+
 ## 3.6.1 (29 December 2026)
 
 ### Fixed

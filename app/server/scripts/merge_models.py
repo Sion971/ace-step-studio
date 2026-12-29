@@ -23,7 +23,7 @@ import torch
 from safetensors import safe_open
 from safetensors.torch import save_file
 
-from safe_save import save_whole
+from safe_save import save_whole, whole_folder
 
 METHODS = ['weighted_sum', 'add_difference', 'multiply']
 
@@ -142,17 +142,17 @@ def main():
         where_b = tensor_files(files_b)
         check_same_kind(files_a, where_b)
 
-        output_dir.mkdir(parents=True, exist_ok=True)
-        for src_file in path_a.iterdir():
-            if src_file.is_file() and src_file.suffix.lower() != ".safetensors":
-                shutil.copy2(src_file, output_dir / src_file.name)
+        with whole_folder(output_dir) as part:
+            for src_file in path_a.iterdir():
+                if src_file.is_file() and src_file.suffix.lower() != ".safetensors":
+                    shutil.copy2(src_file, part / src_file.name)
 
-        total_tensors = 0
-        for idx, file_a in enumerate(files_a, 1):
-            emit("file_start", file=file_a.name, file_idx=idx, total_files=len(files_a))
-            count = merge_file(file_a, where_b, output_dir / file_a.name, alpha, method, idx, len(files_a))
-            total_tensors += count
-            emit("file_done", file=file_a.name, tensors=count)
+            total_tensors = 0
+            for idx, file_a in enumerate(files_a, 1):
+                emit("file_start", file=file_a.name, file_idx=idx, total_files=len(files_a))
+                count = merge_file(file_a, where_b, part / file_a.name, alpha, method, idx, len(files_a))
+                total_tensors += count
+                emit("file_done", file=file_a.name, tensors=count)
 
         emit("done", output_dir=str(output_dir), total_tensors=total_tensors,
              alpha=alpha, method=method)
