@@ -16,7 +16,7 @@ vi.mock('./model-switch.js', () => ({ isModelSwitching: () => false, waitForMode
 vi.mock('./pipeline-manager.js', () => ({ pipelineManager: { restartEngine: () => false, whenReady: async () => true } }));
 
 const { work } = await import('./work.js');
-const { generateMusicViaAPI, cancelJob, cancelAllJobs, getJobStatus, stopJob, stopAllJobs } = await import('./acestep.js');
+const { generateMusicViaAPI, cancelJob, cancelAllJobs, cleanupJob, getJobStatus, stopJob, stopAllJobs } = await import('./acestep.js');
 
 const until = async (check: () => boolean) => {
   for (let i = 0; i < 300 && !check(); i++) await new Promise((r) => setTimeout(r, 10));
@@ -75,6 +75,18 @@ describe('the generation queue', () => {
     clients[0].reject(new Error('Generation cancelled'));
     await until(() => !work.has('song'));
     expect(clients).toHaveLength(1);
+  }, 10000);
+
+  it('nor when the page has already heard of its end, which takes it out of the memory', async () => {
+    clients.length = 0;
+    isEngineUp = false;
+    const { jobId: a } = await generateMusicViaAPI(params);
+    await new Promise((r) => setTimeout(r, 50));
+    cancelJob(a);
+    cleanupJob(a);
+    isEngineUp = true;
+    await until(() => !work.has('song') || clients.length > 0);
+    expect(clients).toHaveLength(0);
   }, 10000);
 
   it('runs B after A when A is cancelled while running (C waits behind B)', async () => {

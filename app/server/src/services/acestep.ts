@@ -479,7 +479,7 @@ async function processGeneration(
     job.stage = 'modelLoading'; // i18n key (SongList shows t(stage)): "Chargement du modèle..."
     for (let i = 0; i < 60; i++) {
       await new Promise(r => setTimeout(r, 2000));
-      stopIfCancelled(jobId);
+      stopIfCancelled(job);
       engineUp = await isEngineAvailable();
       if (engineUp) break;
     }
@@ -505,8 +505,8 @@ async function processGeneration(
 }
 
 /** A song cancelled while it waited (engine starting, model changing) is not given to the engine: the card would make it for nobody. */
-function stopIfCancelled(jobId: string): void {
-  if (activeJobs.get(jobId)?.status === 'failed') throw new Error('Cancelled by user');
+function stopIfCancelled(job: ActiveJob): void { // the job itself: once cancelled, the page may have had it taken out of activeJobs
+  if (job.status === 'failed') throw new Error('Cancelled by user');
 }
 
 async function processGenerationViaEngine(
@@ -519,7 +519,7 @@ async function processGenerationViaEngine(
   try {
     loraSnapshot = (await import('../routes/lora.js')).getLoraState();
   } catch {}
-  stopIfCancelled(jobId);
+  stopIfCancelled(job);
   console.log(describeGenerationArgs(args, loraSnapshot));
 
   job.stage = 'generating';

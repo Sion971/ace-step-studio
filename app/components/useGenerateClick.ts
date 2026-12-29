@@ -2,7 +2,9 @@
 //   - a guard (a description that cannot be used, a Cover without source, a per-track task without what it needs);
 //   - the N/10 counter and one placeholder card per job, at once, before any pre-flight;
 //   - the pre-flight, OpenRouter or the local language model, one click at a time (a FIFO chain) and after the jobs
-//     already running, with its cancel button and its timeout;
+//     already running (writeFirst: the same wait, cancel and timeout for both);
+//   - the cancel, card by card, from the click until the server knows the job: a cancelled song is not sent, and the
+//     lyrics stop being written once every card of the click is cancelled;
 //   - one submission per job, each waiting for the server to take the previous one, so the songs come out in order;
 //   - the release of every slot and card on a failure.
 // The request itself is built by the panel (prepareRequest, see generationPayload.ts) once the draft is known.
@@ -113,200 +115,102 @@ export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
     setLocalPreflightFailed(false);
     // Ordre des remises au serveur : le brouillon du clic suivant attend que celui-ci ait lance sa generation (voir handoffBarrier.ts).
     const handoff = handoffBarrierRef.current.enter();
-    const slotsClaimed = bulkCount;
-    incrementPendingClicks?.(slotsClaimed);
-    // Create a visible placeholder card per bulk variant — instant feedback.
-    const tempIds: string[] = [];
-    if (createTempSongForClick) {
-      const previewBase = (title || style || lyrics || songDescription || 'Track').slice(0, 60);
-      for (let i = 0; i < slotsClaimed; i++) {
-        const preview = slotsClaimed > 1 ? `${previewBase} (${i + 1})` : previewBase;
-        tempIds.push(createTempSongForClick(preview, selectedModel));
-      }
-    }
-    let claimedSlotsRemaining = slotsClaimed;
-    const releaseClaimedSlots = () => {
-      if (claimedSlotsRemaining > 0) {
-        decrementPendingClicks?.(claimedSlotsRemaining);
-        // Remove any placeholder cards that never got promoted to real jobs.
-        if (removeTempSongForClick) tempIds.forEach(id => removeTempSongForClick(id));
-        claimedSlotsRemaining = 0;
-      }
+    incrementPendingClicks?.(bulkCount);
+    // One placeholder card per song, at once, each with its own cancel, registered from the click: a song that waits its turn can be
+    // cancelled as well as one whose lyrics are being written.
+    const previewBase = (title || style || lyrics || songDescription || 'Track').slice(0, 60);
+    const cards = Array.from({ length: bulkCount }, (_, i) => {
+      const id = createTempSongForClick?.(bulkCount > 1 ? `${previewBase} (${i + 1})` : previewBase, selectedModel);
+      const cancel = new AbortController();
+      if (id) registerPreflightAbort?.(id, cancel);
+      return { id, cancel, isSent: false };
+    });
+    const isCancelled = (card: (typeof cards)[number]) => card.cancel.signal.aborted;
+    // The songs still to send. A cancelled one is out of our hands: whoever cancelled it gave its place back and dealt with its card.
+    const waiting = () => cards.filter((card) => !card.isSent && !isCancelled(card));
+    const release = (released: typeof cards) => {
+      if (released.length) decrementPendingClicks?.(released.length);
+      released.forEach(({ id }) => { if (id) removeTempSongForClick?.(id); });
     };
-    try {
-    // Description + OpenRouter ON + paroles vides = pre-vol : demande a OR
-    // de developper la description en caption/paroles/metadata, remplit les
-    // memes champs qu'une saisie manuelle aurait rempli.
-    //
-    // SEQUENTIAL queue: bulk clicks chain through llmPreflightQueueRef. Each
-    // click also waits for waitForJobsToDrain() — the previous track's full
-    // pipeline (LLM + audio + cover) must be done before the next click's LLM
-    // even starts. This matches the user's "queue" mental model.
-    //
-    // CRITICAL: this MUST NOT use the shared `orHook` singleton — that hook is
-    // single-flight and would conflict with explicit AI-Generate buttons.
-    // We spawn a fresh OpenRouterProvider per click instead.
-    // Pré-vol : style ET paroles vides + une description à développer.
-    // Voir `preflightWillRun` plus haut pour le raisonnement.
-    if (preflightWillRun) {
-      // CRITICAL: `.catch(() => null)` BEFORE `.then` is the chain firewall —
-      // it absorbs any rejection from the previous chain step so the FIFO
-      // ref stays usable. Without it, one bad pre-flight permanently rejects
-      // the chain and every future click inherits the rejection (LLM never
-      // runs until reload).
-      llmPreflightQueueRef.current = llmPreflightQueueRef.current.catch(() => null).then(async () => {
-        if (waitForJobsToDrain) {
-          try { await waitForJobsToDrain(); } catch { /* drain failures don't block our turn */ }
-        }
-        // Promote the placeholder card(s) — connecting to OpenRouter.
-        // Stage gets refined as the OR stream progresses (see onEvent below):
-        //   stageOpenRouterConnecting → stageOpenRouterStreaming → stageOpenRouterFinalizing
-        // so the user sees concrete progress instead of a single static label.
-        if (updateTempSongForClick) {
-          tempIds.forEach(id => updateTempSongForClick(id, { stage: 'stageOpenRouterConnecting' }));
-        }
-        const ac = new AbortController();
-        // Hard timeout — OpenRouter sometimes hangs (rate-limit, model
-        // outage, network drop) and the user is left with a stuck card
-        // and no way out. 90 s is generous for any thinking model + buffer
-        // for streaming response; longer than that means the call is
-        // effectively dead. AbortController.abort() drops the fetch and
-        // throws AbortError out of client.generate(), which we catch below.
-        const timeoutId = setTimeout(() => ac.abort(), 90_000);
-        // Register so the user-facing cancel button (SongList row + Cancel-all)
-        // can abort the in-flight HTTP request. We register against the FIRST
-        // tempId of the bulk batch — if the user cancels we abort the whole
-        // batch (Promise rejects → all tempIds get released together).
-        if (tempIds[0] && registerPreflightAbort) {
-          registerPreflightAbort(tempIds[0], ac);
-        }
-        try {
-          const client = new OpenRouterProvider();
-          return await client.generate(
-            {
-              topic: songDescription,
-              primary: 'lyrics',
-              language: vocalLanguage || 'en',
-              instrumental,
-              durationSec: duration > 0 ? duration : undefined,
-              thinking,
-            },
-            {
-              signal: ac.signal,
-              onEvent: (ev) => {
-                // Refine stage labels based on stream progress so the user
-                // sees concrete state transitions: firstChunk = response is
-                // arriving (model started generating), streamDone = stream
-                // closed and we're parsing the JSON / validating fields.
-                if (!updateTempSongForClick) return;
-                if (ev.type === 'firstChunk') {
-                  tempIds.forEach(id => updateTempSongForClick(id, { stage: 'stageOpenRouterStreaming' }));
-                } else if (ev.type === 'streamDone') {
-                  tempIds.forEach(id => updateTempSongForClick(id, { stage: 'stageOpenRouterFinalizing' }));
-                }
-              },
-            },
-          );
-        } catch (e: any) {
-          if (e?.name === 'AbortError' || ac.signal.aborted) {
-            // Either user-clicked-cancel or our 90 s timeout fired. Either
-            // way the chain step bails — the catch in the awaiting block
-            // below releases slots and removes the placeholder card.
-            console.warn('[Pré-vol OR] pre-flight aborted (cancel or timeout)');
-          } else {
-            console.error('[Pré-vol OR] pre-flight failed:', e);
-          }
-          return null;
-        } finally {
-          clearTimeout(timeoutId);
-          if (tempIds[0] && unregisterPreflightAbort) {
-            unregisterPreflightAbort(tempIds[0]);
-          }
-        }
-      });
-      try {
-        perClickDraft = await llmPreflightQueueRef.current;
-        // Echec du pre-vol (cle OpenRouter refusee, delai depasse, modele
-        // indisponible…). On n'abandonne que si rien d'autre ne peut porter la
-        // requete — sinon on genere sans les paroles plutot que de ne rien
-        // faire, ce qui laissait l'utilisateur devant un bouton sans effet.
-        if (!perClickDraft) {
-          if (!payloadValidWithoutDraft) { releaseClaimedSlots(); return; }
-          setPreflightFailed(true);
-        }
-        // Stamp the model id used for this song — `orHook` only updates this
-        // for the explicit AI buttons, not this pre-vol, so without this
-        // `params.openrouterModel` would always be null for pre-vol
-        // generations and the song-row badge tooltip would be empty.
-        const orModelId = llmStorage.getOpenRouter().model;
-        if (orModelId) setLastOpenRouterModelId(orModelId);
-      } catch (e) {
-        console.error('[Pré-vol OR] queued pre-flight failed:', e);
-        if (!payloadValidWithoutDraft) { releaseClaimedSlots(); return; }
-        setPreflightFailed(true);
-        perClickDraft = null;
-      }
-    }
+    const showStage = (stage: string) => waiting().forEach(({ id }) => { if (id) updateTempSongForClick?.(id, { stage }); });
 
-    // Pre-vol LOCAL : pas d'OpenRouter, mais le LM du moteur est charge. Meme
-    // chaine FIFO que le pre-vol OpenRouter (un brouillon a la fois, apres la
-    // fin des jobs en cours : le LM et la generation se partagent le GPU).
-    else if (localPreflightWillRun && token) {
-      // L'utilisateur peut annuler (ac.abort) ou le delai peut expirer (timedOut) : seule l'annulation doit empecher le morceau de partir.
-      const ac = new AbortController();
-      let timedOut = false;
-      // Declare l'annulation DES LE CLIC, pas une fois arrive a son tour : sinon « Tout annuler » ou l'annulation d'une carte
-      // ne pouvait rien pour un clic encore en file, qui se lancait quand meme apres.
-      if (tempIds[0] && registerPreflightAbort) registerPreflightAbort(tempIds[0], ac);
-      llmPreflightQueueRef.current = llmPreflightQueueRef.current.catch(() => null).then(async () => {
-        await handoff.previous; // le clic precedent a remis sa generation au serveur
-        if (waitForJobsToDrain) {
-          try { await waitForJobsToDrain(); } catch { /* drain failures don't block our turn */ }
-        }
-        if (ac.signal.aborted) return null; // annule pendant l'attente : le LM ne demarre pas
-        if (updateTempSongForClick) {
-          tempIds.forEach(id => updateTempSongForClick(id, { stage: 'stageLocalLm' }));
-        }
-        // L'appel au moteur ne sait pas s'interrompre : on arrete d'ATTENDRE
-        // (annulation de l'utilisateur ou delai de 3 min) ; le LM finit seul.
-        const giveUp = new Promise<never>((_, reject) => {
-          const timer = setTimeout(() => { timedOut = true; ac.abort(); }, 180_000);
-          ac.signal.addEventListener('abort', () => { clearTimeout(timer); reject(new DOMException('aborted', 'AbortError')); });
-        });
-        giveUp.catch(() => undefined);
+    /**
+     * The lyrics written before the songs are sent, by OpenRouter or by the local model: one click at a time, once the one before has
+     * sent its songs and the jobs running are done. null: not written (refused, too long, or cancelled: see waiting()).
+     * CRITICAL: OpenRouter MUST NOT go through the shared `orHook`, which is single-flight and belongs to the AI buttons.
+     */
+    const writeFirst = (writer: string, stage: string, timeoutMs: number, write: (signal: AbortSignal) => Promise<SongDraft | null>) => {
+      const writing = new AbortController(); // ended by the timeout, or once every card is cancelled
+      cards.forEach(({ cancel }) => cancel.signal.addEventListener('abort', () => { if (!waiting().length) writing.abort(); }));
+      const { signal } = writing;
+      const turn = llmPreflightQueueRef.current.then(async () => {
+        await handoff.previous;
+        try { await waitForJobsToDrain?.(); } catch { /* drain failures don't block our turn */ }
+        if (signal.aborted) return null; // cancelled while it waited: nothing starts
+        showStage(stage);
+        const timer = setTimeout(() => writing.abort(), timeoutMs);
         try {
-          const sample = await Promise.race([
-            generateApi.createSample({
-              query: songDescription,
-              instrumental,
-              vocalLanguage: lmLanguage(vocalLanguage),
-              lmTemperature,
-              lmTopK: lmTopK > 0 ? lmTopK : undefined,
-              lmTopP,
-            }, token),
-            giveUp,
-          ]);
-          return sampleToDraft(sample, songDescription);
-        } catch (e: any) {
-          if (e?.name === 'AbortError' || ac.signal.aborted) console.warn('[Pré-vol LM] aborted (cancel or timeout)');
-          else console.error('[Pré-vol LM] failed:', e);
-          return null;
+          // The engine cannot be interrupted: we stop WAITING for it, and the model finishes alone.
+          const givenUp = new Promise<never>((_, reject) => {
+            signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          });
+          return await Promise.race([write(signal), givenUp]);
+        } catch (e) {
+          if (signal.aborted) console.warn(`[Pré-vol ${writer}] aborted (cancel or timeout)`);
+          else console.error(`[Pré-vol ${writer}] failed:`, e);
+          return null; // never a rejection: it would stop every click behind this one
+        } finally {
+          clearTimeout(timer);
         }
       });
-      try {
-        perClickDraft = await llmPreflightQueueRef.current;
-      } catch (e) {
-        console.error('[Pré-vol LM] queued pre-flight failed:', e);
-        perClickDraft = null;
-      } finally {
-        if (tempIds[0] && unregisterPreflightAbort) unregisterPreflightAbort(tempIds[0]);
-      }
-      // Annule par l'utilisateur (carte retiree, « Tout annuler ») : on ne genere rien, meme si un style ou des paroles etaient saisis.
-      if (ac.signal.aborted && !timedOut) { releaseClaimedSlots(); return; }
-      if (!perClickDraft) {
-        setLocalPreflightFailed(true);
-        if (!payloadValidWithoutDraft) { releaseClaimedSlots(); return; }
-      }
+      llmPreflightQueueRef.current = turn;
+      return turn;
+    };
+
+    try {
+    // Pré-vol : style ET paroles vides + une description à développer (voir `preflightWillRun` dans CreatePanel).
+    const isLocal = !preflightWillRun && localPreflightWillRun;
+    if (preflightWillRun) {
+      // 90 s: generous for a thinking model; OpenRouter sometimes hangs, and the card with it.
+      perClickDraft = await writeFirst('OR', 'stageOpenRouterConnecting', 90_000, (signal) => new OpenRouterProvider().generate(
+        {
+          topic: songDescription,
+          primary: 'lyrics',
+          language: vocalLanguage || 'en',
+          instrumental,
+          durationSec: duration > 0 ? duration : undefined,
+          thinking,
+        },
+        {
+          signal,
+          onEvent: (ev) => {
+            if (ev.type === 'firstChunk') showStage('stageOpenRouterStreaming');
+            else if (ev.type === 'streamDone') showStage('stageOpenRouterFinalizing');
+          },
+        },
+      ));
+    } else if (isLocal && token) {
+      perClickDraft = await writeFirst('LM', 'stageLocalLm', 180_000, async () => sampleToDraft(await generateApi.createSample({
+        query: songDescription,
+        instrumental,
+        vocalLanguage: lmLanguage(vocalLanguage),
+        lmTemperature,
+        lmTopK: lmTopK > 0 ? lmTopK : undefined,
+        lmTopP,
+      }, token), songDescription));
+    }
+    // Every song cancelled: nothing leaves, even with a style or lyrics typed.
+    if (!waiting().length) return;
+    if (!perClickDraft && (preflightWillRun || (isLocal && token))) {
+      // Not written (key refused, too long, model down…): the songs are made without lyrics, unless nothing else can carry the request.
+      if (isLocal) setLocalPreflightFailed(true);
+      if (!payloadValidWithoutDraft) { release(waiting()); return; }
+      if (!isLocal) setPreflightFailed(true);
+    }
+    if (preflightWillRun) {
+      // The model of this song, for its badge: `orHook` only notes it for the AI buttons.
+      const orModelId = llmStorage.getOpenRouter().model;
+      if (orModelId) setLastOpenRouterModelId(orModelId);
     }
 
     // Charge utile unique depuis la suppression du mode Simple.
@@ -319,19 +223,19 @@ export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
       setBulkCount(1);
     }
 
-    // Bulk generation: loop bulkCount times
-    for (let i = 0; i < bulkCount; i++) {
+    for (const [i, card] of cards.entries()) {
+      if (isCancelled(card)) continue;
+      card.isSent = true;
       // Charge utile unique : tous les paramètres configurés par l'utilisateur.
       // Pass the pre-created placeholder tempId so App.tsx promotes it instead
       // of creating a duplicate card.
-      const tempIdForThisJob = tempIds[i];
       // Un envoi à la fois, dans l'ordre : chaque appel attend que le serveur ait accepté la demande
       // (il ne l'attend PAS jusqu'à la fin de la génération). Lancés tous ensemble, les envois se
       // doublaient (limite de connexions du navigateur, requêtes en parallèle côté serveur) et le moteur
       // recevait « (1), (2), (10), (9), (3)… » : les morceaux sortaient dans le désordre.
       try {
         await onGenerate(requestFor({
-          index: i, count: bulkCount, tempId: tempIdForThisJob,
+          index: i, count: bulkCount, tempId: card.id,
           // The first job takes the user's seed, the others a new random one (-1: random).
           seed: jobSeed(randomSeed, seed, i),
         }));
@@ -346,24 +250,23 @@ export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
         // promise)" facile a manquer en console. Ce filet n'empeche pas le
         // bug de fond (a chercher dans App.tsx) mais garantit qu'on le VOIT.
         //
-        // Nettoyage PAR JOB, pas releaseClaimedSlots() : cette boucle peut
+        // Nettoyage PAR JOB : cette boucle peut
         // tourner bulkCount fois, et un seul appel en echec ne doit pas
         // supprimer les cartes des autres jobs du meme lot, potentiellement
         // deja reussis.
         console.error('[CreatePanel] onGenerate a echoue silencieusement :', e);
-        decrementPendingClicks?.(1);
-        if (removeTempSongForClick) removeTempSongForClick(tempIdForThisJob);
+        if (!isCancelled(card)) release([card]);
       }
     }
 
     // Don't reset BPM/Key/Duration — user's manual values should persist.
     // Auto (0/'') means the model picks, manual values stay as set.
     } catch (e) {
-      // Hard failure inside handleGenerate (rare — pre-flight already has its
-      // own catch). Release every slot we claimed so the badge doesn't stick.
+      // Rare (the writing has its own catch): the places not used are given back, so the badge doesn't stick.
       console.error('handleGenerate crashed:', e);
-      releaseClaimedSlots();
+      release(waiting());
     } finally {
+      cards.forEach(({ id }) => { if (id) unregisterPreflightAbort?.(id); });
       handoff.done(); // quelle que soit la sortie : succes, annulation, echec
     }
     // NOTE: success path does NOT release here. Each onGenerate call hands

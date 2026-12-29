@@ -71,13 +71,8 @@ export function useGenerationJobs({
   const [pendingClickCount, setPendingClickCount] = useState(0);
   const incrementPendingClicks = useCallback((n = 1) => setPendingClickCount(c => c + n), []);
 
-  // Pre-flight AbortController registry, keyed by the placeholder card's
-  // tempId. CreatePanel registers a controller right before it starts the
-  // OpenRouter pre-flight call; the cancel buttons (single + cancel-all)
-  // pull from here to actually abort the in-flight HTTP request, otherwise
-  // the user's only escape is reloading the page (the Promise chain that
-  // park clicks via `waitForJobsToDrain` doesn't have an abort path of
-  // its own — see handoff "Open issue #1").
+  // The cancel of each card the server does not know yet, by the card's tempId: registered by the click (useGenerateClick.ts)
+  // for every card, taken back once its songs are sent. Whoever aborts one gives its place back and deals with its card.
   const preflightAbortersRef = useRef<Map<string, AbortController>>(new Map());
   const registerPreflightAbort = useCallback((tempId: string, ac: AbortController) => {
     preflightAbortersRef.current.set(tempId, ac);
@@ -250,6 +245,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       if (ac) {
         ac.abort();
         preflightAbortersRef.current.delete(id);
+        decrementPendingClicks(1);
       }
       tempWorkspaceRef.current.delete(id);
       // A card cancelled once its job was known sends the job's id, not its own
@@ -278,79 +274,35 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     // Wake parked pre-flight clicks — without this the FIFO chain hangs
     // forever and the next click never fires its LLM.
     drainQueueWaiters();
-  }, [token, drainQueueWaiters, setSongs]);
+  }, [token, drainQueueWaiters, decrementPendingClicks, setSongs]);
 
-  // Cancel all generation jobs
-  const cancelAllGenerations = useCallback(async () => {
+  // Cancel all (the list's button): what waits, what is written, what is sent and what is being made. The page first, the
+  // server's answer after: a click whose lyrics end meanwhile must already find itself cancelled.
+  const resetGeneration = useCallback(async () => {
     if (!token) return;
-    try {
-      await fetch('/api/generate/cancel-all', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-    } catch { /* ignore */ }
-
-    // Abort every in-flight pre-flight LLM call. Without this, an
-    // OpenRouter request that's already 15 s into its 60 s response
-    // would still complete after Cancel-all, fire `onGenerate`, and spawn
-    // a new audio job — i.e. cancel-all wouldn't actually cancel.
     preflightAbortersRef.current.forEach(ac => ac.abort());
     preflightAbortersRef.current.clear();
 
-    // Clean up all active jobs
     activeJobsRef.current.forEach(({ pollInterval }) => {
       clearInterval(pollInterval);
     });
     const tempIds = new Set([...activeJobsRef.current.values()].map(j => j.tempId));
     activeJobsRef.current.clear();
-    // Drop both active-job placeholders AND any pre-flight cards still in
-    // the songs[] (they have isGenerating=true but no jobId yet — match by
-    // `isGenerating && !jobId` so we don't accidentally remove songs that
-    // legitimately just finished).
+    // Drop active-job placeholders AND any card not known by the server yet (no jobId).
     setSongs(prev => prev.filter(s => !tempIds.has(s.id) && !(s.isGenerating && !s.jobId)));
     setActiveJobCount(0);
     setIsGenerating(false);
-    // Wake up any pre-flight clicks that were waiting for this drained queue.
-    // Without this, after cancel-all the FIFO chain stays parked forever and
-    // the next click hangs on waitForJobsToDrain → no LLM ever fires.
+    // Wake parked clicks (without this the FIFO chain stays parked forever and the next click hangs on
+    // waitForJobsToDrain) and reset the N/10 counter.
     drainQueueWaiters();
-    // Reset the visual click-pending counter too — same reasoning.
     setPendingClickCount(0);
-  }, [token, drainQueueWaiters, setSongs]);
 
-  // Hard reset — cancel + interrupt GPU generation
-  const resetGeneration = useCallback(async () => {
-    if (!token) return;
     try {
       await fetch('/api/generate/reset', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
     } catch { /* ignore */ }
-
-    // Abort every in-flight pre-flight LLM call (same reason as in
-    // cancelAllGenerations — without this, the OR request keeps running
-    // and would spawn a new audio job after Reset-all).
-    preflightAbortersRef.current.forEach(ac => ac.abort());
-    preflightAbortersRef.current.clear();
-
-    // Clean up all active jobs
-    activeJobsRef.current.forEach(({ pollInterval }) => {
-      clearInterval(pollInterval);
-    });
-    const tempIds = new Set([...activeJobsRef.current.values()].map(j => j.tempId));
-    activeJobsRef.current.clear();
-    // Drop active-job placeholders AND any pre-flight cards (no jobId yet).
-    setSongs(prev => prev.filter(s => !tempIds.has(s.id) && !(s.isGenerating && !s.jobId)));
-    setActiveJobCount(0);
-    setIsGenerating(false);
-    // Mirror cancelAllGenerations: wake parked pre-flight clicks and reset the
-    // visual click-pending counter. Without this, after Reset-all the FIFO
-    // chain stays parked forever and the next click hangs on
-    // waitForJobsToDrain → no LLM ever fires; the N/10 badge also gets stuck
-    // showing whatever pendingClickCount was at the moment of reset.
-    drainQueueWaiters();
-    setPendingClickCount(0);
   }, [token, drainQueueWaiters, setSongs]);
 
   // The AI cover is made by the server AFTER the audio is done, so the job polling above has already stopped when it
@@ -581,6 +533,10 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       setShowRightSidebar(true);
     }
 
+    // Cancelled while it was being sent: its place was given back by the cancel, and its card dealt with.
+    const cancel = preflightAbortersRef.current.get(tempId)?.signal;
+    const leave = () => { if (activeJobsRef.current.size === 0) setIsGenerating(false); };
+
     try {
       // Simple mode: LLM generates caption + lyrics + metadata from description
       let enrichedParams = { ...params };
@@ -613,6 +569,13 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
 
       const job = await generateApi.startGeneration(buildGenerationRequest(params, enrichedParams, workspaceId), token);
 
+      if (cancel?.aborted) {
+        // The server knows the job only now: it is stopped there, and not followed here.
+        void fetch(`/api/generate/cancel/${job.jobId}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
+        leave();
+        return;
+      }
+
       // Store jobId on the temp song so cancel button works
       setSongs(prev => prev.map(s => s.id === tempId ? { ...s, jobId: job.jobId } : s));
 
@@ -622,6 +585,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       decrementPendingClicks(1);
 
     } catch (e) {
+      if (cancel?.aborted) { leave(); return; }
       console.error('Generation error:', e);
       setSongs(prev => prev.filter(s => s.id !== tempId));
       // Failure path: release the pending click slot so the badge accurately
@@ -629,9 +593,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       decrementPendingClicks(1);
 
       // Only set isGenerating to false if no other jobs are running
-      if (activeJobsRef.current.size === 0) {
-        setIsGenerating(false);
-      }
+      leave();
       if ((e as { code?: string })?.code === 'training_running') {
         showToast(t('trainingRunningBusy'), 'error');
         return;
@@ -705,7 +667,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
 
   return {
     isGenerating, activeJobCount, pendingClickCount, handleGenerate, cancelGeneration, resetSingleJob,
-    cancelAllGenerations, resetGeneration, waitForJobsToDrain, incrementPendingClicks, decrementPendingClicks,
+    resetGeneration, waitForJobsToDrain, incrementPendingClicks, decrementPendingClicks,
     registerPreflightAbort, unregisterPreflightAbort, createTempSongForClick, updateTempSongForClick,
     removeTempSongForClick,
   };

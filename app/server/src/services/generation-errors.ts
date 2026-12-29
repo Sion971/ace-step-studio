@@ -10,7 +10,8 @@ export type GenerationFailureKind = 'timeout' | 'cancelled' | 'out-of-memory' | 
 
 const TIMEOUT_PATTERN = /timed out after (\d+) seconds/i;
 // The engine stops on a cancel with « Generation cancelled » (see cancel_guard.py): the user asked for it, it is no failure.
-const CANCELLED_PATTERN = /generation cancelled/i;
+// « Cancelled by user »: the Studio's own, for a song that was still waiting.
+const CANCELLED_PATTERN = /generation cancelled|cancelled by user/i;
 
 export function classifyGenerationFailure(message: string): GenerationFailureKind {
   if (TIMEOUT_PATTERN.test(message)) return 'timeout';

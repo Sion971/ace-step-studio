@@ -4,6 +4,8 @@
 
 ### Fixed
 - A song cancelled while the engine was starting was made all the same, for nobody, and the next ones waited for it.
+- A song cancelled before it was sent could be made all the same: with OpenRouter, cancelled while its lyrics were written (a style or lyrics being typed too) or while it waited its turn, and any song caught while it was being sent. "Cancel all" took the cards away and the song came out unseen.
+- Songs asked together: each card can be cancelled on its own while the lyrics are written. Only the first one could, and it took the others with it. The writing goes on for the others, and stops once all are cancelled.
 - The time shown with a song counted its wait in the queue: the fifth of five songs of one minute said five minutes. It is now the time it took to make.
 - An eleventh song, refused because the queue is full, stayed "queued" and came back at every reload of the page. It is refused with a clear message.
 - When the engine could make no MP3 and kept a WAV, the song was stored as an `.mp3` with a WAV inside. It is now stored as the WAV it is.

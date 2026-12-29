@@ -14,6 +14,7 @@ const ACE_TIMEOUT =
 
 describe('classifyGenerationFailure', () => {
   it('recognises the engine\'s answer to a cancel', () => {
+    expect(classifyGenerationFailure('Cancelled by user')).toBe('cancelled');
     expect(classifyGenerationFailure('Gradio generation returned no audio files. Status: Error: Generation cancelled. Details: none')).toBe('cancelled');
   });
 
