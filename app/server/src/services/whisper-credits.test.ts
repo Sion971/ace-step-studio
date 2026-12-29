@@ -47,4 +47,20 @@ describe('what Whisper makes up in an intro or an ending without a voice', () =>
     expect(heard(...segments)).toBe('');
     expect(parseWhisperWords(JSON.stringify({ language: 'en', segments }))!.words).toEqual([]);
   });
+
+  it('a hummed intro has no words: "oh", "la la" and what else it got from Whisper at its second attempts', () => {
+    // Measured on "Dis, te rappelles-tu", hummed until 0:21 (2026-12-29).
+    const intro: [number, string, number][] = [[0, 'Oh', 0.04], [1.9, 'Oh', 0.22], [7.6, 'La la la la la', 0.59], [10.5, 'Mais', 0], [13.5, 'Non', 0.41], [14.9, 'Oh', 0.56], [16.1, 'Oh', 0.86]];
+    const hummed = intro.map(([start, text, probability]) => ({ ...sure(start, text, -0.87, probability), temperature: 0.6 }));
+    const sung = { ...sure(29, 'Dis Te rappelles-tu', -0.76, 0.7), temperature: 1 };
+    expect(heard(...hummed, sung)).toBe('Dis Te rappelles-tu');
+  });
+
+  it('a chant Whisper heard at once stays at the start of a song', () => {
+    expect(heard({ ...sure(2, 'Oh oh oh', -0.3, 0.8), temperature: 0 }, sure(9, 'je chante', -0.3, 0.8))).toBe('Oh oh oh je chante');
+  });
+
+  it('an audio with nothing but "ah" has no lyrics', () => {
+    expect(heard(sure(146, 'Ah...', -0.5, 0.8), sure(200, 'Ah...', -0.5, 0.8), sure(250, 'Ooh, la-la', -0.5, 0.8))).toBe('');
+  });
 });
