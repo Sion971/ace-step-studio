@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.10.2 (30 December 2026)
 
 ### Changed
 - **An empty Style box no longer sends "pop music".** Nobody had asked for that genre, and it could pull a Cover towards pop. Without a favorite style, no description is sent: the engine works from the lyrics and the audio.
