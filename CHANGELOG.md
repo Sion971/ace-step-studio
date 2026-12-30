@@ -1,13 +1,12 @@
 # Changelog
 
-## Unreleased
+## 3.7.0 (29 December 2026)
 
 ### Fixed
 - **Backup: the LoRAs trained here and exported to the menu are in it.** They were taken for LoRAs of the catalog, and left out without a word. If you count on a backup made before, make a new one.
 - Tools: a job refused (no room, a missing folder) no longer says it was started in its log.
 - Installing again (Windows): as on Linux since 3.6.2, the Python environment that works is put aside until the new one is complete, and comes back if the installation fails. If its window was closed or the computer switched off, `run.bat` gives it back.
 - `install.bat` now stops when the packages of the engine cannot be installed. A network cut there gave an incomplete environment, announced as a success.
-
 - A merge or a conversion stopped by a crash or a power cut no longer leaves up to 20 GB in the models folder (`<name>.partial`): it is removed at the next start.
 
 ### Added
