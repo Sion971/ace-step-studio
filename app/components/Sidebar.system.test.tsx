@@ -37,6 +37,16 @@ describe('sidebar system panel', () => {
     vi.unstubAllGlobals();
   });
 
+  it('while the engine starts, says so: the Studio does not start the Gradio page', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ connected: false }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    await act(async () => {
+      root.render(<I18nProvider><Sidebar currentView="create" onNavigate={() => {}} theme="dark" onToggleTheme={() => {}} /></I18nProvider>);
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(container.textContent).toContain('Engine starting...');
+    expect(container.innerHTML).not.toMatch(/gradio/i);
+  });
+
   it('an AMD card: its name and memory, no made-up use or load', async () => {
     await mount({ gpu: 'AMD Radeon RX 7800 XT', vram_total: 16, vram_used: 0, gpu_util: 0, gpu_temp: 0, gpu_backend: 'rocm', ram_total: 32, ram_used: 8, cpu_cores: 8, cpu_util: 5 });
     expect(container.textContent).toContain('AMD Radeon RX 7800 XT');

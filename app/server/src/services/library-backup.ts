@@ -232,7 +232,10 @@ export async function writeLibraryBackup(opts: BackupOptions, out: Writable): Pr
       args.push(first);
     }
     args.push('-C', tmp, 'MANIFEST.txt', 'acestep.db');
-    for (const { dir, entries } of groups) args.push('-C', parentOf(entries[0].split('/')[0], dir), ...entries.flatMap((entry) => namesOf(dir, entry)));
+    for (const { dir, entries } of groups) {
+      const names = entries.flatMap((entry) => namesOf(dir, entry));
+      if (names.length) args.push('-C', parentOf(entries[0].split('/')[0], dir), ...names); // GNU tar refuses a -C with no name after it
+    }
 
     await new Promise<void>((resolve, reject) => {
       // LC_ALL=C: tar's messages in English whatever the system's language, so the one below can be recognised.

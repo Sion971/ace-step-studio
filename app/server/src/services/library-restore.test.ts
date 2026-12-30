@@ -399,6 +399,18 @@ describe('the restore, at the next start', () => {
       expect(look(here).audio).toEqual(['new.mp3']);
     });
 
+    it('a folder with nothing to take does not stop the export: a first project being sent, a LoRA with one broken link', async () => {
+      const other = install('other');
+      for (const dir of [other.projectsDir, other.loraDir]) { rmSync(dir, { recursive: true, force: true }); mkdirSync(dir); }
+      put(path.join(other.projectsDir, 'u1/.upload-1.tmp'), 'half');
+      mkdirSync(path.join(other.loraDir, 'broken'));
+      symlinkSync(path.join(root, 'nowhere'), path.join(other.loraDir, 'broken/adapter_model.safetensors'));
+      await backup(other, archive);
+      expect(names(archive)).toContain('acestep.db');
+      expect(names(archive)).not.toMatch(/upload|broken/);
+      expect(await unpack()).toMatchObject({ projects: 0, loras: [] });
+    });
+
     it('takes what a link leads to, never the link, which a restore refuses; a broken one is left out', async () => {
       const other = install('other');
       const far = path.join(root, 'far');

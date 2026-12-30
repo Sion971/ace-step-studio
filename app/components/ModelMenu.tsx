@@ -218,7 +218,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
            modelLoadingState.state === 'loading' ? t('modelLoading') || 'Loading model...' :
            modelLoadingState.state === 'unloading' ? t('modelUnloading') || 'Unloading...' :
            modelLoadingState.connected ? 'ACE-Step v1.5' :
-           t('gradioStarting') || 'Gradio starting...'}
+           t('engineStarting')}
         </span>
       </div>
 

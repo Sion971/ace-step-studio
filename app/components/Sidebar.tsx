@@ -74,7 +74,7 @@ const stateLabel = (info: SystemInfo, t: (key: TranslationKey) => string): strin
   info.state === 'loading' ? t('modelLoading') :
   info.state === 'unloading' ? t('stateModelUnloading') :
   info.connected ? t('stateServiceReady') :
-  t('stateGradioStarting');
+  t('engineStarting');
 
 const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
   const { t } = useI18n();
@@ -186,7 +186,7 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
             info.state === 'loading' ? (t('modelLoading') || 'Loading...') :
             info.state === 'unloading' ? (t('modelUnloading') || 'Unloading...') :
             info.connected ? (t('connected') || 'connected') :
-            (t('gradioStarting') || 'Gradio starting...')
+            t('engineStarting')
           }</span>
         </span>
         <span className="truncate text-zinc-600 dark:text-zinc-500">{modelShort || '—'}</span>

@@ -61,7 +61,7 @@ const KEYS = [
   'stateBackendStopped',
   'stateModelUnloading',
   'stateServiceReady',
-  'stateGradioStarting',
+  'engineStarting',
   'noLocalLm',
   'videoNoAudioUrl',
   'videoAudioEmpty',

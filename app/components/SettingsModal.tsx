@@ -233,7 +233,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, t
                             </p>
                             <div className="pt-3 border-t border-zinc-200 dark:border-zinc-700/50 mt-4 space-y-4">
                                 <div>
-                                    <p className="text-zinc-900 dark:text-white font-medium mb-2">{t('createdBy')}</p>
+                                    <p className="text-zinc-900 dark:text-white font-medium mb-2">{t('developedBy')}</p>
                                     <div className="flex flex-wrap gap-2">
                                         <a
                                             href="https://github.com/Sion971/ace-step-studio"
