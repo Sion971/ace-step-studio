@@ -12,6 +12,9 @@
 ### Added
 - A bin for songs: a deleted song stays 30 days in Library > Bin, and comes back with its cover, its playlists, its workspace and its heart. It can be deleted for good, and the bin emptied; the files are removed only then. Imported audio is still deleted at once.
 
+### Changed
+- The engine starts about 15 seconds sooner (read on an RTX 5060 machine: 17 s of the start), and so does a change of language model: its tokenizer is read in 1 to 3 seconds. Same tokenizer, same songs.
+
 ## 3.8.0 (30 December 2026)
 
 ### Fixed

@@ -64,7 +64,7 @@ class TestEnforceEagerWhenFlashAttnMissing(unittest.TestCase):
 
         with patch("importlib.util.find_spec", return_value=find_spec_return), \
              patch("os.path.exists", return_value=True), \
-             patch("acestep.llm_inference.AutoTokenizer") as mock_tok, \
+             patch("acestep.llm_inference.load_lm_tokenizer") as mock_tok, \
              patch("acestep.llm_inference.get_global_gpu_config", return_value=_mock_gpu_config()), \
              patch("acestep.llm_inference.MetadataConstrainedLogitsProcessor"), \
              patch("torch.cuda.is_available", return_value=True), \
@@ -77,7 +77,7 @@ class TestEnforceEagerWhenFlashAttnMissing(unittest.TestCase):
              patch.dict("sys.modules", {"triton": MagicMock()}), \
              patch.object(handler, "_initialize_5hz_lm_vllm", side_effect=fake_init_vllm):
 
-            mock_tok.from_pretrained.return_value = MagicMock()
+            mock_tok.return_value = MagicMock()
             handler.initialize(
                 checkpoint_dir="/tmp/fake_ckpt",
                 lm_model_path="model",

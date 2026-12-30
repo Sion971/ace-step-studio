@@ -60,7 +60,7 @@ class LlmInitializeBackendCompatTests(unittest.TestCase):
     @patch("torch.cuda.is_available", return_value=True)
     @patch("acestep.llm_inference.MetadataConstrainedLogitsProcessor")
     @patch("acestep.llm_inference.get_global_gpu_config")
-    @patch("acestep.llm_inference.AutoTokenizer.from_pretrained")
+    @patch("acestep.llm_inference.load_lm_tokenizer")
     @patch("acestep.llm_inference.get_vllm_preflight_warning")
     def test_initialize_skips_vllm_when_windows_triton_is_unavailable(
         self,
@@ -111,7 +111,7 @@ class LlmInitializeBackendCompatTests(unittest.TestCase):
     @patch("torch.cuda.is_available", return_value=True)
     @patch("acestep.llm_inference.MetadataConstrainedLogitsProcessor")
     @patch("acestep.llm_inference.get_global_gpu_config")
-    @patch("acestep.llm_inference.AutoTokenizer.from_pretrained")
+    @patch("acestep.llm_inference.load_lm_tokenizer")
     @patch("acestep.llm_inference.get_gpu_memory_gb", return_value=24.0)
     @patch("torch.cuda.mem_get_info", return_value=(8 * 1024**3, 24 * 1024**3))
     def test_initialize_falls_back_when_vllm_returns_triton_error(

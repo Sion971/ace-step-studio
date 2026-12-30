@@ -16,7 +16,7 @@ import yaml
 import torch
 from loguru import logger
 from tqdm import tqdm
-from transformers import AutoTokenizer, AutoModelForCausalLM
+from transformers import AutoModelForCausalLM
 from transformers.generation.streamers import BaseStreamer
 from transformers.generation.logits_process import (
     LogitsProcessorList,
@@ -26,6 +26,7 @@ from acestep.transformers_compat import cache_kwargs, output_cache
 from acestep.llm_backend_compat import get_vllm_preflight_warning
 from acestep import cancel, lm_cuda_graph, lm_warmup
 from acestep.lm_step_profile import StepProfile
+from acestep.lm_tokenizer import load_lm_tokenizer
 from acestep.constrained_logits_processor import MetadataConstrainedLogitsProcessor
 from acestep.lyrics_repair import repair_lm_lyrics
 from acestep.caption_language import align_caption_language
@@ -759,10 +760,9 @@ class LLMHandler:
                 torch.cuda.empty_cache()
                 torch.cuda.synchronize()
 
-            logger.info("loading 5Hz LM tokenizer... it may take 80~90s")
+            logger.info("loading 5Hz LM tokenizer...")
             start_time = time.time()
-            # TODO: load tokenizer too slow, not found solution yet
-            llm_tokenizer = AutoTokenizer.from_pretrained(full_lm_model_path, use_fast=True)
+            llm_tokenizer = load_lm_tokenizer(full_lm_model_path)
             logger.info(f"5Hz LM tokenizer loaded successfully in {time.time() - start_time:.2f} seconds")
             self.llm_tokenizer = llm_tokenizer
 
