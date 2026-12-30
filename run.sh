@@ -399,6 +399,8 @@ npm_packages app/server serveur
 # ne compile pas), la base (app/data), la documentation, l'editeur audio embarque, et les fichiers de test.
 frontend_is_stale() {
     [ -f "app/dist/index.html" ] || return 0
+    # Fichiers vides : le PC a ete coupe juste apres la compilation. Plus recents que les sources, ils donnaient une page blanche.
+    [ -z "$(find app/dist -type f -empty -print -quit 2>/dev/null)" ] || return 0
     local newer
     newer=$(find app \( -path app/node_modules -o -path app/dist -o -path app/dist.tmp -o -path app/server \
                         -o -path app/data -o -path app/docs -o -path app/audiomass-editor \) -prune -o \

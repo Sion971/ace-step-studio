@@ -452,6 +452,8 @@ where git >nul 2>&1
 if not errorlevel 1 for /f %%h in ('git -C "%SCRIPT_DIR%." rev-parse HEAD 2^>nul') do set "FRONT_NOW=%%h"
 if exist "app\dist\.build-commit" set /p FRONT_BUILT=<"app\dist\.build-commit"
 if not exist "app\dist\index.html" set "FRONT_BUILD=1"
+REM Empty files: the computer was cut off just after the build, and the page stayed blank.
+for %%F in ("app\dist\index.html" "app\dist\assets\*.js") do if %%~zF==0 set "FRONT_BUILD=1"
 if defined FRONT_NOW if /i not "!FRONT_NOW!"=="!FRONT_BUILT!" set "FRONT_BUILD=1"
 if not defined FRONT_BUILD goto :front_done
 echo Compilation du frontend...
