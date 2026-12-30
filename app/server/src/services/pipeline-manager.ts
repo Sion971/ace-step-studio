@@ -439,7 +439,7 @@ class PipelineManager {
     this.lastError = reason;
     this.message = 'Restarting the engine (CUDA error)...';
     this.stopHealthCheck();
-    this.killProcess();
+    void this.killProcess();
     return true;
   }
 

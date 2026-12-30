@@ -17,7 +17,8 @@ vi.mock('../services/engine-service.js', () => ({
 }));
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: unknown, next: () => void) => next() }));
 
-const { default: router, reapplyLoraAfterReload } = await import('./lora.js');
+const { default: router } = await import('./lora.js');
+const { reapplyLoraAfterReload } = await import('../services/lora-state.js');
 
 describe('the LoRA after an engine reload', () => {
   let server: Server;

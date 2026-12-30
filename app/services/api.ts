@@ -486,7 +486,7 @@ export const generateApi = {
     vocalLanguage: string;
   }> => api('/api/generate/random-description', { token }),
 
-  // LoRA Inference (requires ACE-Step training fork)
+  // The LoRA the songs are made with
   loadLora: (params: {
     lora_path: string;
     scale: number;

@@ -39,7 +39,7 @@ vi.mock('../services/id3-tagger.js', () => ({ tagMp3Buffer: vi.fn(), fetchCoverI
 vi.mock('../services/cover-jobs.js', () => ({ startCoverGen: vi.fn(), consumeCoverState: vi.fn(), getCoverState: vi.fn() }));
 
 const reapply = vi.fn(async (_ditChanged: boolean) => 'reloaded');
-vi.mock('./lora.js', () => ({ reapplyLoraAfterReload: (ditChanged: boolean) => reapply(ditChanged) }));
+vi.mock('../services/lora-state.js', () => ({ reapplyLoraAfterReload: (ditChanged: boolean) => reapply(ditChanged) }));
 
 const { noteQuantizationSwitch } = await import('../services/quantization-switch.js');
 const { default: router, getActiveLoadedModel } = await import('./generate.js');

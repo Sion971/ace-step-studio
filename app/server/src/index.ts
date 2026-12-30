@@ -31,8 +31,7 @@ import { createPresenceRouter } from './routes/presence.js';
 import { Presence } from './services/presence.js';
 import { studioIsBusy } from './services/studio-busy.js';
 import { removeLeftovers } from './services/leftovers.js';
-import { LORA_OUTPUT_DIR } from './routes/lora.js';
-import { PROJECTS_DIR } from './routes/studio-projects.js';
+import { LORA_DIR, PROJECTS_DIR } from './services/library-paths.js';
 import { aiCover } from './services/ai-cover.js';
 import { work } from './services/work.js';
 import { recoverLeftSongs } from './services/finished-songs.js';
@@ -305,14 +304,15 @@ async function startServer() {
       }
 
       void removeLeftovers({
-        loraDir: LORA_OUTPUT_DIR, uploadsDir: config.datasets.uploadsDir, projectsDir: PROJECTS_DIR, audioDir: config.storage.audioDir,
+        loraDir: LORA_DIR, uploadsDir: config.datasets.uploadsDir, projectsDir: PROJECTS_DIR, audioDir: config.storage.audioDir,
+        checkpointsDir: process.env.ACESTEP_CHECKPOINTS_DIR || path.join(config.pipeline.aceStepDir, 'checkpoints'),
       });
 
       // Open the browser right away: the first-launch screen shows the model downloads while the engine starts.
       maybeOpenBrowser({ managed: managePipeline, port });
 
       if (!lanMode) return;
-      import('os').then(os => {
+      void import('os').then(os => {
         const nets = os.networkInterfaces();
         for (const name of Object.keys(nets)) {
           for (const net of nets[name] || []) {
@@ -361,9 +361,9 @@ async function startServer() {
   process.on('SIGHUP', shutdown);
   process.on('exit', () => {
     if (managePipeline && pipelineManager.getStatus().state !== 'stopped') {
-      pipelineManager.shutdown();
+      void pipelineManager.shutdown();
     }
   });
 }
 
-startServer();
+void startServer();

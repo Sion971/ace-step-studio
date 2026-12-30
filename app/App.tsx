@@ -591,8 +591,7 @@ function AppContent() {
                 onSongUpdate={handleSongUpdate}
                 onCancelJob={cancelGeneration}
                 onResetJob={resetSingleJob}
-                // « Tout annuler » arrete aussi la generation en cours sur le GPU (reset) : le simple cancel-all ne
-                // faisait que la marquer annulee, le moteur la menait a son terme (~30 s de GPU pour rien).
+                // « Tout annuler » arrete aussi la generation en cours sur le GPU (reset).
                 onCancelAll={resetGeneration}
                 onResetAll={resetGeneration}
                 activeJobCount={totalGenerationSlots(activeJobCount, pendingClickCount)}

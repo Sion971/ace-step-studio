@@ -25,6 +25,7 @@ import { isTurboModel } from '../../../shared/models.js';
 import { engineFetch } from './engine-door.js';
 import { gradioAudioExtension } from './gradio-audio-ext.js';
 import { runEngineGeneration } from './engine-generate.js';
+import { getLoraState } from './lora-state.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -515,12 +516,8 @@ async function processGenerationViaEngine(
   job: ActiveJob,
 ): Promise<void> {
   const args = await buildGenerationRequest(params);
-  let loraSnapshot;
-  try {
-    loraSnapshot = (await import('../routes/lora.js')).getLoraState();
-  } catch {}
   stopIfCancelled(job);
-  console.log(describeGenerationArgs(args, loraSnapshot));
+  console.log(describeGenerationArgs(args, getLoraState()));
 
   job.stage = 'generating';
   job.startTime = Date.now(); // the time shown with the song: neither the queue nor the start of the engine
@@ -840,7 +837,7 @@ export function cancelAllJobs(): number {
     }
   }
 
-  // Mark running jobs as failed too, so the frontend stops polling; stopAllJobs stops the engine as well.
+  // Mark running jobs as failed too, so the frontend stops polling; /reset stops the engine as well.
   for (const job of activeJobs.values()) {
     if (job.status === 'running') {
       job.status = 'failed';
@@ -867,14 +864,6 @@ export async function interruptEngine(): Promise<boolean> {
 export async function stopJob(jobId: string): Promise<boolean> {
   const onTheCard = activeJobs.get(jobId)?.status === 'running';
   const cancelled = cancelJob(jobId);
-  if (onTheCard) await interruptEngine();
-  return cancelled;
-}
-
-/** cancelAllJobs, and the engine too when a song is on the card. */
-export async function stopAllJobs(): Promise<number> {
-  const onTheCard = [...activeJobs.values()].some((job) => job.status === 'running');
-  const cancelled = cancelAllJobs();
   if (onTheCard) await interruptEngine();
   return cancelled;
 }

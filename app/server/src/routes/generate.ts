@@ -17,7 +17,6 @@ import {
   getJobStatus,
   cancelAllJobs,
   interruptEngine,
-  stopAllJobs,
   stopJob,
   hasUnfinishedGeneration,
   resolvePythonPath,
@@ -299,35 +298,6 @@ router.post('/cancel/:jobId', authMiddleware, async (req: AuthenticatedRequest, 
   }
 });
 
-// POST /api/generate/cancel-all — Cancel all queued and running jobs for the user
-router.post('/cancel-all', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    // Cancel all in the acestep queue
-    const count = await stopAllJobs();
-
-    // Drop in-flight cover-gen entries for this user's jobs so we don't leak
-    // map slots. Read pending/running jobs first so we know which keys to drop.
-    const inFlight = await pool.query(
-      `SELECT id FROM generation_jobs
-       WHERE user_id = ? AND status IN ('queued', 'running', 'pending')`,
-      [req.user!.id]
-    );
-    for (const row of inFlight.rows) consumeCoverState(row.id);
-
-    // Also update DB
-    const result = await pool.query(
-      `UPDATE generation_jobs SET status = 'failed', error = 'Cancelled by user', updated_at = datetime('now')
-       WHERE user_id = ? AND status IN ('queued', 'running', 'pending')`,
-      [req.user!.id]
-    );
-
-    res.json({ cancelled: count || result.rowCount || 0 });
-  } catch (error) {
-    console.error('Cancel all error:', error);
-    res.status(500).json({ error: 'Failed to cancel' });
-  }
-});
-
 // POST /api/generate/reset — Hard reset: cancel + interrupt Gradio DiT diffusion
 router.post('/reset', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -337,7 +307,7 @@ router.post('/reset', authMiddleware, async (req: AuthenticatedRequest, res: Res
     const somethingToInterrupt = hasUnfinishedGeneration();
     cancelAllJobs();
 
-    // Drop in-flight cover-gen entries (same reason as /cancel-all)
+    // Drop in-flight cover-gen entries for this user's jobs, so their places are not kept for ever
     const inFlight = await pool.query(
       `SELECT id FROM generation_jobs
        WHERE user_id = ? AND status IN ('queued', 'running', 'pending')`,
@@ -583,7 +553,7 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
     console.log(`[Model] Status: ${statusMessage}`);
     // The reload dropped the engine's LoRA: put it back (same DiT) or forget it (another DiT), so that no song comes out
     // without a LoRA the interface still shows as loaded.
-    const { reapplyLoraAfterReload } = await import('./lora.js');
+    const { reapplyLoraAfterReload } = await import('../services/lora-state.js');
     const lora = await reapplyLoraAfterReload(ditChanging);
     pipelineManager.resumeHealthCheck();
     res.json({ success: true, model, result: statusMessage, lora });

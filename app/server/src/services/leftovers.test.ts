@@ -32,6 +32,17 @@ it('takes away what a crash left, and nothing else', async () => {
   expect([has('uploads/set/.upload-now.tmp'), has('loras/.hub-tmp-now')]).toEqual([true, true]);
 });
 
+it('a model a tool did not finish goes, not one being written at this moment, even by hand', async () => {
+  put('checkpoints/xl-merge.partial/model.safetensors');
+  put('checkpoints/org/x-bf16.partial/a.safetensors');
+  put('checkpoints/xl/model.safetensors');
+  put('checkpoints/now.partial/model.safetensors', false); // merge-dit.py in a terminal, started before the Studio
+  utimesSync(path.join(root, 'checkpoints/now.partial'), 1000, 1000);
+  await removeLeftovers({ loraDir: '/none', uploadsDir: '/none', projectsDir: '/none', audioDir: '/none', checkpointsDir: path.join(root, 'checkpoints') }, Date.now() + 5000);
+  expect([has('checkpoints/xl-merge.partial'), has('checkpoints/org/x-bf16.partial'), has('checkpoints/xl/model.safetensors'), has('checkpoints/now.partial/model.safetensors')])
+    .toEqual([false, false, true, true]);
+});
+
 it('a folder that is not there is no trouble', async () => {
   await removeLeftovers({ loraDir: '/none', uploadsDir: '/none', projectsDir: '/none', audioDir: '/none' });
 });

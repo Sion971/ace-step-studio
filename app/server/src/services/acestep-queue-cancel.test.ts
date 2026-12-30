@@ -16,7 +16,7 @@ vi.mock('./model-switch.js', () => ({ isModelSwitching: () => false, waitForMode
 vi.mock('./pipeline-manager.js', () => ({ pipelineManager: { restartEngine: () => false, whenReady: async () => true } }));
 
 const { work } = await import('./work.js');
-const { generateMusicViaAPI, cancelJob, cancelAllJobs, cleanupJob, getJobStatus, stopJob, stopAllJobs } = await import('./acestep.js');
+const { generateMusicViaAPI, cancelJob, cancelAllJobs, cleanupJob, getJobStatus, stopJob } = await import('./acestep.js');
 
 const until = async (check: () => boolean) => {
   for (let i = 0; i < 300 && !check(); i++) await new Promise((r) => setTimeout(r, 10));
@@ -126,13 +126,5 @@ describe('the generation queue', () => {
     await until(() => (clients.length === 1));
     expect(await stopJob(a)).toBe(true); // a second click: nothing runs any more
     expect(asked).toEqual(['/v1/cancel']);
-
-    const { jobId: c } = await generateMusicViaAPI(params);
-    await until(() => clients.length === 2);
-    expect(await stopAllJobs()).toBe(1);
-    expect(asked).toEqual(['/v1/cancel', '/v1/cancel']);
-    clients[1].reject(new Error('Generation cancelled'));
-    await until(() => clients.length === 2);
-    expect((await getJobStatus(c)).status).toBe('failed');
   });
 });

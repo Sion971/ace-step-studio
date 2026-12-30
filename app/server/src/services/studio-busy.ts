@@ -6,7 +6,7 @@ import { hasUnfinishedGeneration } from './acestep.js';
 import { songsBeingSaved } from './finished-songs.js';
 import { pipelineManager } from './pipeline-manager.js';
 import { work } from './work.js';
-import { loraInstallRunning } from '../routes/lora-hub.js';
+import { loraInstallRunning } from './lora-hub-studio.js';
 
 export function studioIsBusy(): boolean {
   if (hasUnfinishedGeneration() || songsBeingSaved()) return true; // waiting, being made, or on its way to the library

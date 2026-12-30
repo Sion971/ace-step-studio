@@ -206,7 +206,7 @@ describe('a full queue', () => {
     expect(await refused.json()).toMatchObject({ code: 'queue_full' });
     const left = db.prepare("SELECT status FROM generation_jobs WHERE json_extract(params, '$.title') = 'eleventh'").all();
     expect(left).toEqual([{ status: 'failed' }]);
-    await fetch(`${base}/cancel-all`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`${base}/reset`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
     answers[0] = { status: 'failed', error: 'Generation cancelled' };
     const { hasUnfinishedGeneration } = await import('../services/acestep.js');
     const { work } = await import('../services/work.js');

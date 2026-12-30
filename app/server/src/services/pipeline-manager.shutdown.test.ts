@@ -32,7 +32,7 @@ describe('pipelineManager.shutdown / stopForTraining', () => {
 
   const settled = (p: Promise<unknown>) => {
     const state = { done: false };
-    p.then(() => { state.done = true; });
+    void p.then(() => { state.done = true; });
     return state;
   };
 

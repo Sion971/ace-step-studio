@@ -4,69 +4,14 @@ import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { engineLora, readEngineSettings, reloadEngine } from '../services/engine-service.js';
 import { noteQuantizationSwitch } from '../services/quantization-switch.js';
 import { listAvailableLoras } from '../services/lora-available.js';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import { LORA_DIR } from '../services/library-paths.js';
+import { loraState, setLoraState } from '../services/lora-state.js';
 import { work } from '../services/work.js';
 import { describeLoadFailure } from '../services/lora-engine-status.js';
 import { isStreamMode, loraNeedsStreamMode, xlLoraRefusalMessage } from '../services/hardware-mode.js';
 import { SMALL_GPU_QUANTIZATION_MESSAGE } from '../services/lora-text.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-// app/server/src/routes/lora.ts -> remonte jusqu'a la racine du Studio,
-// puis descend dans ACE-Step-1.5/lora_output — meme convention que
-// tools.ts pour localiser les dossiers geres par ACE-Step-1.5.
-export const LORA_OUTPUT_DIR = path.join(__dirname, '../../../../ACE-Step-1.5/lora_output');
-
 const router = Router();
-
-// Local LoRA state tracking (kept here: the interface reads it without asking the engine)
-let loraState = {
-  loaded: false,
-  active: false,
-  scale: 1.0,
-  path: '',
-};
-
-/** A copy of the LoRA state, for the generation log (the engine does not say which scale a generation used). */
-export const getLoraState = () => ({ ...loraState });
-
-// The engine forgets its LoRA when it restarts (crash, CUDA error): the server must not go on saying it is loaded, or the interface
-// would show a LoRA that is not there (it now reads this state when the Create page opens).
-import('../services/pipeline-manager.js').then(({ pipelineManager }) => {
-  pipelineManager.onRestart(() => {
-    noteQuantizationSwitch(true); // the engine starts again with its launch settings
-    loraState = { loaded: false, active: false, scale: 1.0, path: '' };
-  });
-}).catch(() => {});
-
-/**
- * After the engine reloaded (a VAE or language model change reloads the DiT too), puts back the LoRA the
- * server holds, with its strength and its on/off state: the engine forgets it on a reload, while this state and the interface
- * went on saying it was loaded, and songs came out without it, the generation log still naming it. A DiT change only forgets it
- * (a LoRA is made for one model; the interface unloads it then). 'lost': the engine did not take it back, so it is no longer
- * held as loaded.
- */
-export async function reapplyLoraAfterReload(ditChanged: boolean): Promise<'none' | 'reloaded' | 'cleared' | 'lost'> {
-  if (!loraState.loaded) return 'none';
-  const kept = { ...loraState };
-  if (ditChanged) {
-    loraState = { loaded: false, active: false, scale: 1.0, path: '' };
-    return 'cleared';
-  }
-  try {
-    const status = await engineLora.load(kept.path);
-    if (describeLoadFailure(status, kept.path)) throw new Error(status);
-    await engineLora.setScale(kept.scale);
-    if (!kept.active) await engineLora.setEnabled(false);
-    console.log(`[LoRA] put back after the engine reload: ${kept.path} at strength ${kept.scale}${kept.active ? '' : ' (off)'}`);
-    return 'reloaded';
-  } catch (error) {
-    console.warn('[LoRA] not put back after the engine reload:', error instanceof Error ? error.message : error);
-    loraState = { loaded: false, active: false, scale: 1.0, path: '' };
-    return 'lost';
-  }
-}
 
 /** The LoRA changes the model the song is being made with: changed in the middle, the song is half one, half the other, or fails. */
 function refuseDuringSong(_req: Request, res: Response, next: NextFunction): void {
@@ -105,7 +50,7 @@ router.post('/load', authMiddleware, refuseDuringSong, async (req: Authenticated
       return;
     }
 
-    loraState = { loaded: true, active: true, scale: 1, path: lora_path };
+    setLoraState({ loaded: true, active: true, scale: 1, path: lora_path });
     if (scale !== 1) {
       const answer = await engineLora.setScale(scale);
       if (describeLoadFailure(answer, lora_path)) console.warn(`[LoRA] strength ${scale} refused, it plays at 1: ${answer}`);
@@ -124,7 +69,7 @@ router.post('/unload', authMiddleware, refuseDuringSong, async (_req: Authentica
   try {
     const status = await engineLora.unload();
 
-    loraState = { loaded: false, active: false, scale: 1.0, path: '' };
+    setLoraState();
 
     res.json({ message: status });
   } catch (error) {
@@ -199,7 +144,7 @@ router.post('/toggle-quantization', authMiddleware, refuseDuringSong, async (req
     if (enabled && loraState.loaded) {
       console.log('[LoRA] Dechargement automatique avant activation de la quantification');
       await engineLora.unload();
-      loraState = { loaded: false, active: false, scale: 1.0, path: '' };
+      setLoraState();
       loraAutoUnloaded = true;
     }
 
@@ -243,7 +188,7 @@ router.get('/status', authMiddleware, async (_req: AuthenticatedRequest, res: Re
 
 router.get('/available', authMiddleware, async (_req: AuthenticatedRequest, res: Response) => {
   try {
-    res.json({ loras: listAvailableLoras(LORA_OUTPUT_DIR) });
+    res.json({ loras: listAvailableLoras(LORA_DIR) });
   } catch (error) {
     console.error('[LoRA] Available list error:', error);
     res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to list available LoRAs' });

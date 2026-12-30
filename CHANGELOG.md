@@ -8,6 +8,8 @@
 - Installing again (Windows): as on Linux since 3.6.2, the Python environment that works is put aside until the new one is complete, and comes back if the installation fails. If its window was closed or the computer switched off, `run.bat` gives it back.
 - `install.bat` now stops when the packages of the engine cannot be installed. A network cut there gave an incomplete environment, announced as a success.
 
+- A merge or a conversion stopped by a crash or a power cut no longer leaves up to 20 GB in the models folder (`<name>.partial`): it is removed at the next start.
+
 ### Added
 - **Settings → Backup → Restore a backup.** The archive is read and checked, the page shows what it holds, and it takes the place of the library at the next start. The library of before is set aside, whole: one button goes back to it, another deletes it. If anything goes wrong on the way, or the computer is switched off, nothing is lost.
 - The room on the disk is checked before a merge, a bf16 conversion, a LoRA bake, the preparation of a dataset and a training (all its checkpoints counted). When there is not enough, nothing starts, and the message says how much is needed and how much is left. 1 GB is always left to the rest of the computer.

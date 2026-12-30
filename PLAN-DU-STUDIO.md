@@ -1,7 +1,8 @@
 # Le Studio en une page
 
 *Qui appelle qui, qui tient la carte, où chaque résultat est gardé, et où aller pour changer quelque chose.
-Les règles détaillées sont dans `AGENTS.md`. Un test (`app/projectMap.test.ts`) refuse un fichier nommé ici qui n'existe plus.*
+Les règles détaillées sont dans `AGENTS.md`. Un test (`app/projectMap.test.ts`) refuse un fichier nommé ici qui n'existe plus, et un fichier du serveur
+qui n'y est pas.*
 
 ## Trois programmes
 
@@ -67,6 +68,31 @@ Tant qu'un de ces travaux dure, le Studio ne s'arrête pas avec sa page.
 | Profil de la machine (carte, mode normal ou flux) | `hardware_profile.env`, écrit par `write-hardware-profile.py` |
 | Modèles | `ACE-Step-1.5/checkpoints` |
 | LoRA entraînés ou installés | `ACE-Step-1.5/lora_output` |
+
+## Le serveur, sujet par sujet
+
+*Les fichiers de `app/server/src/routes` (ce que la page appelle) et de `app/server/src/services` (ce qui fait le travail). Les routes appellent les
+services, jamais l'inverse : un test le refuse (`services/layers.test.ts`), et un autre refuse un fichier absent de ce tableau.*
+
+| Sujet | Routes | Services |
+|---|---|---|
+| Faire une chanson | `generate.ts` | `acestep.ts`, `engine-generate.ts`, `track-tasks.ts`, `track-mix.ts`, `finished-songs.ts`, `generation-errors.ts`, `generation-log.ts`, `empty-style.ts`, `lyrics-duration.ts`, `sung-lyrics.ts`, `seed-info.ts`, `gradio-audio-ext.ts`, `workspace-file.ts` |
+| Le moteur et la machine | `pipeline.ts` | `pipeline-manager.ts`, `engine-door.ts`, `engine-task.ts`, `engine-service.ts`, `engine-port.ts`, `engine-available.ts`, `engine-error.ts`, `hardware-mode.ts`, `gpu-stats.ts`, `windows-block-hint.ts`, `quantization-switch.ts` |
+| Qui travaille, arrêt avec la page | `presence.ts` | `work.ts`, `studio-busy.ts`, `presence.ts`, `open-browser.ts` |
+| Modèles | — | `loaded-models.ts`, `model-switch.ts`, `model-folder.ts`, `model-downloads.ts`, `model-download-jobs.ts`, `download-tracker.ts`, `lm-startup.ts`, `vae-choice.ts` |
+| LoRA | `lora.ts`, `lora-hub.ts`, `lora-hub-router.ts` | `lora-state.ts`, `lora-available.ts`, `lora-engine-status.ts`, `lora-compat.ts`, `lora-text.ts`, `lora-hub.ts`, `lora-hub-studio.ts`, `lora-catalog.ts`, `lora-sidecar.ts`, `lora-export.ts` |
+| Entraînement | `training.ts` | `training-runner.ts`, `training-files.ts`, `training-info.ts`, `training-audio-path.ts`, `engine-dataset.ts`, `dataset-paths.ts`, `dataset-settings.ts` |
+| Outils et banc d'essai | `tools.ts`, `benchmark.ts` | `tool-runs.ts`, `disk-space.ts`, `benchmark.ts`, `benchmark-instance.ts`, `benchmark-suite.ts` |
+| Bibliothèque | `songs.ts`, `playlists.ts`, `users.ts`, `saved-styles.ts`, `referenceTrack.ts`, `studio-projects.ts` | `song-fields.ts`, `playlist-imports.ts`, `audio-cover.ts`, `audio-duration.ts`, `local-audio.ts`, `id3-tagger.ts`, `cleanup.ts`, `leftovers.ts` |
+| Sauvegarde et restauration | `backup.ts` | `library-paths.ts`, `library-backup.ts`, `library-restore.ts`, `restore-at-start.ts` |
+| Pochettes | — | `ai-cover.ts`, `cover-jobs.ts`, `cover-seed.ts`, `gradient-cover.ts` |
+| Son : conversion, volume, mastering | `loudnorm.ts` | `audio-transcode.ts`, `audio-fallback.ts`, `mastering.ts`, `run-tool.ts` |
+| Pistes séparées, MIDI, partition | `demucs.ts`, `midi.ts`, `sung-words.ts` | `stem-card.ts`, `kept-results.ts`, `kept-audio-results.ts`, `sung-words.ts` |
+| Écouter une chanson : analyse, Whisper, paroles minutées | `audio-analysis.ts` | `audio-analysis.ts`, `track-analysis.ts`, `whisper.ts`, `song-words.ts`, `words-file.ts`, `lyrics-align.ts`, `lyrics-structure.ts`, `word-timing.ts` |
+| Vidéos | `render-video.ts` | `simple-video.ts`, `video-words.ts` |
+| Accès et réglages | `auth.ts`, `settings.ts` | `local-only.ts`, `lan-pin.ts`, `main-csp.ts` |
+
+Les modèles, leurs téléchargements et l'état de la carte passent encore par `generate.ts`.
 
 ## Je veux changer…
 

@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default [
-  { ignores: ['node_modules/**', 'dist/**', 'server/**', 'audiomass-editor/**', 'e2e/**', 'data/**'] },
+  { ignores: ['node_modules/**', 'dist/**', 'server/dist/**', 'server/scripts/**', 'server/src/scripts/**', 'server/audio-editor/**', 'server/public/**', 'server/data/**', 'audiomass-editor/**', 'e2e/**', 'data/**'] },
   {
     files: ['**/*.ts', '**/*.tsx'],
     languageOptions: { parser: tseslint.parser, parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },

@@ -12,7 +12,7 @@ const state = {
 vi.mock('./acestep.js', () => ({ hasUnfinishedGeneration: () => state.generation }));
 vi.mock('./finished-songs.js', () => ({ songsBeingSaved: () => state.saving }));
 vi.mock('./pipeline-manager.js', () => ({ pipelineManager: { getStatus: () => ({ download: { components: state.components } }) } }));
-vi.mock('../routes/lora-hub.js', () => ({ loraInstallRunning: () => state.install }));
+vi.mock('./lora-hub-studio.js', () => ({ loraInstallRunning: () => state.install }));
 
 import { studioIsBusy } from './studio-busy.js';
 import { work } from './work.js';
