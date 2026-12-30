@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.10.1 (30 December 2026)
 
 ### Fixed
 - **Backup on Windows: "Export my library" could fail as soon as there was a song, since 3.0.** The `tar` that comes with Windows (bsdtar) refused the list of songs where it was placed; GNU tar, which some Windows have too, took it. Both are now tried in the tests.
