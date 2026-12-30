@@ -9,6 +9,7 @@ import { parseServerDate } from '../utils/serverDate';
 import { buildGenerationRequest, enrichFromSample } from './generationRequest';
 import type { ToastType } from './Toast';
 import type { TranslationKey } from '../i18n/translations';
+import { jobsApi } from '../services/jobsApi';
 
 /** A job's status request without an answer after this counts as a failed poll. */
 export const JOB_POLL_TIMEOUT_MS = 10_000;
@@ -168,6 +169,32 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     drainQueueWaiters();
   }, [drainQueueWaiters, setSongs]);
 
+  // A job is followed for minutes, by an interval made once: it reads the current t and showToast through these, so a
+  // message shows in the language chosen since the job started.
+  const tRef = useRef(t);
+  tRef.current = t;
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
+
+  /** The jobs the server is being asked to stop. */
+  const stoppingRef = useRef<Set<string>>(new Set());
+
+  // Asks the server to stop these jobs; whether it heard. Until it answers they are still followed, but a status read then
+  // ("failed: Cancelled by user") is not a failure to show. Not heard, the songs go on, and so do their cards.
+  const askToStop = useCallback(async (jobIds: string[], ask: () => Promise<void>): Promise<boolean> => {
+    jobIds.forEach((id) => stoppingRef.current.add(id));
+    try {
+      await ask();
+      return true;
+    } catch (error) {
+      console.error('The server did not stop the generation:', error);
+      showToastRef.current(tRef.current('cancelNotHeard'), 'error');
+      return false;
+    } finally {
+      jobIds.forEach((id) => stoppingRef.current.delete(id));
+    }
+  }, []);
+
   // Cancel a single generation. The `id` may be either:
   //  - a backend jobId (track is past pre-flight, audio gen is running) → POST /cancel
   //  - a pre-flight tempId (still in OpenRouter LLM call, no jobId yet)  → abort the
@@ -202,12 +229,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     }
 
     // Otherwise treat as a backend jobId.
-    try {
-      await fetch(`/api/generate/cancel/${id}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-    } catch { /* ignore */ }
+    if (!(await askToStop([id], () => jobsApi.cancel(id, token)))) return;
 
     // Stop polling but keep the card (user can click "Reset" next).
     // Remove the job from activeJobsRef so waitForJobsToDrain can resolve;
@@ -225,7 +247,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
         s.id === jobData.tempId ? { ...s, isGenerating: false, stage: 'cancelled' } : s
       ));
     }
-  }, [token, drainQueueWaiters, decrementPendingClicks, setSongs]);
+  }, [token, askToStop, drainQueueWaiters, decrementPendingClicks, setSongs]);
 
   // Reset a single job — hard cancel (interrupt Gradio GPU + remove card).
   // `id` may be either a backend jobId or a pre-flight tempId (placeholder
@@ -254,13 +276,8 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       return;
     }
 
-    // Real-job path — send cancel to Gradio to interrupt diffusion
-    try {
-      await fetch('/api/generate/reset', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-    } catch { /* ignore */ }
+    // Real-job path: this song only (it used to stop every song of the queue)
+    if (!(await askToStop([id], () => jobsApi.cancel(id, token)))) return;
 
     // Its polling stops with it: the server marks the job failed ("Reset by user"), which a polling left running would
     // show as an error every 2 s.
@@ -274,36 +291,32 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     // Wake parked pre-flight clicks — without this the FIFO chain hangs
     // forever and the next click never fires its LLM.
     drainQueueWaiters();
-  }, [token, drainQueueWaiters, decrementPendingClicks, setSongs]);
+  }, [token, askToStop, drainQueueWaiters, decrementPendingClicks, setSongs]);
 
-  // Cancel all (the list's button): what waits, what is written, what is sent and what is being made. The page first, the
-  // server's answer after: a click whose lyrics end meanwhile must already find itself cancelled.
+  // Cancel all (the list's button): what waits, what is written, what is sent and what is being made. What the server does not
+  // know yet first: a click whose lyrics end meanwhile must already find itself cancelled. The others once it has answered.
   const resetGeneration = useCallback(async () => {
     if (!token) return;
     preflightAbortersRef.current.forEach(ac => ac.abort());
     preflightAbortersRef.current.clear();
-
-    activeJobsRef.current.forEach(({ pollInterval }) => {
-      clearInterval(pollInterval);
-    });
-    const tempIds = new Set([...activeJobsRef.current.values()].map(j => j.tempId));
-    activeJobsRef.current.clear();
-    // Drop active-job placeholders AND any card not known by the server yet (no jobId).
-    setSongs(prev => prev.filter(s => !tempIds.has(s.id) && !(s.isGenerating && !s.jobId)));
-    setActiveJobCount(0);
-    setIsGenerating(false);
-    // Wake parked clicks (without this the FIFO chain stays parked forever and the next click hangs on
-    // waitForJobsToDrain) and reset the N/10 counter.
-    drainQueueWaiters();
+    setSongs(prev => prev.filter(s => !(s.isGenerating && !s.jobId)));
     setPendingClickCount(0);
 
-    try {
-      await fetch('/api/generate/reset', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-    } catch { /* ignore */ }
-  }, [token, drainQueueWaiters, setSongs]);
+    const jobs = [...activeJobsRef.current]; // a song asked from now on is not one of them
+    if (jobs.length === 0) setIsGenerating(false);
+    if (!(await askToStop(jobs.map(([id]) => id), () => jobsApi.cancelAll(token)))) return;
+
+    jobs.forEach(([id, { pollInterval }]) => {
+      clearInterval(pollInterval);
+      activeJobsRef.current.delete(id);
+    });
+    const tempIds = new Set(jobs.map(([, job]) => job.tempId));
+    setSongs(prev => prev.filter(s => !tempIds.has(s.id)));
+    setActiveJobCount(activeJobsRef.current.size);
+    if (activeJobsRef.current.size === 0) setIsGenerating(false);
+    // Wake parked clicks: without this the FIFO chain stays parked forever and the next click hangs on waitForJobsToDrain.
+    drainQueueWaiters();
+  }, [token, askToStop, drainQueueWaiters, setSongs]);
 
   // The AI cover is made by the server AFTER the audio is done, so the job polling above has already stopped when it
   // lands. Keep asking the job (cheap) until the server says the cover is no longer pending, then reload the list.
@@ -356,13 +369,6 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     }, 2000);
   }, [refreshSongsList]);
 
-  // A job is followed for minutes, by an interval made once: it reads the current t and showToast through these, so a
-  // message shows in the language chosen since the job started.
-  const tRef = useRef(t);
-  tRef.current = t;
-  const showToastRef = useRef(showToast);
-  showToastRef.current = showToast;
-
   const beginPollingJob = useCallback((jobId: string, tempId: string) => {
     if (!token) return;
     if (activeJobsRef.current.has(jobId)) return;
@@ -381,6 +387,8 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
           generateApi.getStatus(jobId, token),
           new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error('no answer')), JOB_POLL_TIMEOUT_MS); }),
         ]);
+        // Read while it was being stopped, or once it was.
+        if (stoppingRef.current.has(jobId) || activeJobsRef.current.get(jobId)?.pollInterval !== pollInterval) return;
         failures = 0;
         const normalizedProgress = Number.isFinite(Number(status.progress))
           ? (Number(status.progress) > 1 ? Number(status.progress) / 100 : Number(status.progress))
@@ -571,7 +579,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
 
       if (cancel?.aborted) {
         // The server knows the job only now: it is stopped there, and not followed here.
-        void fetch(`/api/generate/cancel/${job.jobId}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
+        void askToStop([], () => jobsApi.cancel(job.jobId, token));
         leave();
         return;
       }

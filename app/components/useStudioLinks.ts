@@ -11,6 +11,7 @@ import { durationToSeconds } from './studioBridge';
 import { STUDIO_OPEN_EVENT } from './openInStudio';
 import type { StudioIncoming, StudioIncomingItem } from './openInStudio';
 import { modelsApi } from '../services/modelsApi';
+import { jobsApi } from '../services/jobsApi';
 
 /** Failed polls in a row (every 2 s: about a minute) before an instrument generation is given up. */
 export const INSTRUMENT_POLL_FAILURES_MAX = 30;
@@ -123,7 +124,7 @@ export function useStudioLinks({ token, refreshSongsList, setCurrentView }: Stud
       const abandon = (why: Error, cancelOnServer = true) => {
         stop();
         if (cancelOnServer) {
-          void fetch(`/api/generate/cancel/${job.jobId}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+          void jobsApi.cancel(job.jobId, token).catch(() => {});
         }
         reject(why);
       };

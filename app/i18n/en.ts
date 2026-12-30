@@ -323,6 +323,7 @@ export const en = {
     pianoRollLoadFailedBody: 'The server may be restarting, or the Studio was just updated. Close this window and open the stem as MIDI again, or reload the page.',
     reloadPage: 'Reload',
     jobTrackingLost: 'Lost track of a generation: the server stopped answering. It may still finish: the song will show in the list when it does, after a reload if needed.',
+    cancelNotHeard: 'The server did not hear the cancellation: the song may still be being made. Try again.',
     generationFailed: 'Generation failed. Please try again.',
     trainingRunningBusy: 'A LoRA training is running: generation is paused until it ends (using the card at the same time would make the training fail).',
     playlistCreated: 'Playlist created successfully!',

@@ -320,6 +320,7 @@ export const ko = {
     pianoRollLoadFailedBody: '서버가 재시작 중이거나 Studio가 방금 업데이트되었을 수 있습니다. 이 창을 닫고 스템을 MIDI로 다시 열거나 페이지를 새로 고치세요.',
     reloadPage: '새로 고침',
     jobTrackingLost: '생성 작업 추적이 끊겼습니다: 서버가 응답하지 않습니다. 작업은 계속 완료될 수 있으며, 완료되면 곡이 목록에 나타납니다(필요하면 새로 고침하세요).',
+    cancelNotHeard: '서버가 취소 요청을 받지 못했습니다. 곡이 아직 생성 중일 수 있습니다. 다시 시도하세요.',
     generationFailed: '생성에 실패했습니다. 다시 시도해주세요.',
     trainingRunningBusy: 'LoRA 학습이 진행 중입니다. 학습이 끝날 때까지 생성이 일시 중지됩니다(동시에 GPU를 쓰면 학습이 실패합니다).',
     playlistCreated: '재생목록이 생성되었습니다!',

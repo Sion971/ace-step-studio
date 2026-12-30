@@ -320,6 +320,7 @@ export const ja = {
   pianoRollLoadFailedBody: 'サーバーが再起動中か、Studio が更新されたばかりの可能性があります。このウィンドウを閉じてステムを MIDI でもう一度開くか、ページを再読み込みしてください。',
   reloadPage: '再読み込み',
   jobTrackingLost: '生成の追跡が途切れました：サーバーが応答しません。生成は完了する可能性があり、完了すると曲がリストに表示されます（必要なら再読み込みしてください）。',
+  cancelNotHeard: 'サーバーに取り消しが届きませんでした。曲はまだ生成中の可能性があります。もう一度お試しください。',
   generationFailed: '生成に失敗しました。もう一度お試しください。',
   trainingRunningBusy: 'LoRA の学習中です。学習が終わるまで生成は一時停止されます（同時に GPU を使うと学習が失敗するため）。',
   playlistCreated: 'プレイリストを作成しました！',

@@ -331,6 +331,7 @@ export const fr = {
     pianoRollLoadFailedBody: 'Le serveur redémarre peut-être, ou le Studio vient d\'être mis à jour. Fermez cette fenêtre et rouvrez la piste en MIDI, ou rechargez la page.',
     reloadPage: 'Recharger',
     jobTrackingLost: 'Suivi d\'une génération perdu : le serveur ne répond plus. Elle peut encore aboutir : la chanson apparaîtra dans la liste, au besoin après un rechargement.',
+    cancelNotHeard: 'Le serveur n’a pas reçu l’annulation : la chanson est peut-être toujours en cours. Réessayez.',
     generationFailed: 'La génération a échoué. Veuillez réessayer.',
     trainingRunningBusy: 'Un entraînement LoRA est en cours : la génération est suspendue jusqu\'à sa fin (utiliser la carte en même temps ferait échouer l\'entraînement).',
     playlistCreated: 'Playlist créée avec succès !',

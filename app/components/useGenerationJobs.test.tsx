@@ -17,6 +17,8 @@ const toasts: string[] = [];
 let root: Root;
 
 let lang = 'en';
+/** How the server answers a cancel; a promise that waits holds it. */
+let stopAnswer: () => Response | Promise<Response>;
 let failAs: Record<string, unknown> = { status: 'failed', error: 'Reset by user' };
 const Host = () => {
   const [list, setList] = React.useState<Song[]>([]);
@@ -36,6 +38,7 @@ beforeEach(async () => {
   lang = 'en';
   failAs = { status: 'failed', error: 'Reset by user' };
   statusCalls = 0;
+  stopAnswer = () => json({ success: true });
   toasts.length = 0;
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
@@ -47,6 +50,7 @@ beforeEach(async () => {
       // After a reset the server marks the job failed; a polling that goes on would show it as an error every 2 s.
       return json(failAs);
     }
+    if (/\/api\/generate\/(cancel|reset)/.test(url)) return stopAnswer();
     return json({ success: true });
   }));
   root = createRoot(document.createElement('div'));
@@ -89,4 +93,60 @@ describe('a job followed across a language change', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     expect(toasts).toEqual(['fr:generationFailed: boom']);
   });
+});
+
+describe('a cancel the server did not hear', () => {
+  const make = (title: string) => act(async () => { await jobs.handleGenerate({ customMode: true, style: 'pop', lyrics: '', title } as GenerationParams); });
+  const poll = () => act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+
+  it('one song: it goes on, and so does its card; a second cancel works', async () => {
+    failAs = { status: 'running', progress: 10 };
+    await make('a');
+    stopAnswer = () => { throw new TypeError('Failed to fetch'); };
+    await act(async () => { await jobs.cancelGeneration('job1'); });
+    expect(toasts).toEqual(['en:cancelNotHeard']);
+    expect([songs[0].isGenerating, songs[0].stage === 'cancelled', jobs.activeJobCount]).toEqual([true, false, 1]);
+    const before = statusCalls;
+    await poll();
+    expect(statusCalls).toBe(before + 1);
+    stopAnswer = () => json({ cancelled: true });
+    await act(async () => { await jobs.cancelGeneration('job1'); });
+    expect([songs[0].stage, jobs.activeJobCount, jobs.isGenerating]).toEqual(['cancelled', 0, false]);
+  });
+
+  it('all: the cards stay, to try again', async () => {
+    failAs = { status: 'running', progress: 10 };
+    await make('a');
+    stopAnswer = () => new Response('{"error":"Failed to reset"}', { status: 500 });
+    await act(async () => { await jobs.resetGeneration(); });
+    expect(toasts).toEqual(['en:cancelNotHeard']);
+    expect([songs.length, jobs.activeJobCount, jobs.isGenerating]).toEqual([1, 1, true]);
+    stopAnswer = () => json({ reset: true });
+    await act(async () => { await jobs.resetGeneration(); });
+    expect([songs.length, jobs.activeJobCount, jobs.isGenerating]).toEqual([0, 0, false]);
+  });
+
+  it.each(['cancelGeneration', 'resetGeneration'] as const)('%s: a status read while the server stops the song is no failure', async (action) => {
+    failAs = { status: 'running', progress: 10 };
+    await make('a');
+    let release: (r: Response) => void = () => {};
+    stopAnswer = () => new Promise<Response>((resolve) => { release = resolve; });
+    let asked: Promise<void> = Promise.resolve();
+    await act(async () => { asked = jobs[action]('job1'); });
+    failAs = { status: 'failed', error: 'Cancelled by user' };
+    await poll();
+    release(json({ cancelled: true }));
+    await act(async () => { await asked; });
+    expect(toasts).toEqual([]);
+    expect(jobs.activeJobCount).toBe(0);
+  });
+});
+
+it('Reset on one card stops its song, not the others', async () => {
+  failAs = { status: 'running', progress: 10 };
+  await act(async () => { await jobs.handleGenerate({ customMode: true, style: 'pop', lyrics: '' } as GenerationParams); });
+  await act(async () => { await jobs.resetSingleJob('job1'); });
+  const asked = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+  expect(asked).toContain('/api/generate/cancel/job1');
+  expect(asked).not.toContain('/api/generate/reset');
 });
