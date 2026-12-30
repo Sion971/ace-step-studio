@@ -122,6 +122,7 @@ export const en = {
     benchHistory: 'Past runs',
     benchNoRun: 'No run yet.',
     benchDownload: 'JSON',
+    benchDeleteConfirm: 'Delete this benchmark result for good?',
     benchFirstAudio: 'First playable audio (Flash)',
     benchPasses: 'Passes',
     benchPassesHint: 'Each song is played this many times; the table shows the median (steadier numbers, longer run).',

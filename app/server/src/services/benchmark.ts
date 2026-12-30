@@ -7,7 +7,7 @@
 //
 // The songs do not enter the library: the runner drives the engine client directly (services/acestep.ts) and removes the
 // engine's audio copy of each song once measured.
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { FLASH_SUITE_V3 } from './benchmark-suite.js';
 
@@ -291,6 +291,15 @@ export class BenchmarkRunner {
     } catch {
       return null;
     }
+  }
+
+  /** Deletes a past run for good. */
+  deleteRun(id: string): void {
+    const run = this.getRun(id);
+    if (!run) throw new BenchmarkError('not_found', 'Run not found');
+    if (run.status === 'running') throw new BenchmarkError('running', 'This run is under way: stop it first.');
+    rmSync(path.join(this.deps.dir, `run-${id}.json`), { force: true });
+    if (this.run?.id === id) this.run = null;
   }
 
   /** A run still "running" on the disk but not under way here was cut off (the server stopped): it is a stopped run. */

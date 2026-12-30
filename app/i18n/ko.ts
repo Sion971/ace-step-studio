@@ -122,6 +122,7 @@ export const ko = {
     benchHistory: '이전 실행',
     benchNoRun: '아직 실행한 적이 없습니다.',
     benchDownload: 'JSON',
+    benchDeleteConfirm: '이 벤치마크 결과를 영구 삭제할까요?',
     benchFirstAudio: '첫 재생 가능 오디오 (Flash)',
     benchPasses: '횟수',
     benchPassesHint: '각 곡을 이 횟수만큼 재생하고 표에는 중앙값을 표시합니다 (수치는 안정되지만 더 오래 걸립니다).',

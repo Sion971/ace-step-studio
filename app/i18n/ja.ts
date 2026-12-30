@@ -122,6 +122,7 @@ export const ja = {
   benchHistory: '過去の実行',
   benchNoRun: 'まだ実行していません。',
   benchDownload: 'JSON',
+  benchDeleteConfirm: 'このベンチマーク結果を完全に削除しますか？',
   benchFirstAudio: '最初に再生できる音声 (Flash)',
   benchPasses: '回数',
   benchPassesHint: '各曲をこの回数再生し、表には中央値を表示します (数値は安定しますが時間がかかります)。',

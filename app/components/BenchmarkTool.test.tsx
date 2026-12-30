@@ -221,4 +221,27 @@ describe('the benchmark tool', () => {
     expect(container.querySelector('[data-testid="bench-latest-title"]')!.textContent).toContain('LM 0.6B');
     expect([...container.querySelectorAll('option')].some((o) => o.textContent?.includes('ScragVAE'))).toBe(true);
   });
+
+  it('deletes a past run once confirmed, and shows the one before', async () => {
+    const runs = [{ id: '5', startedAt: 5, status: 'complete', model: run.model, vae: 'official', summary: run.summary },
+      { id: '4', startedAt: 4, status: 'running', model: run.model, vae: 'scragvae', summary: run.summary }];
+    const state = { running: false, current: null, reference, suite, runs };
+    const calls = stubFetch(state, (url, init) => {
+      if (init?.method !== 'DELETE') return url === '/api/benchmark' ? new Response(JSON.stringify(state)) : undefined;
+      state.runs = runs.slice(1);
+      return new Response('{"ok":true}');
+    });
+    await render();
+    const bin = (id: string) => container.querySelector<HTMLElement>(`[data-testid="bench-delete-${id}"]`);
+    expect(bin('4')).toBeNull(); // under way
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    await act(async () => { bin('5')!.click(); });
+    expect(calls.some((c) => c.init?.method === 'DELETE')).toBe(false);
+    ask.mockReturnValue(true);
+    await act(async () => { bin('5')!.click(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(calls.filter((c) => c.init?.method === 'DELETE').map((c) => c.url)).toEqual(['/api/benchmark/runs/5']);
+    expect(bin('5')).toBeNull();
+    state.runs = [];
+  });
 });

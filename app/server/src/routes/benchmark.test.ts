@@ -9,7 +9,7 @@ import path from 'node:path';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'bench-route-'));
 const started: unknown[] = [];
-const engine = { healthy: true, busy: false };
+const engine = { healthy: true, busy: false, hold: Promise.resolve() };
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: unknown, next: () => void) => next() }));
 vi.mock('../services/training-runner.js', () => ({ trainingRunner: { isRunning: () => false } }));
 vi.mock('../services/gpu-stats.js', () => ({ readGpuStats: async () => ({ gpu: 'RTX 5060', vram_total: 7.6 }), readVramUsedMib: async () => 1000 }));
@@ -22,7 +22,7 @@ vi.mock('../services/benchmark-instance.js', async () => {
   const runner = new Runner({
     dir, now: () => Date.now(), sleep: async () => {}, pollMs: 0, songTimeoutMs: 1000,
     generate: async (p) => { started.push(p); return { jobId: 'j' }; },
-    status: async () => ({ status: 'succeeded', result: { audioUrls: [], duration: 30 } }),
+    status: async () => { await engine.hold; return { status: 'succeeded', result: { audioUrls: [], duration: 30 } }; },
     cleanup: () => {}, interrupt: async () => {}, removeAudio: async () => {}, readVramMib: async () => 1000,
     engineIdle: async () => true, removeJobFiles: async () => {},
   });
@@ -52,6 +52,21 @@ describe('/api/benchmark', () => {
   });
   afterAll(() => { server.close(); rmSync(dir, { recursive: true, force: true }); });
   beforeEach(() => { started.length = 0; engine.healthy = true; engine.busy = false; });
+
+  it('deletes a past run, the last one included, and not the one under way', async () => {
+    let release = () => {};
+    engine.hold = new Promise((resolve) => { release = resolve; });
+    const { run, done } = benchmarkRunner.start({ songs: benchmarkRunner.suite().slice(0, 1), settings, model: 'm', vae: 'official', lm: null, card: null });
+    const remove = (id: string) => fetch(`${base}/runs/${id}`, { method: 'DELETE' });
+    expect((await remove(run.id)).status).toBe(409);
+    release();
+    await done;
+    expect((await remove(run.id)).status).toBe(200);
+    const state = await (await fetch(base)).json() as { current: unknown; runs: { id: string }[] };
+    expect(state.current).toBeNull();
+    expect(state.runs.some((r) => r.id === run.id)).toBe(false);
+    for (const id of [run.id, 'reference', '..%2Freference']) expect((await remove(id)).status, id).toBe(404);
+  });
 
   it('stops the run, and says in its state whether a stop is under way', async () => {
     const stop = vi.spyOn(benchmarkRunner, 'stop');

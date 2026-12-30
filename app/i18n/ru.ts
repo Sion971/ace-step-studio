@@ -122,6 +122,7 @@ export const ru = {
     benchHistory: 'Прошлые запуски',
     benchNoRun: 'Запусков пока нет.',
     benchDownload: 'JSON',
+    benchDeleteConfirm: 'Удалить этот результат бенчмарка навсегда?',
     benchFirstAudio: 'Первый воспроизводимый звук (Flash)',
     benchPasses: 'Проходы',
     benchPassesHint: 'Каждая песня проигрывается столько раз; в таблице — медиана (числа стабильнее, запуск дольше).',

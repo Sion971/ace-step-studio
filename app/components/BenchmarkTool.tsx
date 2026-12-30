@@ -4,7 +4,7 @@
 // and the latest run song by song next to a chosen comparison: the imported ACE Music report (by default) or a past run.
 // Flash streams its audio and the Studio delivers whole songs, so the comparison is on the time and the speed of the song.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Gauge, Loader2, Play, Square, Upload, Download } from 'lucide-react';
+import { Gauge, Loader2, Play, Square, Trash2, Upload, Download } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
 import { benchmarkSettings } from '../utils/benchmarkSettings';
 import { getModelDisplayName } from '../utils/modelNames';
@@ -73,6 +73,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
   const [repeats, setRepeats] = useState(1);
   const [compareRun, setCompareRun] = useState<BenchRun | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const tokenRef = useRef(token);
   const [saved, setSaved] = useState<Record<string, unknown> | null>(null);
@@ -160,6 +161,20 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
       return;
     }
     setCompareWith('reference');
+    await refresh();
+  };
+
+  const remove = async (r: { id: string; model: string; vae: string; lm?: BenchLm | null; startedAt: number }) => {
+    if (!window.confirm(`${t('benchDeleteConfirm')}\n${day(r.startedAt)} · ${runLabel(r)}`)) return;
+    setHistoryError(null);
+    try {
+      await benchmarkApi.remove(r.id, tokenRef.current);
+    } catch (e) {
+      // Deleted already, in another tab: the list read again no longer has it.
+      if (!(e instanceof RequestError && e.status === 404)) { setHistoryError(why(e)); return; }
+    }
+    if (latest?.id === r.id) setLatest(null); // refresh() shows the one before
+    if (compareWith === r.id) setCompareWith('reference');
     await refresh();
   };
 
@@ -467,8 +482,14 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
             <button type="button" onClick={() => { void download(r.id); }} className="ml-auto flex items-center gap-1 text-zinc-500 hover:text-zinc-200">
               <Download size={11} /> {t('benchDownload')}
             </button>
+            {r.status !== 'running' && (
+              <button type="button" data-testid={`bench-delete-${r.id}`} onClick={() => { void remove(r); }} title={t('delete')} aria-label={t('delete')} className="p-1 text-zinc-500 hover:text-red-400">
+                <Trash2 size={12} />
+              </button>
+            )}
           </div>
         ))}
+        {historyError && <p role="alert" className="text-[11px] text-red-400">{historyError}</p>}
       </div>
     </div>
   );

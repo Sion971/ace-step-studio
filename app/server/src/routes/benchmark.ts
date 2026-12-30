@@ -122,4 +122,14 @@ router.get('/runs/:id', authMiddleware, (req, res: Response) => {
   res.json({ run });
 });
 
+router.delete('/runs/:id', authMiddleware, (req, res: Response) => {
+  try {
+    benchmarkRunner.deleteRun(String(req.params.id));
+    res.json({ ok: true });
+  } catch (err) {
+    if (err instanceof BenchmarkError) res.status(err.code === 'not_found' ? 404 : 409).json({ error: err.message, code: err.code });
+    else res.status(500).json({ error: (err as Error).message });
+  }
+});
+
 export default router;

@@ -122,6 +122,7 @@ export const zh = {
     benchHistory: '历史运行',
     benchNoRun: '尚无运行记录。',
     benchDownload: 'JSON',
+    benchDeleteConfirm: '永久删除此基准测试结果？',
     benchFirstAudio: '首个可播放音频 (Flash)',
     benchPasses: '次数',
     benchPassesHint: '每首歌播放此次数，表格显示中位数（数据更稳定，耗时更长）。',

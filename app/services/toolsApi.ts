@@ -42,6 +42,7 @@ export interface BenchState { running: boolean; stopping?: boolean; current: Ben
 export const benchmarkApi = {
   state: (token: string | null) => request<BenchState>('/api/benchmark', { token }),
   run: async (id: string, token: string | null) => (await request<{ run: BenchRun }>(`/api/benchmark/runs/${id}`, { token })).run,
+  remove: (id: string, token: string | null) => request(`/api/benchmark/runs/${id}`, { method: 'DELETE', token }),
   start: async (body: { model: string; songIds: string[]; settings: object; lm: BenchLm | null; repeats: number }, token: string | null) =>
     (await request<{ run: BenchRun }>('/api/benchmark/run', { method: 'POST', body, token })).run,
   stop: (token: string | null) => request('/api/benchmark/stop', { method: 'POST', token }),

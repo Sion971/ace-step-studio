@@ -122,6 +122,7 @@ export const fr = {
     benchHistory: 'Essais précédents',
     benchNoRun: 'Aucun essai pour l’instant.',
     benchDownload: 'JSON',
+    benchDeleteConfirm: 'Supprimer définitivement ce résultat du banc d’essai ?',
     benchFirstAudio: 'Premier audio lisible (Flash)',
     benchPasses: 'Passages',
     benchPassesHint: 'Chaque chanson est jouée ce nombre de fois ; le tableau donne la médiane (chiffres plus stables, essai plus long).',
