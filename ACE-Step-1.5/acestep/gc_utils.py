@@ -14,6 +14,7 @@ import torch
 from loguru import logger
 
 LEFTOVER_BYTES = 256 * 1024 ** 2  # below this on the card, a collection would free nothing worth waiting for
+_stays_bytes = 0  # what the last collection could not free: it takes LEFTOVER_BYTES more than that to try again
 ENV_MEM_DEBUG = "ACESTEP_MEM_DEBUG"  # 1: after each collection on a card, log which tensors the card still holds and who holds them
 
 
@@ -88,16 +89,21 @@ def log_live_tensors(site: str, device_type: str = "cuda") -> None:
 
 
 def collect_if_card_holds(site: str = "", threshold: int = LEFTOVER_BYTES) -> bool:
-    """Run ``gc.collect()`` unless an NVIDIA/ROCm card is in use and holds less than ``threshold`` bytes.
+    """Run ``gc.collect()`` unless an NVIDIA/ROCm card is in use and holds less than ``threshold`` bytes, or less than that
+    above what the last collection left (what stays is held by something in use: four collections a song freed nothing).
 
     Without such a card (CPU, MPS, XPU) the collection is run as before. Returns whether it ran. When it runs on a card, one
     log line says what the card held and how much the collection freed, to tell whether it is worth its time.
     """
+    global _stays_bytes
     held = None
     if torch.cuda.is_available():
         try:
             held = torch.cuda.memory_allocated()
             if held <= threshold:
+                _stays_bytes = 0
+                return False
+            if held <= _stays_bytes + threshold and _stays_bytes and not mem_debug_requested():
                 return False
         except Exception:  # the card cannot be queried: collect, as before
             held = None
@@ -105,7 +111,8 @@ def collect_if_card_holds(site: str = "", threshold: int = LEFTOVER_BYTES) -> bo
     gc.collect()
     if held is not None:
         try:
-            freed = held - torch.cuda.memory_allocated()
+            _stays_bytes = torch.cuda.memory_allocated()
+            freed = held - _stays_bytes
         except Exception:
             freed = 0
         logger.info("[gc] {}: the card held {:.0f} MB, the collection took {:.2f} s and freed {:.0f} MB",

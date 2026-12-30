@@ -7,6 +7,9 @@ from acestep import gc_utils
 
 
 class CollectIfCardHoldsTests(unittest.TestCase):
+    def setUp(self):
+        gc_utils._stays_bytes = 0
+
     def _run(self, available, allocated=None, error=None):
         collected = []
         memory = mock.Mock(return_value=allocated, side_effect=error)
@@ -47,6 +50,28 @@ class CollectIfCardHoldsTests(unittest.TestCase):
                 mock.patch.object(gc_utils, "logger") as logger:
             self.assertFalse(gc_utils.collect_if_card_holds("somewhere"))
         logger.info.assert_not_called()
+
+    def test_what_a_collection_could_not_free_is_not_collected_for_again(self):
+        # 288 MB that stay (a LoRA, compiled kernels) cost four collections of 0.4 s in each song.
+        mb = 1024 ** 2
+        collected = []
+
+        def run(held, freed=0):
+            state = {"held": held}
+            with mock.patch.object(gc_utils.torch.cuda, "is_available", return_value=True), \
+                    mock.patch.object(gc_utils.torch.cuda, "memory_allocated", side_effect=lambda: state["held"] * mb), \
+                    mock.patch.object(gc_utils.gc, "collect", side_effect=lambda: (collected.append(held), state.update(held=held - freed))):
+                return gc_utils.collect_if_card_holds("x")
+
+        self.assertTrue(run(288))
+        self.assertFalse(run(352))
+        self.assertTrue(run(700, freed=400))  # something new to free: 300 stay
+        self.assertFalse(run(500))
+        self.assertTrue(run(560))
+        self.assertFalse(run(200))            # the card was emptied: what stayed is forgotten
+        self.assertTrue(run(300))
+        with mock.patch.dict(gc_utils.os.environ, {gc_utils.ENV_MEM_DEBUG: "1"}), mock.patch.object(gc_utils, "log_live_tensors"):
+            self.assertTrue(run(300))         # asked to look at each step
 
     def test_unreadable_card_collects(self):
         self.assertTrue(self._run(True, error=RuntimeError("no device")))

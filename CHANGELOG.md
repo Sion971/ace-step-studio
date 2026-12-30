@@ -5,6 +5,7 @@
 ### Changed
 - A change of model or VAE no longer loads the language model again when it stays the same, and a change of language model no longer loads the DiT again, so its LoRA stays: about 20 seconds less each time on an RTX 5060. Applying again with nothing changed still loads everything.
 - LoRA: the strength is sent when the slider stops, not at each step on the way; if a song has just started, the slider goes back to the strength in use.
+- A song no longer waits up to four times 0.4 s for a memory cleaning that could free nothing.
 
 ## 3.7.0 (29 December 2026)
 
