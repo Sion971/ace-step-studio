@@ -59,6 +59,8 @@ jobs:
       - name: Lint (React hooks rules)
         working-directory: app
         run: npm run lint
+      - name: bsdtar, the tar of Windows (the backup is tried with both)
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools
       - name: Unit tests (app and server)
         working-directory: app
         run: npm test

@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, createWriteStream, readFileSync } from 'node:fs';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, createWriteStream, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import Database from 'better-sqlite3';
 import { backupGroups, writeLibraryBackup, referencedAudioFiles, fileChangedOnly } from './library-backup.js';
 
@@ -59,6 +59,30 @@ describe('backupGroups', () => {
 });
 
 describe('writeLibraryBackup', () => {
+  // Windows has bsdtar, which reads its options otherwise: the export failed with it from 3.0 to 3.10.0. Tried here where it is installed (CI).
+  const bsdtar = spawnSync('bsdtar', ['--version']).status === 0;
+  it.runIf(bsdtar)('gives the same archive with the tar of Windows', async () => {
+    const bin = path.join(root, 'bin');
+    mkdirSync(bin);
+    symlinkSync(execFileSync('sh', ['-c', 'command -v bsdtar'], { encoding: 'utf8' }).trim(), path.join(bin, 'tar'));
+    const lists: string[][] = [];
+    for (const PATH of [process.env.PATH!, `${bin}:${process.env.PATH}`]) {
+      vi.stubEnv('PATH', PATH);
+      const out = path.join(root, 'both.tar');
+      const db = new Database(paths.dbPath);
+      db.exec("INSERT INTO songs VALUES ('s2', 'x', '/audio/u1/s2.mp3'), ('s3', 'x', '/audio/u1/s3.mp3')");
+      for (const f of ['s2', 's3']) writeFileSync(path.join(paths.audioDir, 'u1', `${f}.mp3`), 'mp3');
+      await writeLibraryBackup({ ...paths, db, version: '2.0.0' }, createWriteStream(out));
+      db.exec("DELETE FROM songs WHERE id != 's1'");
+      db.close();
+      lists.push(execFileSync('tar', ['-tf', out], { encoding: 'utf8' }).split('\n').sort());
+      vi.unstubAllEnvs();
+    }
+    for (const f of ['s2', 's3']) rmSync(path.join(paths.audioDir, 'u1', `${f}.mp3`));
+    expect(lists[1]).toEqual(lists[0]);
+    expect(lists[0]).toEqual(expect.arrayContaining(['audio/u1/s1.mp3', 'audio/u1/s2.mp3', 'audio/u1/s3.mp3', 'acestep.db']));
+  });
+
   it('writes a tar with a copy of the database, the files and a manifest, without the session key', async () => {
     const out = path.join(root, 'backup.tar');
     const db = new Database(paths.dbPath);

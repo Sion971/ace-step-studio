@@ -14,7 +14,7 @@
 // The archive is written by the system's tar (GNU tar on Linux, bsdtar on Windows 10 and later), streamed as it is made:
 // several GB of audio never sit in memory. Only portable options are used (-c, -f -, -C).
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { TRAINED_LORA_SOURCE } from './training-info.js';
@@ -28,11 +28,13 @@ export interface BackupPaths {
   loraDir: string;
 }
 
-/** A folder for tar's -C and the names to take from it. */
+/** A folder of the library, the name it has in every archive whatever it is called here, and what is taken from it. */
 export interface BackupGroup {
-  cwd: string;
+  dir: string;
   entries: string[];
 }
+const PROJECTS = 'studio-projects';
+const LORAS = 'lora_output';
 
 const isDir = (p: string) => {
   try { return statSync(p).isDirectory(); } catch { return false; }
@@ -51,19 +53,36 @@ export function isFromHub(dir: string): boolean {
 /** The folders kept whole (Studio projects, trained LoRAs), without what does not exist yet and without the hub's LoRAs. */
 export function backupGroups(p: BackupPaths): BackupGroup[] {
   const groups: BackupGroup[] = [];
-  if (isDir(p.projectsDir)) groups.push({ cwd: path.dirname(p.projectsDir), entries: [path.basename(p.projectsDir)] });
+  if (isDir(p.projectsDir)) groups.push({ dir: p.projectsDir, entries: [PROJECTS] });
   if (isDir(p.loraDir)) {
-    const trained = readdirSync(p.loraDir, { withFileTypes: true })
-      .filter((d) => d.isDirectory() && !d.name.startsWith('.') && !isFromHub(path.join(p.loraDir, d.name)))
-      .map((d) => `${path.basename(p.loraDir)}/${d.name}`)
+    const trained = readdirSync(p.loraDir)
+      .filter((name) => !name.startsWith('.') && isDir(path.join(p.loraDir, name)) && !isFromHub(path.join(p.loraDir, name)))
+      .map((name) => `${LORAS}/${name}`)
       .sort();
     // Those of the bin (lora-trash.ts), each with its note.
     const bin = path.join(p.loraDir, '.trash');
     const names = new Set(isDir(bin) ? readdirSync(bin) : []);
-    for (const id of [...names].filter((name) => names.has(`${name}.json`)).sort()) trained.push(...[id, `${id}.json`].map((name) => `${path.basename(p.loraDir)}/.trash/${name}`));
-    if (trained.length) groups.push({ cwd: path.dirname(p.loraDir), entries: trained });
+    for (const id of [...names].filter((name) => names.has(`${name}.json`)).sort()) trained.push(...[id, `${id}.json`].map((name) => `${LORAS}/.trash/${name}`));
+    if (trained.length) groups.push({ dir: p.loraDir, entries: trained });
   }
   return groups;
+}
+
+/** What to name to tar for an entry: itself, or its files one by one when something in it must stay out: a broken link, one that turns in
+ *  circles, a file being sent. What the other links lead to is taken (-h): a restore refuses links. */
+function namesOf(dir: string, entry: string): string[] {
+  const files: string[] = [];
+  let isWhole = true;
+  const visit = (name: string, full: string, above: string[]) => {
+    const info = statSync(full, { throwIfNoEntry: false });
+    const real = info?.isDirectory() ? realpathSync(full) : '';
+    if (info?.isDirectory() && !above.includes(real)) for (const child of readdirSync(full).sort()) visit(`${name}/${child}`, path.join(full, child), [...above, real]);
+    else if (info?.isFile() && !/^\.upload-.*\.tmp$/.test(path.basename(full))) files.push(name);
+    else isWhole = false;
+  };
+  const inside = entry.split('/').slice(1);
+  visit(entry, path.join(dir, ...inside), inside.length ? [realpathSync(dir)] : []);
+  return isWhole ? [entry] : files;
 }
 
 
@@ -191,14 +210,29 @@ export async function writeLibraryBackup(opts: BackupOptions, out: Writable): Pr
     console.log(`[backup] ${audio.files.length} audio files (${gb(audio.bytes)}) in the archive; ${audio.leftOut.files} (${gb(audio.leftOut.bytes)}) nothing points to, left out`);
     writeFileSync(path.join(tmp, 'MANIFEST.txt'), manifest(opts.version, opts.now ?? new Date(), groups, audio));
 
-    const args = ['-cf', '-', '-C', tmp, 'MANIFEST.txt', 'acestep.db'];
-    if (audio.files.length) {
-      // The list goes through a file (-T), not the command line: thousands of names would pass its length limit.
-      const base = path.basename(opts.audioDir);
-      writeFileSync(path.join(tmp, 'audio-files.txt'), audio.files.map((f) => `${base}/${f}`).join('\n') + '\n');
-      args.push('-C', path.dirname(opts.audioDir), '-T', path.join(tmp, 'audio-files.txt'));
+    /** Where tar finds `dir` under the name it has in the archive. */
+    const parentOf = (name: string, dir: string): string => {
+      if (path.basename(dir) === name) return path.dirname(path.resolve(dir));
+      const from = path.join(tmp, `as-${name}`); // AUDIO_DIR=/mnt/disk/songs: "audio" all the same, the only name a restore knows
+      mkdirSync(from);
+      symlinkSync(path.resolve(dir), path.join(from, name), 'junction'); // on Windows, a link that asks for no right
+      return from;
+    };
+    // bsdtar, the tar of Windows, reads its options up to the first name, and -T among names is a file for it: the songs come first. They go
+    // through a file, thousands of names would pass the length limit of the command line; one is named, so that the -C after it is read there.
+    const args = ['-h', '-cf', '-'];
+    const [first, ...others] = audio.files.map((f) => `audio/${f}`);
+    if (first) {
+      args.push('-C', parentOf('audio', opts.audioDir));
+      if (others.length) {
+        const list = path.join(tmp, 'audio-files.txt');
+        writeFileSync(list, others.join('\n') + '\n');
+        args.push('-T', list);
+      }
+      args.push(first);
     }
-    for (const g of groups) args.push('-C', g.cwd, ...g.entries);
+    args.push('-C', tmp, 'MANIFEST.txt', 'acestep.db');
+    for (const { dir, entries } of groups) args.push('-C', parentOf(entries[0].split('/')[0], dir), ...entries.flatMap((entry) => namesOf(dir, entry)));
 
     await new Promise<void>((resolve, reject) => {
       // LC_ALL=C: tar's messages in English whatever the system's language, so the one below can be recognised.

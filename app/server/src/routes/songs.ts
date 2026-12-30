@@ -3,6 +3,7 @@ import multer from 'multer';
 import { pool } from '../db/pool.js';
 import { SONG_COLUMNS } from '../db/song-columns.js';
 import { authMiddleware, optionalAuthMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
+import { receiveUpload } from '../middleware/receive-upload.js';
 import { audioKindRefused, isAudioKind } from '../services/audio-kinds.js';
 import { parseExportFormat, stretchAudio, transcodeAudio } from '../services/audio-transcode.js';
 import { getStorageProvider } from '../services/storage/factory.js';
@@ -263,14 +264,15 @@ router.get('/:id/full', optionalAuthMiddleware, async (req: AuthenticatedRequest
 // efface aussi le FICHIER en stockage, cassant la lecture de la chanson
 // qui pointe vers ce meme fichier. Cette route dediee evite le probleme a
 // la racine plutot que de le contourner.
-const audioUploadOnly = multer({
+// 200 MB: the Studio hands over the mix of an editor as a WAV, about 10 MB per minute.
+const receiveAudio = receiveUpload((limits) => multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 200 * 1024 * 1024 }, // 200MB max: the Studio hands over the mix of an editor as a WAV, about 10 MB per minute
+  limits,
   fileFilter: (_req, file, cb) => { if (isAudioKind(file)) cb(null, true); else cb(audioKindRefused()); },
-});
+}).single('audio'), 200);
 
 // The Studio brings a song to the tempo of its project: the audio comes back faster or slower, same pitch, as a WAV.
-router.post('/stretch-audio', authMiddleware, audioUploadOnly.single('audio'), async (req: AuthenticatedRequest, res: Response) => {
+router.post('/stretch-audio', authMiddleware, receiveAudio, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (!req.file) { res.status(400).json({ error: 'Audio file required' }); return; }
     const ratio = Number(req.body?.ratio);
@@ -283,7 +285,7 @@ router.post('/stretch-audio', authMiddleware, audioUploadOnly.single('audio'), a
   }
 });
 
-router.post('/upload-audio', authMiddleware, audioUploadOnly.single('audio'), async (req: AuthenticatedRequest, res: Response) => {
+router.post('/upload-audio', authMiddleware, receiveAudio, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (!req.file) {
       res.status(400).json({ error: 'No file uploaded' });

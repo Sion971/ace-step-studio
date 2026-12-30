@@ -136,6 +136,9 @@ function readContents(folder: string): BackupContents {
   const file = path.join(folder, 'acestep.db');
   if (!existsSync(file)) throw new RestoreError('This file is not a library backup: it has no acestep.db.', 'not_a_backup');
   const audioDir = path.join(folder, 'audio');
+  // Until 3.10.0, the songs were under the name of their folder (AUDIO_DIR=/mnt/disk/songs): the only one that is not of the archive.
+  const others = subfolders(folder).filter((name) => !['audio', 'studio-projects', 'lora_output'].includes(name));
+  if (!existsSync(audioDir) && others.length === 1) renameSync(path.join(folder, others[0]), audioDir);
   mkdirSync(audioDir, { recursive: true });
   let counts: Pick<BackupContents, 'songs' | 'playlists' | 'withoutFile'>;
   let db: Database.Database | null = null;

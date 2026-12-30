@@ -2,7 +2,7 @@
 // A library restored from its backup, the change made at the next start. A real archive, a real tar, real databases.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -364,5 +364,60 @@ describe('the restore, at the next start', () => {
     applyRestore(here);
     expect(left()).toEqual(['audio']);
     expect(look(here)).toEqual(NEW);
+  });
+
+  describe('a library kept in folders of other names, or behind links', () => {
+    const backup = async (from: Paths, file: string) => {
+      const db = new Database(from.dbPath);
+      await writeLibraryBackup({ ...from, db, version: '3.10.0' }, createWriteStream(file));
+      db.close();
+    };
+    const names = (file: string) => execFileSync('tar', ['-tvf', file], { encoding: 'utf8' });
+
+    it('comes back with its songs and projects (AUDIO_DIR=/mnt/disk/songs)', async () => {
+      const other = install('other');
+      const moved = { ...other, audioDir: path.join(root, 'disk/songs'), projectsDir: path.join(root, 'disk/my projects') };
+      mkdirSync(path.join(root, 'disk'));
+      renameSync(other.audioDir, moved.audioDir);
+      renameSync(other.projectsDir, moved.projectsDir);
+      await backup(moved, archive);
+      expect(await unpack()).toMatchObject({ songs: 2, withoutFile: 1, projects: 1 });
+      askForRestore(here);
+      applyRestore(here);
+      expect(look(here)).toEqual(NEW);
+    });
+
+    it('an archive of 3.10.0 or before, with the songs under that other name, is read all the same', async () => {
+      const folder = path.join(root, 'old-archive');
+      mkdirSync(folder);
+      execFileSync('tar', ['-xf', archive, '-C', folder]);
+      renameSync(path.join(folder, 'audio'), path.join(folder, 'songs'));
+      execFileSync('tar', ['-cf', archive, '-C', folder, ...readdirSync(folder)]);
+      expect(await unpack()).toMatchObject({ withoutFile: 1 });
+      askForRestore(here);
+      applyRestore(here);
+      expect(look(here).audio).toEqual(['new.mp3']);
+    });
+
+    it('takes what a link leads to, never the link, which a restore refuses; a broken one is left out', async () => {
+      const other = install('other');
+      const far = path.join(root, 'far');
+      put(path.join(far, 'adapter.safetensors'), 'far');
+      symlinkSync(far, path.join(other.loraDir, 'linked'));
+      mkdirSync(path.join(other.loraDir, '.trash'));
+      symlinkSync(far, path.join(other.loraDir, '.trash/id1'));
+      put(path.join(other.loraDir, '.trash/id1.json'), '{}');
+      put(path.join(other.loraDir, 'weights-linked/adapter_config.json'), '{}');
+      symlinkSync(path.join(far, 'adapter.safetensors'), path.join(other.loraDir, 'weights-linked/adapter_model.safetensors'));
+      symlinkSync(path.join(root, 'nowhere'), path.join(other.loraDir, 'weights-linked/broken'));
+      symlinkSync(other.loraDir, path.join(other.loraDir, 'weights-linked/loop'));
+      await backup(other, archive);
+      expect(names(archive)).not.toMatch(/^l/m);
+      expect(names(archive)).not.toContain('broken');
+      expect((await unpack()).loras).toEqual(['linked', 'only-new', 'voice', 'weights-linked']);
+      askForRestore(here);
+      applyRestore(here);
+      for (const f of ['linked/adapter.safetensors', '.trash/id1/adapter.safetensors', 'weights-linked/adapter_model.safetensors']) expect(readFileSync(path.join(here.loraDir, f), 'utf8'), f).toBe('far');
+    });
   });
 });

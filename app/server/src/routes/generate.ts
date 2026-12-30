@@ -7,6 +7,8 @@ import { pool } from '../db/pool.js';
 import { generateUUID } from '../db/sqlite.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { blockWhileTraining } from '../middleware/training-busy.js';
+import { receiveUpload } from '../middleware/receive-upload.js';
+import { audioKindRefused, isAudioKind } from '../services/audio-kinds.js';
 import { wantsFavoriteStyle } from '../services/empty-style.js';
 import { favoriteStyleText } from './saved-styles.js';
 import {
@@ -34,48 +36,13 @@ function isCoverPending(jobId: string): boolean {
 
 const router = Router();
 
-const audioUpload = multer({
+const receiveAudio = receiveUpload((limits) => multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB max
-  fileFilter: (_req, file, cb) => {
-    const allowedTypes = [
-      'audio/mpeg',
-      'audio/mp3', // Alternative MIME type for MP3
-      'audio/mpeg3',
-      'audio/x-mpeg-3',
-      'audio/wav',
-      'audio/x-wav',
-      'audio/flac',
-      'audio/x-flac',
-      'audio/mp4',
-      'audio/x-m4a',
-      'audio/aac',
-      'audio/ogg',
-      'audio/webm',
-      'video/mp4',
-    ];
+  limits,
+  fileFilter: (_req, file, cb) => { if (isAudioKind(file)) cb(null, true); else cb(audioKindRefused()); },
+}).single('audio'), 25);
 
-    // Also check file extension as fallback
-    const allowedExtensions = ['.mp3', '.wav', '.flac', '.m4a', '.mp4', '.aac', '.ogg', '.webm', '.opus'];
-    const fileExt = file.originalname.toLowerCase().match(/\.[^.]+$/)?.[0];
-
-    if (allowedTypes.includes(file.mimetype) || (fileExt && allowedExtensions.includes(fileExt))) {
-      cb(null, true);
-    } else {
-      cb(new Error(`Invalid file type. Only common audio formats are allowed. Received: ${file.mimetype} (${file.originalname})`));
-    }
-  }
-});
-
-router.post('/upload-audio', authMiddleware, (req: AuthenticatedRequest, res: Response, next: Function) => {
-  audioUpload.single('audio')(req, res, (err: any) => {
-    if (err) {
-      res.status(400).json({ error: err.message || 'Invalid file upload' });
-      return;
-    }
-    next();
-  });
-}, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/upload-audio', authMiddleware, receiveAudio, async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (!req.file) {
       res.status(400).json({ error: 'Audio file is required' });

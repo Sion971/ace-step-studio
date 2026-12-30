@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { UserAvatar } from './UserAvatar';
 import { Search, Play, Pause, Heart, ChevronRight, ChevronLeft, Copy, Check, X, Loader2 } from 'lucide-react';
 import { Song, Playlist } from '../types';
 import { songsApi, usersApi, playlistsApi, searchApi, UserProfile, getCoverUrl } from '../services/api';
@@ -495,17 +496,7 @@ const FeaturedSongCard: React.FC<FeaturedSongCardProps> = ({
               onClick={(e) => { e.stopPropagation(); onNavigateToProfile?.(song.creator!); }}
               className="flex items-center gap-1 hover:text-pink-500 transition-colors max-w-[80px]"
             >
-              {song.creator_avatar ? (
-                <img
-                  src={song.creator_avatar}
-                  alt={song.creator}
-                  className="w-3.5 h-3.5 rounded-full object-cover"
-                />
-              ) : (
-                <div className="w-3.5 h-3.5 rounded-full bg-gradient-to-br from-pink-500 to-purple-500 flex items-center justify-center text-[7px] text-white font-bold flex-shrink-0">
-                  {song.creator.charAt(0).toUpperCase()}
-                </div>
-              )}
+              <UserAvatar name={song.creator} url={song.creator_avatar} className="w-3.5 h-3.5 text-[7px]" />
               <span className="truncate">{song.creator}</span>
             </button>
           )}
@@ -535,13 +526,7 @@ const CreatorCard: React.FC<CreatorCardProps> = ({
       className="flex-shrink-0 w-[110px] text-center cursor-pointer group"
       onClick={() => onNavigateToProfile?.(creator.username)}
     >
-      <div className="w-[90px] h-[90px] mx-auto rounded-full overflow-hidden mb-2 ring-2 ring-transparent group-hover:ring-pink-500 transition-all shadow-lg">
-        <img
-          src={creator.avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${creator.username}`}
-          alt={creator.username}
-          className="w-full h-full object-cover"
-        />
-      </div>
+      <UserAvatar name={creator.username} url={creator.avatar_url} className="w-[90px] h-[90px] mx-auto mb-2 text-3xl ring-2 ring-transparent group-hover:ring-pink-500 transition-all shadow-lg" />
       <div className="font-semibold text-zinc-900 dark:text-white text-sm truncate group-hover:text-pink-500 transition-colors px-1">
         {creator.username}
       </div>
@@ -588,13 +573,7 @@ const PlaylistCard: React.FC<PlaylistCardProps> = ({
             onNavigateToProfile?.(playlist.creator!);
           }}
         >
-          <div className="w-4 h-4 rounded-full overflow-hidden flex-shrink-0 bg-zinc-300 dark:bg-zinc-700">
-            <img
-              src={playlist.creator_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${playlist.creator}`}
-              alt={playlist.creator}
-              className="w-full h-full object-cover"
-            />
-          </div>
+          <UserAvatar name={playlist.creator} url={playlist.creator_avatar} className="w-4 h-4 text-[8px]" />
           <span className="text-[11px] text-zinc-500 hover:text-pink-500 transition-colors truncate">
             {playlist.creator}
           </span>

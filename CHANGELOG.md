@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Fixed
+- **Backup on Windows: "Export my library" could fail as soon as there was a song, since 3.0.** The `tar` that comes with Windows (bsdtar) refused the list of songs where it was placed; GNU tar, which some Windows have too, took it. Both are now tried in the tests.
+- **Backup: with `AUDIO_DIR` set to a folder that is not called `audio`, the songs were in the archive but did not come back.** They are now under the name a restore knows, and an archive made before is read all the same.
+- **Backup: one link in a LoRA folder of the bin made the whole archive impossible to restore.** What a link leads to is now taken in its place.
+- Search: the name of a user without a picture is no longer sent to another site to draw one. The first letter is shown, also offline.
+- Every upload of an audio takes the same kinds of files, and refuses another in the language of the page.
 - **Bin, "Restore all": a LoRA with a file in use kept everything else from coming back.** Each item is now restored apart, and the message says how many stayed in the bin.
 - Bin: a LoRA deleted on another computer, come with its library, was not shown and would have left after 30 days unseen.
 - Import: `.ogg` and `.opus` files (WhatsApp voice messages) are accepted; the page offered them and the server refused. Another kind of file is refused in the language of the page.
