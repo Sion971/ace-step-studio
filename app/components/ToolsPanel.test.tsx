@@ -88,6 +88,21 @@ describe('the merge tool', () => {
 });
 
 describe('the progress of a tool', () => {
+  it('does not say it started when it was refused', async () => {
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => {
+      if (url === '/api/tools/models') return json({ models: [{ name: 'turbo', path: '/m/turbo', sizeMb: 1, safetensorCount: 1, isBf16: false }], checkpointsDir: '/m' });
+      if (url.endsWith('/start')) return new Response(JSON.stringify({ code: 'disk_full', neededBytes: 10 * 1024 ** 3, freeBytes: 3 * 1024 ** 3 }), { status: 507 });
+      return json({ status: 'idle' });
+    });
+    await act(async () => { root.render(<I18nProvider><ToolsPanel songs={[]} tracks={[]} onImported={() => {}} /></I18nProvider>); });
+    await act(async () => { container.querySelectorAll<HTMLButtonElement>('[data-testid="tools-nav"] button')[1].click(); });
+    const select = container.querySelector('select')!;
+    await act(async () => { select.value = 'turbo'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+    await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Start Conversion')!.click(); });
+    expect(container.textContent).toContain('10.0 GB needed, 3.0 GB free');
+    expect(container.textContent).not.toContain(en.toolStarted);
+  });
+
   it('is found again when the tab is opened later, its log written once', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     let status = 'running';

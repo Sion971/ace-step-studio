@@ -38,6 +38,13 @@ describe('backupGroups', () => {
     const names = backupGroups(paths).flatMap((g) => g.entries);
     expect(names).toEqual(['studio-projects', 'lora_output/mon-lora']);
   });
+  it('takes a LoRA trained and exported here, which also has a lora_hub.json', () => {
+    const dir = path.join(paths.loraDir, 'exported');
+    mkdirSync(dir);
+    writeFileSync(path.join(dir, 'lora_hub.json'), JSON.stringify({ schema: 1, source: 'studio-training' }));
+    expect(backupGroups(paths).flatMap((g) => g.entries)).toContain('lora_output/exported');
+    rmSync(dir, { recursive: true });
+  });
   it('skips a folder that does not exist yet', () => {
     expect(backupGroups({ ...paths, projectsDir: path.join(root, 'none') }).flatMap((g) => g.entries)).not.toContain('none');
   });

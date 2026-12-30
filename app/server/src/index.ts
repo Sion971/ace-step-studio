@@ -1,3 +1,5 @@
+// First: before anything opens the database.
+import './services/restore-at-start.js';
 import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
@@ -323,6 +325,9 @@ async function startServer() {
         if (lanPin?.tooShort) console.warn('[LAN] STUDIO_PIN is shorter than 6 characters: not used, a code was made for this run instead.');
       });
     });
+
+    // Node ends any request not received within 5 minutes: a backup of tens of GB being restored can take longer.
+    server.requestTimeout = 0;
 
     server.on('error', (err: NodeJS.ErrnoException) => {
       if (err.code === 'EADDRINUSE' && port < config.port + 10) {

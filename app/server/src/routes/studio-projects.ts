@@ -14,12 +14,12 @@ import { randomUUID } from 'crypto';
 import { mkdirSync, existsSync } from 'fs';
 import { readdir, readFile, writeFile, rename, unlink, stat } from 'fs/promises';
 import path from 'path';
-import { config } from '../config/index.js';
+import { PROJECTS_DIR } from '../services/library-paths.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 
 const router = Router();
 
-export const PROJECTS_DIR = process.env.STUDIO_PROJECTS_DIR || path.join(path.dirname(config.database.path), 'studio-projects');
+export { PROJECTS_DIR };
 // Audio brut en flottants 32 bits : un morceau en plusieurs pistes pese vite plusieurs centaines de Mo.
 const MAX_BYTES = 1024 * 1024 * 1024;
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

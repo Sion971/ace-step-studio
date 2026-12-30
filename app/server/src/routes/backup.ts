@@ -11,10 +11,11 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
-import { config } from '../config/index.js';
 import { db } from '../db/pool.js';
 import { writeLibraryBackup } from '../services/library-backup.js';
-import { PROJECTS_DIR } from './studio-projects.js';
+import { libraryPaths } from '../services/library-paths.js';
+import { noRoomFor } from '../services/disk-space.js';
+import { RestoreError, askForRestore, askToGoBack, cancelRestore, forgetPrevious, restoreStatus, unpackBackup } from '../services/library-restore.js';
 
 // The server's own package.json, two folders up from src/routes as from dist/routes.
 const STUDIO_VERSION: string = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf-8')).version;
@@ -38,6 +39,35 @@ export function createBackupRouter(options: BackupRouterOptions = {}): Router {
     res.json({ ticket });
   });
 
+  // Restoring (services/library-restore.ts): the page sends the archive itself as the body, streamed to the disk and into tar.
+  const paths = libraryPaths();
+  const answer = (res: Response, action: () => void) => {
+    try {
+      action();
+      res.json(restoreStatus(paths));
+    } catch (error) {
+      const code = error instanceof RestoreError ? error.code : undefined;
+      if (!code) console.error('[Restore]', error);
+      res.status(code === 'not_found' ? 404 : code === 'busy' ? 409 : code ? 400 : 500).json({ error: error instanceof Error ? error.message : 'Failed', code });
+    }
+  };
+  router.get('/restore', authMiddleware, (_req: AuthenticatedRequest, res: Response) => answer(res, () => {}));
+  router.post('/restore/room', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
+    const noRoom = noRoomFor(Number(req.body?.bytes) || 0, path.dirname(paths.dbPath));
+    if (noRoom) res.status(507).json(noRoom);
+    else res.json({ ok: true });
+  });
+  router.put('/restore', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    const release = options.hold?.();
+    let failure: unknown = null;
+    try { await unpackBackup(req, paths); } catch (error) { failure = error; } finally { release?.(); }
+    answer(res, () => { if (failure) throw failure; });
+  });
+  router.delete('/restore', authMiddleware, (_req: AuthenticatedRequest, res: Response) => answer(res, () => cancelRestore(paths)));
+  router.post('/restore/confirm', authMiddleware, (_req: AuthenticatedRequest, res: Response) => answer(res, () => askForRestore(paths)));
+  router.post('/restore/previous/:name', authMiddleware, (req: AuthenticatedRequest, res: Response) => answer(res, () => askToGoBack(paths, req.params.name)));
+  router.delete('/restore/previous/:name', authMiddleware, (req: AuthenticatedRequest, res: Response) => answer(res, () => forgetPrevious(paths, req.params.name)));
+
   router.get('/export', async (req: Request, res: Response) => {
     const ticket = String(req.query.ticket || '');
     const entry = tickets.get(ticket);
@@ -56,10 +86,7 @@ export function createBackupRouter(options: BackupRouterOptions = {}): Router {
       await writeLibraryBackup({
         db,
         version: STUDIO_VERSION,
-        dbPath: config.database.path,
-        audioDir: config.storage.audioDir,
-        projectsDir: PROJECTS_DIR,
-        loraDir: path.join(config.pipeline.aceStepDir, 'lora_output'),
+        ...paths,
       }, res);
     } catch (err) {
       if ((err as { code?: string }).code === 'BACKUP_CANCELLED') console.warn('[backup] export stopped: the download was cancelled before the end');

@@ -1,0 +1,317 @@
+// services/library-restore.ts
+//
+// "Restore a backup" (Settings): the archive of library-backup.ts put back in place.
+//
+//   1. unpackBackup: the archive is unpacked in data/restore/new and checked; the page shows what it holds. Nothing else changes.
+//   2. askForRestore: the user has seen it and wants it. Still nothing changes: a journal (data/restore/journal.json) says so.
+//   3. applyRestore, at the next start, before anything opens the database: each part of the library goes to
+//      data/before-restore-<date>, and the backup's takes its place. The files are only moved, so it takes an instant.
+//
+// The journal says where it is. Switched off in the middle, the next start goes on; a move refused (a file in use), everything goes back
+// to its place. A move is done or not done, never half: what exists where tells which ones are left.
+//
+// The LoRAs are added: those of the backup take the place of those of the same name, the others stay.
+import Database from 'better-sqlite3';
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'fs';
+import { spawn } from 'child_process';
+import path from 'path';
+import type { Readable } from 'stream';
+import { audioFileOf, type BackupPaths } from './library-backup.js';
+import { folderBytes } from './disk-space.js';
+
+export interface BackupContents {
+  made: string | null;
+  version: string | null;
+  songs: number;
+  playlists: number;
+  projects: number;
+  loras: string[];
+  bytes: number;
+  /** Songs whose audio is not in the backup. */
+  withoutFile: number;
+}
+export interface PreviousLibrary { name: string; at: string; bytes: number }
+export interface RestoreStatus {
+  /** The backup unpacked and checked, waiting for the user or for the next start. */
+  checked: BackupContents | null;
+  /** The library set aside that will come back, instead of a backup. */
+  goingBackTo: string | null;
+  asked: boolean;
+  failed: string | null;
+  previous: PreviousLibrary[];
+}
+
+export class RestoreError extends Error {
+  constructor(message: string, readonly code: 'not_a_backup' | 'cancelled' | 'busy' | 'not_found') { super(message); }
+}
+
+interface Step { staged: string | null; target: string; aside: string; hadTarget: boolean }
+interface Journal {
+  state: 'checked' | 'asked' | 'swapping' | 'undoing';
+  contents?: BackupContents;
+  /** The folder of a library set aside, to go back to it. */
+  from?: string;
+  aside?: string;
+  steps?: Step[];
+  error?: string;
+}
+
+const PREVIOUS = /^before-restore-[\dTZ-]+$/;
+const dataDir = (p: BackupPaths) => path.dirname(p.dbPath);
+const at = (p: BackupPaths, ...rest: string[]) => path.join(dataDir(p), 'restore', ...rest);
+
+function readJson<T>(file: string): T | null {
+  try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch { return null; }
+}
+const readJournal = (p: BackupPaths) => readJson<Journal>(at(p, 'journal.json'));
+/** Under another name first: a journal is whole or is the one before. */
+function writeJournal(p: BackupPaths, journal: Journal): void {
+  mkdirSync(at(p), { recursive: true });
+  writeFileSync(at(p, 'journal.tmp'), JSON.stringify(journal));
+  renameSync(at(p, 'journal.tmp'), at(p, 'journal.json'));
+}
+
+// ------------------------------------------------------------------------------------------------------------ the backup
+
+let isUnpacking = false;
+
+export async function unpackBackup(archive: Readable, p: BackupPaths): Promise<BackupContents> {
+  if (isUnpacking) throw new RestoreError('Another backup is being read.', 'busy');
+  isUnpacking = true;
+  const folder = at(p, 'new');
+  try {
+    rmSync(at(p), { recursive: true, force: true });
+    mkdirSync(folder, { recursive: true });
+    await untar(archive, folder);
+    const contents = readContents(folder);
+    writeJournal(p, { state: 'checked', contents });
+    return contents;
+  } catch (error) {
+    rmSync(at(p), { recursive: true, force: true });
+    throw error;
+  } finally {
+    isUnpacking = false;
+  }
+}
+
+function untar(archive: Readable, folder: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tar = spawn('tar', ['-xf', '-', '-C', folder], { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true, env: { ...process.env, LC_ALL: 'C' } });
+    let stderr = '';
+    let isCut = false;
+    tar.stderr.on('data', (d) => { stderr += String(d); });
+    tar.on('error', reject);
+    tar.stdin.on('error', () => { /* tar stopped reading: its exit code says why */ });
+    archive.on('close', () => { if (!archive.readableEnded) { isCut = true; tar.kill(); } });
+    archive.on('error', () => { /* 'close' follows */ });
+    tar.on('close', (code) => {
+      archive.unpipe(tar.stdin);
+      archive.resume(); // the page is still sending: it only reads the answer at the end
+      if (isCut) reject(new RestoreError('The backup was not sent to the end.', 'cancelled'));
+      else if (code === 0) resolve();
+      else reject(new RestoreError(`This file is not a library backup, or it is damaged (${stderr.trim().split('\n')[0].slice(0, 200)}).`, 'not_a_backup'));
+    });
+    archive.pipe(tar.stdin);
+  });
+}
+
+function refuseLinks(dir: string): void {
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    const kind = lstatSync(full);
+    if (kind.isDirectory()) refuseLinks(full);
+    else if (!kind.isFile()) throw new RestoreError(`This file is not a library backup: ${name} is a link.`, 'not_a_backup');
+  }
+}
+
+const subfolders = (dir: string) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : []);
+
+function readContents(folder: string): BackupContents {
+  refuseLinks(folder);
+  const file = path.join(folder, 'acestep.db');
+  if (!existsSync(file)) throw new RestoreError('This file is not a library backup: it has no acestep.db.', 'not_a_backup');
+  const audioDir = path.join(folder, 'audio');
+  mkdirSync(audioDir, { recursive: true });
+  let counts: Pick<BackupContents, 'songs' | 'playlists' | 'withoutFile'>;
+  let db: Database.Database | null = null;
+  try {
+    db = new Database(file);
+    if (db.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('it is damaged');
+    const count = (table: string) => (db!.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+    if (count('users') === 0) throw new Error('it is empty');
+    const urls = db.prepare("SELECT audio_url AS url FROM songs WHERE audio_url LIKE '/audio/%'").all() as Array<{ url: string }>;
+    counts = { songs: count('songs'), playlists: count('playlists'), withoutFile: urls.filter(({ url }) => !audioFileOf(url, audioDir)).length };
+  } catch (error) {
+    throw new RestoreError(`The database of this backup cannot be read: ${error instanceof Error ? error.message : error}`, 'not_a_backup');
+  } finally {
+    db?.close();
+  }
+  let manifest = '';
+  try { manifest = readFileSync(path.join(folder, 'MANIFEST.txt'), 'utf8'); } catch { /* made by hand */ }
+  const projects = path.join(folder, 'studio-projects');
+  return {
+    ...counts,
+    made: /^Made: (\S+)/m.exec(manifest)?.[1] ?? null,
+    version: /^ACE-Step Studio (\S+)/.exec(manifest)?.[1] ?? null,
+    projects: subfolders(projects).flatMap((user) => readdirSync(path.join(projects, user))).filter((f) => f.endsWith('.amss')).length,
+    loras: subfolders(path.join(folder, 'lora_output')),
+    bytes: folderBytes(folder),
+  };
+}
+
+// ------------------------------------------------------------------------------------------------------- what the page asks
+
+export function askForRestore(p: BackupPaths): void {
+  const journal = readJournal(p);
+  if (journal?.state !== 'checked') throw new RestoreError('No backup is ready to be restored.', 'not_found');
+  writeJournal(p, { ...journal, state: 'asked' });
+}
+
+export function cancelRestore(p: BackupPaths): void {
+  if (isUnpacking) throw new RestoreError('Another backup is being read.', 'busy');
+  rmSync(at(p), { recursive: true, force: true });
+}
+
+const previousFolder = (p: BackupPaths, name: string): string => {
+  const folder = path.join(dataDir(p), name);
+  if (!PREVIOUS.test(name) || !existsSync(path.join(folder, 'restore.json'))) throw new RestoreError('This library is no longer there.', 'not_found');
+  return folder;
+};
+
+export function askToGoBack(p: BackupPaths, name: string): void {
+  previousFolder(p, name);
+  cancelRestore(p);
+  writeJournal(p, { state: 'asked', from: name });
+}
+
+export function forgetPrevious(p: BackupPaths, name: string): void {
+  const folder = previousFolder(p, name);
+  if (readJournal(p)?.from === name) cancelRestore(p);
+  rmSync(folder, { recursive: true, force: true });
+}
+
+export function restoreStatus(p: BackupPaths): RestoreStatus {
+  const journal = readJournal(p);
+  const names = existsSync(dataDir(p)) ? readdirSync(dataDir(p)).filter((n) => PREVIOUS.test(n)).sort().reverse() : [];
+  return {
+    checked: journal?.contents ?? null,
+    goingBackTo: journal?.from ?? null,
+    asked: journal ? journal.state !== 'checked' : false,
+    failed: readJson<{ error: string }>(at(p, 'failed.json'))?.error ?? null,
+    previous: names.flatMap((name) => {
+      const made = readJson<{ at: string }>(path.join(dataDir(p), name, 'restore.json'));
+      return made ? [{ name, at: made.at, bytes: folderBytes(path.join(dataDir(p), name)) }] : [];
+    }),
+  };
+}
+
+// ----------------------------------------------------------------------------------------------------------- the next start
+
+/** From one place to another, on another disk too. `from` keeps its name until `to` is whole. */
+function move(from: string, to: string): void {
+  mkdirSync(path.dirname(to), { recursive: true });
+  try {
+    renameSync(from, to);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error;
+    rmSync(`${to}.copying`, { recursive: true, force: true });
+    cpSync(from, `${to}.copying`, { recursive: true, preserveTimestamps: true });
+    renameSync(`${to}.copying`, to);
+    renameSync(from, `${from}.moved`);
+    rmSync(`${from}.moved`, { recursive: true, force: true });
+  }
+}
+
+/** Closes the journal of the database, which holds its last writes. False when another Studio has it open. */
+function isDatabaseFree(file: string): boolean {
+  if (!existsSync(file)) return true;
+  let db: Database.Database | null = null;
+  try {
+    db = new Database(file, { timeout: 1000 });
+    db.pragma('journal_mode = DELETE');
+    return true;
+  } catch (error) {
+    return !/^SQLITE_BUSY/.test((error as { code?: string }).code ?? ''); // a damaged one is replaced as well
+  } finally {
+    db?.close();
+  }
+}
+
+function plan(p: BackupPaths, journal: Journal, aside: string): Step[] {
+  const step = (staged: string | null, target: string, name: string): Step => {
+    const real = existsSync(target) ? realpathSync(target) : target;
+    return { staged, target: real, aside: path.join(aside, name), hadTarget: existsSync(real) };
+  };
+  const from = journal.from ? path.join(dataDir(p), journal.from) : at(p, 'new');
+  const staged = (name: string) => (existsSync(path.join(from, name)) ? path.join(from, name) : null);
+  const steps = [
+    // A damaged database keeps these: they go with it.
+    step(staged('acestep.db-wal'), `${p.dbPath}-wal`, 'acestep.db-wal'),
+    step(staged('acestep.db-shm'), `${p.dbPath}-shm`, 'acestep.db-shm'),
+    step(staged('acestep.db'), p.dbPath, 'acestep.db'),
+    step(staged('audio'), p.audioDir, 'audio'),
+    step(staged('studio-projects'), p.projectsDir, 'studio-projects'),
+    ...subfolders(path.join(from, 'lora_output')).map((name) => step(path.join(from, 'lora_output', name), path.join(p.loraDir, name), `lora_output/${name}`)),
+  ];
+  return steps.filter((s) => s.staged || s.hadTarget);
+}
+
+function forward({ staged, target, aside, hadTarget }: Step): void {
+  if (staged && !existsSync(staged)) return; // already done
+  if (hadTarget && !existsSync(aside) && existsSync(target)) move(target, aside);
+  if (staged) move(staged, target);
+}
+
+function back({ staged, target, aside }: Step): void {
+  if (staged && !existsSync(staged) && existsSync(target)) move(target, staged);
+  if (existsSync(aside) && !existsSync(target)) move(aside, target);
+}
+
+/**
+ * Makes the restore asked, if there is one, or finishes the one that was cut short. Before the database is opened. Throws only when files
+ * can go neither forward nor back: the Studio must not start on what is left.
+ * `switchedOff` (tests): a move refused is the computer that stops, nothing is put back.
+ */
+export function applyRestore(p: BackupPaths, { switchedOff = false } = {}): void {
+  let journal = readJournal(p);
+  if (!journal) {
+    rmSync(at(p, 'new'), { recursive: true, force: true }); // a backup whose reading was cut short
+    return;
+  }
+  if (journal.state === 'checked') return;
+  if (journal.state === 'asked') {
+    if (!isDatabaseFree(p.dbPath)) {
+      console.warn('[Restore] another Studio is still open: the backup will be restored at the next start.');
+      return;
+    }
+    const aside = path.join(dataDir(p), `before-restore-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    journal = { ...journal, state: 'swapping', aside, steps: plan(p, journal, aside) };
+    writeJournal(p, journal);
+  }
+  const steps = journal.steps ?? [];
+  const aside = journal.aside!;
+  if (journal.state === 'swapping') {
+    try {
+      console.log('[Restore] putting the library in place…');
+      steps.forEach(forward);
+    } catch (error) {
+      if (switchedOff) throw error;
+      journal = { ...journal, state: 'undoing', error: error instanceof Error ? error.message : String(error) };
+      writeJournal(p, journal);
+    }
+  }
+  if (journal.state === 'undoing') {
+    [...steps].reverse().forEach(back);
+    rmSync(at(p), { recursive: true, force: true });
+    rmSync(aside, { recursive: true, force: true }); // empty: everything went back
+    mkdirSync(at(p), { recursive: true });
+    writeFileSync(at(p, 'failed.json'), JSON.stringify({ error: journal.error ?? '' }));
+    console.error(`[Restore] it failed, and the library is as it was: ${journal.error}`);
+    return;
+  }
+  mkdirSync(aside, { recursive: true });
+  writeFileSync(path.join(aside, 'restore.json'), JSON.stringify({ at: new Date().toISOString() }));
+  if (journal.from) rmSync(path.join(dataDir(p), journal.from), { recursive: true, force: true });
+  rmSync(at(p), { recursive: true, force: true });
+  console.log(`[Restore] done. The library of before is in ${aside}`);
+}

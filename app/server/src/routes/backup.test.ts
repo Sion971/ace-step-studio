@@ -26,6 +26,7 @@ beforeAll(async () => {
   const express = (await import('express')).default;
   const app = express();
   const { createBackupRouter } = await import('./backup.js');
+  app.use(express.json());
   app.use('/api/backup', createBackupRouter({ hold: () => { holds += 1; return () => { releases += 1; }; } }));
   server = http.createServer(app);
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -69,5 +70,36 @@ describe('library export', () => {
     await res.arrayBuffer();
     for (let i = 0; i < 50 && releases === before.releases; i++) await new Promise((r) => setTimeout(r, 10));
     expect(releases).toBe(before.releases + 1);
+  });
+});
+
+describe('library restore', () => {
+  const call = async (method: string, route: string, body?: BodyInit, type = 'application/x-tar') => {
+    const r = await fetch(`${base}/api/backup/restore${route}`, { method, body, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': type } : {}) } });
+    return { status: r.status, body: (await r.json()) as any };
+  };
+
+  it('needs a signed-in page', async () => {
+    for (const [method, route] of [['GET', ''], ['PUT', ''], ['DELETE', ''], ['POST', '/confirm'], ['POST', '/room'], ['POST', '/previous/x'], ['DELETE', '/previous/x']]) {
+      expect((await fetch(`${base}/api/backup/restore${route}`, { method })).status, `${method} ${route}`).toBe(401);
+    }
+  });
+
+  it('takes the archive exported, shows it, waits for the yes, and can be cancelled', async () => {
+    const archive = await (await fetch(`${base}/api/backup/export?ticket=${await ticket()}`)).arrayBuffer();
+    const { db } = await import('../db/pool.js');
+    expect(await call('PUT', '', archive)).toMatchObject({ status: 200, body: { asked: false, checked: { songs: 0, playlists: 0 } } });
+    expect(await call('POST', '/confirm')).toMatchObject({ status: 200, body: { asked: true } });
+    expect((await call('GET', '')).body.asked).toBe(true);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM users').get()).toEqual({ n: 1 }); // nothing changes while the Studio runs
+    expect(await call('DELETE', '')).toMatchObject({ status: 200, body: { asked: false, checked: null } });
+    expect((await call('POST', '/confirm')).status).toBe(404);
+    expect((await call('POST', '/previous/before-restore-2026')).status).toBe(404);
+  });
+
+  it('says why a file is refused', async () => {
+    expect(await call('PUT', '', 'x'.repeat(5000))).toMatchObject({ status: 400, body: { code: 'not_a_backup' } });
+    expect(await call('POST', '/room', JSON.stringify({ bytes: 1e18 }), 'application/json')).toMatchObject({ status: 507, body: { code: 'disk_full' } });
+    expect((await call('POST', '/room', JSON.stringify({ bytes: 10 }), 'application/json')).status).toBe(200);
   });
 });

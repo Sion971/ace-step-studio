@@ -17,6 +17,8 @@ type ToolTab = 'score' | 'bf16' | 'merge' | 'bake' | 'bench';
 interface ToolStatus {
   status: 'idle' | 'running' | 'done' | 'error';
   error?: string;
+  /** It never started. */
+  refused?: boolean;
   lastEvent?: Record<string, unknown>;
   events?: Array<Record<string, unknown>>;
   cancelled?: boolean;
@@ -162,7 +164,7 @@ function useTool(name: 'bf16' | 'merge' | 'bake', title: string, onDone: () => v
       if (!res.ok) throw new Error(diskFullText(data, t) ?? data.error ?? 'Failed to start');
       startPolling();
     } catch (e) {
-      setStatus({ status: 'error', error: e instanceof Error ? e.message : 'Failed' });
+      setStatus({ status: 'error', refused: true, error: e instanceof Error ? e.message : 'Failed' });
     }
   };
 
@@ -176,7 +178,7 @@ function useTool(name: 'bf16' | 'merge' | 'bake', title: string, onDone: () => v
   onDoneRef.current = onDone;
   useEffect(() => { if (status.status === 'done') onDoneRef.current(); }, [status.status]);
 
-  const log = useMemo(() => [
+  const log = useMemo(() => status.refused ? [] : [
     `${title} ${t('toolStarted')}`,
     ...(status.events ?? []).map(formatEventLog).filter((l): l is string => l !== null),
     ...(status.cancelled ? [t('toolCancelled')] : []),

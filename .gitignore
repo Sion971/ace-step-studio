@@ -61,3 +61,5 @@ logs/
 ACE-Step-1.5/lora_output*/
 ACE-Step-1.5/lora_test_*/
 menage-local.sh
+app/server/data/restore/
+app/server/data/before-restore-*/

@@ -692,9 +692,42 @@ export const searchApi = {
 };
 
 // Library export (Settings → Backup): a one-time ticket, then the browser downloads /api/backup/export?ticket=…
+/** See server/src/services/library-restore.ts. */
+export interface RestoreStatus {
+  checked: { made: string | null; version: string | null; songs: number; playlists: number; projects: number; loras: string[]; bytes: number; withoutFile: number } | null;
+  goingBackTo: string | null;
+  asked: boolean;
+  failed: string | null;
+  previous: Array<{ name: string; at: string; bytes: number }>;
+}
+
 export const backupApi = {
   ticket: (token: string): Promise<{ ticket: string }> =>
     api('/api/backup/ticket', { method: 'POST', token }),
+  restoreStatus: (token: string): Promise<RestoreStatus> => api('/api/backup/restore', { token }),
+  restoreRoom: (bytes: number, token: string): Promise<unknown> => api('/api/backup/restore/room', { method: 'POST', body: { bytes }, token }),
+  restoreConfirm: (token: string): Promise<RestoreStatus> => api('/api/backup/restore/confirm', { method: 'POST', token }),
+  restoreCancel: (token: string): Promise<RestoreStatus> => api('/api/backup/restore', { method: 'DELETE', token }),
+  goBack: (name: string, token: string): Promise<RestoreStatus> => api(`/api/backup/restore/previous/${name}`, { method: 'POST', token }),
+  forgetPrevious: (name: string, token: string): Promise<RestoreStatus> => api(`/api/backup/restore/previous/${name}`, { method: 'DELETE', token }),
+  /** Sends the archive as it is read from the disk. XMLHttpRequest: fetch does not tell how far it is. */
+  sendBackup: (file: File, token: string, onProgress: (share: number) => void, signal: AbortSignal): Promise<RestoreStatus> =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', '/api/backup/restore');
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.setRequestHeader('Content-Type', 'application/x-tar');
+      xhr.responseType = 'json';
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+      xhr.onload = () => {
+        if (xhr.status === 200) resolve(xhr.response as RestoreStatus);
+        else reject(Object.assign(new Error(xhr.response?.error || `HTTP ${xhr.status}`), { code: xhr.response?.code as string | undefined }));
+      };
+      xhr.onerror = () => reject(new Error('Network error'));
+      xhr.onabort = () => reject(Object.assign(new Error('cancelled'), { code: 'cancelled' }));
+      signal.addEventListener('abort', () => xhr.abort());
+      xhr.send(file);
+    }),
 };
 
 // Training API (LoRA fine-tuning via Gradio)

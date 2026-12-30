@@ -3,10 +3,13 @@
 ## Unreleased
 
 ### Fixed
+- **Backup: the LoRAs trained here and exported to the menu are in it.** They were taken for LoRAs of the catalog, and left out without a word. If you count on a backup made before, make a new one.
+- Tools: a job refused (no room, a missing folder) no longer says it was started in its log.
 - Installing again (Windows): as on Linux since 3.6.2, the Python environment that works is put aside until the new one is complete, and comes back if the installation fails. If its window was closed or the computer switched off, `run.bat` gives it back.
 - `install.bat` now stops when the packages of the engine cannot be installed. A network cut there gave an incomplete environment, announced as a success.
 
 ### Added
+- **Settings → Backup → Restore a backup.** The archive is read and checked, the page shows what it holds, and it takes the place of the library at the next start. The library of before is set aside, whole: one button goes back to it, another deletes it. If anything goes wrong on the way, or the computer is switched off, nothing is lost.
 - The room on the disk is checked before a merge, a bf16 conversion, a LoRA bake, the preparation of a dataset and a training (all its checkpoints counted). When there is not enough, nothing starts, and the message says how much is needed and how much is left. 1 GB is always left to the rest of the computer.
 
 ## 3.6.2 (29 December 2026)

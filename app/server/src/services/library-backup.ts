@@ -14,9 +14,10 @@
 // The archive is written by the system's tar (GNU tar on Linux, bsdtar on Windows 10 and later), streamed as it is made:
 // several GB of audio never sit in memory. Only portable options are used (-c, -f -, -C).
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { TRAINED_LORA_SOURCE } from './training-info.js';
 import type { Writable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 
@@ -37,13 +38,20 @@ const isDir = (p: string) => {
   try { return statSync(p).isDirectory(); } catch { return false; }
 };
 
+/** Installed from the catalog, which has it still. A LoRA trained here has a lora_hub.json too, once exported to the menu. */
+function isFromHub(dir: string): boolean {
+  const file = path.join(dir, 'lora_hub.json');
+  if (!existsSync(file)) return false;
+  try { return JSON.parse(readFileSync(file, 'utf8')).source !== TRAINED_LORA_SOURCE; } catch { return false; }
+}
+
 /** The folders kept whole (Studio projects, trained LoRAs), without what does not exist yet and without the hub's LoRAs. */
 export function backupGroups(p: BackupPaths): BackupGroup[] {
   const groups: BackupGroup[] = [];
   if (isDir(p.projectsDir)) groups.push({ cwd: path.dirname(p.projectsDir), entries: [path.basename(p.projectsDir)] });
   if (isDir(p.loraDir)) {
     const trained = readdirSync(p.loraDir, { withFileTypes: true })
-      .filter((d) => d.isDirectory() && !d.name.startsWith('.') && !existsSync(path.join(p.loraDir, d.name, 'lora_hub.json')))
+      .filter((d) => d.isDirectory() && !d.name.startsWith('.') && !isFromHub(path.join(p.loraDir, d.name)))
       .map((d) => `${path.basename(p.loraDir)}/${d.name}`)
       .sort();
     if (trained.length) groups.push({ cwd: path.dirname(p.loraDir), entries: trained });
@@ -65,7 +73,7 @@ interface ReadableDb {
 }
 
 /** The file inside `audioDir` that a stored value points to ("/audio/x", "http://host/audio/x", "x"), or null. */
-function audioFileOf(value: unknown, audioDir: string): string | null {
+export function audioFileOf(value: unknown, audioDir: string): string | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   let v = value.trim();
   if (/^https?:\/\//i.test(v)) {
@@ -148,7 +156,7 @@ function manifest(version: string, now: Date, groups: BackupGroup[], audio: Retu
     'To check this archive without restoring anything, from the Studio folder:',
     '  python3 verify-library-export.py <this .tar>',
     '',
-    'To restore: stop the Studio, then copy each part back into the Studio folder:',
+    'To restore: Settings > Backup > Restore a backup. Or by hand: stop the Studio, then copy each part back into the Studio folder:',
     '  acestep.db          -> app/server/data/acestep.db',
     '  audio/              -> app/server/public/audio/',
     '  studio-projects/    -> app/server/data/studio-projects/',
