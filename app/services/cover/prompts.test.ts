@@ -135,5 +135,15 @@ describe('buildCoverPrompt', () => {
       expect(instrumental).not.toContain('lanterns');
       expect(buildCoverPrompt({ ...base, caption: 'ambient piano', lyrics: '[Verse]\nla la' })).toContain('ambient piano');
     });
+
+    // Break: count characters. The image model reads about 77 tokens and a Chinese character takes nearly three: 90 of them left no
+    // room for what follows, and the picture was made from the first lyrics alone (his log of 2026-12-30: 206 tokens).
+    it('keeps the lyrics of another script short enough for the scenery to be read', () => {
+      const chinese = '[Chorus]\n玫瑰开得 娇艳又芬芳\n引得蝴蝶 绕着它飞翔\n可灶台上 锅碗在张望\n它填不饱 空空的肚肠';
+      expect(buildCoverPrompt({ ...base, caption: '搞怪,Male Vocals,Mandarin', lyrics: chinese }))
+        .toBe('玫瑰开得 娇艳又芬芳, landscape, still life, abstract shapes, 搞怪, Mandarin, atmospheric, cinematic lighting, highly detailed');
+      const russian = '[Припев]\nПолночный дождь стучит в моё окно\nФонари тонут в гавани\nГорят огни над морем';
+      expect(buildCoverPrompt({ ...base, lyrics: russian })).toMatch(/^Полночный дождь стучит в моё окно, landscape/);
+    });
   });
 });

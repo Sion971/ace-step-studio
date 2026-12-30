@@ -25,3 +25,18 @@ describe.skipIf(!hasHub)('cover_worker.py hub compatibility', () => {
     expect(r.stdout.trim()).toBe('OK');
   });
 });
+
+const hasPython = spawnSync('python3', ['--version']).status === 0;
+describe.skipIf(!hasPython)('cover_worker.py, a prompt longer than the model reads', () => {
+  it('is said once in plain words, and a short one is not mentioned', () => {
+    const code = [
+      'import cover_worker as w',
+      'class T:',
+      '    model_max_length = 77',
+      '    def __call__(self, text): return {"input_ids": text.split()}',
+      'w.say_if_cut(T(), "a " * 206); w.say_if_cut(T(), "a short one")',
+    ].join('\n');
+    const r = spawnSync('python3', ['-c', code], { encoding: 'utf-8', env: { ...process.env, PYTHONPATH: scripts } });
+    expect(r.stderr.trim()).toBe('[cover-worker] the prompt is longer than the image model reads (206 tokens for 77): its end is left out');
+  });
+});

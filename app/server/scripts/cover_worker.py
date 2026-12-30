@@ -75,6 +75,9 @@ def load_pipeline():
     from diffusers.utils import logging as diffusers_logging
 
     diffusers_logging.set_verbosity_error()
+    from transformers.utils import logging as transformers_logging
+
+    transformers_logging.set_verbosity_error()  # a long prompt: see say_if_cut
 
     send({"event": "loading"})
     log("loading", MODEL_ID, "(first use downloads about 7 GB)")
@@ -88,6 +91,13 @@ def load_pipeline():
     return pipe
 
 
+def say_if_cut(tokenizer, prompt):
+    """The model reads the first 77 tokens and leaves the rest out: said here, in place of transformers' "indexing errors"."""
+    count = len(tokenizer(prompt)["input_ids"])
+    if count > tokenizer.model_max_length:
+        log(f"the prompt is longer than the image model reads ({count} tokens for {tokenizer.model_max_length}): its end is left out")
+
+
 def generate(pipe, req):
     import numpy as np
     import torch
@@ -95,8 +105,10 @@ def generate(pipe, req):
     size = int(req.get("size") or 512)
     size = max(256, min(768, size - size % 8))
     generator = torch.Generator("cpu").manual_seed(int(req.get("seed") or 0) & 0x7FFFFFFF)
+    prompt = str(req["prompt"])[:600]
+    say_if_cut(pipe.tokenizer, prompt)
     image = pipe(
-        prompt=str(req["prompt"])[:600],
+        prompt=prompt,
         num_inference_steps=int(req.get("steps") or 4),
         guidance_scale=0.0,  # SDXL Turbo is distilled for guidance-free sampling
         width=size,

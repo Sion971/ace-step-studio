@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- AI covers of songs in Chinese, Japanese, Korean or Russian: the lyrics filled all that the image model reads, and the scenery and light asked for after them were left out. A prompt that is too long is said in the log in plain words.
 - A page left empty by a power cut or a frozen computer is built again at the next start; it stayed blank.
 - Separating a song whose audio file is gone no longer sends an error page to the separation: the window says the file is not there.
 - A cover that cannot be saved says why in plain words; the window showed the raw answer of the server.

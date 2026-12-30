@@ -100,15 +100,25 @@ const withoutVocalWords = (text: string): string =>
 
 const oneLine = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, ', ').replace(/\s+/g, ' ').trim();
 
+/** What a character takes of the ~77 tokens the image model reads, a Latin letter being 1 (measured with its tokenizer). */
+const weight = (char: string): number => (char >= '\u1100' ? 8 : char > '\u024f' ? 3 : 1);
+
 /**
- * At most `max` characters, cut at the last comma / full stop / semicolon, else the last space, never in the middle of a
- * word: the language model writes a whole paragraph as caption, and a sentence cut in half reads as noise to the image model.
+ * At most `max` Latin letters, or what takes as much room in another script, cut at the last comma / full stop / semicolon, else the
+ * last space, never in the middle of a word: the language model writes a whole paragraph as caption, and a sentence cut in half reads
+ * as noise to the image model.
  */
 function clip(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const head = text.slice(0, max);
+  let head = '';
+  let used = 0;
+  for (const char of text) {
+    used += weight(char);
+    if (used > max) break;
+    head += char;
+  }
+  if (head.length === text.length) return text;
   const stop = Math.max(head.lastIndexOf(','), head.lastIndexOf('.'), head.lastIndexOf(';'));
-  const cut = stop >= max * 0.4 ? stop : head.lastIndexOf(' ');
+  const cut = stop >= head.length * 0.4 ? stop : head.lastIndexOf(' ');
   return (cut > 0 ? head.slice(0, cut) : head).replace(/[\s,.;:]+$/, '');
 }
 
