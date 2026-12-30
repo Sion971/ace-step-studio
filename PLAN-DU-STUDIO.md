@@ -76,10 +76,10 @@ services, jamais l'inverse : un test le refuse (`services/layers.test.ts`), et u
 
 | Sujet | Routes | Services |
 |---|---|---|
-| Faire une chanson | `generate.ts` | `acestep.ts`, `engine-generate.ts`, `track-tasks.ts`, `track-mix.ts`, `finished-songs.ts`, `generation-errors.ts`, `generation-log.ts`, `empty-style.ts`, `lyrics-duration.ts`, `sung-lyrics.ts`, `seed-info.ts`, `gradio-audio-ext.ts`, `workspace-file.ts` |
-| Le moteur et la machine | `pipeline.ts` | `pipeline-manager.ts`, `engine-door.ts`, `engine-task.ts`, `engine-service.ts`, `engine-port.ts`, `engine-available.ts`, `engine-error.ts`, `hardware-mode.ts`, `gpu-stats.ts`, `windows-block-hint.ts`, `quantization-switch.ts` |
+| Faire une chanson | `generate.ts`, `writing.ts` | `acestep.ts`, `engine-generate.ts`, `track-tasks.ts`, `track-mix.ts`, `finished-songs.ts`, `generation-errors.ts`, `generation-log.ts`, `empty-style.ts`, `lyrics-duration.ts`, `sung-lyrics.ts`, `seed-info.ts`, `gradio-audio-ext.ts`, `workspace-file.ts` |
+| Le moteur et la machine | `pipeline.ts`, `machine.ts` | `pipeline-manager.ts`, `engine-folder.ts`, `engine-door.ts`, `engine-task.ts`, `engine-service.ts`, `engine-port.ts`, `engine-available.ts`, `engine-error.ts`, `hardware-mode.ts`, `gpu-stats.ts`, `windows-block-hint.ts`, `quantization-switch.ts` |
 | Qui travaille, arrêt avec la page | `presence.ts` | `work.ts`, `studio-busy.ts`, `presence.ts`, `open-browser.ts` |
-| Modèles | — | `loaded-models.ts`, `model-switch.ts`, `model-folder.ts`, `model-downloads.ts`, `model-download-jobs.ts`, `download-tracker.ts`, `lm-startup.ts`, `vae-choice.ts` |
+| Modèles | `models.ts` | `installed-models.ts`, `model-download-run.ts`, `loaded-models.ts`, `model-switch.ts`, `model-folder.ts`, `model-downloads.ts`, `model-download-jobs.ts`, `download-tracker.ts`, `lm-startup.ts`, `vae-choice.ts` |
 | LoRA | `lora.ts`, `lora-hub.ts`, `lora-hub-router.ts` | `lora-state.ts`, `lora-available.ts`, `lora-engine-status.ts`, `lora-compat.ts`, `lora-text.ts`, `lora-hub.ts`, `lora-hub-studio.ts`, `lora-catalog.ts`, `lora-sidecar.ts`, `lora-export.ts` |
 | Entraînement | `training.ts` | `training-runner.ts`, `training-files.ts`, `training-info.ts`, `training-audio-path.ts`, `engine-dataset.ts`, `dataset-paths.ts`, `dataset-settings.ts` |
 | Outils et banc d'essai | `tools.ts`, `benchmark.ts` | `tool-runs.ts`, `disk-space.ts`, `benchmark.ts`, `benchmark-instance.ts`, `benchmark-suite.ts` |
@@ -92,7 +92,7 @@ services, jamais l'inverse : un test le refuse (`services/layers.test.ts`), et u
 | Vidéos | `render-video.ts` | `simple-video.ts`, `video-words.ts` |
 | Accès et réglages | `auth.ts`, `settings.ts` | `local-only.ts`, `lan-pin.ts`, `main-csp.ts` |
 
-Les modèles, leurs téléchargements et l'état de la carte passent encore par `generate.ts`.
+`generate.ts`, `models.ts`, `writing.ts` (aide à l'écriture) et `machine.ts` (limites, état de la carte) répondent tous sous `/api/generate`.
 
 ## Je veux changer…
 

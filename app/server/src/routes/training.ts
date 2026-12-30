@@ -1,3 +1,4 @@
+import { engineFolder } from '../services/engine-folder.js';
 import { trainingRunner, TrainingParams } from '../services/training-runner.js';
 import { pipelineManager } from '../services/pipeline-manager.js';
 
@@ -80,21 +81,12 @@ const receiveSongs = receiveUpload((limits) => multer({
   },
 }).array('audio', 50), 200);
 
-// Resolve ACE-Step base directory
-function getAceStepDir(): string {
-  const envPath = process.env.ACESTEP_PATH;
-  if (envPath) {
-    return path.isAbsolute(envPath) ? envPath : path.resolve(process.cwd(), envPath);
-  }
-  return path.resolve(config.datasets.dir, '..');
-}
-
 /** What was written about the songs and not saved is only in the engine: before the file is built again, it writes it. */
 async function writeHeldDataset(jsonPath: string, name: string): Promise<void> {
   if (!existsSync(jsonPath)) return;
   try {
     const { datasetPath } = await currentDataset();
-    if (datasetPath && path.resolve(getAceStepDir(), datasetPath) === path.resolve(jsonPath)) await saveDataset(jsonPath, name);
+    if (datasetPath && path.resolve(engineFolder(), datasetPath) === path.resolve(jsonPath)) await saveDataset(jsonPath, name);
   } catch { /* the engine is stopped, or holds none: the file is all there is */ }
 }
 
@@ -145,7 +137,7 @@ router.post('/build-dataset', authMiddleware, async (req: AuthenticatedRequest, 
     // depuis n'importe quel dossier, sans copier les fichiers dans uploads/.
     // Sans lui, on retombe sur le dossier des fichiers importés.
     const audioDir = sourceDir
-      ? (path.isAbsolute(sourceDir) ? sourceDir : path.resolve(getAceStepDir(), sourceDir))
+      ? (path.isAbsolute(sourceDir) ? sourceDir : path.resolve(engineFolder(), sourceDir))
       : path.join(config.datasets.uploadsDir, datasetName);
 
     if (!existsSync(audioDir)) {
@@ -273,7 +265,7 @@ router.get('/audio', (req, _res, next) => {
 }, authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     let filePath: string;
-    const aceStepDir = getAceStepDir();
+    const aceStepDir = engineFolder();
 
     if (req.query.path) {
       filePath = req.query.path as string;
@@ -319,7 +311,7 @@ router.post('/preprocess', authMiddleware, async (req: AuthenticatedRequest, res
       return;
     }
 
-    const aceStepDir = getAceStepDir();
+    const aceStepDir = engineFolder();
     // Chemins audio périmés (dataset copié d'ailleurs) : corrigés dans le JSON avant le prétraitement.
     if (typeof datasetPath === 'string') {
       await healDatasetAudioPaths(
@@ -375,7 +367,7 @@ router.post('/scan-directory', authMiddleware, async (req: AuthenticatedRequest,
     }
 
     // Resolve path — if relative, resolve from ACE-Step dir
-    const aceStepDir = getAceStepDir();
+    const aceStepDir = engineFolder();
     const resolvedDir = path.isAbsolute(audioDir)
       ? audioDir
       : path.resolve(aceStepDir, audioDir);
@@ -450,7 +442,7 @@ router.post('/auto-label', authMiddleware, async (req: AuthenticatedRequest, res
 router.get('/lora-checkpoints', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const outputDir = (req.query.dir as string) || './lora_output';
-    const aceStepDir = getAceStepDir();
+    const aceStepDir = engineFolder();
     const resolvedDir = path.isAbsolute(outputDir)
       ? outputDir
       : path.resolve(aceStepDir, outputDir);
@@ -501,7 +493,7 @@ router.post('/load-dataset', authMiddleware, async (req: AuthenticatedRequest, r
       return;
     }
 
-    const aceDir = getAceStepDir();
+    const aceDir = engineFolder();
     const datasetFile = path.isAbsolute(datasetPath) ? datasetPath : path.resolve(aceDir, datasetPath);
     if (!existsSync(datasetFile)) {
       res.status(404).json({
@@ -644,7 +636,7 @@ router.post('/start', authMiddleware, async (req: AuthenticatedRequest, res: Res
     }
     // Before anything is stopped for it.
     const params = req.body as TrainingParams;
-    const aceStepDir = getAceStepDir();
+    const aceStepDir = engineFolder();
     const noRoom = noRoomFor(
       trainingBytes(params, path.resolve(aceStepDir, params.checkpointDir ?? './checkpoints')), path.resolve(aceStepDir, params.outputDir ?? './lora_output'),
     );
@@ -761,7 +753,7 @@ router.post('/export', authMiddleware, async (req: AuthenticatedRequest, res: Re
 
     // A copy of files: it works while the engine is stopped for training (it used to go through the engine).
     const result = await exportLora({
-      baseDir: getAceStepDir(),
+      baseDir: engineFolder(),
       exportPath: typeof exportPath === 'string' ? exportPath : '', // blank: named after the dataset
       loraOutputDir: loraOutputDir ?? './lora_output',
     });

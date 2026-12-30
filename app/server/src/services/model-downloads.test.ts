@@ -66,22 +66,24 @@ describe('downloading', () => {
 });
 
 describe('the routes use this table, not a copy of it', () => {
-  const generate = source('../routes/generate.ts');
+  const list = source('./installed-models.ts');
+  const route = source('../routes/models.ts');
+  const download = source('./model-download-run.ts');
 
-  it('routes/generate.ts takes the list and the sources from here', () => {
-    expect(generate).toContain("from '../services/model-downloads.js'");
-    expect(generate).toContain('[...LISTED_DIT_MODELS]');
-    expect(generate).toContain('downloadPlan(model');
-    expect(generate).toContain('isDownloadableModel(model)');
+  it('the model routes take the list and the sources from here', () => {
+    expect(list).toContain("from './model-downloads.js'");
+    expect(list).toContain('[...LISTED_DIT_MODELS]');
+    expect(download).toContain('downloadPlan(model');
+    expect(route).toContain('isDownloadableModel(model)');
   });
 
   it('never renames a shard of a sharded model (the merge comes in 4 shards and an index)', () => {
-    expect(generate).toContain("!existsSync(path.join(modelDir, 'model.safetensors.index.json'))");
+    expect(download).toContain("!existsSync(path.join(modelDir, 'model.safetensors.index.json'))");
   });
 
   it('and no longer holds a table of its own, nor the "XL only" list that hid the 2B models', () => {
-    expect(generate).not.toContain('MODEL_HF_REPOS');
-    expect(generate).not.toContain('XL (4B) models only');
-    expect(generate).not.toMatch(/const ALL_DIT_MODELS = \[\s*\n/);
+    expect(list + route + download).not.toContain('MODEL_HF_REPOS');
+    expect(list + route + download).not.toContain('XL (4B) models only');
+    expect(list + route + download).not.toMatch(/const ALL_DIT_MODELS = \[\s*\n/);
   });
 });

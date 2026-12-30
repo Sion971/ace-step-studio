@@ -9,21 +9,12 @@ import path from 'node:path';
 
 // GET /api/generate/system-info on an AMD or Intel card: nvidia-smi is absent, so the panel said "N/A" with 0 GB. The card's
 // name, its memory and its kind now come from hardware_profile.env (written by the installers), and the answer says the kind.
-vi.mock('../db/pool.js', () => ({ pool: {} }));
-vi.mock('../db/sqlite.js', () => ({ generateUUID: () => 'id' }));
 vi.mock('../config/index.js', () => ({ config: { acestep: { apiUrl: 'http://127.0.0.1:9' }, storage: {}, pipeline: { aceStepDir: '/nonexistent/ACE-Step-1.5' } } }));
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: unknown, next: () => void) => next() }));
-vi.mock('../services/acestep.js', () => ({
-  generateMusicViaAPI: vi.fn(), getJobStatus: vi.fn(), getAudioStream: vi.fn(), checkSpaceHealth: vi.fn(), cleanupJob: vi.fn(),
-  cancelJob: vi.fn(), cancelAllJobs: vi.fn(), getJobRawResponse: vi.fn(), downloadAudioToBuffer: vi.fn(), resolvePythonPath: vi.fn(() => 'python'),
-}));
-vi.mock('../services/storage/factory.js', () => ({ getStorageProvider: vi.fn() }));
-vi.mock('../services/id3-tagger.js', () => ({ tagMp3Buffer: vi.fn(), fetchCoverImage: vi.fn(), updateMp3Cover: vi.fn() }));
-vi.mock('../services/cover-jobs.js', () => ({ startCoverGen: vi.fn(), consumeCoverState: vi.fn(), getCoverState: vi.fn() }));
 const readGpuStats = vi.fn();
 vi.mock('../services/gpu-stats.js', () => ({ readGpuStats: (...a: unknown[]) => readGpuStats(...a) }));
 
-const { default: router } = await import('./generate.js');
+const { default: router } = await import('./machine.js');
 
 describe('GET /api/generate/system-info', () => {
   let server: Server;

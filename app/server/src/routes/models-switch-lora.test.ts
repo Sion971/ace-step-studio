@@ -11,8 +11,6 @@ import path from 'node:path';
 // changed, and the answer says what became of it, so that the interface can stop showing a LoRA the engine no longer has.
 const dataDir = mkdtempSync(path.join(tmpdir(), 'lora-switch-'));
 
-vi.mock('../db/pool.js', () => ({ pool: {} }));
-vi.mock('../db/sqlite.js', () => ({ generateUUID: () => 'id' }));
 vi.mock('../config/index.js', () => ({
   config: { acestep: { apiUrl: 'http://127.0.0.1:9' }, storage: {}, database: { path: path.join(dataDir, 'acestep.db') } },
 }));
@@ -30,19 +28,14 @@ vi.mock('../services/engine-service.js', () => ({
 vi.mock('../services/pipeline-manager.js', () => ({
   pipelineManager: { pauseHealthCheck: vi.fn(), resumeHealthCheck: vi.fn(), on: vi.fn(), isReady: () => false },
 }));
-vi.mock('../services/acestep.js', () => ({
-  generateMusicViaAPI: vi.fn(), getJobStatus: vi.fn(), getAudioStream: vi.fn(), checkSpaceHealth: vi.fn(), cleanupJob: vi.fn(),
-  cancelJob: vi.fn(), cancelAllJobs: vi.fn(), getJobRawResponse: vi.fn(), downloadAudioToBuffer: vi.fn(), resolvePythonPath: vi.fn(() => 'python'),
-}));
-vi.mock('../services/storage/factory.js', () => ({ getStorageProvider: vi.fn() }));
-vi.mock('../services/id3-tagger.js', () => ({ tagMp3Buffer: vi.fn(), fetchCoverImage: vi.fn(), updateMp3Cover: vi.fn() }));
-vi.mock('../services/cover-jobs.js', () => ({ startCoverGen: vi.fn(), consumeCoverState: vi.fn(), getCoverState: vi.fn() }));
+vi.mock('../services/acestep.js', () => ({ resolvePythonPath: vi.fn(() => 'python') }));
 
 const reapply = vi.fn(async (_ditChanged: boolean) => 'reloaded');
 vi.mock('../services/lora-state.js', () => ({ reapplyLoraAfterReload: (ditChanged: boolean) => reapply(ditChanged) }));
 
 const { noteQuantizationSwitch } = await import('../services/quantization-switch.js');
-const { default: router, getActiveLoadedModel } = await import('./generate.js');
+const { loaded } = await import('../services/loaded-models.js');
+const { default: router } = await import('./models.js');
 
 describe('/switch-model and the LoRA', () => {
   let server: Server;
@@ -64,7 +57,7 @@ describe('/switch-model and the LoRA', () => {
   afterEach(() => vi.clearAllMocks());
 
   it('puts the LoRA back after a language model or VAE change, the DiT staying the same, and says so', async () => {
-    const { status, body } = await sw({ model: getActiveLoadedModel(), lmModel: 'acestep-5Hz-lm-0.6B', vae: 'official' });
+    const { status, body } = await sw({ model: loaded.dit, lmModel: 'acestep-5Hz-lm-0.6B', vae: 'official' });
     expect(status).toBe(200);
     expect(reapply).toHaveBeenCalledWith(false);
     expect(body.lora).toBe('reloaded');
@@ -94,7 +87,7 @@ describe('/switch-model and the LoRA', () => {
 
   it('tells lora.ts that the DiT changed', async () => {
     reapply.mockResolvedValueOnce('cleared');
-    const other = getActiveLoadedModel() === 'acestep-v15-turbo' ? 'acestep-v15-xl-turbo-bf16' : 'acestep-v15-turbo';
+    const other = loaded.dit === 'acestep-v15-turbo' ? 'acestep-v15-xl-turbo-bf16' : 'acestep-v15-turbo';
     const { body } = await sw({ model: other });
     expect(reapply).toHaveBeenCalledWith(true);
     expect(body.lora).toBe('cleared');
@@ -102,7 +95,7 @@ describe('/switch-model and the LoRA', () => {
 
   it('leaves the LoRA alone when the engine refused the reload', async () => {
     initError = 'engine said no';
-    expect((await sw({ model: getActiveLoadedModel(), lmModel: 'acestep-5Hz-lm-0.6B' })).status).toBe(500);
+    expect((await sw({ model: loaded.dit, lmModel: 'acestep-5Hz-lm-0.6B' })).status).toBe(500);
     expect(reapply).not.toHaveBeenCalled();
   });
 });

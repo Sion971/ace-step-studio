@@ -12,8 +12,6 @@ import path from 'node:path';
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vae-route-'));
 const choiceFile = path.join(dataDir, 'engine-vae.txt');
 
-vi.mock('../db/pool.js', () => ({ pool: {} }));
-vi.mock('../db/sqlite.js', () => ({ generateUUID: () => 'id' }));
 vi.mock('../config/index.js', () => ({
   config: { acestep: { apiUrl: 'http://127.0.0.1:9' }, storage: {}, database: { path: path.join(dataDir, 'acestep.db') } },
 }));
@@ -31,15 +29,9 @@ vi.mock('../services/engine-service.js', () => ({
 vi.mock('../services/pipeline-manager.js', () => ({
   pipelineManager: { pauseHealthCheck: vi.fn(), resumeHealthCheck: vi.fn(), on: vi.fn(), isReady: () => false },
 }));
-vi.mock('../services/acestep.js', () => ({
-  generateMusicViaAPI: vi.fn(), getJobStatus: vi.fn(), getAudioStream: vi.fn(), checkSpaceHealth: vi.fn(), cleanupJob: vi.fn(),
-  cancelJob: vi.fn(), cancelAllJobs: vi.fn(), getJobRawResponse: vi.fn(), downloadAudioToBuffer: vi.fn(), resolvePythonPath: vi.fn(() => 'python'),
-}));
-vi.mock('../services/storage/factory.js', () => ({ getStorageProvider: vi.fn() }));
-vi.mock('../services/id3-tagger.js', () => ({ tagMp3Buffer: vi.fn(), fetchCoverImage: vi.fn(), updateMp3Cover: vi.fn() }));
-vi.mock('../services/cover-jobs.js', () => ({ startCoverGen: vi.fn(), consumeCoverState: vi.fn(), getCoverState: vi.fn() }));
+vi.mock('../services/acestep.js', () => ({ resolvePythonPath: vi.fn(() => 'python') }));
 
-const { default: router } = await import('./generate.js');
+const { default: router } = await import('./models.js');
 
 describe('/switch-model and the VAE', () => {
   let server: Server;

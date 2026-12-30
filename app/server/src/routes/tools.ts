@@ -1,7 +1,7 @@
+import { engineFolder } from '../services/engine-folder.js';
 import { Router, Response } from 'express';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { resolvePythonPath } from '../services/acestep.js';
-import { config } from '../config/index.js';
 import { listAvailableLoras } from '../services/lora-available.js';
 import { hasWholeWeights, isBeingWritten } from '../services/model-folder.js';
 import { bf16Bytes, folderBytes, noRoomFor } from '../services/disk-space.js';
@@ -15,18 +15,10 @@ const __dirname = path.dirname(__filename);
 
 const router = Router();
 
-function getAceStepDir(): string {
-  const envPath = process.env.ACESTEP_PATH;
-  if (envPath) {
-    return path.isAbsolute(envPath) ? envPath : path.resolve(process.cwd(), envPath);
-  }
-  return path.resolve(config.datasets.dir, '..');
-}
-
 // GET /api/tools/models — List available models from checkpoints directory
 router.get('/models', authMiddleware, async (_req: AuthenticatedRequest, res: Response) => {
   try {
-    const aceStepDir = getAceStepDir();
+    const aceStepDir = engineFolder();
     const checkpointsDir = path.join(aceStepDir, 'checkpoints');
 
     if (!existsSync(checkpointsDir)) {
@@ -190,7 +182,7 @@ for (const [name, tool] of Object.entries(TOOLS)) {
     try {
       // One just stopped is still removing its folder, which may have the same name.
       await run.gone();
-      const aceStepDir = getAceStepDir();
+      const aceStepDir = engineFolder();
       const [bytes, folder] = tool.writes(body);
       const noRoom = noRoomFor(bytes, path.resolve(aceStepDir, folder));
       if (noRoom) {
@@ -222,7 +214,7 @@ for (const [name, tool] of Object.entries(TOOLS)) {
 // GET /api/tools/loras: the LoRAs a model can be baked with, the same as the LoRA menu's.
 router.get('/loras', authMiddleware, (_req: AuthenticatedRequest, res: Response) => {
   try {
-    const folder = path.join(getAceStepDir(), 'lora_output');
+    const folder = path.join(engineFolder(), 'lora_output');
     const loras = listAvailableLoras(folder).map(({ name }) => {
       const dir = path.join(folder, name);
       const bytes = readdirSync(dir).filter((f) => f.endsWith('.safetensors')).reduce((sum, f) => sum + statSync(path.join(dir, f)).size, 0);

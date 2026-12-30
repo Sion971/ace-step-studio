@@ -8,19 +8,11 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-// Same replacements as generate-models.test.ts, plus the download process: what is under test is the list of language models that /models builds from the disk, and what the
+// Same replacements as models-list.test.ts, plus the download process: what is under test is the list of language models that /models builds from the disk, and what the
 // download route does around a download that succeeds (it must not treat a language model like a DiT model).
-vi.mock('../db/pool.js', () => ({ pool: {} }));
-vi.mock('../db/sqlite.js', () => ({ generateUUID: () => 'id' }));
 vi.mock('../config/index.js', () => ({ config: { acestep: { apiUrl: 'http://127.0.0.1:9' }, storage: {} } }));
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: unknown, next: () => void) => next() }));
-vi.mock('../services/acestep.js', () => ({
-  generateMusicViaAPI: vi.fn(), getJobStatus: vi.fn(), getAudioStream: vi.fn(), checkSpaceHealth: vi.fn(), cleanupJob: vi.fn(),
-  cancelJob: vi.fn(), cancelAllJobs: vi.fn(), getJobRawResponse: vi.fn(), downloadAudioToBuffer: vi.fn(), resolvePythonPath: vi.fn(() => 'python'),
-}));
-vi.mock('../services/storage/factory.js', () => ({ getStorageProvider: vi.fn() }));
-vi.mock('../services/id3-tagger.js', () => ({ tagMp3Buffer: vi.fn(), fetchCoverImage: vi.fn(), updateMp3Cover: vi.fn() }));
-vi.mock('../services/cover-jobs.js', () => ({ startCoverGen: vi.fn(), consumeCoverState: vi.fn(), getCoverState: vi.fn() }));
+vi.mock('../services/acestep.js', () => ({ resolvePythonPath: vi.fn(() => 'python') }));
 
 const spawned: { args: string[] }[] = [];
 vi.mock('child_process', () => {
@@ -36,7 +28,7 @@ vi.mock('child_process', () => {
   return { spawn, execSync: vi.fn(() => ''), default: { spawn, execSync: vi.fn(() => '') } };
 });
 
-const { default: router } = await import('./generate.js');
+const { default: router } = await import('./models.js');
 
 interface ListedLm { name: string; is_preloaded: boolean }
 

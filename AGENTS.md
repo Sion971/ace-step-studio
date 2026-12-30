@@ -251,7 +251,6 @@ into an MP4 by ffmpeg on the server (no effect, no frame drawn in the browser).
 
 - [ ] LRC timestamps from ACE-Step can be inaccurate (cross-attention alignment is approximate)
 - [ ] torchao INT8 quantization crashes after 7-8 GPU↔CPU offload cycles (AffineQuantizedTensor memory corruption)
-- [ ] `routes/generate.ts` still holds the models, the downloads and the system readings beside the generation
 - [ ] macOS support (Windows and Linux are supported)
 
 ## Commits

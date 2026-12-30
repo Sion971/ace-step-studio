@@ -5,7 +5,6 @@ import path from 'path';
 import os from 'os';
 import { localAudioFile, isInsideAny, removeEngineOutput, studioAudioPath } from './local-audio.js';
 
-import { fileURLToPath } from 'url';
 import { config } from '../config/index.js';
 import { getAudioDuration } from './audio-duration.js';
 import { estimateDurationFromLyrics } from './lyrics-duration.js';
@@ -25,23 +24,12 @@ import { isTurboModel } from '../../../shared/models.js';
 import { engineFetch } from './engine-door.js';
 import { gradioAudioExtension } from './gradio-audio-ext.js';
 import { runEngineGeneration } from './engine-generate.js';
+import { engineFolder } from './engine-folder.js';
 import { getLoraState } from './lora-state.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 const AUDIO_DIR = config.storage.audioDir;
 
 const ACESTEP_API = config.acestep.apiUrl;
-
-// Resolve ACE-Step path (from env or default relative path)
-function resolveAceStepPath(): string {
-  const envPath = process.env.ACESTEP_PATH;
-  if (envPath) {
-    return path.isAbsolute(envPath) ? envPath : path.resolve(process.cwd(), envPath);
-  }
-  // Default: next to app/, at the root of the Studio, as in config/index.ts (run.sh and run.bat always give ACESTEP_PATH).
-  return path.resolve(__dirname, '../../../../ACE-Step-1.5');
-}
 
 // Resolve Python path cross-platform (supports venv and portable installations)
 export function resolvePythonPath(baseDir: string): string {
@@ -84,7 +72,7 @@ export function resolvePythonPath(baseDir: string): string {
   return path.join(baseDir, 'env', 'bin', 'python');
 }
 
-const ACESTEP_DIR = resolveAceStepPath();
+const ACESTEP_DIR = engineFolder();
 
 // ---------------------------------------------------------------------------
 // Generation: named fields for the engine's JSON route (acestep/studio_api)

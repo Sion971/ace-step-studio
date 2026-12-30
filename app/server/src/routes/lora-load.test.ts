@@ -18,7 +18,7 @@ vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: 
 
 const { default: router } = await import('./lora.js');
 const { work } = await import('../services/work.js');
-const { getActiveLoadedModel } = await import('./generate.js');
+const { loaded } = await import('../services/loaded-models.js');
 
 describe('POST /api/lora/load: what the engine answered', () => {
   let server: Server;
@@ -107,7 +107,7 @@ describe('POST /api/lora/load: what the engine answered', () => {
   it('reads the quantization the engine runs with, and names only the model in use beside it when it switches it', async () => {
     expect(await (await fetch(`${base}/quantization-status`)).json()).toEqual({ quantization_enabled: true });
     expect((await toggleQuantization(false)).status).toBe(200);
-    expect(reloadEngine).toHaveBeenCalledWith({ config_path: getActiveLoadedModel(), quantization: false });
+    expect(reloadEngine).toHaveBeenCalledWith({ config_path: loaded.dit, quantization: false });
   });
 
   it('reports a quantization change the engine refused (it was taken for done)', async () => {

@@ -54,7 +54,7 @@ describe('the models, described once', () => {
   });
 
   it('no other file of the app writes the list again', () => {
-    for (const file of ['components/ModelMenu.tsx', 'utils/modelNames.ts', 'server/src/routes/generate.ts', 'server/src/services/model-downloads.ts',
+    for (const file of ['components/ModelMenu.tsx', 'utils/modelNames.ts', 'server/src/routes/models.ts', 'server/src/services/installed-models.ts', 'server/src/services/model-download-run.ts', 'server/src/services/model-downloads.ts',
       'server/src/services/lora-compat.ts', 'server/src/services/download-tracker.ts', 'server/src/services/training-info.ts', 'components/useEngineModel.ts', 'server/src/config/index.ts']) {
       const code = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
       expect((code.match(/'(?:\w+\/)?acestep-v15-/g) ?? []).length, file).toBeLessThanOrEqual(1);

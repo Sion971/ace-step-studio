@@ -22,6 +22,9 @@ import { existsSync } from 'fs';
 import authRoutes from './routes/auth.js';
 import songsRoutes from './routes/songs.js';
 import generateRoutes from './routes/generate.js';
+import machineRoutes from './routes/machine.js';
+import modelsRoutes from './routes/models.js';
+import writingRoutes from './routes/writing.js';
 import usersRoutes from './routes/users.js';
 import playlistsRoutes from './routes/playlists.js';
 import referenceTrackRoutes from './routes/referenceTrack.js';
@@ -201,7 +204,7 @@ app.get('/api/search', async (req, res) => {
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/songs', songsRoutes);
-app.use('/api/generate', generateRoutes);
+app.use('/api/generate', generateRoutes, modelsRoutes, writingRoutes, machineRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/playlists', playlistsRoutes);
 app.use('/api/reference-tracks', referenceTrackRoutes);

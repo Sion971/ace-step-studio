@@ -7,21 +7,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-// routes/generate.ts is large and reaches for the database, the storage and the engine as soon as it is imported. They are replaced: what is under test is the
+// routes/models.ts reaches for the server's settings and the engine as soon as it is imported. They are replaced: what is under test is the
 // list of models that GET /api/generate/models builds from the table and from the disk.
-vi.mock('../db/pool.js', () => ({ pool: {} }));
-vi.mock('../db/sqlite.js', () => ({ generateUUID: () => 'id' }));
 vi.mock('../config/index.js', () => ({ config: { acestep: { apiUrl: 'http://127.0.0.1:9' }, storage: {} } }));
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: unknown, next: () => void) => next() }));
-vi.mock('../services/acestep.js', () => ({
-  generateMusicViaAPI: vi.fn(), getJobStatus: vi.fn(), getAudioStream: vi.fn(), checkSpaceHealth: vi.fn(), cleanupJob: vi.fn(),
-  cancelJob: vi.fn(), cancelAllJobs: vi.fn(), getJobRawResponse: vi.fn(), downloadAudioToBuffer: vi.fn(), resolvePythonPath: vi.fn(() => 'python'),
-}));
-vi.mock('../services/storage/factory.js', () => ({ getStorageProvider: vi.fn() }));
-vi.mock('../services/id3-tagger.js', () => ({ tagMp3Buffer: vi.fn(), fetchCoverImage: vi.fn(), updateMp3Cover: vi.fn() }));
-vi.mock('../services/cover-jobs.js', () => ({ startCoverGen: vi.fn(), consumeCoverState: vi.fn(), getCoverState: vi.fn() }));
+vi.mock('../services/acestep.js', () => ({ resolvePythonPath: vi.fn(() => 'python') }));
 
-const { default: router } = await import('./generate.js');
+const { default: router } = await import('./models.js');
 
 interface Listed { name: string; is_active: boolean; is_preloaded: boolean; is_custom: boolean }
 

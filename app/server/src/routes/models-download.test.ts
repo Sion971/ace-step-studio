@@ -8,19 +8,11 @@ import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-// routes/generate.ts is large and reaches for the database, the storage and the engine as soon as it is imported. They are replaced: what is under test is a
+// routes/models.ts reaches for the server's settings and the engine as soon as it is imported. They are replaced: what is under test is a
 // model download from the menu (GET /download-model, GET /download-status), with huggingface-cli replaced by a fake process the test drives.
-vi.mock('../db/pool.js', () => ({ pool: {} }));
-vi.mock('../db/sqlite.js', () => ({ generateUUID: () => 'id' }));
 vi.mock('../config/index.js', () => ({ config: { acestep: { apiUrl: 'http://127.0.0.1:9' }, storage: {} } }));
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: unknown, next: () => void) => next() }));
-vi.mock('../services/acestep.js', () => ({
-  generateMusicViaAPI: vi.fn(), getJobStatus: vi.fn(), getAudioStream: vi.fn(), checkSpaceHealth: vi.fn(), cleanupJob: vi.fn(),
-  cancelJob: vi.fn(), cancelAllJobs: vi.fn(), getJobRawResponse: vi.fn(), downloadAudioToBuffer: vi.fn(), resolvePythonPath: vi.fn(() => 'python'),
-}));
-vi.mock('../services/storage/factory.js', () => ({ getStorageProvider: vi.fn() }));
-vi.mock('../services/id3-tagger.js', () => ({ tagMp3Buffer: vi.fn(), fetchCoverImage: vi.fn(), updateMp3Cover: vi.fn() }));
-vi.mock('../services/cover-jobs.js', () => ({ startCoverGen: vi.fn(), consumeCoverState: vi.fn(), getCoverState: vi.fn() }));
+vi.mock('../services/acestep.js', () => ({ resolvePythonPath: vi.fn(() => 'python') }));
 
 
 class FakeProc extends EventEmitter {
@@ -31,7 +23,7 @@ class FakeProc extends EventEmitter {
 const procs: FakeProc[] = [];
 vi.mock('child_process', () => ({ spawn: vi.fn(() => { const p = new FakeProc(); procs.push(p); return p; }) }));
 
-const { default: router } = await import('./generate.js');
+const { default: router } = await import('./models.js');
 
 const MODEL = 'acestep-v15-xl-sft';
 
