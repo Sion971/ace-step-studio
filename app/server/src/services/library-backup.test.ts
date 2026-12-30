@@ -59,6 +59,17 @@ describe('backupGroups', () => {
 });
 
 describe('writeLibraryBackup', () => {
+  it('a tar that ends a moment after its last byte is not taken for a cancelled download', async () => {
+    const bin = path.join(root, 'slow-bin');
+    mkdirSync(bin);
+    writeFileSync(path.join(bin, 'tar'), '#!/bin/sh\nprintf archive\nexec 1>&-\nsleep 0.3\n', { mode: 0o755 });
+    vi.stubEnv('PATH', `${bin}:${process.env.PATH}`);
+    const db = new Database(paths.dbPath);
+    const out = path.join(root, 'slow.tar');
+    try { await writeLibraryBackup({ ...paths, db, version: '2.0.0' }, createWriteStream(out)); } finally { db.close(); vi.unstubAllEnvs(); }
+    expect(readFileSync(out, 'utf8')).toBe('archive');
+  });
+
   // Windows has bsdtar, which reads its options otherwise: the export failed with it from 3.0 to 3.10.0. Tried here where it is installed (CI).
   const bsdtar = spawnSync('bsdtar', ['--version']).status === 0;
   it.runIf(bsdtar)('gives the same archive with the tar of Windows', async () => {

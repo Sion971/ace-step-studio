@@ -27,7 +27,6 @@ const KEYS = [
   'hintPreflightLocalActive',
   'hintPreflightLocalLyricsOnly',
   'warnLocalPreflightFailed',
-  'hintPreflightImpossible',
   'hintPreflightLyricsOnly',
   'hintPreflightNoOr',
   'hintPreflightSkipped',
@@ -108,7 +107,7 @@ describe('every tf() key used by a component exists in the English file', () => 
 
   it('finds the calls it is meant to check', () => {
     expect(used.size).toBeGreaterThan(80); // guards the scan itself against silently matching nothing
-    expect(used.has('errNothingToGenerate')).toBe(true);
+    expect(used.has('warnCoverNoSource')).toBe(true);
   });
 
   it('none is missing', () => {

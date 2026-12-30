@@ -58,7 +58,7 @@ export interface GenerateClickOptions {
 /** The click handler, and what the last click's pre-flight left to say (shown under the Create button). */
 export interface GenerateClick {
   handleGenerate: () => Promise<void>;
-  /** OpenRouter did not answer: the song was generated without its lyrics. */
+  /** OpenRouter did not answer (generated without its lyrics, or nothing started). */
   preflightFailed: boolean;
   /** The local language model could not expand the description (generated without it, or nothing started). */
   localPreflightFailed: boolean;
@@ -203,9 +203,10 @@ export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
     if (!waiting().length) return;
     if (!perClickDraft && (preflightWillRun || (isLocal && token))) {
       // Not written (key refused, too long, model down…): the songs are made without lyrics, unless nothing else can carry the request.
+      // Said in both cases: the panel words it by whether the songs leave or nothing was started.
       if (isLocal) setLocalPreflightFailed(true);
+      else setPreflightFailed(true);
       if (!payloadValidWithoutDraft) { release(waiting()); return; }
-      if (!isLocal) setPreflightFailed(true);
     }
     if (preflightWillRun) {
       // The model of this song, for its badge: `orHook` only notes it for the AI buttons.

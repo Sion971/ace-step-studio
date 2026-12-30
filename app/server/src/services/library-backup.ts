@@ -243,9 +243,9 @@ export async function writeLibraryBackup(opts: BackupOptions, out: Writable): Pr
       let stderr = '';
       tar.stderr.on('data', (d) => { stderr += String(d); });
       tar.on('error', reject);
-      // The reader went away (download cancelled, or the browser gave up): stop tar.
+      // The reader went away before the end (download cancelled, or the browser gave up): stop tar. Once all is written, tar only has to exit.
       let cancelled = false;
-      out.on('close', () => { if (tar.exitCode === null) { cancelled = true; tar.kill(); } });
+      out.on('close', () => { if (tar.exitCode === null && !out.writableFinished) { cancelled = true; tar.kill(); } });
       tar.stdout.pipe(out);
       tar.on('close', (code) => {
         if (code === 0) resolve();

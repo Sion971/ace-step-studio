@@ -51,6 +51,17 @@ describe('songFields: what the song is made of', () => {
     const sung = songFields(typed, { ...DEFAULT_GENERATION_SETTINGS, vocalGender: 'female' }, null, EMPTY_LATEST);
     expect(sung.finalStyle).toMatch(/female/i);
   });
+
+  it('leaves the vocal gender out of a track without a voice: the drums are not "Male vocals"', () => {
+    const none = { style: '', lyrics: '', title: '' };
+    const styleFor = (taskType: string, trackName: string, completeTrackClasses = '') =>
+      songFields(none, { ...DEFAULT_GENERATION_SETTINGS, vocalGender: 'male', trackName, completeTrackClasses }, null, EMPTY_LATEST, taskType).finalStyle;
+    expect(styleFor('extract', 'drums')).toBe('');
+    expect(styleFor('complete', '', 'drums, bass')).toBe('');
+    expect(styleFor('lego', 'backing_vocals')).toBe('Male vocals');
+    expect(styleFor('complete', '', 'drums, vocals')).toBe('Male vocals');
+    expect(styleFor('cover', 'drums')).toBe('Male vocals'); // the track is only read by the track tasks
+  });
 });
 
 describe('buildGenerationPayload: one job of a click', () => {

@@ -77,6 +77,7 @@ describe('Simple view and the hidden Custom fields', () => {
   it('Simple with a pre-flight: the draft gives the style, lyrics, BPM, key and length, not the hidden Custom values', async () => {
     localStorage.setItem('ace-createView', 'simple');
     llmStorage.setUseOpenRouter(true);
+    llmStorage.setOpenRouter({ apiKey: 'key', model: 'some/model' });
     // The Custom view's own BPM, key and length, saved on the server and hidden in Simple.
     vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(
       JSON.stringify(String(url).includes('/api/settings') ? { bpm: 90, keyScale: 'Bb major', duration: 29 } : {}),

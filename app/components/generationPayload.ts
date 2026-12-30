@@ -45,9 +45,10 @@ export interface SongFields {
 
 export function songFields(
   typed: SongTexts,
-  settings: Pick<GenerationSettings, 'bpm' | 'keyScale' | 'timeSignature' | 'duration' | 'vocalLanguage' | 'vocalGender' | 'instrumental'>,
+  settings: Pick<GenerationSettings, 'bpm' | 'keyScale' | 'timeSignature' | 'duration' | 'vocalLanguage' | 'vocalGender' | 'instrumental' | 'trackName' | 'completeTrackClasses'>,
   d: SongDraft | null,
   latest: LatestFields,
+  taskType = '',
 ): SongFields {
   const { style, lyrics, title } = typed;
   const { bpm, keyScale, timeSignature, duration, vocalLanguage, vocalGender, instrumental } = settings;
@@ -76,7 +77,9 @@ export function songFields(
 
   // Genre de la voix : une voix principale de l'autre genre nommee dans le style est basculee, et la ligne
   // « Male/Female vocals » n'est ajoutee que si le style ne nomme pas deja ce genre (voir utils/vocalGender.ts).
-  const styleWithGender = styleWithVocalGender(effStyle, vocalGender);
+  // Une tache par piste sans voix (batterie, basse…) n'en recoit pas : « Male vocals » y remplacait la description de la piste.
+  const tracks = taskType === 'complete' ? settings.completeTrackClasses : settings.trackName;
+  const styleWithGender = styleWithVocalGender(effStyle, isTrackTask(taskType) && !/vocals/i.test(tracks) ? '' : vocalGender);
 
   // Le moteur ignore le drapeau `instrumental` de la charge utile : seul le
   // contenu du champ paroles est interprété. On force donc le marqueur qu'il

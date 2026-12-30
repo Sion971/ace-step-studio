@@ -125,12 +125,12 @@ describe('useGenerateClick', () => {
     h.unmount();
   });
 
-  it('OpenRouter pre-flight that fails with nothing typed: nothing is sent, and no "generated without lyrics" warning', async () => {
+  it('OpenRouter pre-flight that fails with nothing typed: nothing is sent, and it is said', async () => {
     orGenerate.mockRejectedValue(new Error('401'));
     const h = setup({ preflightWillRun: true, payloadValidWithoutDraft: false, style: '', songDescription: 'a song about rain' });
     await h.click();
     expect(h.options.onGenerate).not.toHaveBeenCalled();
-    expect(h.flags().preflightFailed).toBe(false);
+    expect(h.flags()).toEqual({ preflightFailed: true, localPreflightFailed: false });
     h.unmount();
   });
 });

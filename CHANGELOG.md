@@ -3,8 +3,12 @@
 ## Unreleased
 
 ### Fixed
+- **New install, Simple view: Create did nothing, without a word.** OpenRouter is on by default, and counted even without a key; its failure gave no message. It now counts only once a key and a model are set; until then the local language model writes the song, for the AI buttons too. When nothing can start, the page says why, and while the engine starts it says to wait.
+- Extract, Lego and Complete: with a vocal gender chosen and Style empty, a track without a voice was described to the engine as "Male vocals" (the drums, say). It is described by its own name again.
+- Style left empty with a vocal gender chosen: the favorite style announced in the box was not used.
 - **Cover, Repaint, Extract and Lego were refused when Style and Lyrics were both empty.** Create was active, then the generation failed with an error in English: the server did not count the source audio. The page and the server now follow one rule (`hasSongInput` in `shared/generation-params.ts`).
 - AI cover: after a short cut of the connection, the cover only showed once the page was reloaded. It now shows by itself.
+- Backup: an export that was complete could be reported in the terminal as cancelled, when `tar` took a moment to exit.
 - **Backup: a folder with nothing to take stopped the whole export (Linux).** It happened while the first project of the Studio was being sent, or with a single LoRA that holds only a broken link. That folder is now left out.
 - While the engine starts, the page says so. It still spoke of Gradio, which the Studio does not start by default.
 - Settings, About: the Studio is shown under the name of its developer. The author of the original interface is still credited just below.

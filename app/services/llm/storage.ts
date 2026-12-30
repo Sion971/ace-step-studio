@@ -26,6 +26,7 @@ export const DEFAULT_OR_CONFIG: OpenRouterConfig = {
 };
 
 const RECENT_MODELS_LIMIT = 5;
+const configListeners = new Set<() => void>();
 
 export const llmStorage = {
   getUseOpenRouter(): boolean | null {
@@ -50,6 +51,19 @@ export const llmStorage = {
   setOpenRouter(patch: Partial<OpenRouterConfig>): void {
     const merged = { ...this.getOpenRouter(), ...patch };
     localStorage.setItem(KEYS.openrouter, JSON.stringify(merged));
+    configListeners.forEach((listener) => listener());
+  },
+
+  /** A key and a model are set: without them OpenRouter refuses every request, and the switch is on by default. */
+  isOpenRouterConfigured(): boolean {
+    const { apiKey, model } = llmStorage.getOpenRouter();
+    return Boolean(apiKey && model);
+  },
+
+  /** For useSyncExternalStore: calls back when the configuration changes, returns how to stop. */
+  onOpenRouterChange(listener: () => void): () => void {
+    configListeners.add(listener);
+    return () => { configListeners.delete(listener); };
   },
 
   getRecentModels(): string[] {

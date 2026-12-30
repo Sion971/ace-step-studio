@@ -14,7 +14,7 @@ import { settingsForServer, settingsFromFile, settingsFromServer, settingsFromSo
 import { useGenerationSettings } from './useGenerationSettings';
 import { getModelPrefs, rememberModelPref } from '../utils/modelPrefs';
 import { defaultGuidance, isTrackAudioMode, BASE_GUIDANCE, TRACK_TASK_GUIDANCE } from '../utils/guidanceDefaults';
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
 import { Sparkles, Sliders, Dices } from 'lucide-react';
 import { GenerationParams, Song } from '../types';
 import { hasSongInput } from '../shared/generation-params';
@@ -207,7 +207,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // The language model: chosen, loaded in the engine, on disk, OpenRouter instead (useLmState.ts).
   const lm = useLmState({ t, tf });
   const {
-    lmBackend, setLmBackend, lmModel, setLmModel, activeLmModel, lmEditingRef, lmOnDisk, lmApplyError, useOpenRouter,
+    lmBackend, setLmBackend, lmModel, setLmModel, activeLmModel, serverPollSeen, lmEditingRef, lmOnDisk, lmApplyError, useOpenRouter,
     setUseOpenRouter, vae, setVae, activeVae,
   } = lm;
   const [lastOpenRouterModelId, setLastOpenRouterModelId] = useState<string | null>(null);
@@ -493,12 +493,19 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const titleRef = useRef(title); titleRef.current = title;
   const settingsRef = useRef(settings); settingsRef.current = settings;
 
+  // The switch is on by default, also without a key: OpenRouter only counts once a key and a model are set. The local model takes over.
+  const isOpenRouterConfigured = useSyncExternalStore(llmStorage.onOpenRouterChange, llmStorage.isOpenRouterConfigured);
+  const openRouterReady = useOpenRouter && isOpenRouterConfigured;
+  const localLmReady = Boolean(activeLmModel);
+  // With neither, the AI buttons keep asking OpenRouter: its error says that the key is missing.
+  const assistByOpenRouter = useOpenRouter && (isOpenRouterConfigured || !localLmReady);
+
   // The AI buttons of the style and lyrics fields (useAiAssist.ts).
   const {
     handleAiGenerate, handleFormat, orHook, isGenLyricsActive, isFmtLyricsActive, isGenStyleActive, isFmtStyleActive,
     orRunning,
   } = useAiAssist({
-    useOpenRouter, token, style, lyrics, settings, lmModel, lmBackend,
+    useOpenRouter: assistByOpenRouter, token, style, lyrics, settings, lmModel, lmBackend,
     setStyle, setLyrics, setBpm, setDuration, setKeyScale, setTimeSignature, setIsFormatCaption,
     setLastOpenRouterModelId, t,
   });
@@ -567,12 +574,11 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     ? { bpm: 0, keyScale: '', timeSignature: '', duration: -1 }
     : { bpm, keyScale, timeSignature, duration };
   const preflightWillRun =
-    useOpenRouter && Boolean(songDescription.trim()) && !cleanText(sentLyrics);
+    openRouterReady && Boolean(songDescription.trim()) && !cleanText(sentLyrics);
   // Sans OpenRouter, le LM local du moteur (create_sample) developpe la
   // description a la place, a condition qu'il soit charge.
-  const localLmReady = Boolean(activeLmModel);
   const localPreflightWillRun =
-    !useOpenRouter && localLmReady && Boolean(songDescription.trim()) && !cleanText(sentLyrics);
+    !openRouterReady && localLmReady && Boolean(songDescription.trim()) && !cleanText(sentLyrics);
   const anyPreflightWillRun = preflightWillRun || localPreflightWillRun;
   // Ce que le pre-vol comblera reellement : un champ deja rempli par
   // l'utilisateur n'est jamais ecrase (voir la resolution des eff* plus bas).
@@ -584,7 +590,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // Description saisie, rien pour la developper, et rien d'autre a envoyer :
   // le serveur refuserait la requete (400).
   const descriptionCannotBeUsed =
-    Boolean(songDescription.trim()) && !payloadValidWithoutDraft && !useOpenRouter && !localLmReady;
+    Boolean(songDescription.trim()) && !payloadValidWithoutDraft && !openRouterReady && !localLmReady;
 
   // Cover sans fichier source charge : AUDIO_MODE_MAP['cover'].field ===
   // 'source', donc sans sourceAudioUrl le taskType retombe silencieusement
@@ -606,10 +612,12 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const nothingToSendReason = simpleView
     ? tf('errDescribeFirst', 'Décris ta chanson pour pouvoir créer.')
     : tf('errFillStyleOrLyrics', 'Remplis Style ou Paroles (ou charge un audio) pour pouvoir créer.');
+  // Before the engine has answered once, its language model is not known: it is loading, nothing is missing.
+  const descriptionBlockReason = serverPollSeen ? t('errNothingToGenerate') : t('waitLocalLm');
   const blockGenerateReason = nothingToSend
     ? nothingToSendReason
     : descriptionCannotBeUsed
-    ? tf('errNothingToGenerate', 'Rien à envoyer au moteur : active OpenRouter pour développer la description, ou remplis Style ou Paroles.')
+    ? descriptionBlockReason
     : coverModeMissingSource
       ? tf('warnCoverNoSource', 'Sans audio chargé, Cover génère du texte-à-musique — dépose un fichier pour un vrai cover.')
       : isCropSelecting
@@ -624,24 +632,30 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     token, selectedModel, setStatus: setModelSwitchStatus, onLoraLost: () => setLoraLoaded(false),
   });
 
+  // What an empty Style box leaves the song with, shown in grey in the box.
+  const favoriteStyle = useFavoriteStyle(token);
+  const styleUse = emptyStyleUse({ taskType, lmLoaded: !!activeLmModel, thinking, enhance, useCotCaption, hasFavorite: !!favoriteStyle });
+
   // What a click sends: the song's fields and the request of each job, once the pre-flight draft (if any) is known.
   const prepareRequest = (d: SongDraft | null) => {
     // Priorite : ce que l'utilisateur a ecrit dans le champ, puis le brouillon
     // du pre-vol de ce clic, puis la ref (derniere generation streamee).
     // L'ordre inverse ecrasait un style saisi a la main par la caption du LLM.
+    // The favorite is put in here, not left to the server: a vocal gender would make the style « Male vocals », no longer empty for it.
+    const emptyStyle = styleUse === 'favorite' ? favoriteStyle?.style ?? '' : '';
     const fields = songFields({ style: sentStyle, lyrics: sentLyrics, title: sentTitle }, { ...settings, ...sentMetadata }, d,
       simpleView
-        ? { style: '', lyrics: '', title: '', ...sentMetadata }
+        ? { style: emptyStyle, lyrics: '', title: '', ...sentMetadata }
         : {
-          style: styleRef.current, lyrics: lyricsTextRef.current, title: titleRef.current, bpm: settingsRef.current.bpm,
+          style: styleRef.current.trim() || emptyStyle, lyrics: lyricsTextRef.current, title: titleRef.current, bpm: settingsRef.current.bpm,
           keyScale: settingsRef.current.keyScale, timeSignature: settingsRef.current.timeSignature,
           duration: settingsRef.current.duration,
-        });
+        }, taskType);
     // Everything the request reads besides the song's fields (see components/generationPayload.ts).
     const payloadState: PayloadState = {
       ...settings, selectedModel, turboActive, activeLmModel, lmBackend, lmModel, useAiCover, songDescription,
       // Read from llmStorage, not from `lastOpenRouterModelId`: a state set during the pre-flight may not be visible yet.
-      openrouterModel: (useOpenRouter ? llmStorage.getOpenRouter().model : '') || lastOpenRouterModelId,
+      openrouterModel: (openRouterReady ? llmStorage.getOpenRouter().model : '') || lastOpenRouterModelId,
       randomSeed, referenceAudioUrl, sourceAudioUrl, referenceAudioTitle, sourceAudioTitle, sourceDuration, audioCodes,
       audioMode, taskType, outpaint, repaintingStart, repaintingEnd, loraLoaded,
     };
@@ -687,9 +701,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
 
 
   // Style box left empty: say in grey what the generation will really use (see utils/emptyStyle.ts).
-  const favoriteStyle = useFavoriteStyle(token);
   const emptyStylePlaceholder = (() => {
-    switch (emptyStyleUse({ taskType, lmLoaded: !!activeLmModel, thinking, enhance, useCotCaption, hasFavorite: !!favoriteStyle })) {
+    switch (styleUse) {
       case 'lm': return t('styleEmptyLm');
       case 'favorite': return t('styleEmptyFavorite').replace('{name}', favoriteStyle?.name ?? '');
       case 'default': return t('styleEmptyDefault');
@@ -851,15 +864,13 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
                 </p>
               )}
               {descriptionCannotBeUsed && (
-                <p className="px-3 pb-2.5 text-[10px] text-red-500">
-                  {tf('hintPreflightImpossible', 'Rien ne peut développer cette description : active OpenRouter, ou remplis Style ou Paroles.')}
-                </p>
+                <p className={`px-3 pb-2.5 text-[10px] ${serverPollSeen ? 'text-red-500' : 'text-amber-500'}`}>{descriptionBlockReason}</p>
               )}
               {Boolean(songDescription.trim()) && !anyPreflightWillRun && !descriptionCannotBeUsed && (
                 <p className="px-3 pb-2.5 text-[10px] text-zinc-400 dark:text-zinc-500">
                   {cleanText(lyrics)
                     ? tf('hintPreflightSkipped', 'Des paroles sont déjà écrites : la description ne sera pas développée.')
-                    : tf('hintPreflightNoOr', 'OpenRouter est désactivé : la description ne sera pas développée en paroles.')}
+                    : tf('hintPreflightNoOr', 'Ni OpenRouter ni le modèle local ne sont prêts : la description ne sera pas développée en paroles.')}
                 </p>
               )}
             </div>
@@ -907,7 +918,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
               canUndo={lyricsHistoryRef.current.length > 0}
               onUndo={undoLyrics}
               ai={{
-                useOpenRouter, orRunning, generating: isGenLyricsActive, formatting: isFmtLyricsActive,
+                useOpenRouter: assistByOpenRouter, orRunning, generating: isGenLyricsActive, formatting: isFmtLyricsActive,
                 canGenerate: Boolean(style.trim()), canFormat: Boolean(cleanText(lyrics)),
                 onGenerate: () => handleAiGenerate('lyrics'), onFormat: () => handleFormat('lyrics'), onCancel: () => orHook.cancel(),
                 generateTitle: tf('aiGenerate', 'Generate lyrics from scratch'), formatTitle: tf('aiFormat', 'Enhance existing lyrics'),
@@ -960,7 +971,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
               onUndo={undoStyle}
               token={token}
               ai={{
-                useOpenRouter, orRunning, generating: isGenStyleActive, formatting: isFmtStyleActive,
+                useOpenRouter: assistByOpenRouter, orRunning, generating: isGenStyleActive, formatting: isFmtStyleActive,
                 canGenerate: Boolean(style.trim()), canFormat: Boolean(style.trim()),
                 onGenerate: () => handleAiGenerate('style'), onFormat: () => handleFormat('style'), onCancel: () => orHook.cancel(),
                 generateTitle: tf('aiGenerate', 'Generate style from scratch'), formatTitle: tf('aiFormat', 'Enhance existing style'),
@@ -1190,7 +1201,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
         <div aria-hidden="true" className="pointer-events-none absolute -top-3.5 left-4 right-4 h-3.5 rounded-t-lg bg-gradient-to-b from-transparent to-zinc-50/95 dark:to-suno-panel/95" />
         {preflightFailed && (
           <p className="text-[11px] text-amber-500 leading-snug">
-            {tf('warnPreflightFailed', 'OpenRouter n\'a pas répondu (clé refusée ou service indisponible) : le morceau a été généré sans paroles. Vérifie ta clé dans les réglages avancés.')}
+            {!payloadValidWithoutDraft ? t('errPreflightFailed') : tf('warnPreflightFailed', 'OpenRouter n\'a pas répondu (clé refusée ou service indisponible) : le morceau a été généré sans paroles. Vérifie ta clé dans les réglages avancés.')}
           </p>
         )}
         {nothingToSend && (
@@ -1204,9 +1215,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
           </p>
         )}
         {descriptionCannotBeUsed && (
-          <p className="text-[11px] text-red-500 leading-snug">
-            {tf('errNothingToGenerate', 'Rien à envoyer au moteur : active OpenRouter pour développer la description, ou remplis Style ou Paroles.')}
-          </p>
+          <p className={`text-[11px] leading-snug ${serverPollSeen ? 'text-red-500' : 'text-amber-500'}`}>{descriptionBlockReason}</p>
         )}
         {!descriptionCannotBeUsed && !coverModeMissingSource && isRegionSelecting && (
           <p className="text-[11px] text-amber-500 leading-snug">{t('cropFirst')}</p>
