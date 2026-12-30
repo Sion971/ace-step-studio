@@ -5,6 +5,9 @@ import { engineFolder } from './engine-folder.js';
 import type { DownloadEvent } from './model-download-jobs.js';
 import { downloadPlan, isLmModel } from './model-downloads.js';
 
+/** The last line that says something: neither empty nor a progress bar. */
+const lastWords = (text: string): string => text.split(/[\r\n]+/).map((line) => line.trim()).filter((line) => line && !/\d+%\|/.test(line)).at(-1) ?? '';
+
 /** Downloads a model of the menu with the `hf` command, then puts its files in place; reports through `send`. */
 export async function runModelDownload(model: string, send: (event: DownloadEvent) => void): Promise<void> {
   const ACESTEP_DIR = engineFolder();
@@ -22,16 +25,25 @@ export async function runModelDownload(model: string, send: (event: DownloadEven
     env: { ...process.env, PYTHONIOENCODING: 'utf-8', HF_HUB_ENABLE_HF_TRANSFER: '1' },
   });
 
+  console.log(`[Download] ${model}: started`);
+  let said = ''; // the end of what it wrote, for the reason of a failure
+
   proc.stdout?.on('data', (chunk: Buffer) => {
     const line = chunk.toString().trim();
     if (line) send({ status: 'progress', model, message: line });
   });
   proc.stderr?.on('data', (chunk: Buffer) => {
+    said = (said + chunk.toString()).slice(-4000);
     const line = chunk.toString().trim();
     if (line && !line.includes('Warning')) send({ status: 'progress', model, message: line });
   });
-  proc.on('error', (err) => send({ status: 'error', model, message: `Download failed: ${err.message}` }));
+  proc.on('error', (err) => {
+    console.error(`[Download] ${model}: could not start: ${err.message}`);
+    send({ status: 'error', model, message: `Download failed: ${err.message}` });
+  });
   proc.on('close', async (code) => {
+    if (code === 0) console.log(`[Download] ${model}: complete`);
+    else console.error(`[Download] ${model}: failed (exit ${code})${lastWords(said) && `: ${lastWords(said)}`}`);
     // A language model needs none of the post-processing below, which is made for DiT models (it would copy the config of the XL SFT into a folder that lacks one).
     if (code === 0 && isLmModel(model)) {
       send({ status: 'done', model, message: 'Download complete' });

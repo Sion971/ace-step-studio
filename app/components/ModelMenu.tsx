@@ -78,10 +78,11 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
   const [switchError, setSwitchError] = useState<string | null>(null);
   const errorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (errorTimer.current) clearTimeout(errorTimer.current); }, []);
-  const reportFailure = (message: string) => {
+  /** `stays`: until the menu is opened, for a download, which can fail long after it was asked for. */
+  const reportFailure = (message: string, stays = false) => {
     setSwitchError(message);
     if (errorTimer.current) clearTimeout(errorTimer.current);
-    errorTimer.current = setTimeout(() => setSwitchError(null), 15000);
+    if (!stays) errorTimer.current = setTimeout(() => setSwitchError(null), 15000);
   };
   /** Mémoire de la carte graphique en Go ; null tant qu'elle est inconnue (alors rien n'est masqué). */
   const [vramGb, setVramGb] = useState<number | null>(null);
@@ -164,7 +165,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
       const isThere = await modelsApi.download(modelId, token, (percent) => setModelSwitchStatus(`${downloading} ${percent}%`));
       setModelSwitchStatus(null);
       if (!isThere) {
-        reportFailure(fillTemplate(t('modelDownloadFailed'), { name: getModelDisplayName(modelId) }));
+        reportFailure(fillTemplate(t('modelDownloadFailed'), { name: getModelDisplayName(modelId) }), true);
         return;
       }
       refreshModelList();
@@ -215,7 +216,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
 
       <div className="relative" ref={modelMenuRef}>
         <button
-          onClick={() => setShowModelMenu(!showModelMenu)}
+          onClick={() => { setSwitchError(null); setShowModelMenu(!showModelMenu); }}
           className="bg-zinc-200 dark:bg-black/40 border border-zinc-300 dark:border-white/5 rounded-md px-3 py-1.5 text-[11px] font-medium text-zinc-900 dark:text-white hover:bg-zinc-300 dark:hover:bg-black/50 transition-colors flex items-center gap-2 whitespace-nowrap"
           disabled={availableModels.length === 0 || !!modelSwitchStatus}
         >

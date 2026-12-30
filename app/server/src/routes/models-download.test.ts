@@ -101,6 +101,23 @@ describe('model download from the menu', () => {
     expect(after).toEqual({ downloads: [] });
   });
 
+  it('a failed download leaves its reason in the terminal', async () => {
+    const said: string[] = [];
+    const spies = (['log', 'error'] as const).map((k) => vi.spyOn(console, k).mockImplementation((...a: unknown[]) => { said.push(a.join(' ')); }));
+    const page = await open();
+    await until(() => procs.length === 1);
+    procs[0].stderr.emit('data', Buffer.from('model.safetensors:  41%|####\rmodel.safetensors:  42%|####'));
+    procs[0].stderr.emit('data', Buffer.from('Traceback\n  File x\nhttpx.ConnectError: [Errno -3] Temporary failure in name resolution\n'));
+    procs[0].emit('close', 1);
+    await page.ended;
+    spies.forEach((s) => s.mockRestore());
+    expect(page.events.at(-1)).toMatchObject({ status: 'error' });
+    expect(said).toEqual([
+      `[Download] ${MODEL}: started`,
+      `[Download] ${MODEL}: failed (exit 1): httpx.ConnectError: [Errno -3] Temporary failure in name resolution`,
+    ]);
+  });
+
   it('asking again for a model being downloaded follows that download: one process, and the end reaches the new page', async () => {
     const first = await open();
     await until(() => procs.length === 1);

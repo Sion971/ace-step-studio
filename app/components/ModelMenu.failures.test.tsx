@@ -99,6 +99,17 @@ describe('the model menu says when a download or a switch fails', () => {
     expect((fetch as any).mock.calls.some((c: string[]) => String(c[0]).startsWith('/api/generate/switch-model'))).toBe(false);
   });
 
+  it('a failed download stays written until the menu is opened: it can come minutes later, nobody watching', async () => {
+    download = () => new Response('data: {"status":"error","message":"boom"}\n\n', { status: 200 });
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    await pickTurbo(false);
+    expect(timers.mock.calls.some(([, ms]) => ms === 15000)).toBe(false);
+    timers.mockRestore();
+    expect(alertText()).toContain('Could not download');
+    await act(async () => { (container.querySelector('button') as HTMLElement).click(); });
+    expect(alertText()).toBeNull();
+  });
+
   it('says it when the download fails, and does not try to load a model that is not there', async () => {
     download = () => new Response('data: {"status":"error","message":"boom"}\n\n', { status: 200 });
     await pickTurbo(false);
