@@ -59,6 +59,8 @@ export interface UseAudioSourceOptions {
   extendedSuffix: string;
   /** The word added to the title of a melody made from MIDI notes: "Title (melody)". */
   melodySuffix: string;
+  /** A refused upload in the user's language, when it is a known one. */
+  sayFailure?: (error: unknown) => string | null;
   /** Why a MIDI file could not become a melody, in the user's language. */
   melodyMessages: Record<MelodyErrorCode, string>;
   /** Said to a signed-out user who imports a file, or transforms one. */
@@ -85,7 +87,7 @@ export interface UseAudioSourceOptions {
 export function useAudioSource({
   token, createdSongs, importedSongs, onReferenceTracksChanged, onImportCreated, pendingAudioSelection, onAudioSelectionApplied,
   setAudioCoverStrength, setCoverNoiseStrength, offerAnalysis, analysisAuto, reversedSuffix, speedLabel, extendedSuffix,
-  melodySuffix, melodyMessages, signInMessages,
+  melodySuffix, melodyMessages, signInMessages, sayFailure,
   title, setTitle, style, setStyle, lyrics, setLyrics, bpm, setBpm, keyScale, setKeyScale, timeSignature, setTimeSignature,
   vocalLanguage, setVocalLanguage, instrumental, setInstrumental,
 }: UseAudioSourceOptions) {
@@ -302,8 +304,7 @@ export function useAudioSource({
         setShowAudioModal(false);
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Upload failed';
-      setUploadError(message);
+      setUploadError(sayFailure?.(err) ?? (err instanceof Error ? err.message : String(err)));
     } finally {
       setIsUploading(false);
     }

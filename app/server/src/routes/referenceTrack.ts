@@ -14,7 +14,7 @@ import { findWhisperExecutable, transcribeWithWhisper } from '../services/whispe
 import { coverKeyFor, extractEmbeddedCover } from '../services/audio-cover.js';
 import { cropAudio, reverseAudio, speedAudio } from '../services/audio-transcode.js';
 import { localAudioFile } from '../services/local-audio.js';
-import { getAudioDuration } from '../services/audio-duration.js';
+import { getAudioDuration, holdsAudio } from '../services/audio-duration.js';
 
 const router = Router();
 const AUDIO_DIR = config.storage.audioDir;
@@ -134,6 +134,11 @@ router.post('/', authMiddleware, receiveAudio, async (req: AuthenticatedRequest,
 
     const storage = getStorageProvider();
     await storage.upload(key, req.file.buffer, req.file.mimetype);
+    if (await holdsAudio(path.join(AUDIO_DIR, key)) === false) {
+      await storage.delete(key).catch(() => {});
+      res.status(415).json({ error: 'This file holds no audio.', code: 'not_audio' });
+      return;
+    }
     const audioUrl = storage.getPublicUrl(key);
     const whisperAvailable = Boolean(await findWhisperExecutable());
 
@@ -233,11 +238,17 @@ router.post('/speed', authMiddleware, (req: AuthenticatedRequest, res: Response)
 });
 
 // Crop: { start, end } in seconds, the part to keep (1 s at least).
-router.post('/crop', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
+router.post('/crop', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   const start = Number(req.body?.start);
   const end = Number(req.body?.end);
   if (!(start >= 0 && end - start >= 1)) {
     res.status(400).json({ error: 'The part to keep must start at 0 s or later and last at least 1 s' });
+    return;
+  }
+  const file = localAudioFile(req.body?.audioUrl, AUDIO_DIR);
+  const seconds = file ? await getAudioDuration(file) : 0; // whole seconds, 0 when unknown
+  if (seconds > 0 && start >= seconds - 0.5) {
+    res.status(400).json({ error: `The part to keep starts after the end of the audio (${seconds} s)` });
     return;
   }
   return importProcessedCopy(req, res, 'cropped', (data, file) => cropAudio(data, file, start, end));

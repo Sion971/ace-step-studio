@@ -184,7 +184,7 @@ export const ScoreTool: React.FC<ScoreToolProps> = ({ token, songs, tracks, onIm
                   onClick={() => { setChosenId(song.id); setError(null); }}
                   className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-xs transition-colors ${on ? 'bg-pink-500/15 text-pink-600 dark:text-pink-400' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5'}`}
                 >
-                  {on ? <Check size={14} className="flex-shrink-0" /> : <Music2 size={14} className="flex-shrink-0 text-zinc-400" />}
+                  {on ? <Check size={14} className="flex-shrink-0" /> : <Music2 size={14} className="flex-shrink-0 text-zinc-600 dark:text-zinc-400" />}
                   <span className="truncate flex-1">{song.title || t('untitled')}</span>
                   {isImport && <span className="px-1.5 py-0.5 rounded text-[10px] bg-zinc-200 dark:bg-white/10 text-zinc-600 dark:text-zinc-400">{t('stepUpload')}</span>}
                   <span className="tabular-nums text-zinc-500">{song.duration}</span>

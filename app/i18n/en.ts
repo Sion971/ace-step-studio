@@ -1379,6 +1379,7 @@ export const en = {
     speedFailed: "The speed could not be changed:",
     networkError: "Network error.",
     audioFileGone: "The audio file is no longer there. Separate the song again if it was one of its parts.",
+    notAudio: "This file holds no audio.",
     downloadFailed: "The song could not be downloaded.",
     renameNeedsSignIn: "Sign in to rename.",
     renameEmptyTitle: "The title cannot be empty.",

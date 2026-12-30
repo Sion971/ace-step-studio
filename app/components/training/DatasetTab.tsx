@@ -564,21 +564,21 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
         <div
           onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
-          className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-all ${isDragOver ? 'border-pink-500 bg-pink-500/10' : 'border-white/10 hover:border-white/20 hover:bg-white/[0.02]'}`}
+          className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-all ${isDragOver ? 'border-pink-500 bg-pink-500/10' : 'border-zinc-200 dark:border-white/10 hover:border-zinc-200 dark:hover:border-white/20 hover:bg-zinc-200 dark:hover:bg-white/[0.02]'}`}
         >
-          <Upload size={24} className={`mx-auto mb-2 ${isDragOver ? 'text-pink-400' : 'text-zinc-500'}`} />
-          <p className="text-xs text-zinc-400">{t('dropAudioFiles')}</p>
+          <Upload size={24} className={`mx-auto mb-2 ${isDragOver ? 'text-pink-600 dark:text-pink-400' : 'text-zinc-500'}`} />
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">{t('dropAudioFiles')}</p>
           <p className="text-[10px] text-zinc-600 mt-1">.wav, .mp3, .flac, .ogg, .opus</p>
           <input ref={fileInputRef} type="file" multiple accept=".wav,.mp3,.flac,.ogg,.opus" onClick={(e) => e.stopPropagation()} onChange={handleFileSelect} className="hidden" />
         </div>
         {queuedFiles.length > 0 && (
           <div className="mt-2 space-y-1 max-h-32 overflow-y-auto">
             {queuedFiles.map((f, i) => (
-              <div key={`${f.name}-${i}`} className="flex items-center gap-2 bg-white/5 rounded-lg px-2 py-1">
-                <FileAudio size={12} className="text-zinc-400 flex-shrink-0" />
-                <span className="text-[11px] text-zinc-300 truncate flex-1">{f.name}</span>
+              <div key={`${f.name}-${i}`} className="flex items-center gap-2 bg-zinc-100 dark:bg-white/5 rounded-lg px-2 py-1">
+                <FileAudio size={12} className="text-zinc-600 dark:text-zinc-400 flex-shrink-0" />
+                <span className="text-[11px] text-zinc-700 dark:text-zinc-300 truncate flex-1">{f.name}</span>
                 <span className="text-[10px] text-zinc-500">{(f.size / 1024 / 1024).toFixed(1)}MB</span>
-                <button onClick={() => setQueuedFiles(prev => prev.filter((_, idx) => idx !== i))} className="text-zinc-500 hover:text-red-400"><X size={12} /></button>
+                <button onClick={() => setQueuedFiles(prev => prev.filter((_, idx) => idx !== i))} className="text-zinc-500 hover:text-red-600 dark:hover:text-red-400"><X size={12} /></button>
               </div>
             ))}
           </div>
@@ -594,7 +594,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
             </button>
           </div>
         )}
-        {uploadStatus && <p className="text-xs text-zinc-400 mt-1.5 break-words">{uploadStatus}</p>}
+        {uploadStatus && <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1.5 break-words">{uploadStatus}</p>}
       </Section>
 
       {/* Scan Dir + Load Dataset */}
@@ -602,42 +602,42 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
         <Section title={t('scanDirectory')}>
           <div className="flex gap-2">
             <input type="text" value={scanDir} onChange={e => setScanDir(e.target.value)} className="flex-1 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200" placeholder="./path/to/audio/folder" />
-            <button onClick={handleScanDirectory} disabled={scanning || !scanDir} className="px-3 py-1.5 bg-white/5 hover:bg-white/10 text-zinc-300 rounded-lg text-xs font-medium flex items-center gap-1.5 disabled:opacity-50">
+            <button onClick={handleScanDirectory} disabled={scanning || !scanDir} className="px-3 py-1.5 bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-medium flex items-center gap-1.5 disabled:opacity-50">
               {scanning ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
               {t('scan')}
             </button>
           </div>
-          {scanStatus && <p className="text-xs text-zinc-400 mt-1.5 break-words">{scanStatus}</p>}
+          {scanStatus && <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1.5 break-words">{scanStatus}</p>}
         </Section>
 
         <Section title={t('loadExistingDataset')}>
           <div className="flex gap-2">
             <input type="text" value={datasetPath} onChange={e => setDatasetPath(e.target.value)} className="flex-1 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200" placeholder="./datasets/my_dataset.json" />
-            <button onClick={handleLoadDataset} disabled={datasetLoading} className="px-3 py-1.5 bg-pink-500/20 hover:bg-pink-500/30 text-pink-400 rounded-lg text-xs font-medium flex items-center gap-1.5 disabled:opacity-50">
+            <button onClick={handleLoadDataset} disabled={datasetLoading} className="px-3 py-1.5 bg-pink-500/20 hover:bg-pink-500/30 text-pink-600 dark:text-pink-400 rounded-lg text-xs font-medium flex items-center gap-1.5 disabled:opacity-50">
               {datasetLoading ? <Loader2 size={14} className="animate-spin" /> : <FolderOpen size={14} />}
               {t('loadDataset')}
             </button>
           </div>
-          {datasetStatus && <p className="text-xs text-zinc-400 mt-1.5 break-words">{datasetStatus}</p>}
+          {datasetStatus && <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1.5 break-words">{datasetStatus}</p>}
         </Section>
       </div>
 
       {/* Dataframe Table */}
       {dataframeRows.length > 0 && (
         <Section title={fillTemplate(t('datasetTitle'), { count: dataframeRows.length })}>
-          <div className="overflow-x-auto max-h-48 overflow-y-auto rounded-lg border border-white/5">
+          <div className="overflow-x-auto max-h-48 overflow-y-auto rounded-lg border border-zinc-200 dark:border-white/5">
             <table className="w-full text-[10px]">
               <thead>
                 <tr>
-                  <th className="text-left px-2 py-1 text-zinc-400 font-medium sticky top-0 z-10 bg-zinc-100 dark:bg-zinc-900">#</th>
+                  <th className="text-left px-2 py-1 text-zinc-600 dark:text-zinc-400 font-medium sticky top-0 z-10 bg-zinc-100 dark:bg-zinc-900">#</th>
                   {dataframeHeaders.slice(0, 6).map(h => (
-                    <th key={h} className="text-left px-2 py-1 text-zinc-400 font-medium truncate max-w-[80px] sticky top-0 z-10 bg-zinc-100 dark:bg-zinc-900">{h}</th>
+                    <th key={h} className="text-left px-2 py-1 text-zinc-600 dark:text-zinc-400 font-medium truncate max-w-[80px] sticky top-0 z-10 bg-zinc-100 dark:bg-zinc-900">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {dataframeRows.map((row, i) => (
-                  <tr key={i} onClick={() => handleSampleNavigate(i)} className={`cursor-pointer transition-colors ${i === currentSampleIdx ? 'bg-pink-500/10 text-pink-300' : 'hover:bg-white/5 text-zinc-300'}`}>
+                  <tr key={i} onClick={() => handleSampleNavigate(i)} className={`cursor-pointer transition-colors ${i === currentSampleIdx ? 'bg-pink-500/10 text-pink-600 dark:text-pink-300' : 'hover:bg-zinc-200 dark:hover:bg-white/5 text-zinc-700 dark:text-zinc-300'}`}>
                     <td className="px-2 py-0.5 text-zinc-500">{i + 1}</td>
                     {dataframeHeaders.slice(0, 6).map(h => (
                       <td key={h} className="px-2 py-0.5 truncate max-w-[80px]">
@@ -705,52 +705,52 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
                   <input type="range" min={0} max={100} value={datasetSettings.genreRatio} onChange={e => setDatasetSettings(s => ({ ...s, genreRatio: parseInt(e.target.value) || 0 }))} className="flex-1 accent-pink-500" />
                 </FieldRow>
                 <p className="text-[10px] text-zinc-500">{t('genreRatioHint')}</p>
-                <button onClick={handleUpdateSettings} className="w-full py-1.5 bg-white/5 hover:bg-white/10 text-zinc-300 rounded-lg text-xs font-medium">
+                <button onClick={handleUpdateSettings} className="w-full py-1.5 bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-medium">
                   {t('applySettings')}
                 </button>
-                {settingsStatus && <p className="text-xs text-zinc-400 break-words">{settingsStatus}</p>}
+                {settingsStatus && <p className="text-xs text-zinc-600 dark:text-zinc-400 break-words">{settingsStatus}</p>}
               </div>
             </Section>
 
             <Section title={t('autoLabelWithAI')}>
               <p className="text-[10px] text-zinc-500 mb-2">{t('autoLabelDescription')}</p>
               <div className="flex flex-wrap gap-x-4 gap-y-1 mb-2">
-                <label className="flex items-center gap-1.5 text-[10px] text-zinc-400">
+                <label className="flex items-center gap-1.5 text-[10px] text-zinc-600 dark:text-zinc-400">
                   <input type="checkbox" checked={skipMetas} onChange={e => setSkipMetas(e.target.checked)} className="w-3 h-3 accent-pink-500" />
                   {t('skipMetas')}
                 </label>
-                <label className="flex items-center gap-1.5 text-[10px] text-zinc-400">
+                <label className="flex items-center gap-1.5 text-[10px] text-zinc-600 dark:text-zinc-400">
                   <input type="checkbox" checked={formatLyrics} onChange={handleFormatLyricsToggle} className="w-3 h-3 accent-pink-500" />
                  {t('formatLyrics')}
                 </label>
-                <label className="flex items-center gap-1.5 text-[10px] text-zinc-400">
+                <label className="flex items-center gap-1.5 text-[10px] text-zinc-600 dark:text-zinc-400">
                   <input type="checkbox" checked={transcribeLyrics} onChange={handleTranscribeLyricsToggle} className="w-3 h-3 accent-pink-500" />
                   {t('transcribeLyrics')}
                 </label>
-                <label className="flex items-center gap-1.5 text-[10px] text-zinc-400">
+                <label className="flex items-center gap-1.5 text-[10px] text-zinc-600 dark:text-zinc-400">
                   <input type="checkbox" checked={onlyUnlabeled} onChange={e => setOnlyUnlabeled(e.target.checked)} className="w-3 h-3 accent-pink-500" />
                   {t('onlyUnlabeled')}
                 </label>
               </div>
-              <button onClick={handleAutoLabel} disabled={autoLabeling} className="w-full py-1.5 bg-purple-500/20 hover:bg-purple-500/30 text-purple-400 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-50">
+              <button onClick={handleAutoLabel} disabled={autoLabeling} className="w-full py-1.5 bg-purple-500/20 hover:bg-purple-500/30 text-purple-600 dark:text-purple-400 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-50">
                 {autoLabeling ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
                 {t('autoLabelAll')}
               </button>
-              {autoLabelStatus && <p className="text-xs text-zinc-400 mt-1.5 break-words">{autoLabelStatus}</p>}
+              {autoLabelStatus && <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1.5 break-words">{autoLabelStatus}</p>}
             </Section>
           </div>
 
           <Section title={`${t('editSample')} (${currentSampleIdx + 1}/${sampleCount})`}>
             <div className="flex items-center gap-2 mb-2">
-              <button onClick={() => handleSampleNavigate(currentSampleIdx - 1)} disabled={currentSampleIdx <= 0} className="px-2 py-1 bg-white/5 hover:bg-white/10 text-zinc-300 rounded text-xs disabled:opacity-30">{t('previous')}</button>
+              <button onClick={() => handleSampleNavigate(currentSampleIdx - 1)} disabled={currentSampleIdx <= 0} className="px-2 py-1 bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-300 rounded text-xs disabled:opacity-30">{t('previous')}</button>
               <input type="number" min={1} max={sampleCount} value={currentSampleIdx + 1} onChange={e => { const v = parseInt(e.target.value) - 1; if (v >= 0 && v < sampleCount) void handleSampleNavigate(v); }} className="w-16 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded px-2 py-1 text-xs text-center text-zinc-900 dark:text-zinc-200" />
-              <button onClick={() => handleSampleNavigate(currentSampleIdx + 1)} disabled={currentSampleIdx >= sampleCount - 1} className="px-2 py-1 bg-white/5 hover:bg-white/10 text-zinc-300 rounded text-xs disabled:opacity-30">{t('next')}</button>
+              <button onClick={() => handleSampleNavigate(currentSampleIdx + 1)} disabled={currentSampleIdx >= sampleCount - 1} className="px-2 py-1 bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-300 rounded text-xs disabled:opacity-30">{t('next')}</button>
               <span className="text-[10px] text-zinc-500 ml-auto truncate max-w-[100px]">{currentSample?.filename || ''}</span>
             </div>
 
             {audioPreviewUrl && (
-              <div className="mb-2 flex items-center gap-2 bg-white/5 rounded-lg px-2 py-1.5">
-                <Volume2 size={14} className="text-pink-400 flex-shrink-0" />
+              <div className="mb-2 flex items-center gap-2 bg-zinc-100 dark:bg-white/5 rounded-lg px-2 py-1.5">
+                <Volume2 size={14} className="text-pink-600 dark:text-pink-400 flex-shrink-0" />
                 <audio 
                   key={audioPreviewUrl}
                   controls 
@@ -816,11 +816,11 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
               <FieldRow label={t('allInstrumental')}>
                 <input type="checkbox" checked={editInstrumental} onChange={e => setEditInstrumental(e.target.checked)} className="w-4 h-4 accent-pink-500" />
               </FieldRow>
-              <button onClick={handleSaveSample} disabled={saving || loadingSample} className="w-full py-1.5 bg-pink-500/20 hover:bg-pink-500/30 text-pink-400 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-50">
+              <button onClick={handleSaveSample} disabled={saving || loadingSample} className="w-full py-1.5 bg-pink-500/20 hover:bg-pink-500/30 text-pink-600 dark:text-pink-400 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-50">
                 {saving ? <Loader2 size={14} className="animate-spin" /> : <Edit3 size={14} />}
                 {t('saveSample')}
               </button>
-              {editSaveStatus && <p className="text-xs text-zinc-400 mt-1.5 break-words">{editSaveStatus}</p>}
+              {editSaveStatus && <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1.5 break-words">{editSaveStatus}</p>}
             </div>
           </Section>
 
@@ -829,34 +829,34 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
               <FieldRow label={t('savePath')}>
                 <input type="text" value={savePath} onChange={e => setSavePath(e.target.value)} className="flex-1 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200" />
               </FieldRow>
-              <button onClick={handleSaveDataset} disabled={saving} className="w-full mt-2 py-2 bg-green-500/20 hover:bg-green-500/30 text-green-400 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-50">
+              <button onClick={handleSaveDataset} disabled={saving} className="w-full mt-2 py-2 bg-green-500/20 hover:bg-green-500/30 text-green-700 dark:text-green-400 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-50">
                 {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                 {t('saveDataset')}
               </button>
-              {saveStatus && <p className="text-xs text-zinc-400 mt-1.5 break-words">{saveStatus}</p>}
+              {saveStatus && <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1.5 break-words">{saveStatus}</p>}
             </Section>
 
             <Section title={t('preprocessToTensors')}>
               <p className="text-[10px] text-zinc-500 mb-2">{t('preprocessDescription')}</p>
-              <div className="mb-3 p-2 bg-white/[0.02] border border-white/5 rounded-lg space-y-2">
+              <div className="mb-3 p-2 bg-zinc-100 dark:bg-white/[0.02] border border-zinc-200 dark:border-white/5 rounded-lg space-y-2">
                 <label className="text-[10px] text-zinc-500 font-medium">{t('loadExistingDatasetForPreprocess')}</label>
                 <div className="flex gap-2">
                   <input type="text" value={preprocessDatasetPath} onChange={e => setPreprocessDatasetPath(e.target.value)} placeholder="./datasets/my_lora_dataset.json" className="flex-1 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200" />
-                  <button onClick={handleLoadDatasetForPreprocess} disabled={preprocessDatasetLoading} className="px-3 py-1.5 bg-blue-500/20 hover:bg-blue-500/30 text-blue-400 rounded-lg text-xs font-medium flex items-center gap-1.5 disabled:opacity-50">
+                  <button onClick={handleLoadDatasetForPreprocess} disabled={preprocessDatasetLoading} className="px-3 py-1.5 bg-blue-500/20 hover:bg-blue-500/30 text-blue-600 dark:text-blue-400 rounded-lg text-xs font-medium flex items-center gap-1.5 disabled:opacity-50">
                     {preprocessDatasetLoading ? <Loader2 size={14} className="animate-spin" /> : <FolderOpen size={14} />}
                     {t('load')}
                   </button>
                 </div>
-                {preprocessDatasetStatus && <p className="text-[10px] text-zinc-400 break-words">{preprocessDatasetStatus}</p>}
+                {preprocessDatasetStatus && <p className="text-[10px] text-zinc-600 dark:text-zinc-400 break-words">{preprocessDatasetStatus}</p>}
               </div>
               <FieldRow label={t('outputDir')}>
                 <input type="text" value={preprocessOutputDir} onChange={e => { setPreprocessOutputDir(e.target.value); rememberTensorFolder(e.target.value); }} className="flex-1 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200" />
               </FieldRow>
-              <button onClick={handlePreprocess} disabled={preprocessing} className="w-full mt-2 py-2 bg-purple-500/20 hover:bg-purple-500/30 text-purple-400 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-50">
+              <button onClick={handlePreprocess} disabled={preprocessing} className="w-full mt-2 py-2 bg-purple-500/20 hover:bg-purple-500/30 text-purple-600 dark:text-purple-400 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-50">
                 {preprocessing ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
                 {preprocessing ? (t('preprocessing') || 'Prétraitement...') : (t('preprocess') || 'Prétraiter')}
               </button>
-              {preprocessStatus && <p className="text-xs text-zinc-400 mt-1.5 break-words">{preprocessStatus}</p>}
+              {preprocessStatus && <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1.5 break-words">{preprocessStatus}</p>}
             </Section>
           </div>
         </>

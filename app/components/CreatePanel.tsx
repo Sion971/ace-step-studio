@@ -41,6 +41,7 @@ import { AudioSlot } from './AudioSlot';
 import { AdvancedSettings } from './AdvancedSettings';
 import { StyleField } from './StyleField';
 import { KEY_SIGNATURES, TIME_SIGNATURES } from './musicalOptions';
+import { failureKey } from '../services/request';
 import { useAudioSource, EXTEND_OVERLAP } from './useAudioSource';
 
 
@@ -291,6 +292,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
 
   // The audio field (reference / source, mode menu, library, uploads, what a cover takes from its source): useAudioSource.ts.
   const audioSource = useAudioSource({
+    sayFailure: (error) => { const key = failureKey(error); return key && t(key); },
     token, createdSongs, importedSongs, onReferenceTracksChanged, onImportCreated, pendingAudioSelection, onAudioSelectionApplied,
     setAudioCoverStrength, setCoverNoiseStrength, offerAnalysis, analysisAuto,
     signInMessages: { upload: t('signInToUpload'), process: t('signInFirst') },

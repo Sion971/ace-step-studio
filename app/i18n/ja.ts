@@ -1365,6 +1365,7 @@ export const ja = {
     speedFailed: "速度を変更できませんでした：",
     networkError: "ネットワークエラー。",
     audioFileGone: "音声ファイルはもうありません。分離したトラックだった場合は、曲をもう一度分離してください。",
+    notAudio: "このファイルには音声が含まれていません。",
     downloadFailed: "曲をダウンロードできませんでした。",
     renameNeedsSignIn: "名前を変更するにはサインインしてください。",
     renameEmptyTitle: "タイトルを空にすることはできません。",

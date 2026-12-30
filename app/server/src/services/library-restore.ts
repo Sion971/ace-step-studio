@@ -12,7 +12,7 @@
 //
 // The LoRAs are added: those of the backup take the place of those of the same name, the others stay.
 import Database from 'better-sqlite3';
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'fs';
 import { spawn } from 'child_process';
 import path from 'path';
 import type { Readable } from 'stream';
@@ -128,6 +128,9 @@ function refuseLinks(dir: string): void {
 
 const subfolders = (dir: string) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : []);
 
+/** Was this table made since there is a bin (3.9.0)? */
+const hasBin = (db: Database.Database, table: string): boolean => (db.pragma(`table_info(${table})`) as { name: string }[]).some((c) => c.name === 'deleted_at');
+
 function readContents(folder: string): BackupContents {
   refuseLinks(folder);
   const file = path.join(folder, 'acestep.db');
@@ -141,8 +144,11 @@ function readContents(folder: string): BackupContents {
     if (db.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('it is damaged');
     const count = (table: string) => (db!.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
     if (count('users') === 0) throw new Error('it is empty');
-    const urls = db.prepare("SELECT audio_url AS url FROM songs WHERE audio_url LIKE '/audio/%'").all() as Array<{ url: string }>;
-    counts = { songs: count('songs'), playlists: count('playlists'), withoutFile: urls.filter(({ url }) => !audioFileOf(url, audioDir)).length };
+    // What is in the bin comes too, but is not counted: the library does not show it.
+    const shown = hasBin(db, 'songs') ? 'deleted_at IS NULL' : '1';
+    const songs = (db.prepare(`SELECT COUNT(*) AS n FROM songs WHERE ${shown}`).get() as { n: number }).n;
+    const urls = db.prepare(`SELECT audio_url AS url FROM songs WHERE audio_url LIKE '/audio/%' AND ${shown}`).all() as Array<{ url: string }>;
+    counts = { songs, playlists: count('playlists'), withoutFile: urls.filter(({ url }) => !audioFileOf(url, audioDir)).length };
   } catch (error) {
     throw new RestoreError(`The database of this backup cannot be read: ${error instanceof Error ? error.message : error}`, 'not_a_backup');
   } finally {
@@ -155,7 +161,8 @@ function readContents(folder: string): BackupContents {
     ...counts,
     made: /^Made: (\S+)/m.exec(manifest)?.[1] ?? null,
     version: /^ACE-Step Studio (\S+)/.exec(manifest)?.[1] ?? null,
-    projects: subfolders(projects).flatMap((user) => readdirSync(path.join(projects, user))).filter((f) => f.endsWith('.amss')).length,
+    projects: subfolders(projects).flatMap((user) => readdirSync(path.join(projects, user)).filter((f) => f.endsWith('.amss'))
+      .filter((f) => !readJson<{ deletedAt?: string }>(path.join(projects, user, f.replace(/\.amss$/, '.json')))?.deletedAt)).length,
     loras: subfolders(path.join(folder, 'lora_output')),
     bytes: folderBytes(folder),
   };
@@ -368,15 +375,66 @@ function tidy(steps: Step[]): void {
   }
 }
 
+/** The 30 days of the bin start again: in an old backup, or a library set aside long ago, they are over, and what the user came to fetch would
+ *  leave for good at this very start. */
+function restartBin(p: BackupPaths): void {
+  let db: Database.Database | null = null;
+  try {
+    db = new Database(p.dbPath);
+    for (const table of ['songs', 'reference_tracks']) {
+      if (hasBin(db, table)) db.exec(`UPDATE ${table} SET deleted_at = datetime('now') WHERE deleted_at IS NOT NULL`);
+    }
+    for (const user of subfolders(p.projectsDir)) {
+      for (const name of readdirSync(path.join(p.projectsDir, user)).filter((f) => f.endsWith('.json'))) {
+        const file = path.join(p.projectsDir, user, name);
+        const note = readJson<{ deletedAt?: string }>(file);
+        if (!note?.deletedAt) continue;
+        writeFileSync(`${file}.tmp`, JSON.stringify({ ...note, deletedAt: new Date().toISOString() }));
+        renameSync(`${file}.tmp`, file);
+      }
+    }
+  } catch (error) {
+    console.warn('[Restore] the dates of the bin could not be renewed:', error instanceof Error ? error.message : error);
+  } finally {
+    db?.close();
+  }
+}
+
+const EMPTIED = 'emptied.json';
+/** What a folder held is elsewhere. One of its files in use (Windows) must not stop the Studio: it is marked, and goes at a later start. */
+function discard(folder: string): void {
+  try {
+    rmSync(folder, { recursive: true, force: true });
+  } catch (error) {
+    console.warn(`[Restore] ${folder} is in use, it will be removed at a later start:`, error instanceof Error ? error.message : error);
+    try {
+      writeFileSync(path.join(folder, EMPTIED), '{}');
+      unlinkSync(path.join(folder, 'restore.json')); // no longer a library to go back to
+    } catch { /* gone, or not there */ }
+  }
+}
+
+function discardEmptied(p: BackupPaths): void {
+  if (!existsSync(dataDir(p))) return;
+  for (const name of readdirSync(dataDir(p))) if (PREVIOUS.test(name) && existsSync(path.join(dataDir(p), name, EMPTIED))) discard(path.join(dataDir(p), name));
+}
+
+/** The journal first: without it, what is left of the folder means nothing. */
+function closeJournal(p: BackupPaths): void {
+  if (existsSync(at(p, 'journal.json'))) unlinkSync(at(p, 'journal.json'));
+  discard(at(p));
+}
+
 /**
  * Makes the restore asked, if there is one, or finishes the one that was cut short. Before the database is opened. Throws only when files
  * can go neither forward nor back: the Studio must not start on what is left.
  * `switchedOff` (tests): a move refused is the computer that stops, nothing is put back.
  */
 export function applyRestore(p: BackupPaths, { switchedOff = false } = {}): void {
+  discardEmptied(p);
   let journal = readJournal(p);
   if (!journal) {
-    rmSync(at(p, 'new'), { recursive: true, force: true }); // a backup whose reading was cut short
+    discard(at(p, 'new')); // a backup whose reading was cut short
     return;
   }
   if (journal.state === 'checked') return;
@@ -410,8 +468,8 @@ export function applyRestore(p: BackupPaths, { switchedOff = false } = {}): void
     [...steps].reverse().forEach((step) => back(step, save));
     tidy(steps);
     if (hasFiles(aside)) keepAside(); // everything went back; should something be left all the same, it is kept, and the Settings show it
-    else rmSync(aside, { recursive: true, force: true });
-    rmSync(at(p), { recursive: true, force: true });
+    else discard(aside);
+    closeJournal(p);
     mkdirSync(at(p), { recursive: true });
     writeFileSync(at(p, 'failed.json'), JSON.stringify({ error: journal.error ?? '' }));
     console.error(`[Restore] it failed, and the library is as it was: ${journal.error}`);
@@ -420,7 +478,8 @@ export function applyRestore(p: BackupPaths, { switchedOff = false } = {}): void
   tidy(steps);
   keepAside();
   writeFileSync(path.join(dataDir(p), 'library-id'), path.basename(aside));
-  if (journal.from) rmSync(path.join(dataDir(p), journal.from), { recursive: true, force: true });
-  rmSync(at(p), { recursive: true, force: true });
+  restartBin(p);
+  if (journal.from) discard(path.join(dataDir(p), journal.from));
+  closeJournal(p);
   console.log(`[Restore] done. The library of before is in ${aside}`);
 }

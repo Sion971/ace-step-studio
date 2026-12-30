@@ -61,11 +61,11 @@ function parseChangelog(raw: string): ChangelogEntry[] {
 
 function sectionColor(title: string): string {
   switch (title.toLowerCase()) {
-    case 'added': return 'text-green-400';
-    case 'changed': return 'text-amber-400';
-    case 'fixed': return 'text-blue-400';
-    case 'removed': return 'text-red-400';
-    default: return 'text-zinc-400';
+    case 'added': return 'text-green-700 dark:text-green-400';
+    case 'changed': return 'text-amber-700 dark:text-amber-400';
+    case 'fixed': return 'text-blue-600 dark:text-blue-400';
+    case 'removed': return 'text-red-600 dark:text-red-400';
+    default: return 'text-zinc-600 dark:text-zinc-400';
   }
 }
 
@@ -106,7 +106,7 @@ const ChangelogTab: React.FC = () => {
   if (failed) {
     return (
       <div className="text-center py-16">
-        <p className="text-sm text-red-400">{t('changelogFailed')}</p>
+        <p className="text-sm text-red-600 dark:text-red-400">{t('changelogFailed')}</p>
       </div>
     );
   }
@@ -144,8 +144,8 @@ const ChangelogTab: React.FC = () => {
                         <span className={`mt-1.5 w-1.5 h-1.5 rounded-full flex-shrink-0 ${sectionBadgeColor(section.title).split(' ')[0]}`} />
                         <span dangerouslySetInnerHTML={{
                           __html: item
-                            .replace(/\*\*(.+?)\*\*/g, '<strong class="text-zinc-200 font-medium">$1</strong>')
-                            .replace(/`(.+?)`/g, '<code class="text-xs bg-white/5 px-1 py-0.5 rounded text-zinc-300">$1</code>')
+                            .replace(/\*\*(.+?)\*\*/g, '<strong class="text-zinc-800 dark:text-zinc-200 font-medium">$1</strong>')
+                            .replace(/`(.+?)`/g, '<code class="text-xs bg-zinc-100 dark:bg-white/5 px-1 py-0.5 rounded text-zinc-700 dark:text-zinc-300">$1</code>')
                         }} />
                       </li>
                     ))}
@@ -231,12 +231,12 @@ export const NewsPage: React.FC = () => {
             <h3 className="text-base sm:text-lg font-semibold text-zinc-900 dark:text-zinc-100 leading-snug">
               {localize(item.title)}
             </h3>
-            <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-1">{item.date}</p>
+            <p className="text-xs text-zinc-600 dark:text-zinc-500 mt-1">{item.date}</p>
           </div>
           {!isDismissed ? (
             <button
               onClick={() => dismissNewsItem(item.id)}
-              className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-all flex-shrink-0"
+              className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-all flex-shrink-0"
               title={t('dismiss')}
             >
               <X size={16} />
@@ -244,7 +244,7 @@ export const NewsPage: React.FC = () => {
           ) : (
             <button
               onClick={() => restoreNewsItem(item.id)}
-              className="text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 hover:underline transition-colors flex-shrink-0"
+              className="text-xs text-zinc-600 dark:text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 hover:underline transition-colors flex-shrink-0"
             >
               {t('restore')}
             </button>
@@ -328,7 +328,7 @@ export const NewsPage: React.FC = () => {
             className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
               activeTab === 'news'
                 ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
-                : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/5'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-white/5'
             }`}
           >
             <Newspaper size={14} />
@@ -339,7 +339,7 @@ export const NewsPage: React.FC = () => {
             className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
               activeTab === 'changelog'
                 ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
-                : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/5'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-white/5'
             }`}
           >
             <FileText size={14} />
@@ -374,14 +374,14 @@ export const NewsPage: React.FC = () => {
               </div>
             ) : (
               <div className="text-center py-16">
-                <Newspaper size={48} className="mx-auto text-zinc-300 dark:text-zinc-600 mb-4" />
+                <Newspaper size={48} className="mx-auto text-zinc-700 dark:text-zinc-600 mb-4" />
                 <p className="text-zinc-500 dark:text-zinc-400 text-sm">{t('noNewUpdates')}</p>
               </div>
             )}
 
             {dismissed.length > 0 && (
               <div className="mt-10">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 mb-4">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-500 mb-4">
                   {t('dismissed')}
                 </h2>
                 <div className="space-y-3">

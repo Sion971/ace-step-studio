@@ -55,7 +55,7 @@ export const TrainingPanel: React.FC = () => {
           return (
             <React.Fragment key={step.key}>
               {i > 0 && <ChevronRight size={10} className="text-zinc-600 flex-shrink-0" />}
-              <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] flex-shrink-0 ${done ? 'bg-green-500/15 text-green-400' : 'bg-white/5 text-zinc-500'}`}>
+              <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] flex-shrink-0 ${done ? 'bg-green-500/15 text-green-700 dark:text-green-400' : 'bg-zinc-100 dark:bg-white/5 text-zinc-500'}`}>
                 <Icon size={10} />
                 {t(step.labelKey)}
               </div>
@@ -70,7 +70,7 @@ export const TrainingPanel: React.FC = () => {
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${activeTab === tab.id ? 'bg-pink-500/20 text-pink-400 border border-pink-500/30' : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/5'}`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${activeTab === tab.id ? 'bg-pink-500/20 text-pink-600 dark:text-pink-400 border border-pink-500/30' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-white/5'}`}
           >
             {tab.icon}
             {tab.label}

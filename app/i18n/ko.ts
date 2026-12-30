@@ -1364,6 +1364,7 @@ export const ko = {
     speedFailed: "속도를 바꿀 수 없습니다:",
     networkError: "네트워크 오류.",
     audioFileGone: "오디오 파일이 더 이상 없습니다. 분리된 트랙이었다면 곡을 다시 분리하세요.",
+    notAudio: "이 파일에는 오디오가 없습니다.",
     downloadFailed: "곡을 다운로드할 수 없습니다.",
     renameNeedsSignIn: "이름을 바꾸려면 로그인하세요.",
     renameEmptyTitle: "제목은 비워 둘 수 없습니다.",

@@ -19,8 +19,8 @@ type ToolTab = 'score' | 'bf16' | 'merge' | 'bake' | 'bench';
 // ── Shared Section component (defined before usage) ──────────────────
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <div className="bg-white/[0.02] border border-white/5 rounded-xl p-3">
-    <h3 className="text-xs font-semibold text-zinc-300 mb-2">{title}</h3>
+  <div className="bg-zinc-100 dark:bg-white/[0.02] border border-zinc-200 dark:border-white/5 rounded-xl p-3">
+    <h3 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-2">{title}</h3>
     {children}
   </div>
 );
@@ -166,7 +166,7 @@ const StartStop: React.FC<{
       </button>
     ) : (
       <button onClick={onStop}
-        className="flex-1 py-2.5 bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded-lg text-sm font-medium flex items-center justify-center gap-2">
+        className="flex-1 py-2.5 bg-red-500/20 hover:bg-red-500/30 text-red-600 dark:text-red-400 rounded-lg text-sm font-medium flex items-center justify-center gap-2">
         <Square size={16} />
         {stopText}
       </button>
@@ -207,7 +207,7 @@ const ProgressSection: React.FC<{
     <Section title={title}>
       <div className="mb-2">
         <div className="flex items-center justify-between mb-1">
-          <span className="text-[10px] text-zinc-400">{progressText}</span>
+          <span className="text-[10px] text-zinc-600 dark:text-zinc-400">{progressText}</span>
           <span className="text-[10px] text-zinc-500">{progressPct}%</span>
         </div>
         <div className="w-full h-1.5 bg-black/20 rounded-full overflow-hidden">
@@ -220,9 +220,9 @@ const ProgressSection: React.FC<{
 
       <div className="flex items-center gap-2 mb-2">
         {isRunning && <Loader2 size={14} className={`animate-spin ${spinnerColor}`} />}
-        {isDone && <CheckCircle2 size={14} className="text-green-400" />}
-        {isError && <AlertCircle size={14} className="text-red-400" />}
-        <span className={`text-xs ${isDone ? 'text-green-400' : isError ? 'text-red-400' : 'text-zinc-300'}`}>
+        {isDone && <CheckCircle2 size={14} className="text-green-700 dark:text-green-400" />}
+        {isError && <AlertCircle size={14} className="text-red-600 dark:text-red-400" />}
+        <span className={`text-xs ${isDone ? 'text-green-700 dark:text-green-400' : isError ? 'text-red-600 dark:text-red-400' : 'text-zinc-700 dark:text-zinc-300'}`}>
           {isDone ? doneText : isError ? (status.error || t('error')) : runningText}
         </span>
         {status.elapsed && (
@@ -233,7 +233,7 @@ const ProgressSection: React.FC<{
       </div>
 
       {log.length > 0 && (
-        <pre className="text-[10px] text-zinc-400 bg-black/20 rounded-lg p-2 max-h-32 overflow-y-auto whitespace-pre-wrap">
+        <pre className="text-[10px] text-zinc-600 dark:text-zinc-400 bg-black/5 dark:bg-black/20 rounded-lg p-2 max-h-32 overflow-y-auto whitespace-pre-wrap">
           {log.join('\n')}
           <span ref={logEndRef} />
         </pre>
@@ -266,7 +266,7 @@ const BF16Tool: React.FC = () => {
   return (
     <div className="space-y-3">
       <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">
-        <p className="text-xs text-blue-300">{t('bf16Description')}</p>
+        <p className="text-xs text-blue-600 dark:text-blue-300">{t('bf16Description')}</p>
       </div>
 
       <Section title={t('bf16Source')}>
@@ -300,7 +300,7 @@ const BF16Tool: React.FC = () => {
       {status.status !== 'idle' && (
         <ProgressSection
           title={t('bf16Progress')} status={status} log={log} logEndRef={logEndRef}
-          barColor="bg-blue-500" spinnerColor="text-blue-400" doneText={t('bf16Done')} runningText={t('bf16Running')}
+          barColor="bg-blue-500" spinnerColor="text-blue-600 dark:text-blue-400" doneText={t('bf16Done')} runningText={t('bf16Running')}
         />
       )}
     </div>
@@ -339,7 +339,7 @@ const MergeTool: React.FC = () => {
   return (
     <div className="space-y-3">
       <div className="bg-purple-500/10 border border-purple-500/20 rounded-xl p-3">
-        <p className="text-xs text-purple-300">{t('mergeDescription')}</p>
+        <p className="text-xs text-purple-600 dark:text-purple-300">{t('mergeDescription')}</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
@@ -401,7 +401,7 @@ const MergeTool: React.FC = () => {
       {status.status !== 'idle' && (
         <ProgressSection
           title={t('mergeProgress')} status={status} log={log} logEndRef={logEndRef}
-          barColor="bg-purple-500" spinnerColor="text-purple-400" doneText={t('mergeDone')} runningText={t('mergeRunning')}
+          barColor="bg-purple-500" spinnerColor="text-purple-600 dark:text-purple-400" doneText={t('mergeDone')} runningText={t('mergeRunning')}
         />
       )}
     </div>
@@ -447,7 +447,7 @@ const BakeLoRATool: React.FC = () => {
   return (
     <div className="space-y-3">
       <div className="bg-orange-500/10 border border-orange-500/20 rounded-xl p-3">
-        <p className="text-xs text-orange-300">{t('bakeDescription')}</p>
+        <p className="text-xs text-orange-700 dark:text-orange-300">{t('bakeDescription')}</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
@@ -501,7 +501,7 @@ const BakeLoRATool: React.FC = () => {
       {status.status !== 'idle' && (
         <ProgressSection
           title={t('bakeProgress')} status={status} log={log} logEndRef={logEndRef}
-          barColor="bg-orange-500" spinnerColor="text-orange-400" doneText={t('bakeDone')} runningText={t('bakeRunning')}
+          barColor="bg-orange-500" spinnerColor="text-orange-700 dark:text-orange-400" doneText={t('bakeDone')} runningText={t('bakeRunning')}
         />
       )}
     </div>
@@ -546,7 +546,7 @@ export const ToolsPanel: React.FC<ToolsPanelProps> = ({ songs, tracks, onImporte
               type="button"
               aria-current={activeTab === tab.id ? 'page' : undefined}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-left whitespace-nowrap flex-shrink-0 transition-all border ${activeTab === tab.id ? 'bg-pink-500/20 text-pink-400 border-pink-500/30' : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/5'}`}
+              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-left whitespace-nowrap flex-shrink-0 transition-all border ${activeTab === tab.id ? 'bg-pink-500/20 text-pink-600 dark:text-pink-400 border-pink-500/30' : 'border-transparent text-zinc-600 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-white/5'}`}
             >
               {tab.icon}
               {tab.label}

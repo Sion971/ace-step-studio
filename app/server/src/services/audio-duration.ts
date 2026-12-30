@@ -57,3 +57,15 @@ export async function getAudioDuration(filePath: string, probes: DurationProbes 
   }
   return 0;
 }
+
+const listSounds = async (filePath: string) => (await run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', filePath],
+  { timeout: 30_000, windowsHide: true })).stdout;
+
+/** Whether a file holds a sound; null when ffprobe cannot be run, or takes too long: nothing is said against the file then. */
+export async function holdsAudio(filePath: string, probe: (filePath: string) => Promise<string> = listSounds): Promise<boolean | null> {
+  try {
+    return (await probe(filePath)).includes('audio');
+  } catch (error) {
+    return typeof (error as { code?: unknown }).code === 'number' ? false : null; // a number: ffprobe ran, and could not read the file
+  }
+}

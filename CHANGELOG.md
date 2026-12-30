@@ -11,6 +11,13 @@
 
 ### Fixed
 - With `AUDIO_DIR` set to another folder, the songs were written there but looked for in `public/audio`, and none could be played.
+- **Restoring an old backup, or going back to a library set aside: its bin starts its 30 days again.** They counted from the first deletion, so a song brought back in the bin of an old backup would have left for good at once.
+- Light theme: the machine panel, Training, Tools and the benchmark are readable; their texts were made for the dark theme.
+- A backup to restore no longer counts what is in its bin among the songs and projects it announces.
+- A file that holds no sound, named .mp3 for instance, is refused at the import, with a message.
+- A crop that starts after the end of the audio is refused; it made an empty import.
+- Going back to a library set aside: a file in use in the emptied folder no longer keeps the Studio from starting. The folder goes at a later start.
+- A malformed request is answered as such (400), not as a failure of the server.
 
 ## 3.9.0 (30 December 2026)
 

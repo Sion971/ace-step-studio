@@ -116,10 +116,10 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
   if (!isOpen) {
     return (
       <button onClick={() => { setHidden(!hidden); localStorage.setItem('hide-system-widget', hidden ? '0' : '1'); }}
-        className="flex flex-col items-center gap-1 py-2 w-full hover:bg-white/5 rounded-lg transition-colors"
+        className="flex flex-col items-center gap-1 py-2 w-full hover:bg-zinc-200 dark:hover:bg-white/5 rounded-lg transition-colors"
         title={`${info.gpu || 'GPU'} | VRAM ${vramPct}% | ${modelShort}`}>
         <div className={`w-2 h-2 rounded-full ${dotColor(info)}`}></div>
-        <div className="w-6 h-1 bg-zinc-700 rounded-full overflow-hidden">
+        <div className="w-6 h-1 bg-zinc-300 dark:bg-zinc-700 rounded-full overflow-hidden">
           <div className="h-full bg-zinc-500 rounded-full" style={{ width: `${vramPct}%` }}></div>
         </div>
       </button>
@@ -129,22 +129,22 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
   if (hidden) {
     return (
       <button onClick={() => { setHidden(false); localStorage.setItem('hide-system-widget', '0'); }}
-        className="px-3 py-1.5 text-[9px] text-zinc-600 hover:text-zinc-400 transition-colors">
+        className="px-3 py-1.5 text-[9px] text-zinc-600 hover:text-zinc-600 dark:hover:text-zinc-400 transition-colors">
         {t('monitoring') || 'Monitoring'}
       </button>
     );
   }
 
   const Bar = ({ value }: { value: number }) => (
-    <div className="flex-1 h-1 bg-zinc-800 rounded-full overflow-hidden">
+    <div className="flex-1 h-1 bg-zinc-300 dark:bg-zinc-800 rounded-full overflow-hidden">
       <div className="h-full bg-zinc-500 rounded-full transition-all duration-500" style={{ width: `${value}%` }}></div>
     </div>
   );
 
   return (
-    <div className="px-3 py-2 rounded-xl bg-zinc-900/50 text-[10px] space-y-1.5">
+    <div className="px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-900/50 text-[10px] space-y-1.5">
       {/* GPU */}
-      <div className="flex items-center justify-between text-zinc-500">
+      <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-500">
         <span className="truncate">{(info.gpu || 'GPU').replace('NVIDIA GeForce ', '')}</span>
         {(info.gpu_temp ?? 0) > 0 && <span className="tabular-nums">{info.gpu_temp}°C</span>}
       </div>
@@ -153,32 +153,32 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
       <div className="flex items-center gap-2 text-zinc-600">
         <span className="w-8">VRAM</span>
         <Bar value={vramPct} />
-        <span className="tabular-nums text-zinc-500 w-14 text-right">{noLiveReadings ? '—' : (info.vram_used || 0).toFixed(1)}/{(info.vram_total || 0).toFixed(0)}</span>
+        <span className="tabular-nums text-zinc-600 dark:text-zinc-500 w-14 text-right">{noLiveReadings ? '—' : (info.vram_used || 0).toFixed(1)}/{(info.vram_total || 0).toFixed(0)}</span>
       </div>
 
       {/* RAM */}
       <div className="flex items-center gap-2 text-zinc-600">
         <span className="w-8">RAM</span>
         <Bar value={ramPct} />
-        <span className="tabular-nums text-zinc-500 w-14 text-right">{(info.ram_used || 0).toFixed(0)}/{(info.ram_total || 0).toFixed(0)}</span>
+        <span className="tabular-nums text-zinc-600 dark:text-zinc-500 w-14 text-right">{(info.ram_used || 0).toFixed(0)}/{(info.ram_total || 0).toFixed(0)}</span>
       </div>
 
       {/* GPU Load */}
       <div className="flex items-center gap-2 text-zinc-600">
         <span className="w-8">GPU</span>
         <Bar value={info.gpu_util || 0} />
-        <span className="tabular-nums text-zinc-500 w-14 text-right">{noLiveReadings ? '—' : `${info.gpu_util || 0}%`}</span>
+        <span className="tabular-nums text-zinc-600 dark:text-zinc-500 w-14 text-right">{noLiveReadings ? '—' : `${info.gpu_util || 0}%`}</span>
       </div>
 
       {/* CPU Load */}
       <div className="flex items-center gap-2 text-zinc-600">
         <span className="w-8">CPU</span>
         <Bar value={info.cpu_util || 0} />
-        <span className="tabular-nums text-zinc-500 w-14 text-right">{info.cpu_util || 0}%</span>
+        <span className="tabular-nums text-zinc-600 dark:text-zinc-500 w-14 text-right">{info.cpu_util || 0}%</span>
       </div>
 
       {/* Connection + Model */}
-      <div className="flex items-center justify-between text-zinc-600 pt-1 border-t border-zinc-800">
+      <div className="flex items-center justify-between text-zinc-600 pt-1 border-t border-zinc-200 dark:border-zinc-800">
         <span className="flex items-center gap-1">
           <span className={`w-1.5 h-1.5 rounded-full ${dotColor(info)}`}></span>
           <span className="text-[9px]">{
@@ -189,7 +189,7 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
             (t('gradioStarting') || 'Gradio starting...')
           }</span>
         </span>
-        <span className="truncate text-zinc-500">{modelShort || '—'}</span>
+        <span className="truncate text-zinc-600 dark:text-zinc-500">{modelShort || '—'}</span>
       </div>
 
       {/* Modèle de langue local. Masqué uniquement quand OpenRouter fournit le
@@ -204,10 +204,10 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
             : t('noLocalLm')}
         >
           <span className="flex items-center gap-1">
-            <span className={`w-1.5 h-1.5 rounded-full ${lmShort ? dotColor(info) : 'bg-zinc-700'}`}></span>
+            <span className={`w-1.5 h-1.5 rounded-full ${lmShort ? dotColor(info) : 'bg-zinc-300 dark:bg-zinc-700'}`}></span>
             <span className="text-[9px] text-zinc-600">LM</span>
           </span>
-          <span className="text-[9px] truncate text-zinc-500">
+          <span className="text-[9px] truncate text-zinc-600 dark:text-zinc-500">
             {lmShort ? `${lmShort}${lmBackend ? ` (${lmBackend})` : ''}` : t('stateOff')}
           </span>
         </div>
@@ -216,10 +216,10 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
       {/* OpenRouter status */}
       <div className="flex items-center justify-between text-zinc-600" title={orReady ? `OpenRouter ON · ${orCfg!.model}` : (orEnabled ? t('orNotSet') : 'OpenRouter OFF')}>
         <span className="flex items-center gap-1">
-          <span className={`w-1.5 h-1.5 rounded-full ${orReady ? 'bg-green-500' : (orEnabled ? 'bg-yellow-500' : 'bg-zinc-700')}`}></span>
+          <span className={`w-1.5 h-1.5 rounded-full ${orReady ? 'bg-green-500' : (orEnabled ? 'bg-yellow-500' : 'bg-zinc-300 dark:bg-zinc-700')}`}></span>
           <span className="text-[9px] text-zinc-600">OR</span>
         </span>
-        <span className={`text-[9px] truncate max-w-[120px] ${orReady ? 'text-zinc-500' : 'text-zinc-600'}`}>
+        <span className={`text-[9px] truncate max-w-[120px] ${orReady ? 'text-zinc-600 dark:text-zinc-500' : 'text-zinc-600'}`}>
           {orReady ? orModelShort : (orEnabled ? t('orMissing') : t('stateOff'))}
         </span>
       </div>
@@ -227,26 +227,26 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
       {/* Local AI cover status */}
       <div className="flex items-center justify-between text-zinc-600" title={imgEnabled ? t('aiCoverOnHint') : t('aiCoverOffHint')}>
         <span className="flex items-center gap-1">
-          <span className={`w-1.5 h-1.5 rounded-full ${imgEnabled ? 'bg-green-500' : 'bg-zinc-700'}`}></span>
+          <span className={`w-1.5 h-1.5 rounded-full ${imgEnabled ? 'bg-green-500' : 'bg-zinc-300 dark:bg-zinc-700'}`}></span>
           <span className="text-[9px] text-zinc-600">IMG</span>
         </span>
-        <span className={`text-[9px] truncate max-w-[120px] ${imgEnabled ? 'text-zinc-500' : 'text-zinc-600'}`}>
+        <span className={`text-[9px] truncate max-w-[120px] ${imgEnabled ? 'text-zinc-600 dark:text-zinc-500' : 'text-zinc-600'}`}>
           {imgEnabled ? 'SDXL' : t('stateOff')}
         </span>
       </div>
 
       {/* VRAM optimizations */}
       {(info.offloadToCpu || (info.chunkedFfn ?? 0) > 1 || info.pinnedMemory) && (
-        <div className="flex items-center gap-1 text-[8px] text-zinc-600 pt-0.5 border-t border-zinc-800/50 flex-wrap">
-          {info.offloadToCpu && <span className="bg-zinc-800/50 text-zinc-500 px-1 rounded">offload</span>}
-          {(info.chunkedFfn ?? 0) > 1 && <span className="bg-zinc-800/50 text-zinc-500 px-1 rounded">FFN×{info.chunkedFfn}</span>}
-          {info.pinnedMemory && <span className="bg-zinc-800/50 text-zinc-500 px-1 rounded">pinned</span>}
+        <div className="flex items-center gap-1 text-[8px] text-zinc-600 pt-0.5 border-t border-zinc-200 dark:border-zinc-800/50 flex-wrap">
+          {info.offloadToCpu && <span className="bg-zinc-200 dark:bg-zinc-800/50 text-zinc-600 dark:text-zinc-500 px-1 rounded">offload</span>}
+          {(info.chunkedFfn ?? 0) > 1 && <span className="bg-zinc-200 dark:bg-zinc-800/50 text-zinc-600 dark:text-zinc-500 px-1 rounded">FFN×{info.chunkedFfn}</span>}
+          {info.pinnedMemory && <span className="bg-zinc-200 dark:bg-zinc-800/50 text-zinc-600 dark:text-zinc-500 px-1 rounded">pinned</span>}
         </div>
       )}
 
       {/* Hide button */}
       <button onClick={() => { setHidden(true); localStorage.setItem('hide-system-widget', '1'); }}
-        className="w-full text-center text-[8px] text-zinc-700 hover:text-zinc-500 transition-colors pt-0.5 opacity-50 hover:opacity-100">
+        className="w-full text-center text-[8px] text-zinc-700 hover:text-zinc-500 transition-colors pt-0.5 dark:opacity-50 hover:opacity-100">
         {t('hide') || 'hide'}
       </button>
     </div>
@@ -406,7 +406,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 `}
                 title={`${user.username} - ${t('settings')}`}
               >
-                <div className="w-6 h-6 rounded-full bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center text-white text-xs font-bold border border-white/20 overflow-hidden flex-shrink-0">
+                <div className="w-6 h-6 rounded-full bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center text-white text-xs font-bold border border-zinc-200 dark:border-white/20 overflow-hidden flex-shrink-0">
                   {user.avatar_url ? (
                     <img src={user.avatar_url} alt={user.username} className="w-full h-full object-cover" />
                   ) : (

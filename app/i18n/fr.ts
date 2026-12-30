@@ -1441,6 +1441,7 @@ export const fr = {
     speedFailed: "La vitesse n'a pas pu être changée :",
     networkError: "Erreur réseau.",
     audioFileGone: "Le fichier audio n’est plus là. Si c’était une piste séparée, relancez la séparation.",
+    notAudio: "Ce fichier ne contient pas de son.",
     downloadFailed: "La chanson n’a pas pu être téléchargée.",
     renameNeedsSignIn: "Connectez-vous pour renommer.",
     renameEmptyTitle: "Le titre ne peut pas être vide.",

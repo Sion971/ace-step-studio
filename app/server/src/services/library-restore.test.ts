@@ -10,10 +10,13 @@ import { Readable } from 'node:stream';
 import { writeLibraryBackup } from './library-backup.js';
 
 // The real moves, which a test can stop after so many: a computer switched off (nothing more happens), or a move refused.
-const cut = vi.hoisted(() => ({ after: Infinity, moves: 0, elsewhere: false }));
+const cut = vi.hoisted(() => ({ after: Infinity, moves: 0, elsewhere: false, locked: '' }));
 vi.mock('fs', async (orig) => {
   const fs = await orig<typeof import('fs')>();
-  return { ...fs, renameSync: (from: string, to: string) => {
+  return { ...fs, rmSync: (full: string, options?: object) => {
+    if (cut.locked && String(full).includes(cut.locked)) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    fs.rmSync(full, options);
+  }, renameSync: (from: string, to: string) => {
     if (String(to).endsWith('journal.json')) return fs.renameSync(from, to);
     if (cut.moves++ >= cut.after) throw Object.assign(new Error('refused'), { code: 'EPERM' });
     if (cut.elsewhere && path.dirname(from) !== path.dirname(to)) throw Object.assign(new Error('other disk'), { code: 'EXDEV' });
@@ -53,7 +56,7 @@ const OLD = { db: 'old', audio: ['old.mp3'], project: 'old', voice: 'old', loras
 let here: Paths;
 let archive = '';
 beforeEach(async () => {
-  cut.after = Infinity; cut.moves = 0; cut.elsewhere = false;
+  cut.after = Infinity; cut.moves = 0; cut.elsewhere = false; cut.locked = '';
   for (const m of ['log', 'warn', 'error'] as const) vi.spyOn(console, m).mockImplementation(() => {});
   root = mkdtempSync(path.join(tmpdir(), 'restore-'));
   const other = install('other');
@@ -287,5 +290,56 @@ describe('the restore, at the next start', () => {
     asked.length = 0;
     noRoomToRestore(here, undefined, () => 1, note);
     expect(asked).toEqual([]);
+  });
+
+  describe('the bin of the library that comes', () => {
+    /** Two months ago, in the other library: a song and a project deleted. */
+    const withBin = async () => {
+      const other = install('other');
+      const db = new Database(other.dbPath);
+      db.exec(`ALTER TABLE songs ADD COLUMN deleted_at TEXT; INSERT INTO songs VALUES ('3', 'binned', '/audio/binned.mp3', '2026-10-01 10:00:00');
+        CREATE TABLE reference_tracks (id TEXT, deleted_at TEXT); INSERT INTO reference_tracks VALUES ('t', '2026-10-01 10:00:00'), ('kept', NULL)`);
+      put(path.join(other.projectsDir, 'u/b.amss'), 'b');
+      put(path.join(other.projectsDir, 'u/b.json'), JSON.stringify({ name: 'b', updatedAt: 'x', deletedAt: '2026-10-01T10:00:00Z' }));
+      await writeLibraryBackup({ ...other, db, version: '3.9.0' }, createWriteStream(archive));
+      db.close();
+    };
+
+    it('is not counted in what the page announces', async () => {
+      await withBin();
+      expect(await unpack()).toMatchObject({ songs: 2, withoutFile: 1, projects: 1 });
+    });
+
+    it('starts its 30 days again: what is brought back from an old backup must not leave at once', async () => {
+      await withBin();
+      await ask();
+      applyRestore(here);
+      const db = new Database(here.dbPath);
+      const ages = (table: string) => db.prepare(`SELECT julianday('now') - julianday(deleted_at) AS age FROM ${table} ORDER BY id`).pluck().all() as (number | null)[];
+      expect(ages('songs').map((age) => age === null || age < 1)).toEqual([true, true, true]);
+      expect(ages('songs')[2]).not.toBeNull();
+      expect(ages('reference_tracks')[0]).toBeNull();
+      expect(ages('reference_tracks')[1]).toBeLessThan(1);
+      db.close();
+      const note = JSON.parse(readFileSync(path.join(here.projectsDir, 'u/b.json'), 'utf8')) as { name: string; deletedAt: string };
+      expect(note.name).toBe('b');
+      expect(Date.now() - Date.parse(note.deletedAt)).toBeLessThan(60_000);
+    });
+  });
+
+  it('going back, a file of the emptied folder that is in use does not stop the Studio; the folder goes at a later start', async () => {
+    await ask();
+    applyRestore(here);
+    const [{ name }] = restoreStatus(here).previous;
+    askToGoBack(here, name);
+    cut.locked = name;
+    expect(() => applyRestore(here)).not.toThrow();
+    expect(look(here).db).toBe('old');
+    expect(restoreStatus(here).previous.map((p) => p.name)).not.toContain(name);
+    expect(() => applyRestore(here)).not.toThrow(); // still in use
+    cut.locked = '';
+    applyRestore(here);
+    expect(existsSync(path.join(root, 'here/data', name))).toBe(false);
+    expect(look(here).db).toBe('old');
   });
 });

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { getAudioDuration, type DurationProbes } from './audio-duration.js';
+import { getAudioDuration, holdsAudio, type DurationProbes } from './audio-duration.js';
 
 const refuses = async (): Promise<never> => {
   throw new Error('Command failed: ffprobe');
@@ -44,5 +44,16 @@ describe('getAudioDuration', () => {
     expect(await getAudioDuration('/no/such/file.mp3')).toBe(0);
     clearInterval(timer);
     expect(ticks).toBeGreaterThan(0);
+  });
+});
+
+describe('holdsAudio', () => {
+  const fails = (code: unknown) => async () => { throw Object.assign(new Error('x'), { code }); };
+  it('knows a file without a sound, and does not judge when ffprobe cannot be run', async () => {
+    expect(await holdsAudio('/x', async () => 'audio\n')).toBe(true);
+    expect(await holdsAudio('/x', async () => '\n')).toBe(false); // a picture
+    expect(await holdsAudio('/x', fails(1))).toBe(false); // a text
+    expect(await holdsAudio('/x', fails('ENOENT'))).toBeNull();
+    expect(await holdsAudio('/x', fails(null))).toBeNull(); // too long
   });
 });

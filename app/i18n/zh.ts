@@ -1364,6 +1364,7 @@ export const zh = {
     speedFailed: "无法改变速度：",
     networkError: "网络错误。",
     audioFileGone: "音频文件已不存在。如果它是分离出的音轨，请重新分离歌曲。",
+    notAudio: "此文件不包含音频。",
     downloadFailed: "无法下载歌曲。",
     renameNeedsSignIn: "请登录后再重命名。",
     renameEmptyTitle: "标题不能为空。",

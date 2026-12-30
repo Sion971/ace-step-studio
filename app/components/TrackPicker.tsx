@@ -77,8 +77,8 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
                 onClick={() => onCompleteTrackClassesChange((on ? selected.filter((s) => s !== name) : [...selected, name]).join(','))}
                 className={`px-2 py-1 rounded-md text-[10px] font-medium border transition-colors ${
                   on
-                    ? 'bg-pink-500/20 text-pink-400 border-pink-500/30'
-                    : 'bg-white/5 text-zinc-400 border-white/10 hover:border-white/20 hover:text-zinc-200'
+                    ? 'bg-pink-500/20 text-pink-600 dark:text-pink-400 border-pink-500/30'
+                    : 'bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:border-zinc-200 dark:hover:border-white/20 hover:text-zinc-800 dark:hover:text-zinc-200'
                 }`}
               >
                 {label(name)}
@@ -123,8 +123,8 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
       {styleEmpty && <p className="text-[10px] text-amber-500">{tf('trackStyleEmpty', 'Describe the track in Style (in English, e.g. "clean funky electric guitar, rhythmic chord stabs"): otherwise only its name is sent.')}</p>}
       {!modelIsBase && <p className="text-[10px] text-amber-500">{tf('trackNeedsBase', 'This mode needs a pure base model (for example XL Base), not a turbo or SFT one.')}</p>}
       {!hasAudio && <p className="text-[10px] text-amber-500">{tf('trackNeedsAudio', 'Load a source audio first: without it this task cannot start.')}</p>}
-      {mode === 'complete' && selected.length === 0 && <p className="text-[10px] text-zinc-400">{tf('trackNeedsChoice', 'Choose at least one track.')}</p>}
-      {mode !== 'complete' && !trackName && <p className="text-[10px] text-zinc-400">{tf('trackNeedsChoice', 'Choose at least one track.')}</p>}
+      {mode === 'complete' && selected.length === 0 && <p className="text-[10px] text-zinc-600 dark:text-zinc-400">{tf('trackNeedsChoice', 'Choose at least one track.')}</p>}
+      {mode !== 'complete' && !trackName && <p className="text-[10px] text-zinc-600 dark:text-zinc-400">{tf('trackNeedsChoice', 'Choose at least one track.')}</p>}
     </div>
   );
 };

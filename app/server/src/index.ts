@@ -36,6 +36,7 @@ import { libraryPaths } from './services/library-paths.js';
 import { Presence } from './services/presence.js';
 import { studioIsBusy } from './services/studio-busy.js';
 import { removeLeftovers } from './services/leftovers.js';
+import { requestErrors } from './middleware/request-errors.js';
 import { removeOldTrash } from './services/song-trash.js';
 import trashRoutes from './routes/trash.js';
 import { LORA_DIR, PROJECTS_DIR } from './services/library-paths.js';
@@ -255,10 +256,7 @@ app.get('/api/changelog', (_req, res) => {
 });
 
 // Error handler (must be before static serving catch-all)
-app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error('Unhandled error:', err);
-  res.status(500).json({ error: 'Internal server error' });
-});
+app.use(requestErrors);
 
 // In production, serve Vite build output
 const distPath = path.join(__dirname, '../../dist');

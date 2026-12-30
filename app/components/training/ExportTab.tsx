@@ -48,7 +48,7 @@ export const ExportTab: React.FC<ExportTabProps> = ({ token, t, markStep }) => {
           {exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
           {t('exportLora')}
         </button>
-        {exportStatus && <p className="text-xs text-zinc-400 mt-2 break-words">{exportStatus}</p>}
+        {exportStatus && <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-2 break-words">{exportStatus}</p>}
       </Section>
 
       <Section title={t('loadLoraForInference')}>
