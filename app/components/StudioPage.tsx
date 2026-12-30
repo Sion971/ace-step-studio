@@ -413,7 +413,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({ songs, workspaces = [], 
   if (projectsApi) {
     dockItems.push({
       id: 'projects', label: tf('studioProjectsTitle', 'Projects'), detail: projectName, busy: projectsBusy,
-      content: <StudioProjectsPanel tf={tf} api={projectsApi} getFrame={() => frameRef.current} onBusyChange={setProjectsBusy} onCurrentChange={setProjectName} onSynced={markSaved} autosavedAt={autosavedAt} />,
+      content: <StudioProjectsPanel tf={tf} api={projectsApi} getFrame={() => frameRef.current} onBusyChange={setProjectsBusy} onCurrentChange={setProjectName} onSynced={markSaved} autosavedAt={autosavedAt} active={active} />,
     });
   }
   if (onExportMix) {

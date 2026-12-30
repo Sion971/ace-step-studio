@@ -13,6 +13,7 @@ const dir = mkdtempSync(path.join(tmpdir(), 'trash-'));
 const audioDir = path.join(dir, 'audio');
 process.env.DATABASE_PATH = path.join(dir, 'test.db');
 process.env.AUDIO_DIR = audioDir;
+process.env.STUDIO_PROJECTS_DIR = path.join(dir, 'projects');
 vi.mock('../middleware/auth.js', () => {
   const user = (req: any, _res: any, next: any) => { req.user = { id: String(req.headers['x-user'] ?? 'u1'), username: 'sion' }; next(); };
   return { authMiddleware: user, optionalAuthMiddleware: user };
@@ -30,6 +31,7 @@ beforeAll(async () => {
   const app = express();
   app.use(express.json());
   for (const name of ['songs', 'playlists', 'users', 'trash']) app.use(`/api/${name}`, (await import(`./${name}.ts`)).default);
+  app.use('/api/studio-projects', (await import('./studio-projects.js')).default);
   app.use('/api/reference-tracks', (await import('./referenceTrack.js')).default);
   server = app.listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
@@ -177,4 +179,42 @@ it('a file that a song still uses stays when the import goes', async () => {
   await call('DELETE', '/reference-tracks/t');
   await call('POST', '/trash/empty');
   expect(existsSync(file('t.mp3'))).toBe(true);
+});
+
+// ------------------------------------------------------------------------------------------------------ projects of the editor
+const addProject = async (name: string, user = 'u1'): Promise<string> => {
+  const form = new FormData();
+  form.append('name', name);
+  form.append('project', new Blob(['12345']), 'p.amss');
+  return ((await (await fetch(`${base}/studio-projects`, { method: 'POST', headers: { 'x-user': user }, body: form })).json()) as any).project.id;
+};
+const projects = async () => (await call('GET', '/studio-projects')).body.projects;
+const projectFiles = (id: string) => ['amss', 'json'].map((e) => existsSync(path.join(dir, 'projects', 'u1', `${id}.${e}`)));
+
+it('a project of the editor goes to the bin, comes back as it was, and leaves with its files', async () => {
+  const id = await addProject('My mix');
+  const before = await projects();
+  expect((await call('DELETE', `/studio-projects/${id}`)).status).toBe(200);
+  expect(await projects()).toEqual([]);
+  expect((await call('GET', '/trash')).body.songs).toMatchObject([{ id: `project_${id}`, title: 'My mix', days_left: 30, bytes: 5, audio_url: null }]);
+  expect((await call('GET', '/trash', undefined, 'u2')).body.songs).toEqual([]);
+  expect((await call('POST', '/trash/restore', { ids: [`project_${id}`] }, 'u2')).body).toEqual({ restored: 0 });
+  expect((await call('POST', '/trash/restore', { ids: [`project_${id}`, 'project_../../x'] })).body).toEqual({ restored: 1 });
+  expect(await projects()).toEqual(before);
+  expect((await call('POST', '/trash/empty', { ids: [`project_${id}`] })).body.removed).toBe(0); // not in the bin
+  await call('DELETE', `/studio-projects/${id}`);
+  expect((await call('POST', '/trash/empty')).body).toEqual({ removed: 1, failed: 0 });
+  expect(projectFiles(id)).toEqual([false, false]);
+});
+
+it('a project too leaves by itself after 30 days, and not before', async () => {
+  const [old, recent, kept] = [await addProject('old'), await addProject('recent'), await addProject('kept')];
+  const days = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+  for (const [id, n] of [[old, 31], [recent, 29]] as const) {
+    await call('DELETE', `/studio-projects/${id}`);
+    writeFileSync(path.join(dir, 'projects', 'u1', `${id}.json`), JSON.stringify({ name: id, updatedAt: days(40), deletedAt: days(n) }));
+  }
+  expect(await trash.removeOldTrash()).toBe(1);
+  expect([old, recent, kept].map(projectFiles)).toEqual([[false, false], [true, true], [true, true]]);
+  await call('POST', '/trash/empty');
 });

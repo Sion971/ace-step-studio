@@ -4,6 +4,11 @@
 
 ### Added
 - Sheet music: the score can be downloaded as MusicXML, to open and correct it in MuseScore, Finale, Sibelius or Dorico. Notes, ties, signs and lyrics are those of the page.
+- Bin: the projects of the Studio editor go there too, for 30 days; they were deleted at once.
+- Bin: a song or imported audio can be listened to before it is restored.
+
+### Fixed
+- With `AUDIO_DIR` set to another folder, the songs were written there but looked for in `public/audio`, and none could be played.
 
 ## 3.9.0 (30 December 2026)
 

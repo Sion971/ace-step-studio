@@ -35,6 +35,8 @@ interface StudioProjectsPanelProps {
   onSynced?: () => void;
   /** When the last automatic backup was made, for display. */
   autosavedAt?: string | null;
+  /** The tab is shown: the list is read again, a project may have come back from the bin. */
+  active?: boolean;
 }
 
 const sizeLabel = (bytes: number): string => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(bytes >= 100 * 1024 * 1024 ? 0 : 1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
@@ -47,7 +49,7 @@ const dateLabel = (iso: string): string => {
  * Projects of the Studio tab: the session of the editor (tracks, clips, volumes, pans, fades, markers) is stored by the
  * server, and can be reopened, replaced or deleted from here. The editor's own "save session" only downloads a file.
  */
-export const StudioProjectsPanel: React.FC<StudioProjectsPanelProps> = ({ tf, api, getFrame, onBusyChange, onCurrentChange, onSynced, autosavedAt }) => {
+export const StudioProjectsPanel: React.FC<StudioProjectsPanelProps> = ({ tf, api, getFrame, onBusyChange, onCurrentChange, onSynced, autosavedAt, active = true }) => {
   const [projects, setProjects] = useState<StudioProjectItem[]>([]);
   const [name, setName] = useState('');
   const [currentId, setCurrentId] = useState<string | null>(null);
@@ -66,9 +68,9 @@ export const StudioProjectsPanel: React.FC<StudioProjectsPanelProps> = ({ tf, ap
 
   useEffect(() => {
     alive.current = true;
-    void refresh();
     return () => { alive.current = false; };
-  }, [refresh]);
+  }, []);
+  useEffect(() => { if (active) void refresh(); }, [refresh, active]);
 
   const run = async (job: () => Promise<string | void>) => {
     setMessage(null);
@@ -110,7 +112,7 @@ export const StudioProjectsPanel: React.FC<StudioProjectsPanelProps> = ({ tf, ap
   });
 
   const remove = (p: StudioProjectItem) => run(async () => {
-    if (!window.confirm(tf('studioProjectDeleteAsk', 'Delete this project for good?') + '\n' + p.name)) return;
+    if (!window.confirm(tf('studioProjectDeleteAsk', 'Move this project to the bin? You can restore it for 30 days, in Library > Bin.') + '\n' + p.name)) return;
     await api.remove(p.id);
     if (currentId === p.id) setCurrentId(null);
     await refresh();

@@ -1,6 +1,7 @@
 // services/song-trash.ts
 //
-// The bin: songs and imported audio (reference_tracks, "upload_<id>" for the page). What is deleted keeps its row (deleted_at), its files,
+// The bin: songs, imported audio (reference_tracks, "upload_<id>" for the page) and projects of the editor (files, studio-projects.ts,
+// "project_<id>"). What is deleted keeps its row (deleted_at), its files,
 // its playlists and its hearts for TRASH_DAYS days: what lists it reads the library_* views (db/migrate.ts), which leave it out. Its files
 // go when it leaves the bin for good.
 import { stat } from 'fs/promises';
@@ -9,6 +10,7 @@ import { config } from '../config/index.js';
 import { pool } from '../db/pool.js';
 import { audioKeyFromUrl } from './song-fields.js';
 import { getStorageProvider } from './storage/factory.js';
+import { projectsOf, projectUsers, readProject, removeProject, writeProjectMeta } from './studio-projects.js';
 
 export const TRASH_DAYS = 30;
 
@@ -16,6 +18,8 @@ interface TrashedRow { id: string; audio_url: string | null; cover_url: string |
 export interface TrashedSong extends TrashedRow { title: string; duration: number | null; deleted_at: string; days_left: number; bytes: number }
 
 const UPLOAD = 'upload_';
+const PROJECT = 'project_';
+const DAY_MS = 86_400_000;
 const marks = (ids: string[]) => ids.map(() => '?').join(', ');
 
 export async function trashSong(id: string): Promise<void> {
@@ -26,8 +30,15 @@ export async function trashImport(id: string): Promise<void> {
   await pool.query("UPDATE reference_tracks SET deleted_at = datetime('now') WHERE id = ?", [id]);
 }
 
-/** Both kinds as one list; `where` holds for each. */
-async function inBin(where: string, params: unknown[]): Promise<(Omit<TrashedSong, 'days_left' | 'bytes'> & { age: number })[]> {
+export async function trashProject(userId: string, id: string): Promise<void> {
+  const project = await readProject(userId, id);
+  if (project) await writeProjectMeta(userId, id, { ...project, deletedAt: new Date().toISOString() });
+}
+
+type Binned = Omit<TrashedSong, 'days_left' | 'bytes'> & { age: number };
+
+/** The songs and imports as one list; `where` holds for each. */
+async function inBin(where: string, params: unknown[]): Promise<Binned[]> {
   const storage = getStorageProvider();
   const age = "deleted_at, julianday('now') - julianday(deleted_at) AS age";
   const songs = await pool.query(`SELECT id, title, audio_url, cover_url, duration, ${age} FROM songs WHERE deleted_at IS NOT NULL AND ${where}`, params);
@@ -37,6 +48,13 @@ async function inBin(where: string, params: unknown[]): Promise<(Omit<TrashedSon
   }))];
 }
 
+/** `bytes`: the weight of its file, known here. */
+async function projectsInBin(userId: string): Promise<(Binned & { bytes: number })[]> {
+  return (await projectsOf(userId)).flatMap(({ id, name, size, deletedAt }) => (deletedAt ? [{
+    id: `${PROJECT}${id}`, title: name, audio_url: null, cover_url: null, duration: null, deleted_at: deletedAt, age: (Date.now() - Date.parse(deletedAt)) / DAY_MS, bytes: size,
+  }] : []));
+}
+
 /** The files kept in the audio folder: the sound and the cover (a cover can also be drawn, or come from elsewhere). */
 const filesOf = (song: TrashedRow): string[] => [song.audio_url, song.cover_url].map((url) => audioKeyFromUrl(url)).filter((key): key is string => key !== null);
 
@@ -44,18 +62,26 @@ const sizeOf = async (key: string): Promise<number> => (await stat(path.join(con
 
 /** Last deleted first. */
 export async function trashedSongs(userId: string): Promise<TrashedSong[]> {
-  const rows = (await inBin('user_id = ?', [userId])).sort((a, b) => a.age - b.age || a.title.localeCompare(b.title));
-  return Promise.all(rows.map(async ({ age, ...song }) => ({
-    ...song, days_left: Math.max(0, Math.ceil(TRASH_DAYS - age)), bytes: (await Promise.all(filesOf(song).map(sizeOf))).reduce((a, b) => a + b, 0),
+  const songs = await Promise.all((await inBin('user_id = ?', [userId])).map(async (song) => ({
+    ...song, bytes: (await Promise.all(filesOf(song).map(sizeOf))).reduce((a, b) => a + b, 0),
   })));
+  return [...songs, ...await projectsInBin(userId)].sort((a, b) => a.age - b.age || a.title.localeCompare(b.title))
+    .map(({ age, ...song }) => ({ ...song, days_left: Math.max(0, Math.ceil(TRASH_DAYS - age)) }));
 }
 
 /** Returns how many came back: those of this user that were in the bin. */
 export async function restoreSongs(userId: string, ids: string[]): Promise<number> {
   const back = async (table: string, some: string[]) => (some.length === 0 ? 0
     : (await pool.query(`UPDATE ${table} SET deleted_at = NULL WHERE user_id = ? AND deleted_at IS NOT NULL AND id IN (${marks(some)})`, [userId, ...some])).rowCount);
-  const isImport = (id: string) => id.startsWith(UPLOAD);
-  return await back('songs', ids.filter((id) => !isImport(id))) + await back('reference_tracks', ids.filter(isImport).map((id) => id.slice(UPLOAD.length)));
+  const without = (prefix: string) => ids.filter((id) => id.startsWith(prefix)).map((id) => id.slice(prefix.length));
+  let projects = 0;
+  for (const id of without(PROJECT)) {
+    const project = await readProject(userId, id);
+    if (!project?.deletedAt) continue;
+    await writeProjectMeta(userId, id, { ...project, deletedAt: null });
+    projects += 1;
+  }
+  return projects + await back('songs', ids.filter((id) => !id.startsWith(UPLOAD) && !id.startsWith(PROJECT))) + await back('reference_tracks', without(UPLOAD));
 }
 
 /** Does something else than `id` still use this file, in the library or in the bin? */
@@ -66,7 +92,7 @@ async function isUsed(id: string, url: string, key: string): Promise<boolean> {
 }
 
 /** For good. A song whose file cannot be removed (in use, on Windows) stays in the bin: it is tried again another day. */
-async function remove(songs: TrashedRow[]): Promise<{ removed: number; failed: number }> {
+async function remove(songs: TrashedRow[], projects: { userId: string; id: string }[]): Promise<{ removed: number; failed: number }> {
   const storage = getStorageProvider();
   let removed = 0;
   for (const song of songs) {
@@ -82,17 +108,30 @@ async function remove(songs: TrashedRow[]): Promise<{ removed: number; failed: n
       console.error(`[Trash] could not remove the song ${song.id}:`, error);
     }
   }
-  return { removed, failed: songs.length - removed };
+  for (const { userId, id } of projects) {
+    try {
+      await removeProject(userId, id.slice(PROJECT.length));
+      removed += 1;
+    } catch (error) {
+      console.error(`[Trash] could not remove the project ${id}:`, error);
+    }
+  }
+  return { removed, failed: songs.length + projects.length - removed };
 }
 
 /** `ids`: these ones only, or the whole bin. */
 export async function emptyTrash(userId: string, ids?: string[]): Promise<{ removed: number; failed: number }> {
-  return remove((await inBin('user_id = ?', [userId])).filter(({ id }) => !ids || ids.includes(id)));
+  const isAsked = ({ id }: { id: string }) => !ids || ids.includes(id);
+  return remove((await inBin('user_id = ?', [userId])).filter(isAsked), (await projectsInBin(userId)).filter(isAsked).map(({ id }) => ({ userId, id })));
 }
 
 /** At the start and every night (index.ts). */
 export async function removeOldTrash(): Promise<number> {
-  const { removed } = await remove(await inBin(`deleted_at < datetime('now', '-${TRASH_DAYS} days')`, []));
-  if (removed > 0) console.log(`[Trash] ${removed} song${removed === 1 ? '' : 's'} deleted more than ${TRASH_DAYS} days ago, removed for good`);
+  const projects: { userId: string; id: string }[] = [];
+  for (const userId of await projectUsers()) {
+    projects.push(...(await projectsInBin(userId)).filter(({ age }) => age > TRASH_DAYS).map(({ id }) => ({ userId, id })));
+  }
+  const { removed } = await remove(await inBin(`deleted_at < datetime('now', '-${TRASH_DAYS} days')`, []), projects);
+  if (removed > 0) console.log(`[Trash] ${removed} item${removed === 1 ? '' : 's'} deleted more than ${TRASH_DAYS} days ago, removed for good`);
   return removed;
 }

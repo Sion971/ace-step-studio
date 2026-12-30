@@ -355,11 +355,14 @@ function AppContent() {
     return () => window.removeEventListener(SING_MELODY_EVENT, onSing);
   }, []);
 
+  const pausePlayer = () => {
+    if (!isPlaying) return;
+    setIsPlaying(false);
+    audioRef.current?.pause();
+  };
+
   const openVideoGenerator = (song: Song) => {
-    if (isPlaying) {
-      setIsPlaying(false);
-      if (audioRef.current) audioRef.current.pause();
-    }
+    pausePlayer();
     setSongForVideo(song);
     setIsVideoModalOpen(true);
   };
@@ -414,6 +417,7 @@ function AppContent() {
             onDeleteSong={handleDeleteSong}
             onDeleteReferenceTrack={handleDeleteReferenceTrack}
             onSongsRestored={() => void reloadLibrary()}
+            player={{ isPlaying, volume, pause: pausePlayer }}
           />
         );
       }

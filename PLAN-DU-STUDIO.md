@@ -83,7 +83,7 @@ services, jamais l'inverse : un test le refuse (`services/layers.test.ts`), et u
 | LoRA | `lora.ts`, `lora-hub.ts`, `lora-hub-router.ts` | `lora-state.ts`, `lora-available.ts`, `lora-engine-status.ts`, `lora-compat.ts`, `lora-text.ts`, `lora-hub.ts`, `lora-hub-studio.ts`, `lora-catalog.ts`, `lora-sidecar.ts`, `lora-export.ts` |
 | Entraînement | `training.ts` | `training-runner.ts`, `training-files.ts`, `training-info.ts`, `training-audio-path.ts`, `engine-dataset.ts`, `dataset-paths.ts`, `dataset-settings.ts` |
 | Outils et banc d'essai | `tools.ts`, `benchmark.ts` | `tool-runs.ts`, `disk-space.ts`, `benchmark.ts`, `benchmark-instance.ts`, `benchmark-suite.ts` |
-| Bibliothèque | `songs.ts`, `trash.ts` (la corbeille), `playlists.ts`, `users.ts`, `saved-styles.ts`, `referenceTrack.ts`, `studio-projects.ts` | `song-fields.ts`, `song-trash.ts`, `playlist-imports.ts`, `audio-cover.ts`, `audio-duration.ts`, `local-audio.ts`, `id3-tagger.ts`, `cleanup.ts`, `leftovers.ts` |
+| Bibliothèque | `songs.ts`, `trash.ts` (la corbeille), `playlists.ts`, `users.ts`, `saved-styles.ts`, `referenceTrack.ts`, `studio-projects.ts` | `song-fields.ts`, `song-trash.ts`, `studio-projects.ts`, `playlist-imports.ts`, `audio-cover.ts`, `audio-duration.ts`, `local-audio.ts`, `id3-tagger.ts`, `cleanup.ts`, `leftovers.ts` |
 | Sauvegarde et restauration | `backup.ts` | `library-paths.ts`, `library-backup.ts`, `library-restore.ts`, `restore-at-start.ts` |
 | Pochettes | — | `ai-cover.ts`, `cover-jobs.ts`, `cover-seed.ts`, `gradient-cover.ts` |
 | Son : conversion, volume, mastering | `loudnorm.ts` | `audio-transcode.ts`, `audio-fallback.ts`, `mastering.ts`, `run-tool.ts` |

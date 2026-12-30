@@ -71,6 +71,10 @@ describe('/api/studio-projects', () => {
     expect((await fetch(`${base}/${project.id}`, { method: 'DELETE', headers: as('u1') })).status).toBe(200);
     expect((await (await fetch(base, { headers: as('u1') })).json()).projects).toEqual([]);
     expect((await fetch(`${base}/${project.id}/file`, { headers: as('u1') })).status).toBe(404);
+    // in the bin (services/song-trash.ts), out of reach of the editor until it is restored
+    expect((await fetch(`${base}/${project.id}`, { method: 'DELETE', headers: as('u1') })).status).toBe(404);
+    expect((await fetch(base, { method: 'POST', headers: as('u1'), body: form([1], { id: project.id }) })).status).toBe(404);
+    expect(existsSync(path.join(dir, 'u1', `${project.id}.amss`))).toBe(true);
   });
 
   it('keeps each user to their own projects', async () => {

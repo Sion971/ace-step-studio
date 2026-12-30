@@ -10,7 +10,11 @@ vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' },
 
 let container: HTMLDivElement;
 let root: Root;
-let inBin: { id: string; title: string; days_left: number; bytes: number }[];
+let inBin: { id: string; title: string; days_left: number; bytes: number; audio_url?: string | null }[];
+const player = { isPlaying: false, volume: 0.4, pause: vi.fn() };
+const sound = { play: vi.fn(async () => {}), pause: vi.fn() };
+const sounds: { src: string; volume: number; onended?: () => void }[] = [];
+const draw = (isPlaying = false) => act(async () => { root.render(<I18nProvider><TrashTab onRestored={onRestored} player={{ ...player, isPlaying }} /></I18nProvider>); });
 let posts: [string, unknown][];
 let refused: boolean;
 let failed: number;
@@ -22,7 +26,7 @@ beforeEach(async () => {
   localStorage.setItem('language', 'en');
   vi.spyOn(console, 'error').mockImplementation(() => {});
   onRestored.mockReset();
-  inBin = [{ id: 'a', title: 'First', days_left: 30, bytes: 2_000_000 }, { id: 'b', title: 'Second', days_left: 1, bytes: 1_000_000 }];
+  inBin = [{ id: 'a', title: 'First', days_left: 30, bytes: 2_000_000, audio_url: '/audio/a.mp3' }, { id: 'b', title: 'Second', days_left: 1, bytes: 1_000_000 }];
   posts = []; refused = false; failed = 0;
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (refused) throw new TypeError('Failed to fetch');
@@ -35,7 +39,9 @@ beforeEach(async () => {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  await act(async () => { root.render(<I18nProvider><TrashTab onRestored={onRestored} /></I18nProvider>); });
+  sounds.length = 0; player.pause.mockReset(); sound.play.mockReset().mockResolvedValue(undefined); sound.pause.mockReset();
+  vi.stubGlobal('Audio', class { volume = 1; onended?: () => void; play = sound.play; pause = sound.pause; constructor(public src: string) { sounds.push(this); } });
+  await draw();
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -80,4 +86,45 @@ it('a server that does not answer, or a file in use, is said', async () => {
   await click('Restore');
   expect(container.textContent).toContain('Network error.');
   expect(onRestored).not.toHaveBeenCalled();
+});
+
+it('a song can be listened to before it is restored, at the volume of the player, which stops', async () => {
+  await click('Play');
+  expect(sounds).toMatchObject([{ src: '/audio/a.mp3', volume: 0.4 }]);
+  expect(player.pause).toHaveBeenCalledTimes(1);
+  await click('Stop');
+  expect(sound.pause).toHaveBeenCalled();
+  await click('Play');
+  await act(async () => { sounds.at(-1)!.onended!(); });
+  expect(button('Play')).toBeTruthy();
+});
+
+it('what plays stops with the player, with the window, and with its song', async () => {
+  await click('Play');
+  sound.pause.mockReset();
+  await draw(true); // a song started in the player
+  expect(sound.pause).toHaveBeenCalledTimes(1);
+  await draw(false);
+  await click('Play');
+  await click('Restore');
+  expect(sound.pause).toHaveBeenCalledTimes(2);
+  inBin = [{ id: 'c', title: 'Third', days_left: 3, bytes: 1, audio_url: '/audio/c.mp3' }];
+  await click('Restore');
+  await click('Play');
+  act(() => root.render(null));
+  expect(sound.pause).toHaveBeenCalledTimes(3);
+});
+
+it('a sound that cannot be played is said', async () => {
+  sound.play.mockRejectedValueOnce(new DOMException('no', 'NotSupportedError'));
+  await click('Play');
+  expect(container.querySelector('[role="alert"]')!.textContent).toBe('The recording could not be played.');
+  expect(button('Play')).toBeTruthy();
+});
+
+it('a project of the editor says what it is, and has nothing to play', async () => {
+  inBin = [{ id: 'project_1', title: 'My mix', days_left: 9, bytes: 5, audio_url: null }];
+  await click('Restore');
+  expect(container.textContent).toContain('Editor project');
+  expect(button('Play')).toBeUndefined();
 });

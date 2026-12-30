@@ -44,6 +44,8 @@ interface LibraryViewProps {
   onDeleteReferenceTrack: (trackId: string) => void;
   /** Songs came back from the bin. */
   onSongsRestored: () => void;
+  /** For the songs listened to in the bin. */
+  player: { isPlaying: boolean; volume: number; pause: () => void };
 }
 
 interface ReferenceTrack {
@@ -78,6 +80,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     onDeleteSong,
     onDeleteReferenceTrack,
     onSongsRestored,
+    player
 }) => {
     const { t } = useI18n();
     const { user } = useAuth();
@@ -368,7 +371,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     )}
                  </div>
              )}
-             {activeTab === 'trash' && <TrashTab onRestored={onSongsRestored} />}
+             {activeTab === 'trash' && <TrashTab onRestored={onSongsRestored} player={player} />}
         </div>
         {shareSong && shareModalOpen && (
             <ModalSlot>

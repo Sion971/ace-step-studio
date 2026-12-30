@@ -126,7 +126,7 @@ app.use(cors({
 app.use(express.json({ limit: '50mb' }));
 
 // Serve static audio files
-app.use('/audio', express.static(path.join(__dirname, '../public/audio')));
+app.use('/audio', express.static(config.storage.audioDir));
 
 // Audio Editor (AudioMass) - needs relaxed CSP for inline scripts and external images
 app.use('/editor', (_req, res, next) => {
