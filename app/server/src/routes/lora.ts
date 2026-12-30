@@ -150,7 +150,7 @@ router.post('/toggle-quantization', authMiddleware, refuseDuringSong, async (req
 
     // The engine keeps the rest as it runs (the language model...). The model is named all the same: an engine stopped for a
     // training starts again with its launch model, while the Studio still shows the one chosen since.
-    const status = await reloadEngine({ config_path: loaded.dit, quantization: enabled });
+    const status = await reloadEngine({ ...(loaded.dit ? { config_path: loaded.dit } : {}), quantization: enabled });
     noteQuantizationSwitch(enabled);
 
     res.json({ message: status, quantization_enabled: enabled, lora_auto_unloaded: loraAutoUnloaded });

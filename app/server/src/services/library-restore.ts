@@ -8,16 +8,16 @@
 //      data/before-restore-<date>, and the backup's takes its place. The files are only moved, so it takes an instant.
 //
 // The journal says where it is. Switched off in the middle, the next start goes on; a move refused (a file in use), everything goes back
-// to its place. A move is done or not done, never half: what exists where tells which ones are left.
+// to its place. The journal is written after each move. Nothing is deleted before it is whole somewhere else.
 //
 // The LoRAs are added: those of the backup take the place of those of the same name, the others stay.
 import Database from 'better-sqlite3';
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'fs';
 import { spawn } from 'child_process';
 import path from 'path';
 import type { Readable } from 'stream';
 import { audioFileOf, type BackupPaths } from './library-backup.js';
-import { folderBytes } from './disk-space.js';
+import { folderBytes, noRoomFor, type NoRoom } from './disk-space.js';
 
 export interface BackupContents {
   made: string | null;
@@ -45,7 +45,9 @@ export class RestoreError extends Error {
   constructor(message: string, readonly code: 'not_a_backup' | 'cancelled' | 'busy' | 'not_found') { super(message); }
 }
 
-interface Step { staged: string | null; target: string; aside: string; hadTarget: boolean }
+/** `phase`: 'aside', what was there is set aside; 'placed', what comes is in its place. Written once done: between two disks, a move is a
+ *  copy, and what exists where does not tell a copy from its original. */
+interface Step { staged: string | null; target: string; aside: string; hadTarget: boolean; phase?: 'start' | 'aside' | 'placed' }
 interface Journal {
   state: 'checked' | 'asked' | 'swapping' | 'undoing';
   contents?: BackupContents;
@@ -161,6 +163,41 @@ function readContents(folder: string): BackupContents {
 
 // ------------------------------------------------------------------------------------------------------- what the page asks
 
+/** The disk of a folder, there or not yet. */
+function diskOf(dir: string): number {
+  let probe = path.resolve(dir);
+  while (!existsSync(probe) && path.dirname(probe) !== probe) probe = path.dirname(probe);
+  return statSync(probe).dev;
+}
+
+/** On one disk, files change place and take no room. Songs kept on another one are copied: null when both disks can hold what they get.
+ *  `name`: the library set aside to go back to, instead of the backup unpacked. */
+export function noRoomToRestore(p: BackupPaths, name?: string, disk = diskOf, room: (bytes: number, folder: string) => NoRoom | null = noRoomFor): NoRoom | null {
+  if (name) previousFolder(p, name);
+  const dataDisk = disk(dataDir(p));
+  const away = new Map<number, { folder: string; more: number }>();
+  let toData = 0;
+  for (const { staged, target, hadTarget } of plan(p, { state: 'checked', from: name }, '')) {
+    const its = disk(target);
+    if (its === dataDisk) continue;
+    const leaves = hadTarget ? bytesOf(target) : 0; // first, so its room is there for what comes
+    const entry = away.get(its) ?? { folder: target, more: 0 };
+    entry.more += (staged ? bytesOf(staged) : 0) - leaves;
+    away.set(its, entry);
+    toData += leaves;
+  }
+  for (const { folder, more } of away.values()) {
+    const noRoom = more > 0 ? room(more, folder) : null;
+    if (noRoom) return noRoom;
+  }
+  return toData > 0 ? room(toData, dataDir(p)) : null;
+}
+
+/** Another one after each restore: a page left open meanwhile shows songs, and an account, that are gone (services/presence.ts of the page). */
+export function libraryId(p: BackupPaths): string {
+  try { return readFileSync(path.join(dataDir(p), 'library-id'), 'utf8').trim() || 'first'; } catch { return 'first'; }
+}
+
 export function askForRestore(p: BackupPaths): void {
   const journal = readJournal(p);
   if (journal?.state !== 'checked') throw new RestoreError('No backup is ready to be restored.', 'not_found');
@@ -207,8 +244,29 @@ export function restoreStatus(p: BackupPaths): RestoreStatus {
 
 // ----------------------------------------------------------------------------------------------------------- the next start
 
-/** From one place to another, on another disk too. `from` keeps its name until `to` is whole. */
+const bytesOf = (full: string): number => (statSync(full).isDirectory() ? folderBytes(full) : statSync(full).size);
+const isEmptyFolder = (full: string): boolean => statSync(full).isDirectory() && readdirSync(full).length === 0;
+/** There, and more than the empty folder run.sh makes for the songs before the Studio starts. */
+const isThere = (full: string): boolean => existsSync(full) && !isEmptyFolder(full);
+const hasFiles = (full: string): boolean => existsSync(full)
+  && (!statSync(full).isDirectory() || readdirSync(full).some((name) => hasFiles(path.join(full, name))));
+
+/** Deletes what is whole elsewhere. Under another name first: half deleted, it must not pass for the whole. */
+function drop(full: string): void {
+  rmSync(`${full}.moved`, { recursive: true, force: true });
+  renameSync(full, `${full}.moved`);
+  try { rmSync(`${full}.moved`, { recursive: true, force: true }); } catch { /* a file in use: tidy() tries again */ }
+}
+
+/** From one place to another, on another disk too. Asked again after a cut, it goes on: `to` only exists once it is whole. */
 function move(from: string, to: string): void {
+  if (!existsSync(from)) return; // done
+  if (isThere(to)) {
+    if (bytesOf(to) !== bytesOf(from)) throw new Error(`${to} is in the way`);
+    drop(from); // copied to the end; the original was left
+    return;
+  }
+  if (existsSync(to)) rmdirSync(to);
   mkdirSync(path.dirname(to), { recursive: true });
   try {
     renameSync(from, to);
@@ -217,8 +275,7 @@ function move(from: string, to: string): void {
     rmSync(`${to}.copying`, { recursive: true, force: true });
     cpSync(from, `${to}.copying`, { recursive: true, preserveTimestamps: true });
     renameSync(`${to}.copying`, to);
-    renameSync(from, `${from}.moved`);
-    rmSync(`${from}.moved`, { recursive: true, force: true });
+    drop(from);
   }
 }
 
@@ -240,7 +297,7 @@ function isDatabaseFree(file: string): boolean {
 function plan(p: BackupPaths, journal: Journal, aside: string): Step[] {
   const step = (staged: string | null, target: string, name: string): Step => {
     const real = existsSync(target) ? realpathSync(target) : target;
-    return { staged, target: real, aside: path.join(aside, name), hadTarget: existsSync(real) };
+    return { staged, target: real, aside: path.join(aside, name), hadTarget: existsSync(real), phase: 'start' };
   };
   const from = journal.from ? path.join(dataDir(p), journal.from) : at(p, 'new');
   const staged = (name: string) => (existsSync(path.join(from, name)) ? path.join(from, name) : null);
@@ -256,15 +313,59 @@ function plan(p: BackupPaths, journal: Journal, aside: string): Step[] {
   return steps.filter((s) => s.staged || s.hadTarget);
 }
 
-function forward({ staged, target, aside, hadTarget }: Step): void {
-  if (staged && !existsSync(staged)) return; // already done
-  if (hadTarget && !existsSync(aside) && existsSync(target)) move(target, aside);
-  if (staged) move(staged, target);
+/** A journal of 3.8.0 or before has no phase: what exists says it, as it did then. */
+const phaseOf = ({ phase, staged, target, aside }: Step) =>
+  phase ?? (staged && !existsSync(staged) ? 'placed' : existsSync(aside) && !isThere(target) ? 'aside' : 'start');
+
+function forward(step: Step, save: () => void): void {
+  const { staged, target, aside, hadTarget } = step;
+  step.phase = phaseOf(step);
+  if (step.phase === 'start') {
+    if (hadTarget) move(target, aside);
+    step.phase = 'aside';
+    save();
+  }
+  if (step.phase === 'aside') {
+    if (staged) move(staged, target);
+    step.phase = 'placed';
+    save();
+  }
 }
 
-function back({ staged, target, aside }: Step): void {
-  if (staged && !existsSync(staged) && existsSync(target)) move(target, staged);
-  if (existsSync(aside) && !existsSync(target)) move(aside, target);
+function back(step: Step, save: () => void): void {
+  const { staged, target, aside, hadTarget } = step;
+  step.phase = phaseOf(step);
+  if (step.phase === 'placed') {
+    if (staged) move(target, staged);
+    step.phase = 'aside';
+    save();
+  }
+  if (step.phase === 'aside') {
+    // Nothing aside although something was there: it is back already.
+    if (!hadTarget || existsSync(aside)) {
+      if (isThere(target)) {
+        if (staged && !existsSync(staged)) move(target, staged);
+        else drop(target); // a copy: what it was made from is still there, staged or aside
+      }
+      if (hadTarget) move(aside, target);
+    }
+    step.phase = 'start';
+    save();
+  }
+  if (existsSync(aside)) {
+    if (isThere(target)) drop(aside); // copied aside, and never taken from its place
+    else move(aside, target);
+  }
+}
+
+/** The copies cut short, and what could not be deleted at once. */
+function tidy(steps: Step[]): void {
+  for (const place of steps.flatMap(({ staged, target, aside }) => [staged, target, aside])) {
+    if (!place) continue;
+    for (const left of [`${place}.copying`, `${place}.moved`]) {
+      try { rmSync(left, { recursive: true, force: true }); } catch { /* in use: it takes room, nothing more */ }
+    }
+  }
 }
 
 /**
@@ -290,10 +391,15 @@ export function applyRestore(p: BackupPaths, { switchedOff = false } = {}): void
   }
   const steps = journal.steps ?? [];
   const aside = journal.aside!;
+  const save = () => writeJournal(p, journal!); // the steps are part of it
+  const keepAside = () => {
+    mkdirSync(aside, { recursive: true });
+    writeFileSync(path.join(aside, 'restore.json'), JSON.stringify({ at: new Date().toISOString() }));
+  };
   if (journal.state === 'swapping') {
     try {
       console.log('[Restore] putting the library in place…');
-      steps.forEach(forward);
+      steps.forEach((step) => forward(step, save));
     } catch (error) {
       if (switchedOff) throw error;
       journal = { ...journal, state: 'undoing', error: error instanceof Error ? error.message : String(error) };
@@ -301,16 +407,19 @@ export function applyRestore(p: BackupPaths, { switchedOff = false } = {}): void
     }
   }
   if (journal.state === 'undoing') {
-    [...steps].reverse().forEach(back);
+    [...steps].reverse().forEach((step) => back(step, save));
+    tidy(steps);
+    if (hasFiles(aside)) keepAside(); // everything went back; should something be left all the same, it is kept, and the Settings show it
+    else rmSync(aside, { recursive: true, force: true });
     rmSync(at(p), { recursive: true, force: true });
-    rmSync(aside, { recursive: true, force: true }); // empty: everything went back
     mkdirSync(at(p), { recursive: true });
     writeFileSync(at(p, 'failed.json'), JSON.stringify({ error: journal.error ?? '' }));
     console.error(`[Restore] it failed, and the library is as it was: ${journal.error}`);
     return;
   }
-  mkdirSync(aside, { recursive: true });
-  writeFileSync(path.join(aside, 'restore.json'), JSON.stringify({ at: new Date().toISOString() }));
+  tidy(steps);
+  keepAside();
+  writeFileSync(path.join(dataDir(p), 'library-id'), path.basename(aside));
   if (journal.from) rmSync(path.join(dataDir(p), journal.from), { recursive: true, force: true });
   rmSync(at(p), { recursive: true, force: true });
   console.log(`[Restore] done. The library of before is in ${aside}`);

@@ -1,10 +1,11 @@
 // Settings → Backup → "Restore a backup": see server/src/services/library-restore.ts. The archive is sent and checked, the page shows
 // what it holds, and the change is made at the next start of the Studio.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { History, Loader2, Trash2, Undo2 } from 'lucide-react';
+import { History, Loader2, Trash2, Undo2, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { backupApi, type RestoreStatus } from '../services/api';
+import { failureText } from '../services/request';
 import { diskFullText } from '../utils/diskFull';
 import { fillTemplate } from '../utils/fillTemplate';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -29,8 +30,8 @@ export const LibraryRestore: React.FC = () => {
     try {
       setStatus(await action());
     } catch (e) {
-      const { code, message } = e as { code?: string; message?: string };
-      if (code !== 'cancelled') setError(diskFullText(e, t) ?? (code === 'not_a_backup' ? t('restoreNotBackup') : message ?? ''));
+      const { code } = e as { code?: string };
+      if (code !== 'cancelled') setError(diskFullText(e, t) ?? (code === 'not_a_backup' ? t('restoreNotBackup') : failureText(e, t, '')));
     }
   }, [t]);
 
@@ -98,7 +99,12 @@ export const LibraryRestore: React.FC = () => {
       )}
       <p className="text-xs text-zinc-400 dark:text-zinc-500">{t('restoreHint')}</p>
       {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
-      {status?.failed && <p role="alert" className="text-xs text-red-500">{fillTemplate(t('restoreFailed'), { message: status.failed })}</p>}
+      {status?.failed && (
+        <p role="alert" className="text-xs text-red-500">
+          {fillTemplate(t('restoreFailed'), { message: status.failed })}
+          <button type="button" data-testid="restore-failed-close" className="ml-2 align-middle hover:opacity-70" aria-label={t('analysisClose')} title={t('analysisClose')} onClick={() => void run(() => backupApi.restoreCancel(token))}><X size={12} /></button>
+        </p>
+      )}
 
       {status?.previous.map((library) => (
         <div key={library.name} className="flex flex-wrap items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">

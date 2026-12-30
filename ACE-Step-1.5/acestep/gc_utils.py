@@ -88,6 +88,12 @@ def log_live_tensors(site: str, device_type: str = "cuda") -> None:
         logger.warning("[mem] could not inspect the card: {}: {}", type(exc).__name__, exc)
 
 
+def models_changed() -> None:
+    """Another model on the card: what stayed there with the former one says nothing any more."""
+    global _stays_bytes
+    _stays_bytes = 0
+
+
 def collect_if_card_holds(site: str = "", threshold: int = LEFTOVER_BYTES) -> bool:
     """Run ``gc.collect()`` unless an NVIDIA/ROCm card is in use and holds less than ``threshold`` bytes, or less than that
     above what the last collection left (what stays is held by something in use: four collections a song freed nothing).
@@ -103,6 +109,7 @@ def collect_if_card_holds(site: str = "", threshold: int = LEFTOVER_BYTES) -> bo
             if held <= threshold:
                 _stays_bytes = 0
                 return False
+            _stays_bytes = min(_stays_bytes, held)  # something left: what comes back in its place is a leftover
             if held <= _stays_bytes + threshold and _stays_bytes and not mem_debug_requested():
                 return False
         except Exception:  # the card cannot be queried: collect, as before

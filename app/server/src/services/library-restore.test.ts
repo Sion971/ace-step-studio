@@ -20,7 +20,7 @@ vi.mock('fs', async (orig) => {
     fs.renameSync(from, to);
   } };
 });
-const { applyRestore, askForRestore, askToGoBack, cancelRestore, forgetPrevious, restoreStatus, unpackBackup } = await import('./library-restore.js');
+const { applyRestore, askForRestore, libraryId, noRoomToRestore, askToGoBack, cancelRestore, forgetPrevious, restoreStatus, unpackBackup } = await import('./library-restore.js');
 
 let root = '';
 const install = (name: string) => ({
@@ -211,11 +211,81 @@ describe('the restore, at the next start', () => {
     expect(stops).toBeGreaterThan(6);
   });
 
+  // The audio on another disk than the data: a move is a copy, then the original goes. Between the two, both are there: the library of
+  // before was then deleted while the page said "as it was" (2026-12-30).
+  it('on several disks, switched off at any point: the next start finishes it, and nothing of before is lost', async () => {
+    for (let n = 0; ; n++) {
+      rmSync(path.join(root, 'here'), { recursive: true, force: true });
+      fill(here, 'old');
+      cut.after = Infinity; cut.elsewhere = false;
+      await ask();
+      cut.elsewhere = true; cut.moves = 0; cut.after = n;
+      let isWhole = true;
+      try { applyRestore(here, { switchedOff: true }); } catch { isWhole = false; }
+      cut.after = Infinity;
+      mkdirSync(here.audioDir, { recursive: true }); // as run.sh does before the Studio starts
+      applyRestore(here);
+      expect(look(here), `switched off at move ${n}`).toEqual(NEW);
+      const [previous] = restoreStatus(here).previous;
+      expect(readdirSync(path.join(root, 'here/data', previous.name, 'audio')), `switched off at move ${n}`).toEqual(['old.mp3']);
+      expect(readdirSync(path.join(root, 'here/public')), `switched off at move ${n}`).toEqual(['audio']);
+      if (isWhole) break;
+    }
+  });
+
+  it('on several disks, a move refused: the library of before comes back whole', async () => {
+    let stops = 0;
+    for (let n = 0; ; n++) {
+      rmSync(path.join(root, 'here'), { recursive: true, force: true });
+      fill(here, 'old');
+      cut.after = Infinity; cut.elsewhere = false;
+      await ask();
+      cut.elsewhere = true; cut.moves = 0; cut.after = n;
+      let threw = false;
+      try { applyRestore(here); } catch { threw = true; }
+      const isWhole = cut.moves <= n;
+      cut.after = Infinity;
+      if (threw) applyRestore(here);
+      if (isWhole) break;
+      stops++;
+      const { failed, previous } = restoreStatus(here);
+      expect(failed, `refused at move ${n}`).not.toBeNull();
+      expect(look(here), `refused at move ${n}`).toEqual(OLD);
+      expect(previous, `refused at move ${n}`).toEqual([]);
+      expect(readdirSync(path.join(root, 'here/public')), `refused at move ${n}`).toEqual(['audio']);
+    }
+    expect(stops).toBeGreaterThan(10);
+  });
+
   it('on several disks, it copies', async () => {
     await ask();
     cut.elsewhere = true;
     applyRestore(here);
     expect(look(here)).toEqual(NEW);
     expect(readdirSync(path.join(root, 'here/public'))).toEqual(['audio']);
+  });
+
+  it('says that the library is another one, for the pages left open', async () => {
+    const before = libraryId(here);
+    await ask();
+    expect(libraryId(here)).toBe(before);
+    applyRestore(here);
+    expect(libraryId(here)).not.toBe(before);
+  });
+
+  it('on several disks, asks for the room of the copies: what comes on its disk, what goes on the disk of the data', async () => {
+    writeFileSync(path.join(here.audioDir, 'small.mp3'), 'x'); // 4 bytes here
+    const bigger = path.join(root, 'here/data/restore/new/audio/more.mp3');
+    await unpack();
+    writeFileSync(bigger, '1234567'); // 10 in the backup
+    const disk = (dir: string) => (dir.startsWith(path.dirname(here.audioDir)) ? 2 : 1);
+    const asked: [number, string][] = [];
+    const note = (bytes: number, folder: string) => { asked.push([bytes, folder]); return null; };
+    noRoomToRestore(here, undefined, disk, note);
+    // The songs of before leave their disk first, for that of the data.
+    expect(asked).toEqual([[6, here.audioDir], [4, path.dirname(here.dbPath)]]);
+    asked.length = 0;
+    noRoomToRestore(here, undefined, () => 1, note);
+    expect(asked).toEqual([]);
   });
 });

@@ -646,7 +646,7 @@ export const backupApi = {
         if (xhr.status === 200) resolve(xhr.response as RestoreStatus);
         else reject(Object.assign(new Error(xhr.response?.error || `HTTP ${xhr.status}`), { code: xhr.response?.code as string | undefined }));
       };
-      xhr.onerror = () => reject(new Error('Network error'));
+      xhr.onerror = () => reject(new TypeError('Failed to fetch')); // as fetch says it: failureKey knows it
       xhr.onabort = () => reject(Object.assign(new Error('cancelled'), { code: 'cancelled' }));
       signal.addEventListener('abort', () => xhr.abort());
       xhr.send(file);

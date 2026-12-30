@@ -18,7 +18,7 @@ export function startupModels(env: NodeJS.ProcessEnv = process.env): LoadedModel
   };
 }
 
-/** As the last successful switch, or the engine's last answer, left it. Changed in place. */
+/** As the last switch, or the engine's last answer, left it; dit is '' when the engine has no model. Changed in place. */
 export const loaded: LoadedModels = startupModels();
 
 let isGenerating = false;

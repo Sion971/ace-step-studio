@@ -8,8 +8,9 @@ import { en } from '../i18n/en';
 import { MidiPianoRoll } from './MidiPianoRoll';
 import { initialView, pitchToY, rowHeight, timeToX } from './pianoRollView';
 
+const heardSynth = vi.hoisted(() => [] as string[]);
 vi.mock('tone', () => {
-  class PolySynth { toDestination() { return this; } triggerAttackRelease() {} }
+  class PolySynth { toDestination() { return this; } triggerAttackRelease() {} releaseAll() { heardSynth.push('release'); } dispose() { heardSynth.push('dispose'); } }
   return {
     Transport: { stop: () => {}, cancel: () => {}, start: () => {}, seconds: 0 }, start: async () => {},
     PolySynth, Synth: class {}, Part: class { start() { return this; } stop() {} dispose() {} loop = false },
@@ -148,6 +149,15 @@ describe('editing in the piano roll', () => {
     await act(async () => { container.querySelector<HTMLButtonElement>('button.rounded-full')!.click(); });
     expect(pause).toHaveBeenCalled();
     expect(synth).toHaveBeenCalledTimes(1);
+  });
+
+  it('Stop silences the note under way, and closing the window gives the synth back', async () => {
+    heardSynth.length = 0;
+    await act(async () => { button(en.pianoRollPlayNotes).click(); });
+    act(() => { button(en.pianoRollPlayNotes).click(); });
+    expect(heardSynth).toEqual(['release']);
+    act(() => root.render(null));
+    expect(heardSynth.at(-1)).toBe('dispose');
   });
 
   it('says so when the recording cannot be played', async () => {

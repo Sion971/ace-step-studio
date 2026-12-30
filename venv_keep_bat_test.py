@@ -91,6 +91,24 @@ def test_cut_short_then_installed_again(root):
 
 
 @needs_wine
+@pytest.mark.parametrize("then", ["back", "aside"])
+def test_the_former_one_could_not_go(root, then):
+    # Windows refused to rename .venv.old at "done" (a file in use): the next start deleted the new environment.
+    put(root, ".venv", "new")
+    (root / ".venv" / ".studio-complete").touch()
+    put(root, ".venv.old", "old")
+    cmd(root, [KEEP + then])
+    assert state(root) == ({".venv": "new"} if then == "back" else {".venv.old": "new"})
+
+
+@needs_wine
+def test_done_marks_the_new_one(root):
+    put(root, ".venv", "old")
+    cmd(root, [KEEP + "aside", *NEW, KEEP + "done"])
+    assert (root / ".venv" / ".studio-complete").exists()
+
+
+@needs_wine
 def test_a_first_installation(root):
     r = cmd(root, [KEEP + "aside", "if errorlevel 1 echo BAD", *NEW, KEEP + "back", KEEP + "done"])
     assert "BAD" not in r.stdout and {k: v.strip() for k, v in state(root).items()} == {".venv": "new"}

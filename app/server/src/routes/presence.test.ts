@@ -46,6 +46,18 @@ describe('GET /api/presence', () => {
     await until(() => presence.count === 0);
   });
 
+  it('says which library the server has, for a page left open during a restore', async () => {
+    const app = express();
+    app.use('/api/presence', createPresenceRouter(new Presence({ onQuit: () => {}, enabled: false }), 15_000, 'lib-2'));
+    server = http.createServer(app);
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+    const res = await new Promise<http.IncomingMessage>((resolve) => http.get({ host: '127.0.0.1', port: (server!.address() as AddressInfo).port, path: '/api/presence' }, resolve));
+    let received = '';
+    res.on('data', (chunk) => (received += chunk));
+    await until(() => received.includes('event: library\ndata: lib-2\n\n'));
+    res.destroy();
+  });
+
   it('counts two pages separately', async () => {
     const presence = new Presence({ onQuit: () => {}, enabled: false });
     const port = await start(presence);

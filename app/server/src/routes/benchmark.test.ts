@@ -53,6 +53,15 @@ describe('/api/benchmark', () => {
   afterAll(() => { server.close(); rmSync(dir, { recursive: true, force: true }); });
   beforeEach(() => { started.length = 0; engine.healthy = true; engine.busy = false; });
 
+  it('says that no model is loaded, instead of naming one', async () => {
+    const { loaded } = await import('../services/loaded-models.js');
+    loaded.dit = '';
+    try {
+      const r = await post('/run', { settings, model: 'acestep-v15-turbo' });
+      expect([r.status, (await r.json() as { error: string }).error]).toEqual([409, expect.stringContaining('no model')]);
+    } finally { loaded.dit = 'acestep-v15-turbo'; }
+  });
+
   it('deletes a past run, the last one included, and not the one under way', async () => {
     let release = () => {};
     engine.hold = new Promise((resolve) => { release = resolve; });

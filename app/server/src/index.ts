@@ -31,6 +31,8 @@ import referenceTrackRoutes from './routes/referenceTrack.js';
 import loraRoutes from './routes/lora.js';
 import loraHubRoutes from './routes/lora-hub.js';
 import { createPresenceRouter } from './routes/presence.js';
+import { libraryId } from './services/library-restore.js';
+import { libraryPaths } from './services/library-paths.js';
 import { Presence } from './services/presence.js';
 import { studioIsBusy } from './services/studio-busy.js';
 import { removeLeftovers } from './services/leftovers.js';
@@ -227,7 +229,7 @@ const presence = new Presence({
   isBusy: studioIsBusy,
   onQuit: () => void shutdownStudio(),
 });
-app.use('/api/presence', createPresenceRouter(presence));
+app.use('/api/presence', createPresenceRouter(presence, undefined, libraryId(libraryPaths())));
 // A library export in progress keeps the Studio running, like an open page.
 app.use('/api/backup', createBackupRouter({ hold: () => presence.connect() }));
 // One still picture (a JPEG data URL of a few MB) and the lyrics.

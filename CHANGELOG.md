@@ -9,6 +9,15 @@
 - A cover that cannot be saved says why in plain words; the window showed the raw answer of the server.
 - With the Studio stopped, the separation, the cover, the video and the files of a dataset say it in the language of the page, no longer "Failed to fetch".
 
+- **Restoring a backup when the songs are on another disk than the Studio: stopped or refused halfway, it could end with a part of each library.** Every step is now written down once done, nothing is deleted before it is whole somewhere else, and the room on both disks is checked first. A failed restore says so with a message that can be closed.
+- A page left open in another tab or on another device while a backup is restored reads itself again; it went on showing the former library.
+- A model that could not be loaded: the menu showed the former one as running, although the engine had none left, and choosing it did nothing. The menu now says what the engine runs, and the model shown can be chosen again.
+- After a change to a smaller model, up to several GB left by the former one could stay on the card.
+- A model downloaded whose files could not be put in place was announced as ready.
+- Installing again: when the former Python environment could not be removed at the very end (a file in use on Windows, the computer switched off), the next start deleted the new one. On Linux, `run.sh` gives the former one back after an installation cut short, as `run.bat` does.
+- Piano roll: Stop silences the note under way, and closing the window frees the synthesizer.
+- A stray `"` in the video window.
+
 ### Added
 - A bin for songs: a deleted song stays 30 days in Library > Bin, and comes back with its cover, its playlists, its workspace and its heart. It can be deleted for good, and the bin emptied; the files are removed only then. Imported audio is still deleted at once.
 

@@ -73,6 +73,27 @@ describe('the model menu says when a download or a switch fails', () => {
     await settle(80);
   }
 
+  it('the model shown, which did not load, can be asked for again', async () => {
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <ModelMenu
+            selectedModel="acestep-v15-turbo" selectModel={selectModel}
+            modelLoadingState={{ state: 'error', model: 'x', connected: true, activeModel: '' }}
+            fetchedModels={[model('acestep-v15-turbo', true)].map((m) => ({ ...m, is_active: false }))} setFetchedModels={vi.fn()}
+            modelSwitchStatus={null} setModelSwitchStatus={vi.fn()} token="tok" lmModel="acestep-5Hz-lm-0.6B" lmBackend="pt" lmEditingRef={{ current: false }}
+          />
+        </I18nProvider>,
+      );
+    });
+    await settle();
+    await act(async () => { (container.querySelector('button') as HTMLElement).click(); });
+    await settle();
+    await act(async () => { (document.body.querySelector('[data-testid="model-option-acestep-v15-turbo"]') as HTMLElement).click(); });
+    await settle(80);
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).startsWith('/api/generate/switch-model'))).toBe(true);
+  });
+
   it('says why when the engine refuses the switch (the real refusal of a model added after the start)', async () => {
     switchModel = async () => new Response(JSON.stringify({ error: `Model switch failed: Value: acestep-v15-turbo is not in the list of choices: ['acestep-v15-xl-turbo-bf16']` }), { status: 500 });
     await pickTurbo(true);

@@ -36,6 +36,7 @@ router.get('/model-status', async (_req, res: Response) => {
       const data = health?.data || health;
       // Sync model info from Gradio on every poll
       if (data.dit_model) loaded.dit = data.dit_model;
+      else if (data.dit_model === null && !['loading', 'unloading'].includes(modelLoadingStatus.state)) loaded.dit = '';
       if (data.lm_model) loaded.lm = data.lm_model;
       if (data.lm_backend) loaded.lmBackend = data.lm_backend;
       // VRAM optimization flags
@@ -159,6 +160,12 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
   } catch (error: any) {
     console.error(`[Model] Switch failed:`, error);
     modelLoadingStatus = { state: 'error', model: error.message };
+    // What the engine runs now: nothing when the model did not load (the former one had left), the former one when it refused before.
+    try {
+      const health = await (await engineFetch('/health', { signal: AbortSignal.timeout(5000) })).json() as { data?: { dit_model?: string | null } };
+      if (health.data?.dit_model !== undefined) loaded.dit = health.data.dit_model ?? '';
+      if (health.data?.dit_model) modelLoadingStatus = { state: 'ready', model: loaded.dit };
+    } catch { /* no answer: the state shown says so */ }
     pipelineManager.resumeHealthCheck();
     res.status(500).json({ error: `Model switch failed: ${error.message}` });
   } finally {

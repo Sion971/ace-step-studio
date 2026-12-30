@@ -155,20 +155,16 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
   };
 
   const handleSelect = async (modelId: string, keepSettings = false) => {
+    const modelInfo = fetchedModels.find(m => m.name === modelId);
+    setShowModelMenu(false);
     if (modelId === selectedModel) {
-      setShowModelMenu(false);
-      return;
-    }
-    const prevModel = selectedModel;
+      if (!modelInfo || modelInfo.is_active) return; // else it is shown, but did not load: asked for again
+    } else selectModel(modelId, { keepSettings });
     noteModelChoice(modelId);
     setSwitchError(null);
-    selectModel(modelId, { keepSettings });
     localStorage.setItem('ace-model', modelId);
-    setShowModelMenu(false);
 
-    if (modelId === prevModel || !token) return;
-
-    const modelInfo = fetchedModels.find(m => m.name === modelId);
+    if (!token) return;
 
     // Téléchargement si le modèle n'est pas sur le disque
     if (modelInfo && !modelInfo.is_preloaded) {

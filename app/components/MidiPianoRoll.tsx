@@ -247,6 +247,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
     partRef.current = null;
     Tone.Transport.stop();
     Tone.Transport.cancel();
+    synthRef.current?.releaseAll(); // the note under way would last to its end
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     setPlaying(null);
   }, []);
@@ -320,7 +321,11 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
   };
 
   // Never leave the synth or the Transport running once the window is closed.
-  useEffect(() => () => stopPlayback(), [stopPlayback]);
+  useEffect(() => () => {
+    stopPlayback();
+    synthRef.current?.dispose();
+    synthRef.current = null;
+  }, [stopPlayback]);
 
   // --- Editing ---------------------------------------------------------------
   const commit = useCallback((next: RollNote[]) => setHistory(h => historyPush(h, next)), []);

@@ -81,7 +81,9 @@ export async function runModelDownload(model: string, send: (event: DownloadEven
           }
         }
       } catch (e) {
-        send({ status: 'progress', model, message: `Post-process warning: ${e}` });
+        console.error(`[Download] ${model}: its files could not be put in place:`, e);
+        send({ status: 'error', model, message: `Downloaded, but its files could not be put in place: ${e instanceof Error ? e.message : e}` });
+        return;
       }
       send({ status: 'done', model, message: 'Download complete' });
     } else {

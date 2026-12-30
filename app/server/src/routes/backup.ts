@@ -14,8 +14,8 @@ import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { db } from '../db/pool.js';
 import { writeLibraryBackup } from '../services/library-backup.js';
 import { libraryPaths } from '../services/library-paths.js';
-import { noRoomFor } from '../services/disk-space.js';
-import { RestoreError, askForRestore, askToGoBack, cancelRestore, forgetPrevious, restoreStatus, unpackBackup } from '../services/library-restore.js';
+import { noRoomFor, type NoRoom } from '../services/disk-space.js';
+import { RestoreError, askForRestore, askToGoBack, cancelRestore, forgetPrevious, noRoomToRestore, restoreStatus, unpackBackup } from '../services/library-restore.js';
 
 // The server's own package.json, two folders up from src/routes as from dist/routes.
 const STUDIO_VERSION: string = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf-8')).version;
@@ -41,9 +41,11 @@ export function createBackupRouter(options: BackupRouterOptions = {}): Router {
 
   // Restoring (services/library-restore.ts): the page sends the archive itself as the body, streamed to the disk and into tar.
   const paths = libraryPaths();
-  const answer = (res: Response, action: () => void) => {
+  /** The action, or why there is no room for it. */
+  const answer = (res: Response, action: () => NoRoom | null | void) => {
     try {
-      action();
+      const noRoom = action();
+      if (noRoom) { res.status(507).json(noRoom); return; }
       res.json(restoreStatus(paths));
     } catch (error) {
       const code = error instanceof RestoreError ? error.code : undefined;
@@ -64,8 +66,8 @@ export function createBackupRouter(options: BackupRouterOptions = {}): Router {
     answer(res, () => { if (failure) throw failure; });
   });
   router.delete('/restore', authMiddleware, (_req: AuthenticatedRequest, res: Response) => answer(res, () => cancelRestore(paths)));
-  router.post('/restore/confirm', authMiddleware, (_req: AuthenticatedRequest, res: Response) => answer(res, () => askForRestore(paths)));
-  router.post('/restore/previous/:name', authMiddleware, (req: AuthenticatedRequest, res: Response) => answer(res, () => askToGoBack(paths, req.params.name)));
+  router.post('/restore/confirm', authMiddleware, (_req: AuthenticatedRequest, res: Response) => answer(res, () => noRoomToRestore(paths) ?? askForRestore(paths)));
+  router.post('/restore/previous/:name', authMiddleware, (req: AuthenticatedRequest, res: Response) => answer(res, () => noRoomToRestore(paths, req.params.name) ?? askToGoBack(paths, req.params.name)));
   router.delete('/restore/previous/:name', authMiddleware, (req: AuthenticatedRequest, res: Response) => answer(res, () => forgetPrevious(paths, req.params.name)));
 
   router.get('/export', async (req: Request, res: Response) => {

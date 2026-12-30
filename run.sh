@@ -130,6 +130,8 @@ $NO_LM && echo "   Mode sans LM local"
 echo "========================================"
 
 # === 2. Vérifications des prérequis ==========================================
+. "$SCRIPT_DIR/venv-keep.sh"
+settle_old_venv || exit 1
 if [ ! -d ".venv" ]; then
     echo "ERREUR : L'environnement virtuel (.venv) n'a pas été trouvé !"
     echo "Veuillez d'abord exécuter ./install.sh"

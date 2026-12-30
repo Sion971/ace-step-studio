@@ -73,6 +73,16 @@ class CollectIfCardHoldsTests(unittest.TestCase):
         with mock.patch.dict(gc_utils.os.environ, {gc_utils.ENV_MEM_DEBUG: "1"}), mock.patch.object(gc_utils, "log_live_tensors"):
             self.assertTrue(run(300))         # asked to look at each step
 
+    def test_after_a_smaller_model_its_leftovers_are_collected(self):
+        # From a model of 6 GB to one of 3 GB: up to 3 GB of leftovers no longer started a collection (3.8.0).
+        gb = 1024 ** 3
+        gc_utils._stays_bytes = 6 * gb
+        self.assertFalse(self._run(True, allocated=3 * gb))
+        self.assertTrue(self._run(True, allocated=5 * gb))
+        gc_utils._stays_bytes = 6 * gb
+        gc_utils.models_changed()
+        self.assertTrue(self._run(True, allocated=int(5.9 * gb)))
+
     def test_unreadable_card_collects(self):
         self.assertTrue(self._run(True, error=RuntimeError("no device")))
 

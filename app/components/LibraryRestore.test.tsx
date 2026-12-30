@@ -79,3 +79,19 @@ it('lists the library set aside, and deletes it only once confirmed', async () =
   expect(api.forgetPrevious).toHaveBeenCalledWith('before-restore-1', 'tok');
   expect(text()).not.toContain('EPERM');
 });
+
+it('a restore that failed is said, and the message can be closed', async () => {
+  await render({ ...NOTHING, failed: 'EPERM' });
+  expect(text()).toContain('EPERM');
+  api.restoreCancel.mockResolvedValue(NOTHING);
+  await press('restore-failed-close');
+  expect(text()).not.toContain('EPERM');
+});
+
+it('says "network error" in the language of the page', async () => {
+  await render(NOTHING);
+  api.sendBackup.mockRejectedValue(new TypeError('Failed to fetch'));
+  await choose(new File(['x'], 'backup.tar'));
+  expect(text()).toContain(en.networkError);
+  expect(text()).not.toContain('Failed to fetch');
+});

@@ -274,7 +274,7 @@ export const VideoGeneratorModal: React.FC<VideoGeneratorModalProps> = ({ isOpen
               {lyricsMode !== 'none' && (
                 <div className="space-y-1.5">
                   <label className={check}><input type="checkbox" className="accent-pink-500" checked={nextLine} onChange={e => setNextLine(e.target.checked)} />{t('quickVideoNextLine')}</label>
-"                  {lyricsMode === 'karaoke' && (
+                  {lyricsMode === 'karaoke' && (
                     <label className={check} title={t('videoWordTimingHint')}>
                       <input type="checkbox" className="accent-pink-500" checked={wordTiming} onChange={e => setWordTiming(e.target.checked)} />
                       {t('videoWordTiming')}

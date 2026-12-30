@@ -64,6 +64,10 @@ router.post('/run', authMiddleware, async (req: AuthenticatedRequest, res: Respo
     return;
   }
   const model = loaded.dit;
+  if (!model) {
+    res.status(409).json({ error: 'The engine has no model loaded: choose one in the Create panel, then run the benchmark.', code: 'engine_down' });
+    return;
+  }
   if (req.body?.model !== model) {
     res.status(409).json({ error: `The engine runs ${model}, not ${String(req.body?.model)}: reload the page.`, code: 'model_changed' });
     return;

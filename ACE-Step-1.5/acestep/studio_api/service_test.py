@@ -4,6 +4,7 @@ import time
 import unittest
 from unittest import mock
 
+from acestep import gc_utils
 from acestep.gpu_config import get_gpu_config_for_tier, get_global_gpu_config, set_global_gpu_config
 from acestep.studio_api import service, tasks
 
@@ -195,6 +196,11 @@ class ReloadTests(KeepsGpuConfig):
         engine.reload({"quantization": False})
         self.assertEqual(self.llm.calls[-1]["lm_model_path"], LMS[1])
         self.assertEqual(engine.current()["lm_model_path"], LMS[1])
+
+    def test_a_reload_forgets_what_stayed_on_the_card_with_the_former_model(self):
+        gc_utils._stays_bytes = 6 * 1024 ** 3
+        self.engine().reload({"config_path": MODELS[1]})
+        self.assertEqual(gc_utils._stays_bytes, 0)
 
     def test_a_failed_reload_raises_the_engine_words_and_keeps_the_last_settings_that_worked(self):
         engine = self.engine()

@@ -8,6 +8,7 @@ loads the models with ``reload.load_models``, as the page does.
 import threading
 from typing import Any, Dict, Optional
 
+from acestep.gc_utils import models_changed
 from acestep.gpu_config import get_global_gpu_config
 from acestep.studio_api import tasks
 from acestep.studio_api.reload import card_limits, compute_init_defaults, load_models
@@ -118,6 +119,7 @@ class EngineService:
             status, _ = load_models(
                 self._dit, self._llm, get_global_gpu_config(), keep_dit=self._keeps_dit(before, wanted),
                 **{**wanted, "init_llm": wanted["init_llm"] and not keeps_lm})
+            models_changed()
             if self._dit.model is None:
                 raise ServiceError(str(status).strip().split("\n")[0])
             with self._guard:
