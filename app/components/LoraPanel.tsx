@@ -38,6 +38,9 @@ export function pathInList(list: ReadonlyArray<{ path: string }>, current: strin
   return list[0].path;
 }
 
+/** Without a move of the strength slider for this long, its value is sent. */
+const SCALE_PAUSE_MS = 150;
+
 export const LoraPanel: React.FC<LoraPanelProps> = ({
   token,
   t,
@@ -81,8 +84,13 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
 
   /* -- Handlers API -------------------------------------------------------- */
 
+  // The strength chosen with the slider, sent once it stops: each step on the way used to be a request to the engine.
+  const waitingScaleRef = useRef<{ scale: number; token: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+
   const handleUnload = useCallback(async () => {
     if (!token) return;
+    clearTimeout(waitingScaleRef.current?.timer);
+    waitingScaleRef.current = null;
     setIsLoading(true);
     setLoraError(null);
     try {
@@ -135,15 +143,26 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
     }
   }, [token, loraPath, loraScale, loraLoaded, handleUnload, onLoadedChange, t]);
 
-  const handleScaleChange = useCallback(async (newScale: number) => {
+  const sendScale = useCallback(() => {
+    const waiting = waitingScaleRef.current;
+    if (!waiting) return;
+    waitingScaleRef.current = null;
+    clearTimeout(waiting.timer);
+    generateApi.setLoraScale({ scale: waiting.scale }, waiting.token).catch(async (err) => {
+      console.error('Failed to set LoRA scale:', err);
+      // Refused (a song has just started): the strength shown goes back to the one in use.
+      const status = await generateApi.getLoraStatus(waiting.token).catch(() => null);
+      if (status?.loaded && !waitingScaleRef.current) setLoraScale(status.scale);
+    });
+  }, []);
+
+  const handleScaleChange = useCallback((newScale: number) => {
     setLoraScale(newScale);
     if (!token || !loraLoaded) return;
-    try {
-      await generateApi.setLoraScale({ scale: newScale }, token);
-    } catch (err) {
-      console.error('Failed to set LoRA scale:', err);
-    }
-  }, [token, loraLoaded]);
+    clearTimeout(waitingScaleRef.current?.timer);
+    waitingScaleRef.current = { scale: newScale, token, timer: setTimeout(sendScale, SCALE_PAUSE_MS) };
+  }, [token, loraLoaded, sendScale]);
+  useEffect(() => sendScale, [sendScale]); // the panel goes away: what waits is sent
 
   const handleEnabledToggle = useCallback(async () => {
     if (!token || !loraLoaded) return;

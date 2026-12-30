@@ -38,14 +38,14 @@ class FakeDit:
 
 class FakeLm:
     def __init__(self):
-        self.llm_initialized, self.calls = True, []
+        self.llm_initialized, self.llm_backend, self.calls, self.status = True, "pt", [], "✅ 5Hz LM initialized"
 
     def get_available_5hz_lm_models(self):
         return list(LMS)
 
     def initialize(self, **kw):
         self.calls.append(kw)
-        return "✅ 5Hz LM initialized", True
+        return self.status, self.status.startswith("✅")
 
 
 def launch_params(**kw):
@@ -122,9 +122,39 @@ class ReloadTests(KeepsGpuConfig):
         self.assertEqual(call["config_path"], "acestep-v15-turbo")
         self.assertEqual(call["quantization"], "int8_weight_only")
         self.assertTrue(call["offload_to_cpu"])
-        self.assertEqual(self.llm.calls[-1]["lm_model_path"], LMS[0])
         self.assertIn("Model initialized", out["status"])
-        self.assertIn("5Hz LM initialized", out["status"])
+
+    def test_the_language_model_that_does_not_change_is_not_loaded_again(self):
+        # A change of VAE took 50 s, half of them to load the language model that was already there.
+        engine = self.engine()
+        out = engine.reload({"vae_checkpoint": "scragvae", "lm_model_path": LMS[0], "init_llm": True, "backend": "pt"})
+        self.assertEqual(self.llm.calls, [])
+        self.assertIn("kept", out["status"])
+        self.assertTrue(engine.current()["init_llm"])
+        engine.reload({"lm_model_path": LMS[1]})
+        engine.reload({"config_path": "acestep-v15-turbo"})
+        self.assertEqual([c["lm_model_path"] for c in self.llm.calls], [LMS[1]])
+
+    def test_the_language_model_is_loaded_again_when_asked_with_nothing_else_or_when_it_is_not_sure(self):
+        engine = self.engine()
+        engine.reload({"lm_model_path": LMS[0]})  # nothing changes: the button is there to load it again
+        self.assertEqual(len(self.llm.calls), 1)
+        self.llm.status = "❌ 5Hz LM model not found"  # the former one stays loaded, under the new name in the settings
+        engine.reload({"lm_model_path": LMS[1]})
+        self.llm.status = "✅ 5Hz LM initialized"
+        engine.reload({"config_path": "acestep-v15-turbo"})
+        self.assertEqual(len(self.llm.calls), 3)
+        self.dit.status = "Error: boom"
+        with self.assertRaises(service.ServiceError):
+            engine.reload({"config_path": "broken", "lm_model_path": LMS[0]})  # the LM did change
+        self.dit.status = "✅ ok"
+        engine.reload({"config_path": "acestep-v15-xl-turbo"})
+        self.assertEqual(self.llm.calls[-1]["lm_model_path"], LMS[1])
+        for name, value in (("llm_initialized", False), ("llm_backend", "vllm")):  # vllm takes its memory from what is left
+            before = len(self.llm.calls)
+            with mock.patch.object(self.llm, name, value):
+                engine.reload({"quantization": not engine.current()["quantization"]})
+            self.assertEqual(len(self.llm.calls), before + 1, name)
 
     def test_quantization_off_stays_off_after_a_model_change(self):
         # The page's form kept its start value: a model change put the quantization back, and a LoRA no longer loaded.
@@ -139,6 +169,7 @@ class ReloadTests(KeepsGpuConfig):
         engine.reload({"lm_model_path": LMS[1]})
         engine.reload({"quantization": False})
         self.assertEqual(self.llm.calls[-1]["lm_model_path"], LMS[1])
+        self.assertEqual(engine.current()["lm_model_path"], LMS[1])
 
     def test_a_failed_reload_raises_the_engine_words_and_keeps_the_last_settings_that_worked(self):
         engine = self.engine()

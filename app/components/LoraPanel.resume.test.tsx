@@ -13,6 +13,7 @@ describe('LoraPanel after a change of tab', () => {
   let status: Record<string, unknown>;
   let loadStatus: number;
   let loadCalls: number;
+  let scaleStatus: number;
   let posted: Array<[string, unknown]>;
 
   beforeEach(() => {
@@ -21,6 +22,7 @@ describe('LoraPanel after a change of tab', () => {
     loadCalls = 0;
     posted = [];
     loadStatus = 200;
+    scaleStatus = 200;
     status = { loaded: true, active: true, scale: 0.7, path: './lora_output/rap', small_gpu: true };
     vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
       if (init?.method === 'POST') posted.push([String(input), init.body ? JSON.parse(String(init.body)) : null]);
@@ -31,6 +33,7 @@ describe('LoraPanel after a change of tab', () => {
           ? new Response(JSON.stringify({ message: 'ok', loaded: true }), { status: 200 })
           : new Response(JSON.stringify({ error: 'Adapter name already in use: rap. Use a different name or remove it first.' }), { status: loadStatus });
       }
+      if (path === '/api/lora/scale') return new Response('{}', { status: scaleStatus });
       const bodies: Record<string, unknown> = {
         '/api/lora/available': { loras: [{ name: 'rap', path: './lora_output/rap' }, { name: 'other', path: './lora_output/other' }] },
         '/api/lora/quantization-status': { quantization_enabled: false },
@@ -83,6 +86,47 @@ describe('LoraPanel after a change of tab', () => {
     await act(async () => { button('Load')?.click(); });
     await settle(20);
     expect(posted.find(([url]) => url === '/api/lora/load')?.[1]).toEqual({ lora_path: './lora_output/rap', scale: 0.7 });
+  });
+
+  const strength = async (...values: string[]) => {
+    const slider = document.body.querySelector('input[type="range"]') as HTMLInputElement;
+    for (const value of values) await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider, value);
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      slider.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    return slider;
+  };
+  const strengths = () => posted.filter(([url]) => url === '/api/lora/scale').map(([, body]) => (body as { scale: number }).scale);
+
+  it('sends the strength where the slider stops, not each step on the way', async () => {
+    await mountFresh();
+    const slider = await strength('0.6', '0.5', '0.4');
+    expect(slider.value).toBe('0.4');
+    await settle(250);
+    expect(strengths()).toEqual([0.4]);
+  });
+
+  it('sends it at once when the panel goes away, and never after an unload', async () => {
+    await mountFresh();
+    await strength('0.3');
+    await act(async () => { button('Unload')?.click(); });
+    await settle(250);
+    expect(strengths()).toEqual([]);
+    status = { ...status };
+    await act(async () => { root.render(null); });
+    await mountFresh();
+    await strength('0.2');
+    await act(async () => { root.render(null); });
+    expect(strengths()).toEqual([0.2]);
+  });
+
+  it('shows the strength in use when the new one is refused', async () => {
+    await mountFresh();
+    scaleStatus = 409; // a song has just started
+    const slider = await strength('0.1');
+    await settle(250);
+    expect(slider.value).toBe('0.7');
   });
 
   it('neither loads nor unloads while a song is being made', async () => {

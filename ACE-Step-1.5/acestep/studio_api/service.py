@@ -17,6 +17,8 @@ _TEXT = ("config_path", "device", "lm_model_path", "backend", "vae_checkpoint")
 _SWITCHES = ("init_llm", "use_flash_attention", "offload_to_cpu", "offload_dit_to_cpu", "compile_model", "quantization",
              "mlx_dit")
 SETTINGS = _TEXT + _SWITCHES
+# What the language model is loaded with.
+_LM = ("init_llm", "lm_model_path", "backend", "device", "offload_to_cpu")
 
 
 class ServiceError(RuntimeError):
@@ -74,6 +76,7 @@ class EngineService:
         self._dit, self._llm, self._init_params = dit_handler, llm_handler, init_params
         self._settings: Optional[Dict[str, Any]] = None
         self._guard = threading.Lock()
+        self._lm_sure = True  # the language model loaded is the one of the settings
 
     def current(self) -> Dict[str, Any]:
         """A copy of the settings in use."""
@@ -91,15 +94,30 @@ class EngineService:
         if wrong:
             raise RequestError("unknown setting or wrong type: " + ", ".join(wrong))
 
+    def _keeps_lm(self, before: Dict[str, Any], wanted: Dict[str, Any]) -> bool:
+        """Whether the language model in place serves as it is: loading it again takes as long as the DiT. Not when nothing
+        at all changes (the reload is then asked for itself), nor with vLLM, which sizes its memory on what the DiT leaves."""
+        return (self._lm_sure and wanted["init_llm"] and wanted != before and all(wanted[k] == before[k] for k in _LM)
+                and self._llm.llm_initialized and self._llm.llm_backend == "pt")
+
     def reload(self, changes: Dict[str, Any]) -> Dict[str, Any]:
         """Load the models again with ``changes``, everything else as it runs. ServiceError when the DiT did not load."""
         self.check(changes)
         with tasks.engine_lock:
-            wanted = {**self.current(), **changes}
-            status, _ = load_models(self._dit, self._llm, get_global_gpu_config(), **wanted)
+            before = self.current()
+            wanted = {**before, **changes}
+            keeps_lm = self._keeps_lm(before, wanted)
+            if not keeps_lm:
+                self._lm_sure = False
+            status, _ = load_models(
+                self._dit, self._llm, get_global_gpu_config(), **{**wanted, "init_llm": wanted["init_llm"] and not keeps_lm})
             if self._dit.model is None:
                 raise ServiceError(str(status).strip().split("\n")[0])
             with self._guard:
                 self._settings = wanted
+            if keeps_lm:
+                status = f"{status}\n✅ 5Hz LM kept: {wanted['lm_model_path']}"
+            elif wanted["init_llm"]:
+                self._lm_sure = "✅ 5Hz LM" in status
             status = f"{status}\n{card_limits(self._llm, get_global_gpu_config())[2]}"
         return {"status": status, "settings": dict(wanted)}
