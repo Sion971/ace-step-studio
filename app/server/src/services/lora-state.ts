@@ -40,7 +40,8 @@ export async function reapplyLoraAfterReload(ditChanged: boolean): Promise<'none
   }
   try {
     const status = await engineLora.load(kept.path);
-    if (describeLoadFailure(status, kept.path)) throw new Error(status);
+    // Already in use: only the language model was loaded, the DiT and its LoRA never moved.
+    if (describeLoadFailure(status, kept.path) && !/already in use/i.test(status)) throw new Error(status);
     await engineLora.setScale(kept.scale);
     if (!kept.active) await engineLora.setEnabled(false);
     console.log(`[LoRA] put back after the engine reload: ${kept.path} at strength ${kept.scale}${kept.active ? '' : ' (off)'}`);

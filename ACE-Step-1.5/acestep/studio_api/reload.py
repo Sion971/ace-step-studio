@@ -46,8 +46,11 @@ def quantization_method(
 def load_models(
     dit_handler, llm_handler, gpu_config: GPUConfig, *, config_path, device, init_llm, lm_model_path, backend,
     use_flash_attention, offload_to_cpu, offload_dit_to_cpu, compile_model, quantization, mlx_dit=True, vae_checkpoint=None,
+    keep_dit=False,
 ) -> tuple[str, bool]:
-    """Load the DiT, then the language model when ``init_llm``; the status of both, and whether the DiT can generate."""
+    """Load the DiT, then the language model when ``init_llm``; the status of both, and whether the DiT can generate.
+
+    ``keep_dit``: the DiT in place is left as it is."""
     quant_value = quantization_method(quantization_enabled=quantization, device=device)
     if sys.platform == "darwin":
         if compile_model:
@@ -81,7 +84,7 @@ def load_models(
             )
 
     # The project's folder, not its "checkpoints" one: initialize_service adds that name itself.
-    status, enable = dit_handler.initialize_service(
+    status, enable = (f"✅ DiT kept: {config_path}", True) if keep_dit else dit_handler.initialize_service(
         PROJECT_ROOT, config_path, device,
         use_flash_attention=use_flash_attention, compile_model=compile_model,
         offload_to_cpu=offload_to_cpu, offload_dit_to_cpu=offload_dit_to_cpu,

@@ -53,6 +53,15 @@ describe('the LoRA after an engine reload', () => {
     vi.clearAllMocks();
   };
 
+  it('counts as put back when the engine never lost it (only the language model changed)', async () => {
+    loadLora.mockResolvedValueOnce("✅ LoRA 'techno' loaded from ./lora_output/techno");
+    await post('load', { lora_path: './lora_output/techno' });
+    loadLora.mockResolvedValueOnce('❌ Adapter name already in use: techno. Use a different name or remove it first.');
+    expect(await reapplyLoraAfterReload(false)).toBe('reloaded');
+    expect(await state()).toMatchObject({ loaded: true, path: './lora_output/techno' });
+    await post('unload', {});
+  });
+
   it('does nothing when no LoRA is loaded', async () => {
     vi.clearAllMocks();
     expect(await reapplyLoraAfterReload(false)).toBe('none');

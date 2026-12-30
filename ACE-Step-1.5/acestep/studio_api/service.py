@@ -100,6 +100,12 @@ class EngineService:
         return (self._lm_sure and wanted["init_llm"] and wanted != before and all(wanted[k] == before[k] for k in _LM)
                 and self._llm.llm_initialized and self._llm.llm_backend == "pt")
 
+    def _keeps_dit(self, before: Dict[str, Any], wanted: Dict[str, Any]) -> bool:
+        """Whether only the language model changes: the DiT, and the LoRA on it, stay. Not for vLLM (see _keeps_lm)."""
+        changed = {k for k in SETTINGS if wanted[k] != before[k]}
+        return (bool(changed) and changed <= {"init_llm", "lm_model_path", "backend"} and wanted["init_llm"]
+                and wanted["backend"] != "vllm" and self._dit.model is not None)
+
     def reload(self, changes: Dict[str, Any]) -> Dict[str, Any]:
         """Load the models again with ``changes``, everything else as it runs. ServiceError when the DiT did not load."""
         self.check(changes)
@@ -110,7 +116,8 @@ class EngineService:
             if not keeps_lm:
                 self._lm_sure = False
             status, _ = load_models(
-                self._dit, self._llm, get_global_gpu_config(), **{**wanted, "init_llm": wanted["init_llm"] and not keeps_lm})
+                self._dit, self._llm, get_global_gpu_config(), keep_dit=self._keeps_dit(before, wanted),
+                **{**wanted, "init_llm": wanted["init_llm"] and not keeps_lm})
             if self._dit.model is None:
                 raise ServiceError(str(status).strip().split("\n")[0])
             with self._guard:

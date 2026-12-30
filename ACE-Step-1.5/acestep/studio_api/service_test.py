@@ -135,6 +135,31 @@ class ReloadTests(KeepsGpuConfig):
         engine.reload({"config_path": "acestep-v15-turbo"})
         self.assertEqual([c["lm_model_path"] for c in self.llm.calls], [LMS[1]])
 
+    def test_a_change_of_language_model_alone_leaves_the_dit_and_its_lora(self):
+        # 23 s to load the same DiT again, without its LoRA.
+        engine = self.engine()
+        out = engine.reload({"config_path": "acestep-v15-xl-turbo-bf16", "lm_model_path": LMS[1], "vae_checkpoint": engine.current()["vae_checkpoint"]})
+        self.assertEqual((self.dit.calls, [c["lm_model_path"] for c in self.llm.calls]), ([], [LMS[1]]))
+        self.assertIn("DiT kept", out["status"])
+        self.assertEqual(engine.current()["lm_model_path"], LMS[1])
+        engine.reload({"lm_model_path": LMS[0], "backend": "vllm"})  # it takes the memory left: as after a fresh start
+        self.assertEqual(len(self.dit.calls), 1)
+        engine.reload({"init_llm": False})
+        self.assertEqual(len(self.dit.calls), 2)
+        self.dit.model = None
+        engine.reload({"init_llm": True, "backend": "pt"})  # no DiT to keep
+        self.assertEqual(len(self.dit.calls), 3)
+
+    def test_the_language_model_and_the_vae_changed_together_are_both_loaded(self):
+        engine = self.engine()
+        out = engine.reload({"config_path": "acestep-v15-xl-turbo-bf16", "lm_model_path": LMS[1], "vae_checkpoint": "scragvae"})
+        self.assertEqual([c["vae_checkpoint"] for c in self.dit.calls], ["scragvae"])
+        self.assertEqual([c["lm_model_path"] for c in self.llm.calls], [LMS[1]])
+        self.assertNotIn("kept", out["status"])
+        engine.reload({"lm_model_path": LMS[0], "vae_checkpoint": "scragvae"})  # then the LM alone: the VAE stays
+        self.assertEqual((len(self.dit.calls), len(self.llm.calls)), (1, 2))
+        self.assertEqual(engine.current()["vae_checkpoint"], "scragvae")
+
     def test_the_language_model_is_loaded_again_when_asked_with_nothing_else_or_when_it_is_not_sure(self):
         engine = self.engine()
         engine.reload({"lm_model_path": LMS[0]})  # nothing changes: the button is there to load it again
