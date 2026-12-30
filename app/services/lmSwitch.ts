@@ -4,6 +4,7 @@
 //
 // Le sélecteur proposait 0.6B, 1.7B et 4B, mais rien ne téléchargeait un LM depuis l'interface : le moteur ne le fait qu'à SON démarrage, pour le LM par défaut. Un LM absent
 // du disque ne pouvait donc pas être choisi. Sans React, avec `fetch` injecté : le déroulement est testé seul.
+import { modelsApi } from './modelsApi';
 
 /** The audio decoders the engine knows (VAE_REGISTRY in acestep/model_downloader.py). */
 export type VaeVariant = 'official' | 'scragvae';
@@ -28,73 +29,24 @@ export interface LmApplyOptions {
   /** Les LM présents sur le disque ; null tant que le serveur ne l'a pas dit (alors rien n'est téléchargé : on ne devine pas). */
   lmOnDisk: readonly string[] | null;
   onProgress: (progress: LmApplyProgress) => void;
-  fetchFn?: typeof fetch;
-}
-
-/** Lit un flux d'événements « data: {...} » du serveur ; vrai seulement si l'événement « done » arrive. Un flux coupé avant ne vaut pas un succès. */
-async function readDownload(response: Response, onProgress: LmApplyOptions['onProgress']): Promise<boolean> {
-  if (!response.ok || !response.body) return false;
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let pending = '';
-  let done = false;
-  let failed = false;
-  const handle = (line: string) => {
-    if (!line.startsWith('data:')) return;
-    let event: { status?: string; message?: string };
-    try { event = JSON.parse(line.slice(5)); } catch { return; }
-    if (event.status === 'done') done = true;
-    else if (event.status === 'error') failed = true;
-    else if (typeof event.message === 'string') {
-      const percent = event.message.match(/(\d{1,3})%/);
-      if (percent) onProgress({ kind: 'downloading', percent: Math.min(100, Number(percent[1])) });
-    }
-  };
-  for (;;) {
-    const { done: finished, value } = await reader.read();
-    if (value) {
-      pending += decoder.decode(value, { stream: true });
-      const lines = pending.split('\n');
-      pending = lines.pop() ?? '';
-      lines.forEach(handle);
-    }
-    if (finished) break;
-  }
-  if (pending) handle(pending);
-  return done && !failed;
+  fetchFn?: (input: string, init?: RequestInit) => Promise<Response>;
 }
 
 export async function applyLmSettings(options: LmApplyOptions): Promise<LmApplyResult> {
-  const { token, selectedModel, lmModel, lmBackend, lmOnDisk, vae, onProgress } = options;
-  const fetchFn = options.fetchFn ?? fetch;
-  const auth = { Authorization: `Bearer ${token}` };
+  const { token, selectedModel, lmModel, lmBackend, lmOnDisk, vae, onProgress, fetchFn } = options;
 
   if (lmModel && lmOnDisk !== null && !lmOnDisk.includes(lmModel)) {
     onProgress({ kind: 'downloading' });
-    try {
-      const response = await fetchFn(`/api/generate/download-model?model=${encodeURIComponent(lmModel)}`, { headers: auth });
-      if (!(await readDownload(response, onProgress))) return { ok: false, stage: 'download' };
-    } catch {
-      return { ok: false, stage: 'download' };
-    }
+    if (!(await modelsApi.download(lmModel, token, (percent) => onProgress({ kind: 'downloading', percent }), fetchFn))) return { ok: false, stage: 'download' };
   }
 
   onProgress({ kind: 'applying' });
-  try {
-    const response = await fetchFn('/api/generate/switch-model', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...auth },
-      body: JSON.stringify({ model: selectedModel, ...(lmModel ? { lmModel, lmBackend } : {}), ...(vae ? { vae } : {}) }),
-    });
-    const data = (await response.json().catch(() => ({}))) as { success?: boolean; error?: string; lora?: string };
-    if (data.success) return data.lora === 'lost' || data.lora === 'cleared' ? { ok: true, loraLost: true } : { ok: true };
-    return { ok: false, stage: 'switch', reason: data.error || `HTTP ${response.status}` };
-  } catch (error) {
-    return { ok: false, stage: 'switch', reason: error instanceof Error ? error.message : String(error) };
-  }
+  const result = await modelsApi.switchTo({ model: selectedModel, ...(lmModel ? { lmModel, lmBackend } : {}), ...(vae ? { vae } : {}) }, token, fetchFn);
+  if ('reason' in result) return { ok: false, stage: 'switch', reason: result.reason };
+  return result.lora === 'lost' || result.lora === 'cleared' ? { ok: true, loraLost: true } : { ok: true };
 }
 
-/** Les LM présents sur le disque d'après la réponse de /api/generate/models ; null si le serveur ne le dit pas (serveur plus ancien : rien n'est deviné). */
+/** Les LM présents sur le disque d'après la liste des modèles du serveur ; null si le serveur ne le dit pas (serveur plus ancien : rien n'est deviné). */
 export function lmOnDiskFrom(list: unknown): string[] | null {
   if (!Array.isArray(list)) return null;
   return list

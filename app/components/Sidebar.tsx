@@ -10,6 +10,7 @@ import { llmStorage } from '../services/llm/storage';
 import { AnimatedLogo } from './AnimatedLogo';
 import { watchEngine } from '../services/engineStatus';
 import { aiCoverStorage } from '../services/cover/settings';
+import { modelsApi } from '../services/modelsApi';
 
 interface SidebarProps {
   currentView: View;
@@ -50,7 +51,7 @@ interface SystemInfo {
   state?: string;
   connected?: boolean;
   backendDown?: boolean;
-  /** VRAM optimisations, as /api/generate/system-info reports them (generate.ts: activeOffloadToCpu, activeChunkedFfn, activePinnedMemory). */
+  /** VRAM optimisations, as /api/generate/system-info reports them (models.ts: activeOffloadToCpu, activeChunkedFfn, activePinnedMemory). */
   offloadToCpu?: boolean;
   /** Feed-forward chunk size (2 by default): the badge shows when it is above 1. */
   chunkedFfn?: number;
@@ -85,7 +86,7 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
   useEffect(() => watchEngine((status) => setEngine(status ? { ...status, backendDown: false } : { backendDown: true }), { now: true }), []);
   useEffect(() => {
     const read = () => {
-      fetch('/api/generate/system-info').then(async (r) => setMachine(r.ok ? await r.json() : {})).catch(() => setMachine({}));
+      modelsApi.machine().then(setMachine).catch(() => setMachine({}));
     };
     read();
     const id = setInterval(read, 3000);

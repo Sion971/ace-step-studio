@@ -1,5 +1,6 @@
 // The state of the engine (GET /api/generate/model-status), asked once for the whole page. The sidebar, the Create panel and the
 // training tab each had their own timer: three requests, each making the server ask the engine, and lights that could disagree.
+import { modelsApi } from './modelsApi';
 
 /** What the server answers. */
 export interface EngineStatus {
@@ -40,7 +41,7 @@ async function ask(mine: Session, first = false): Promise<void> {
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   let status: EngineStatus | null | undefined;
   try {
-    const response = await fetch('/api/generate/model-status', { signal: controller.signal });
+    const response = await modelsApi.statusResponse(controller.signal);
     status = response.ok ? await response.json() as EngineStatus : undefined;
   } catch {
     status = null;

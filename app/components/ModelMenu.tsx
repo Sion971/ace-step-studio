@@ -6,6 +6,7 @@ import { getModelDisplayName, MODEL_INFO } from '../utils/modelNames';
 import { DIT_MODEL_IDS } from '../shared/models';
 import { fillTemplate } from '../utils/fillTemplate';
 import { formatGb, needsMoreVram, splitByVram } from '../utils/modelFit';
+import { modelsApi } from '../services/modelsApi';
 
 export interface FetchedModel {
   name: string;
@@ -29,7 +30,7 @@ interface ModelMenuProps {
   selectModel: (id: string, options?: { keepSettings?: boolean }) => void;
   /** Alimenté par le polling du parent (état du pipeline Gradio). */
   modelLoadingState: ModelLoadingState;
-  /** Liste renvoyée par /api/generate/models. */
+  /** Liste renvoyée par modelsApi.list. */
   fetchedModels: FetchedModel[];
   /** Le parent la remplit aussi au démarrage — le setter reste partagé. */
   setFetchedModels: (models: FetchedModel[]) => void;
@@ -102,10 +103,9 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
   useEffect(() => {
     if (vramGb !== null) return;
     let cancelled = false;
-    fetch('/api/generate/system-info')
-      .then(r => (r.ok ? r.json() : null))
+    modelsApi.machine()
       .then(info => {
-        if (!cancelled && info && typeof info.vram_total === 'number' && Number.isFinite(info.vram_total) && info.vram_total > 0) setVramGb(info.vram_total);
+        if (!cancelled && typeof info.vram_total === 'number' && Number.isFinite(info.vram_total) && info.vram_total > 0) setVramGb(info.vram_total);
       })
       .catch(() => { /* inconnue : rien n'est masqué */ });
     return () => { cancelled = true; };
@@ -136,8 +136,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
   // The list read again after a download or a load. An unreadable answer (server restarting) is left to the engine poll,
   // which reads the list again; it used to end as an unhandled error.
   const refreshModelList = () => {
-    fetch('/api/generate/models')
-      .then(r => r.json())
+    modelsApi.list()
       .then(d => { if (d.models) setFetchedModels(d.models); })
       .catch(() => { /* read again by the engine poll */ });
   };
@@ -162,56 +161,27 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
     if (modelInfo && !modelInfo.is_preloaded) {
       const downloading = t('downloadingModelNamed').replace('{{name}}', () => getModelDisplayName(modelId));
       setModelSwitchStatus(downloading);
-      try {
-        const dlRes = await fetch(`/api/generate/download-model?model=${encodeURIComponent(modelId)}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const reader = dlRes.body?.getReader();
-        if (reader) {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            const text = new TextDecoder().decode(value);
-            if (text.includes('"done"')) break;
-            if (text.includes('"error"')) {
-              setModelSwitchStatus(null);
-              reportFailure(fillTemplate(t('modelDownloadFailed'), { name: getModelDisplayName(modelId) }));
-              return;
-            }
-            const pctMatch = text.match(/(\d+)%/);
-            if (pctMatch) setModelSwitchStatus(`${downloading} ${pctMatch[1]}%`);
-          }
-        }
-        setModelSwitchStatus(null);
-        refreshModelList();
-        // Another model picked meanwhile (in a Create panel opened again): this one stays on the disk, not loaded.
-        if (!isStillChosen(modelId)) return;
-      } catch {
-        setModelSwitchStatus(null);
+      const isThere = await modelsApi.download(modelId, token, (percent) => setModelSwitchStatus(`${downloading} ${percent}%`));
+      setModelSwitchStatus(null);
+      if (!isThere) {
         reportFailure(fillTemplate(t('modelDownloadFailed'), { name: getModelDisplayName(modelId) }));
         return;
       }
+      refreshModelList();
+      // Another model picked meanwhile (in a Create panel opened again): this one stays on the disk, not loaded.
+      if (!isStillChosen(modelId)) return;
     }
 
     // Bascule de Gradio vers le nouveau modèle
     if (!modelInfo?.is_active) {
       setModelSwitchStatus(t('loadingModelNamed').replace('{{name}}', () => getModelDisplayName(modelId)));
-      try {
-        const switchRes = await fetch('/api/generate/switch-model', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ model: modelId, lmModel, lmBackend }),
-        });
-        const switchData = await switchRes.json().catch(() => ({} as { success?: boolean; error?: string }));
-        if (switchData.success) {
-          lmEditingRef.current = false;
-          refreshModelList();
-        } else {
-          // Le serveur répond 500 « Model switch failed: … » quand le moteur refuse : l'échec était ignoré, et rien n'expliquait pourquoi le modèle ne se chargeait pas.
-          reportFailure(fillTemplate(t('modelSwitchFailed'), { name: getModelDisplayName(modelId), reason: switchData.error || `HTTP ${switchRes.status}` }));
-        }
-      } catch (err) {
-        reportFailure(fillTemplate(t('modelSwitchFailed'), { name: getModelDisplayName(modelId), reason: err instanceof Error ? err.message : String(err) }));
+      const result = await modelsApi.switchTo({ model: modelId, lmModel, lmBackend }, token);
+      if ('reason' in result) {
+        // Le serveur répond 500 « Model switch failed: … » quand le moteur refuse : l'échec était ignoré, et rien n'expliquait pourquoi le modèle ne se chargeait pas.
+        reportFailure(fillTemplate(t('modelSwitchFailed'), { name: getModelDisplayName(modelId), reason: result.reason }));
+      } else {
+        lmEditingRef.current = false;
+        refreshModelList();
       }
       setModelSwitchStatus(null);
     }

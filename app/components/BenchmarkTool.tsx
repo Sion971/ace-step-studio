@@ -9,6 +9,7 @@ import { useI18n } from '../context/I18nContext';
 import { benchmarkSettings } from '../utils/benchmarkSettings';
 import { getModelDisplayName } from '../utils/modelNames';
 import { fillTemplate } from '../utils/fillTemplate';
+import { modelsApi } from '../services/modelsApi';
 
 interface SuiteSong { id: string; language: string | null; kind: string; caption: string }
 interface Stages { lmSeconds?: number; ditSeconds?: number; vaeSeconds?: number }
@@ -102,7 +103,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
 
   useEffect(() => {
     void refresh();
-    fetch('/api/generate/model-status').then((r) => r.json()).then((d) => {
+    modelsApi.status().then((d) => {
       if (typeof d.activeModel === 'string') setModel(d.activeModel);
       if (typeof d.activeVae === 'string') setVae(d.activeVae);
       setConnected(d.connected === true);
@@ -112,7 +113,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
     fetch('/api/settings', { headers: headersRef.current }).then((r) => (r.ok ? r.json() : null)).then((d) => {
       if (d && typeof d === 'object') setSaved(d as Record<string, unknown>);
     }).catch(() => {});
-    fetch('/api/generate/system-info').then((r) => r.json()).then((d) => {
+    modelsApi.machine().then((d) => {
       if (typeof d.gpu === 'string') setCard({ name: d.gpu, vram: Number(d.vram_total) || 0 });
     }).catch(() => {});
   }, [refresh]);

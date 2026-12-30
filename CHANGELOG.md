@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- A model whose download was cut on the way (the Studio closed, the network gone) is no longer taken for complete by the model menu, which tried to load it: it says the download failed.
+
 ### Changed
 - A change of model or VAE no longer loads the language model again when it stays the same, and a change of language model no longer loads the DiT again, so its LoRA stays: about 20 seconds less each time on an RTX 5060. Applying again with nothing changed still loads everything.
 - LoRA: the strength is sent when the slider stops, not at each step on the way; if a song has just started, the slider goes back to the strength in use.

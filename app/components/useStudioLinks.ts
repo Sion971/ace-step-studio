@@ -10,6 +10,7 @@ import type { StudioInstrumentRequest } from './StudioPage';
 import { durationToSeconds } from './studioBridge';
 import { STUDIO_OPEN_EVENT } from './openInStudio';
 import type { StudioIncoming, StudioIncomingItem } from './openInStudio';
+import { modelsApi } from '../services/modelsApi';
 
 /** Failed polls in a row (every 2 s: about a minute) before an instrument generation is given up. */
 export const INSTRUMENT_POLL_FAILURES_MAX = 30;
@@ -61,18 +62,12 @@ export function useStudioLinks({ token, refreshSongsList, setCurrentView }: Stud
     // The engine runs whatever model is loaded, whatever the request says (a Turbo model would clamp the steps to 8 and the
     // guidance to 1): Lego needs the Base model loaded first, as the model menu does.
     {
-      const listRes = await fetch('/api/generate/models');
-      const listed = ((await listRes.json()).models || []) as { name: string; is_active?: boolean }[];
+      const { models: listed } = await modelsApi.list();
       const info = listed.find((m) => m.name === req.model);
       if (!info?.is_active) {
         req.onProgress?.(undefined, 'model');
-        const sw = await fetch('/api/generate/switch-model', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ model: req.model }),
-        });
-        const swData = await sw.json().catch(() => ({} as { success?: boolean; error?: string }));
-        if (!swData.success) throw new Error(swData.error || `model switch failed (HTTP ${sw.status})`);
+        const result = await modelsApi.switchTo({ model: req.model }, token);
+        if ('reason' in result) throw new Error(result.reason);
       }
     }
     // Same defaults as the Create tab: its saved language and time signature (the engine would otherwise fall back to

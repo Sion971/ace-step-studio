@@ -12,6 +12,7 @@
 import type { TranslationKey } from '../i18n/translations';
 import { fillTemplate } from '../utils/fillTemplate';
 import { getModelDisplayName } from '../utils/modelNames';
+import { modelsApi } from './modelsApi';
 
 type T = (key: TranslationKey) => string;
 
@@ -192,15 +193,9 @@ export const loraHubApi = createLoraHubApi();
  * model" is not one thing, and a verdict built on it would be confident and wrong: it is left out, and the verdict says "unknown".
  */
 export async function readStudioContext(fetchImpl: FetchLike = defaultFetch): Promise<StudioContext> {
-  const get = async (url: string): Promise<Record<string, unknown> | null> => {
-    try {
-      const response = await fetchImpl(url);
-      return response.ok ? ((await response.json()) as Record<string, unknown>) : null;
-    } catch {
-      return null;
-    }
-  };
-  const [status, system] = await Promise.all([get('/api/generate/model-status'), get('/api/generate/system-info')]);
+  const [status, system] = await Promise.all([
+    modelsApi.status(undefined, fetchImpl).catch(() => null), modelsApi.machine(undefined, fetchImpl).catch(() => null),
+  ]);
   const context: StudioContext = {};
   if (status && status.connected === true && status.state === 'ready' && typeof status.activeModel === 'string' && status.activeModel.trim()) {
     context.activeModel = status.activeModel.trim();

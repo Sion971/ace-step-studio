@@ -15,6 +15,7 @@ import { DEFAULT_DIT_MODEL } from '../shared/models';
 import { getModelDisplayName } from '../utils/modelNames';
 import { watchEngine } from '../services/engineStatus';
 import { isStillChosen } from '../services/modelChoice';
+import { modelsApi } from '../services/modelsApi';
 
 /** A reading of the models list without an answer after this long is given up. */
 const MODELS_TIMEOUT_MS = 8000;
@@ -63,14 +64,11 @@ export function useEngineModel({ lm, selectModel, isGenerating }: Options) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), MODELS_TIMEOUT_MS);
       try {
-        const modelsRes = await fetch('/api/generate/models', { signal: controller.signal });
-        if (modelsRes.ok) {
-          const modelsData = await modelsRes.json();
-          if (modelsData.models) setFetchedModels(modelsData.models);
-          { const onDisk = lmOnDiskFrom(modelsData.lm_models); if (onDisk) lmRef.current.setLmOnDisk(onDisk); }
-          lastModelsKey = modelsKey;
-          lastModelsAt = Date.now();
-        }
+        const modelsData = await modelsApi.list(controller.signal);
+        if (modelsData.models) setFetchedModels(modelsData.models);
+        { const onDisk = lmOnDiskFrom(modelsData.lm_models); if (onDisk) lmRef.current.setLmOnDisk(onDisk); }
+        lastModelsKey = modelsKey;
+        lastModelsAt = Date.now();
       } catch {
         // No answer in time (the server scanning a slow disk): the list is kept as it was, and asked again next time
       } finally {
@@ -108,19 +106,16 @@ export function useEngineModel({ lm, selectModel, isGenerating }: Options) {
 
   const refreshModels = useCallback(async () => {
     try {
-      const modelsRes = await fetch('/api/generate/models');
-      if (modelsRes.ok) {
-        const data = await modelsRes.json();
-        const models = data.models || [];
-        { const onDisk = lmOnDiskFrom(data.lm_models); if (onDisk) lmRef.current.setLmOnDisk(onDisk); }
-        if (models.length > 0) {
-          setFetchedModels(models);
-          // Sync to the backend's active model, unless a download or a switch is under way (its model is the one shown)
-          const active = models.find((m: any) => m.is_active);
-          if (active && active.name !== selectedModelRef.current && !modelSwitchStatusRef.current) {
-            localStorage.setItem('ace-model', active.name);
-            selectModelRef.current(active.name);
-          }
+      const data = await modelsApi.list();
+      const models = data.models || [];
+      { const onDisk = lmOnDiskFrom(data.lm_models); if (onDisk) lmRef.current.setLmOnDisk(onDisk); }
+      if (models.length > 0) {
+        setFetchedModels(models);
+        // Sync to the backend's active model, unless a download or a switch is under way (its model is the one shown)
+        const active = models.find((m) => m.is_active);
+        if (active && active.name !== selectedModelRef.current && !modelSwitchStatusRef.current) {
+          localStorage.setItem('ace-model', active.name);
+          selectModelRef.current(active.name);
         }
       }
     } catch {
@@ -142,9 +137,8 @@ export function useEngineModel({ lm, selectModel, isGenerating }: Options) {
     let stopped = false;
     const check = async () => {
       try {
-        const res = await fetch('/api/generate/download-status');
-        if (!res.ok || stopped) return;
-        const { downloads } = await res.json() as { downloads?: Array<{ model: string; percent: number | null }> };
+        const { downloads } = await modelsApi.downloads();
+        if (stopped) return;
         const job = downloads?.[0];
         if (job) {
           const text = tRef.current('downloadingModelNamed').replace('{{name}}', () => getModelDisplayName(job.model));
@@ -192,7 +186,7 @@ export function useEngineModel({ lm, selectModel, isGenerating }: Options) {
   const [maxDurationWithLm, setMaxDurationWithLm] = useState(240);
   const [maxDurationWithoutLm, setMaxDurationWithoutLm] = useState(240);
   useEffect(() => watchEngineLimits(
-    () => fetch('/api/generate/limits'),
+    () => modelsApi.limits(),
     ({ withLm, withoutLm }) => {
       setMaxDurationWithLm(withLm);
       setMaxDurationWithoutLm(withoutLm);

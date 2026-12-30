@@ -92,6 +92,13 @@ describe('the model menu says when a download or a switch fails', () => {
     expect(alertText()).toContain('HTTP 502');
   });
 
+  it('a download cut on the way is not a model: it says so, and does not load it', async () => {
+    download = () => new Response('data: {"status":"progress","message":"41%"}\n\n', { status: 200 }); // the Studio stopped
+    await pickTurbo(false);
+    expect(alertText()).toContain('Could not download');
+    expect((fetch as any).mock.calls.some((c: string[]) => String(c[0]).startsWith('/api/generate/switch-model'))).toBe(false);
+  });
+
   it('says it when the download fails, and does not try to load a model that is not there', async () => {
     download = () => new Response('data: {"status":"error","message":"boom"}\n\n', { status: 200 });
     await pickTurbo(false);

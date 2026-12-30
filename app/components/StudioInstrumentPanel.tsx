@@ -4,6 +4,7 @@ import type { Song } from '../types';
 import { TRACK_NAMES, TRACK_LABELS } from './TrackPicker';
 import { isPureBaseModel } from '../utils/modelNames';
 import { durationToSeconds } from './studioBridge';
+import { modelsApi } from '../services/modelsApi';
 
 export interface StudioInstrumentRequest {
   song: Song;
@@ -68,8 +69,7 @@ export const StudioInstrumentPanel: React.FC<Props> = ({ sources, tf, onGenerate
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/generate/models')
-      .then((r) => r.json())
+    modelsApi.list()
       .then((d) => {
         if (cancelled) return;
         const list = pickLegoModels(d.models || []);

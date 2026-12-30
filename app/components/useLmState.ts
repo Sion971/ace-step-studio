@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { applyLmSettings, lmOnDiskFrom, type VaeVariant } from '../services/lmSwitch';
 import { llmStorage } from '../services/llm/storage';
 import { fillTemplate } from '../utils/fillTemplate';
+import { modelsApi } from '../services/modelsApi';
 
 export type LmBackend = 'pt' | 'vllm';
 
@@ -119,7 +120,7 @@ export function useLmState({ t, tf }: Options) {
         : fillTemplate(t('modelSwitchFailed'), { name: lmName, reason: result.reason }));
       setTimeout(() => setLmApplyError(null), 15000);
     }
-    fetch('/api/generate/models').then(r => r.json()).then(d => { const lm = lmOnDiskFrom(d.lm_models); if (lm) setLmOnDisk(lm); }).catch(() => {});
+    modelsApi.list().then(d => { const lm = lmOnDiskFrom(d.lm_models); if (lm) setLmOnDisk(lm); }).catch(() => {});
   };
 
   return {

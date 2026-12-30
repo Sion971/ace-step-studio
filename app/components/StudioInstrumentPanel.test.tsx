@@ -14,7 +14,7 @@ let host: HTMLElement | null = null;
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
 async function mount(models: unknown[], props: Partial<React.ComponentProps<typeof StudioInstrumentPanel>> = {}) {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({ models }) }));
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ models }) }));
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
