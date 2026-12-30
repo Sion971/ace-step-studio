@@ -1,15 +1,14 @@
 # Changelog
 
-## Unreleased
+## 3.9.0 (30 December 2026)
 
 ### Fixed
+- **Restoring a backup when the songs are on another disk than the Studio: stopped or refused halfway, it could end with a part of each library.** Every step is now written down once done, nothing is deleted before it is whole somewhere else, and the room on both disks is checked first. A failed restore says so with a message that can be closed.
 - AI covers of songs in Chinese, Japanese, Korean or Russian: the lyrics filled all that the image model reads, and the scenery and light asked for after them were left out. A prompt that is too long is said in the log in plain words.
 - A page left empty by a power cut or a frozen computer is built again at the next start; it stayed blank.
 - Separating a song whose audio file is gone no longer sends an error page to the separation: the window says the file is not there.
 - A cover that cannot be saved says why in plain words; the window showed the raw answer of the server.
 - With the Studio stopped, the separation, the cover, the video and the files of a dataset say it in the language of the page, no longer "Failed to fetch".
-
-- **Restoring a backup when the songs are on another disk than the Studio: stopped or refused halfway, it could end with a part of each library.** Every step is now written down once done, nothing is deleted before it is whole somewhere else, and the room on both disks is checked first. A failed restore says so with a message that can be closed.
 - A page left open in another tab or on another device while a backup is restored reads itself again; it went on showing the former library.
 - A model that could not be loaded: the menu showed the former one as running, although the engine had none left, and choosing it did nothing. The menu now says what the engine runs, and the model shown can be chosen again.
 - After a change to a smaller model, up to several GB left by the former one could stay on the card.
