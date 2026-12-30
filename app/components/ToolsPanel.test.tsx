@@ -56,6 +56,27 @@ describe('a tool stopped after a language change', () => {
   });
 });
 
+describe('a tool the server did not stop', () => {
+  it('goes on being shown as running: it still is', async () => {
+    let answer = 500;
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => {
+      if (url === '/api/tools/models') return json({ models: [], checkpointsDir: '/m' });
+      if (url === '/api/tools/bf16/status') return json({ status: 'running', events: [] });
+      if (url === '/api/tools/bf16/stop') return new Response('{}', { status: answer });
+      return json({ status: 'idle' });
+    });
+    await act(async () => { root.render(<I18nProvider><ToolsPanel songs={[]} tracks={[]} onImported={() => {}} /></I18nProvider>); });
+    await act(async () => { container.querySelectorAll<HTMLButtonElement>('[data-testid=\"tools-nav\"] button')[1].click(); });
+    const stop = () => [...container.querySelectorAll('button')].find(b => b.textContent?.trim() === en.bf16Stop);
+    await act(async () => { stop()!.click(); });
+    expect(container.textContent).not.toContain(en.toolCancelled);
+    expect(stop()).toBeDefined();
+    answer = 200;
+    await act(async () => { stop()!.click(); });
+    expect(container.textContent).toContain(en.toolCancelled);
+  });
+});
+
 describe('the merge tool', () => {
   // Break: drop method from handleStart's dependencies in MergeTool.
   it('merges with the method chosen last, even after both models', async () => {

@@ -103,6 +103,7 @@ services, jamais l'inverse : un test le refuse (`services/layers.test.ts`), et u
 | Ajouter un outil long (sur des modèles) | la table `TOOLS` de `routes/tools.ts`, un script dans `app/server/scripts` |
 | Ajouter un travail qui prend la carte | `services/work.ts` |
 | Afficher l'état du moteur | `app/services/engineStatus.ts` |
+| Demander autre chose au serveur | un fichier de `app/services`, avec `app/services/request.ts` ; un test (`app/services/request.test.ts`) tient la liste des écrans qui appellent encore `fetch` eux-mêmes |
 | Demander au serveur les modèles ou l'état du PC | `app/services/modelsApi.ts`, et nulle part ailleurs (un test le refuse) |
 | Ajouter une information à une chanson | les quatre endroits listés dans `AGENTS.md`, partie « Database » |
 | Un texte de l'interface | `app/i18n`, dans les six langues |

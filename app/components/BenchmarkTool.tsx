@@ -10,16 +10,15 @@ import { benchmarkSettings } from '../utils/benchmarkSettings';
 import { getModelDisplayName } from '../utils/modelNames';
 import { fillTemplate } from '../utils/fillTemplate';
 import { modelsApi } from '../services/modelsApi';
+import { settingsApi } from '../services/api';
+import { RequestError } from '../services/request';
+import { benchmarkApi, type BenchLm, type BenchRun, type BenchState, type Stages } from '../services/toolsApi';
+import type { TranslationKey } from '../i18n/translations';
 
-interface SuiteSong { id: string; language: string | null; kind: string; caption: string }
-interface Stages { lmSeconds?: number; ditSeconds?: number; vaeSeconds?: number }
-interface SongResult { id: string; language: string | null; kind: string; status: 'ok' | 'failed'; error?: string; audioSeconds?: number; seconds?: number; speed?: number; peakVramMib?: number; stages?: Stages; passes?: { status: 'ok' | 'failed'; error?: string }[] }
-interface RunSummary { succeeded: number; attempted: number; meanSeconds: number | null; meanSpeed: number | null; audioSeconds: number; peakVramMib: number | null }
-interface BenchLm { model: string; backend: string }
-interface BenchRun { id: string; startedAt: number; status: 'running' | 'complete' | 'stopped'; model: string; vae: string; lm?: BenchLm | null; total: number; repeats?: number; songs: SongResult[]; summary?: RunSummary; settings: { inferenceSteps: number; guidanceScale: number; shift: number } }
-interface RunListing { id: string; startedAt: number; status: BenchRun['status']; model: string; vae: string; lm?: BenchLm | null; summary?: RunSummary }
-interface Reference { id: string; label: string; finishedAt: number | null; card: { name: string } | null; songs: { id: string; audioSeconds: number; seconds: number; speed: number; firstAudioSeconds?: number | null; stages?: Stages }[]; summary: { meanSeconds: number | null; speed: number | null; peakVramMib: number | null } }
-interface BenchState { running: boolean; stopping?: boolean; current: BenchRun | null; reference: Reference | null; runs: RunListing[]; suite: SuiteSong[] }
+/** The refusals of routes/benchmark.ts that the page says in its own language. */
+const REFUSALS: Record<string, TranslationKey> = {
+  training_running: 'benchTrainingRunning', engine_down: 'benchEngineDown', engine_busy: 'benchEngineBusy', model_changed: 'benchModelChanged',
+};
 
 /** A row to compare with: the time and speed of a song, from the reference or from a past run. */
 interface Compared { seconds: number; speed: number; audioSeconds: number; peakVramMib?: number | null; firstAudioSeconds?: number | null }
@@ -75,22 +74,21 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
   const [compareRun, setCompareRun] = useState<BenchRun | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
-  const headers = useMemo(() => ({ ...(token ? { Authorization: `Bearer ${token}` } : {}) }), [token]);
-  const headersRef = useRef(headers);
+  const tokenRef = useRef(token);
   const [saved, setSaved] = useState<Record<string, unknown> | null>(null);
   const suiteKey = useRef('');
-  headersRef.current = headers;
+  tokenRef.current = token;
+  const why = (e: unknown): string => {
+    if (!(e instanceof RequestError)) return t('networkError');
+    const known = REFUSALS[e.code ?? ''];
+    return known ? t(known) : e.message;
+  };
 
-  const loadRun = useCallback(async (id: string): Promise<BenchRun | null> => {
-    const res = await fetch(`/api/benchmark/runs/${id}`, { headers: headersRef.current }).catch(() => null);
-    if (!res?.ok) return null;
-    return ((await res.json()) as { run: BenchRun }).run;
-  }, []);
+  const loadRun = useCallback((id: string): Promise<BenchRun | null> => benchmarkApi.run(id, tokenRef.current).catch(() => null), []);
 
   const refresh = useCallback(async () => {
-    const res = await fetch('/api/benchmark', { headers: headersRef.current }).catch(() => null);
-    if (!res?.ok) return;
-    const next = (await res.json()) as BenchState;
+    const next = await benchmarkApi.state(tokenRef.current).catch(() => null);
+    if (!next) return;
     setState(next);
     // All the songs are ticked again when the suite changes (a report with other songs was imported).
     const ids = next.suite.map((s) => s.id);
@@ -110,9 +108,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
       setLm(typeof d.activeLmModel === 'string' && d.activeLmModel ? { model: d.activeLmModel, backend: String(d.activeLmBackend || 'pt') } : null);
     }).catch(() => {});
     // The settings the Create panel holds now (saved on the server a second after each change): a run measures them.
-    fetch('/api/settings', { headers: headersRef.current }).then((r) => (r.ok ? r.json() : null)).then((d) => {
-      if (d && typeof d === 'object') setSaved(d as Record<string, unknown>);
-    }).catch(() => {});
+    if (tokenRef.current) settingsApi.get(tokenRef.current).then((d) => { if (d && typeof d === 'object') setSaved(d); }).catch(() => {});
     modelsApi.machine().then((d) => {
       if (typeof d.gpu === 'string') setCard({ name: d.gpu, vram: Number(d.vram_total) || 0 });
     }).catch(() => {});
@@ -139,18 +135,17 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
   const run = async () => {
     if (!settings || !picked?.length) return;
     setError(null);
-    const res = await fetch('/api/benchmark/run', {
-      method: 'POST', headers: { ...headersRef.current, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, songIds: picked, settings, lm, repeats }),
-    }).catch(() => null);
-    const data = res ? await res.json().catch(() => ({})) : {};
-    if (!res?.ok) { setError((data as { error?: string }).error || t('networkError')); return; }
-    setLatest((data as { run: BenchRun }).run);
+    try {
+      setLatest(await benchmarkApi.start({ model, songIds: picked, settings, lm, repeats }, tokenRef.current));
+    } catch (e) {
+      setError(why(e));
+      return;
+    }
     await refresh();
   };
 
   const stop = async () => {
-    await fetch('/api/benchmark/stop', { method: 'POST', headers: headersRef.current }).catch(() => {});
+    await benchmarkApi.stop(tokenRef.current).catch(() => {});
     await refresh();
   };
 
@@ -158,13 +153,10 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
     setImportError(null);
     let report: unknown;
     try { report = JSON.parse(await file.text()); } catch { setImportError('JSON'); return; }
-    const res = await fetch('/api/benchmark/reference', {
-      method: 'POST', headers: { ...headersRef.current, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fileName: file.name, report }),
-    }).catch(() => null);
-    if (!res?.ok) {
-      const data = res ? await res.json().catch(() => ({})) : {};
-      setImportError((data as { error?: string }).error || t('networkError'));
+    try {
+      await benchmarkApi.importReference(file.name, report, tokenRef.current);
+    } catch (e) {
+      setImportError(why(e));
       return;
     }
     setCompareWith('reference');

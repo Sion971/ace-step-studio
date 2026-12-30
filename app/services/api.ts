@@ -1,9 +1,8 @@
 // Use relative URLs so Vite proxy handles them (enables LAN access)
 import type { Song as AppSong } from '../types';
 import { toSong } from './songMapper';
+import { request, RequestError, type RequestOptions } from './request';
 import type { GenerationParams } from '../shared/generation-params';
-
-const API_BASE = '';
 
 // Resolve audio URL based on storage type
 export function getAudioUrl(audioUrl: string | undefined | null): string | undefined {
@@ -78,40 +77,14 @@ export function getCoverUrl(id: string, width = 400, height = 400, params = ''):
 }
 
 
-interface ApiOptions {
-  method?: string;
-  body?: unknown;
-  token?: string | null;
-}
-
-async function api<T>(endpoint: string, options: ApiOptions = {}): Promise<T> {
-  const { method = 'GET', body, token } = options;
-
-  const headers: HeadersInit = {
-    'Content-Type': 'application/json',
-  };
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+/** request(), whose errors start with the status ("409: ..."): the screens that use this file read it there. */
+async function api<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+  try {
+    return await request<T>(endpoint, options);
+  } catch (error) {
+    if (error instanceof RequestError) error.message = `${error.status}: ${error.message.replace(/^HTTP \d+$/, 'Request failed')}`;
+    throw error;
   }
-
-  const response = await fetch(`${API_BASE}${endpoint}`, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-    credentials: 'include',
-  });
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ error: 'Request failed' }));
-    const errorMessage = error.error || error.message || 'Request failed';
-    // Include status code in error for proper handling
-    throw Object.assign(new Error(`${response.status}: ${errorMessage}`), {
-      code: error.code as string | undefined, neededBytes: error.neededBytes as number | undefined, freeBytes: error.freeBytes as number | undefined,
-    });
-  }
-
-  return response.json();
 }
 
 // Auth API (simplified - username only)
@@ -279,7 +252,7 @@ export const songsApi = {
     const formData = new FormData();
     if (format) formData.append('format', format); // a text field must come before the file for the server to see it
     formData.append('audio', file);
-    const response = await fetch(`${API_BASE}/api/songs/upload-audio`, {
+    const response = await fetch('/api/songs/upload-audio', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}` },
       body: formData,
@@ -296,7 +269,7 @@ export const songsApi = {
     const formData = new FormData();
     formData.append('ratio', String(ratio));
     formData.append('audio', file);
-    const response = await fetch(`${API_BASE}/api/songs/stretch-audio`, {
+    const response = await fetch('/api/songs/stretch-audio', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}` },
       body: formData,
@@ -422,7 +395,7 @@ export const generateApi = {
   uploadAudio: async (file: File, token: string): Promise<{ url: string; key: string }> => {
     const formData = new FormData();
     formData.append('audio', file);
-    const response = await fetch(`${API_BASE}/api/generate/upload-audio`, {
+    const response = await fetch('/api/generate/upload-audio', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}` },
       body: formData,
@@ -579,7 +552,7 @@ export const usersApi = {
   uploadAvatar: async (file: File, token: string): Promise<{ user: UserProfile; url: string }> => {
     const formData = new FormData();
     formData.append('avatar', file);
-    const response = await fetch(`${API_BASE}/api/users/me/avatar`, {
+    const response = await fetch('/api/users/me/avatar', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}` },
       body: formData,
@@ -594,7 +567,7 @@ export const usersApi = {
   uploadBanner: async (file: File, token: string): Promise<{ user: UserProfile; url: string }> => {
     const formData = new FormData();
     formData.append('banner', file);
-    const response = await fetch(`${API_BASE}/api/users/me/banner`, {
+    const response = await fetch('/api/users/me/banner', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}` },
       body: formData,
@@ -836,7 +809,7 @@ export function getTrainingAudioUrl(audioPath: unknown, token?: string): string 
   if (typeof audioPath === 'object' && audioPath !== null) {
     const fd = audioPath as Record<string, unknown>;
     if (fd.path && typeof fd.path === 'string') {
-      return `${API_BASE}/api/training/audio?path=${encodeURIComponent(fd.path)}${auth}`;
+      return `/api/training/audio?path=${encodeURIComponent(fd.path)}${auth}`;
     }
     return undefined;
   }
@@ -846,7 +819,7 @@ if (typeof audioPath === 'string') {
     // extrait le chemin disque et on repasse par le proxy local.
     const gradioMatch = audioPath.match(/[?&]?file=(.+)$/);
     if (gradioMatch) {
-      return `${API_BASE}/api/training/audio?path=${encodeURIComponent(decodeURIComponent(gradioMatch[1]))}${auth}`;
+      return `/api/training/audio?path=${encodeURIComponent(decodeURIComponent(gradioMatch[1]))}${auth}`;
     }
     if (audioPath.startsWith('/audio/')) {
       return audioPath;
@@ -854,7 +827,7 @@ if (typeof audioPath === 'string') {
     if (audioPath.startsWith('http://') || audioPath.startsWith('https://')) {
       return audioPath;
     }
-    return `${API_BASE}/api/training/audio?path=${encodeURIComponent(audioPath)}${auth}`;
+    return `/api/training/audio?path=${encodeURIComponent(audioPath)}${auth}`;
   }
    return undefined;
 }
@@ -871,7 +844,7 @@ export const trainingApi = {
     for (const file of files) {
       formData.append('audio', file);
     }
-    const response = await fetch(`${API_BASE}/api/training/upload-audio`, {
+    const response = await fetch('/api/training/upload-audio', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}` },
       body: formData,
@@ -1045,7 +1018,7 @@ export const studioProjectsApi = {
     if (name) formData.append('name', name);
     if (id) formData.append('id', id);
     formData.append('project', file, 'project.amss');
-    const response = await fetch(`${API_BASE}/api/studio-projects`, {
+    const response = await fetch('/api/studio-projects', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}` },
       body: formData,
@@ -1058,7 +1031,7 @@ export const studioProjectsApi = {
   },
 
   load: async (id: string, token: string): Promise<ArrayBuffer> => {
-    const response = await fetch(`${API_BASE}/api/studio-projects/${encodeURIComponent(id)}/file`, {
+    const response = await fetch(`/api/studio-projects/${encodeURIComponent(id)}/file`, {
       headers: { 'Authorization': `Bearer ${token}` },
     });
     if (!response.ok) throw new Error('Project not found');
@@ -1075,7 +1048,7 @@ export const studioProjectsApi = {
   saveDraft: async (file: Blob, token: string): Promise<void> => {
     const formData = new FormData();
     formData.append('project', file, 'draft.amss');
-    const response = await fetch(`${API_BASE}/api/studio-projects/draft`, {
+    const response = await fetch('/api/studio-projects/draft', {
       method: 'PUT',
       headers: { 'Authorization': `Bearer ${token}` },
       body: formData,
@@ -1084,7 +1057,7 @@ export const studioProjectsApi = {
   },
 
   loadDraft: async (token: string): Promise<ArrayBuffer> => {
-    const response = await fetch(`${API_BASE}/api/studio-projects/draft/file`, {
+    const response = await fetch('/api/studio-projects/draft/file', {
       headers: { 'Authorization': `Bearer ${token}` },
     });
     if (!response.ok) throw new Error('No backup');

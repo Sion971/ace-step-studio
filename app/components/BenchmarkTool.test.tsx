@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../context/I18nContext';
 import { BenchmarkTool } from './BenchmarkTool';
+import { en } from '../i18n/en';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -125,6 +126,18 @@ describe('the benchmark tool', () => {
   });
 
   const underWay = { ...run, status: 'running', songs: [], total: 4, summary: undefined };
+  it('says why a run was refused, in the language of the page when the reason is known', async () => {
+    let refusal: object = { error: 'The engine is not reachable: start it', code: 'engine_down' };
+    stubFetch({ running: false, current: null, reference, runs: [], suite }, (url) => (url === '/api/benchmark/run' ? new Response(JSON.stringify(refusal), { status: 409 }) : undefined));
+    await render();
+    const start = () => act(async () => { [...container.querySelectorAll('button')].find((b) => b.textContent?.includes(en.benchRun))!.click(); });
+    await start();
+    expect(container.textContent).toContain(en.benchEngineDown);
+    refusal = { error: 'Passes: 1 to 5' };
+    await start();
+    expect(container.textContent).toContain('Passes: 1 to 5');
+  });
+
   it('offers one button to stop a run', async () => {
     const calls = stubFetch({ running: true, stopping: false, current: underWay, reference: null, runs: [], suite });
     await render();

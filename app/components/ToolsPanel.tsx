@@ -10,20 +10,11 @@ import type { Song } from '../types';
 import type { UploadTrackLike } from '../services/uploadSong';
 import { BenchmarkTool } from './BenchmarkTool';
 import { ScoreTool } from './ScoreTool';
+import { RequestError } from '../services/request';
+import { toolsApi, type LoraEntry, type ModelEntry, type ToolName, type ToolStatus } from '../services/toolsApi';
 import { fillTemplate } from '../utils/fillTemplate';
 
 type ToolTab = 'score' | 'bf16' | 'merge' | 'bake' | 'bench';
-
-interface ToolStatus {
-  status: 'idle' | 'running' | 'done' | 'error';
-  error?: string;
-  /** It never started. */
-  refused?: boolean;
-  lastEvent?: Record<string, unknown>;
-  events?: Array<Record<string, unknown>>;
-  cancelled?: boolean;
-  elapsed?: number;
-}
 
 // ── Shared Section component (defined before usage) ──────────────────
 
@@ -36,41 +27,21 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
 
 // ── Shared helpers ───────────────────────────────────────────────────
 
-function useAuthHeaders() {
-  const { token } = useAuth();
-  const headersRef = useRef({ 'Content-Type': 'application/json', Authorization: `Bearer ${token}` });
-  useEffect(() => {
-    headersRef.current = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
-  }, [token]);
-  return headersRef;
-}
-
-interface ModelEntry {
-  name: string;
-  path: string;
-  sizeMb: number;
-  safetensorCount: number;
-  isBf16: boolean;
-}
-
 function useModelList() {
-  const headersRef = useAuthHeaders();
+  const { token } = useAuth();
   const [models, setModels] = useState<ModelEntry[]>([]);
   const [checkpointsDir, setCheckpointsDir] = useState('');
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch('/api/tools/models', { headers: headersRef.current });
-      if (res.ok) {
-        const data = await res.json();
-        setModels(data.models || []);
-        setCheckpointsDir(data.checkpointsDir || '');
-      }
+      const data = await toolsApi.models(token);
+      setModels(data.models || []);
+      setCheckpointsDir(data.checkpointsDir || '');
     } catch {} finally {
       setLoading(false);
     }
-  }, [headersRef]);
+  }, [token]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -102,17 +73,12 @@ const isKnown = (data: ToolStatus): boolean => ['running', 'done', 'error'].incl
  * One tool of the server (/api/tools/<name>). The run belongs to the server: when the tab opens, a tool still running, or that ended
  * while the tab was closed, is shown again.
  */
-function useTool(name: 'bf16' | 'merge' | 'bake', title: string, onDone: () => void) {
+function useTool(name: ToolName, title: string, onDone: () => void) {
   const { token } = useAuth();
   const { t } = useI18n();
   const [status, setStatus] = useState<ToolStatus>({ status: 'idle' });
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const logEndRef = useRef<HTMLSpanElement>(null);
-  const call = useCallback((action: string, body?: object) => fetch(`/api/tools/${name}/${action}`, {
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    ...(action === 'status' ? {} : { method: 'POST', body: body && JSON.stringify(body) }),
-  }), [name, token]);
-
   const stopPolling = useCallback(() => {
     if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
   }, []);
@@ -127,9 +93,7 @@ function useTool(name: 'bf16' | 'merge' | 'bake', title: string, onDone: () => v
       if (busy) return;
       busy = true;
       try {
-        const res = await call('status');
-        if (!res.ok || pollRef.current !== id) return;
-        const data: ToolStatus = await res.json();
+        const data = await toolsApi.status(name, token);
         if (pollRef.current !== id || !isKnown(data)) return;
         setStatus(data);
         if (data.status !== 'running') stopPolling();
@@ -140,37 +104,37 @@ function useTool(name: 'bf16' | 'merge' | 'bake', title: string, onDone: () => v
       }
     }, 500);
     pollRef.current = id;
-  }, [call, stopPolling]);
+  }, [name, token, stopPolling]);
 
   const touchedRef = useRef(false);
   useEffect(() => {
     let left = false;
-    call('status').then(async (res) => {
-      const data: ToolStatus = await res.json();
-      if (left || touchedRef.current || !res.ok || !isKnown(data)) return;
+    toolsApi.status(name, token).then((data) => {
+      if (left || touchedRef.current || !isKnown(data)) return;
       setStatus(data);
       if (data.status === 'running') startPolling();
     }).catch(() => { /* no server: nothing to show */ });
     return () => { left = true; stopPolling(); };
-  }, [call, startPolling, stopPolling]);
+  }, [name, token, startPolling, stopPolling]);
 
   const start = async (body: object) => {
     touchedRef.current = true;
     setStatus({ status: 'running' });
     try {
-      await call('reset');
-      const res = await call('start', body);
-      const data = await res.json();
-      if (!res.ok) throw new Error(diskFullText(data, t) ?? data.error ?? 'Failed to start');
+      await toolsApi.start(name, body, token);
       startPolling();
     } catch (e) {
-      setStatus({ status: 'error', refused: true, error: e instanceof Error ? e.message : 'Failed' });
+      setStatus({ status: 'error', refused: true, error: diskFullText(e, t) ?? (e instanceof RequestError ? e.message : t('networkError')) });
     }
   };
 
   const stop = async () => {
+    try {
+      await toolsApi.stop(name, token);
+    } catch {
+      return; // it still runs, and is still shown so
+    }
     stopPolling();
-    await call('stop').catch(() => {});
     setStatus((prev) => ({ ...prev, status: 'error', cancelled: true }));
   };
 
@@ -446,10 +410,8 @@ const MergeTool: React.FC = () => {
 
 // ── Bake LoRA Tool ───────────────────────────────────────────────────
 
-interface LoraEntry { name: string; path: string; sizeMb: number }
-
 const BakeLoRATool: React.FC = () => {
-  const headersRef = useAuthHeaders();
+  const { token } = useAuth();
   const { t } = useI18n();
   const { models, checkpointsDir, refresh: refreshModels } = useModelList();
 
@@ -463,11 +425,10 @@ const BakeLoRATool: React.FC = () => {
 
   // Fetch LoRAs
   useEffect(() => {
-    fetch('/api/tools/loras', { headers: headersRef.current })
-      .then(r => r.ok ? r.json() : { loras: [] })
+    toolsApi.loras(token)
       .then(d => setLoras(d.loras || []))
       .catch(() => {});
-  }, [headersRef]);
+  }, [token]);
 
   const baseModel = models.find(m => m.name === baseModelName);
   const lora = loras.find(l => l.name === loraName);
