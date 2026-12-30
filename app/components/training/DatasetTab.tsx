@@ -8,6 +8,7 @@ import { savePathForName } from './datasetPaths';
 import { initialTensorFolder, rememberTensorFolder } from './tensorFolder';
 import { formatTimeSignature } from '../../services/timeSignature';
 import type { TranslationKey } from '../../i18n/translations';
+import { failureText } from '../../services/request';
 
 type PipelineStepKey = 'upload' | 'edit' | 'save' | 'preprocess' | 'train' | 'export';
 
@@ -281,7 +282,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
       markStep('upload');
       setUploadStatus('');
     } catch (error) {
-      setUploadStatus(fillTemplate(t('errorWith'), { message: error instanceof Error ? error.message : safeString(error) }));
+      setUploadStatus(fillTemplate(t('errorWith'), { message: failureText(error, t, (status) => `HTTP ${status}`) }));
     } finally {
       setUploading(false);
     }

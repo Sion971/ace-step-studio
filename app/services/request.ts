@@ -46,3 +46,11 @@ export function failureKey(error: unknown): 'audioFileGone' | 'networkError' | n
   if (error instanceof RequestError) return error.code === 'file_gone' ? 'audioFileGone' : null;
   return error instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(error.message) ? 'networkError' : null;
 }
+
+/** What a window shows of a failure: the texts of failureKey, the server's own words, or `refused` when it gave none. */
+export function failureText(error: unknown, t: (key: 'audioFileGone' | 'networkError') => string, refused: string | ((status: number) => string)): string {
+  const key = failureKey(error);
+  if (key) return t(key);
+  if (error instanceof RequestError) return error.said ?? (typeof refused === 'string' ? refused : refused(error.status));
+  return error instanceof Error && error.message ? error.message : typeof refused === 'string' ? refused : refused(0);
+}

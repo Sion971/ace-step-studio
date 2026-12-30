@@ -25,9 +25,12 @@ it('an error keeps what the server said, its code and its figures', async () => 
   expect((error as RequestError).message).toBe('HTTP 502');
 });
 
-it('no screen calls fetch by itself: a request goes through services/', () => {
+// The only files of the page that call fetch: the door itself, an audio file read as it is, OpenRouter (another site), and the
+// LoRA catalog and the models, whose clients are given their fetch by their tests.
+const DOORS = ['services/audioApi.ts', 'services/llm/openrouter.ts', 'services/loraHub.ts', 'services/modelsApi.ts', 'services/request.ts'];
+it('nothing else calls fetch by itself: a request goes through services/request.ts', () => {
   const root = path.resolve(__dirname, '..');
-  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'App.tsx', 'components', 'utils', 'context'], { cwd: root, encoding: 'utf8' }).split('\n');
+  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'App.tsx', 'components', 'utils', 'context', 'services'], { cwd: root, encoding: 'utf8' }).split('\n');
   const direct = files.filter((f) => /\.tsx?$/.test(f) && !f.includes('.test.') && existsSync(path.join(root, f)) && /(?<![\w.])fetch\(/.test(readFileSync(path.join(root, f), 'utf8')));
-  expect(direct).toEqual([]);
+  expect(direct.sort()).toEqual(DOORS);
 });

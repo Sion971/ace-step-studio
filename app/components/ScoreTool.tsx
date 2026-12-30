@@ -15,6 +15,7 @@ import { retryOnce } from './lazyPages';
 import { PageErrorBoundary } from './PageErrorBoundary';
 import type { ScoreSong } from './ScoreView';
 import { uploadMelody as uploadAudio } from './singMelody';
+import { failureText } from '../services/request';
 
 const MidiPianoRoll = lazy(retryOnce(() => import('./MidiPianoRoll').then(m => ({ default: m.MidiPianoRoll }))));
 
@@ -114,7 +115,7 @@ export const ScoreTool: React.FC<ScoreToolProps> = ({ token, songs, tracks, onIm
       let kept = stemsRef.current.get(keptAs);
       if (!kept || Date.now() - kept.at > STEMS_KEPT_MS) {
         setStep('separate');
-        const { stems } = await separateStems(chosen.audioUrl, count, t('stemsSeparationFailed'));
+        const { stems } = await separateStems(chosen.audioUrl, count);
         kept = { stems: stems ?? {}, at: Date.now() };
         stemsRef.current.set(keptAs, kept);
       }
@@ -122,7 +123,7 @@ export const ScoreTool: React.FC<ScoreToolProps> = ({ token, songs, tracks, onIm
       if (!audioUrl) throw new Error(t('stemsSeparationFailed'));
       setOpened({ audioUrl, stemName: stemLabel(part, t), song, sung: part === 'vocals' });
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('networkError'));
+      setError(failureText(err, t, t('stemsSeparationFailed')));
     } finally {
       setStep(null);
     }

@@ -1372,7 +1372,6 @@ export const ko = {
     abMatch: "두 파일을 같은 볼륨으로 듣기(큰 쪽을 {{db}} dB 낮춤)",
     downloadNormalized: "정규화하여 다운로드…",
     midiConverting: "MIDI로 변환 중...",
-    midiConversionError: "변환 오류.",
     midiDownload: ".mid 다운로드",
     midiFailed: "변환에 실패했습니다({{status}}).",
     stemsCount: "스템 수",

@@ -20,6 +20,7 @@ import { SING_MELODY_EVENT } from './singMelody';
 import type { ScoreSong } from './ScoreView';
 import { useAuth } from '../context/AuthContext';
 import { separateStems, stemLabel, sungWordTimes, type SeparateResponse } from '../services/separateStems';
+import { failureText } from '../services/request';
 
 interface StemSeparationModalProps {
   audioUrl: string;
@@ -79,9 +80,9 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
         setIsListening(false);
         setHasNoWords(words.length === 0);
       }
-      setResult(await separateStems(audioUrl, stemCount, t('stemsSeparationFailed'), words));
+      setResult(await separateStems(audioUrl, stemCount, words));
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('networkError'));
+      setError(failureText(err, t, t('stemsSeparationFailed')));
     } finally {
       setIsLoading(false);
     }

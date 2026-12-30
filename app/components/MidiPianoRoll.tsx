@@ -38,7 +38,7 @@ import type { ScoreSong } from './ScoreView';
 import { retryOnce } from './lazyPages';
 import { PageErrorBoundary } from './PageErrorBoundary';
 import { audioApi, fileOf } from '../services/audioApi';
-import { failureKey, RequestError } from '../services/request';
+import { failureText } from '../services/request';
 
 const ScoreView = lazy(retryOnce(() => import('./ScoreView').then(m => ({ default: m.ScoreView }))));
 
@@ -153,12 +153,7 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
         setMidi(parsed);
         if (openScoreRef.current && loaded.length > 0) setShowScore(true);
       } catch (err) {
-        if (!cancelled) {
-          const key = failureKey(err);
-          setError(key ? tRef.current(key)
-            : err instanceof RequestError ? err.said ?? fillTemplate(tRef.current('midiFailed'), { status: err.status })
-              : err instanceof Error ? err.message : tRef.current('midiConversionError'));
-        }
+        if (!cancelled) setError(failureText(err, tRef.current, (status) => fillTemplate(tRef.current('midiFailed'), { status })));
       } finally {
         if (!cancelled) setIsConverting(false);
       }

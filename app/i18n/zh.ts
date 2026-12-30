@@ -1372,7 +1372,6 @@ export const zh = {
     abMatch: "两者音量一致（较响的一方降低 {{db}} dB）",
     downloadNormalized: "下载标准化版本…",
     midiConverting: "正在转换为 MIDI...",
-    midiConversionError: "转换错误。",
     midiDownload: "下载 .mid",
     midiFailed: "转换失败（{{status}}）。",
     stemsCount: "音轨数量",

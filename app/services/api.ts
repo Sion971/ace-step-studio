@@ -1,7 +1,7 @@
 // Use relative URLs so Vite proxy handles them (enables LAN access)
 import type { Song as AppSong } from '../types';
 import { toSong } from './songMapper';
-import { request, RequestError, type RequestOptions } from './request';
+import { request, RequestError, send, type RequestOptions } from './request';
 import type { GenerationParams } from '../shared/generation-params';
 
 // Resolve audio URL based on storage type
@@ -86,6 +86,17 @@ async function api<T>(endpoint: string, options: RequestOptions = {}): Promise<T
     throw error;
   }
 }
+
+/** For a file sent or read: the message is the cause when the server knows it (a conversion that ffmpeg refused). */
+async function withCause<T>(asked: Promise<T>): Promise<T> {
+  try {
+    return await asked;
+  } catch (error) {
+    if (error instanceof RequestError && error.details) error.message = error.details;
+    throw error;
+  }
+}
+const sendForm = <T>(route: string, body: FormData, token: string): Promise<T> => withCause(request<T>(route, { method: 'POST', body, token }));
 
 // Auth API (simplified - username only)
 export interface User {
@@ -252,16 +263,7 @@ export const songsApi = {
     const formData = new FormData();
     if (format) formData.append('format', format); // a text field must come before the file for the server to see it
     formData.append('audio', file);
-    const response = await fetch('/api/songs/upload-audio', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}` },
-      body: formData,
-    });
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Upload failed' }));
-      throw new Error(error.details || error.error || 'Upload failed');
-    }
-    return response.json();
+    return sendForm('/api/songs/upload-audio', formData, token);
   },
 
   /** The audio played `ratio` times faster or slower (same pitch), as a WAV: brings a song to the tempo of a Studio project. */
@@ -269,16 +271,7 @@ export const songsApi = {
     const formData = new FormData();
     formData.append('ratio', String(ratio));
     formData.append('audio', file);
-    const response = await fetch('/api/songs/stretch-audio', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}` },
-      body: formData,
-    });
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Stretch failed' }));
-      throw new Error(error.details || error.error || 'Stretch failed');
-    }
-    return response.blob();
+    return (await withCause(send('/api/songs/stretch-audio', { method: 'POST', body: formData, token }))).blob();
   },
 
   createSong: (song: Partial<Song>, token: string): Promise<{ song: Song }> =>
@@ -314,16 +307,7 @@ export const songsApi = {
     fd.append('cover', blob);
     // An imported audio (shown as "upload_<id>") keeps its cover with the import, not in the songs.
     const url = id.startsWith('upload_') ? `/api/reference-tracks/${id.slice('upload_'.length)}/cover` : `/api/songs/${id}/regen-cover`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: fd,
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new Error(`regen-cover failed ${res.status}: ${errText || res.statusText}`);
-    }
-    return res.json();
+    return sendForm(url, fd, token);
   },
 
   // Time the synchronised lyrics again from what Whisper hears in the song (the engine's LRC is often wrong at the start).
@@ -341,16 +325,9 @@ export const songsApi = {
     seed?: number,
     signal?: AbortSignal,
   ): Promise<{ blob: Blob; seed: number }> => {
-    const res = await fetch('/api/songs/generate-cover', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ prompt, seed }),
-      signal,
+    const res = await send('/api/songs/generate-cover', { method: 'POST', body: { prompt, seed }, token, signal }).catch((error: unknown) => {
+      throw error instanceof RequestError ? new CoverApiError(error.code || 'AI_FAILED', error.message) : error;
     });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({} as { code?: string; error?: string }));
-      throw new CoverApiError(body.code || 'AI_FAILED', body.error || res.statusText);
-    }
     return { blob: await res.blob(), seed: Number(res.headers.get('X-Cover-Seed')) || 0 };
   },
 
@@ -395,16 +372,7 @@ export const generateApi = {
   uploadAudio: async (file: File, token: string): Promise<{ url: string; key: string }> => {
     const formData = new FormData();
     formData.append('audio', file);
-    const response = await fetch('/api/generate/upload-audio', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}` },
-      body: formData,
-    });
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Upload failed' }));
-      throw new Error(error.details || error.error || 'Upload failed');
-    }
-    return response.json();
+    return sendForm('/api/generate/upload-audio', formData, token);
   },
 
   formatInput: (params: {
@@ -552,31 +520,13 @@ export const usersApi = {
   uploadAvatar: async (file: File, token: string): Promise<{ user: UserProfile; url: string }> => {
     const formData = new FormData();
     formData.append('avatar', file);
-    const response = await fetch('/api/users/me/avatar', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}` },
-      body: formData,
-    });
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Upload failed' }));
-      throw new Error(error.details || error.error || 'Upload failed');
-    }
-    return response.json();
+    return sendForm('/api/users/me/avatar', formData, token);
   },
 
   uploadBanner: async (file: File, token: string): Promise<{ user: UserProfile; url: string }> => {
     const formData = new FormData();
     formData.append('banner', file);
-    const response = await fetch('/api/users/me/banner', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}` },
-      body: formData,
-    });
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Upload failed' }));
-      throw new Error(error.error || 'Upload failed');
-    }
-    return response.json();
+    return sendForm('/api/users/me/banner', formData, token);
   },
 
 };
@@ -844,16 +794,7 @@ export const trainingApi = {
     for (const file of files) {
       formData.append('audio', file);
     }
-    const response = await fetch('/api/training/upload-audio', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}` },
-      body: formData,
-    });
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Upload failed' }));
-      throw new Error(error.error || 'Upload failed');
-    }
-    return response.json();
+    return sendForm('/api/training/upload-audio', formData, token);
   },
 
   // Build dataset JSON from uploaded audio files
@@ -1018,25 +959,12 @@ export const studioProjectsApi = {
     if (name) formData.append('name', name);
     if (id) formData.append('id', id);
     formData.append('project', file, 'project.amss');
-    const response = await fetch('/api/studio-projects', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}` },
-      body: formData,
-    });
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Save failed' }));
-      throw new Error(error.error || 'Save failed');
-    }
-    return (await response.json()).project;
+    return (await sendForm<{ project: StudioProject }>('/api/studio-projects', formData, token)).project;
   },
 
-  load: async (id: string, token: string): Promise<ArrayBuffer> => {
-    const response = await fetch(`/api/studio-projects/${encodeURIComponent(id)}/file`, {
-      headers: { 'Authorization': `Bearer ${token}` },
-    });
-    if (!response.ok) throw new Error('Project not found');
-    return response.arrayBuffer();
-  },
+  load: async (id: string, token: string): Promise<ArrayBuffer> =>
+    (await send(`/api/studio-projects/${encodeURIComponent(id)}/file`, { token })).arrayBuffer(),
+
 
   remove: (id: string, token: string): Promise<{ success: boolean }> =>
     api(`/api/studio-projects/${encodeURIComponent(id)}`, { method: 'DELETE', token }),
@@ -1048,21 +976,12 @@ export const studioProjectsApi = {
   saveDraft: async (file: Blob, token: string): Promise<void> => {
     const formData = new FormData();
     formData.append('project', file, 'draft.amss');
-    const response = await fetch('/api/studio-projects/draft', {
-      method: 'PUT',
-      headers: { 'Authorization': `Bearer ${token}` },
-      body: formData,
-    });
-    if (!response.ok) throw new Error('Backup failed');
+    await send('/api/studio-projects/draft', { method: 'PUT', body: formData, token });
   },
 
-  loadDraft: async (token: string): Promise<ArrayBuffer> => {
-    const response = await fetch('/api/studio-projects/draft/file', {
-      headers: { 'Authorization': `Bearer ${token}` },
-    });
-    if (!response.ok) throw new Error('No backup');
-    return response.arrayBuffer();
-  },
+  loadDraft: async (token: string): Promise<ArrayBuffer> =>
+    (await send('/api/studio-projects/draft/file', { token })).arrayBuffer(),
+
 
   removeDraft: async (token: string): Promise<void> => {
     await api<{ success: boolean }>('/api/studio-projects/draft', { method: 'DELETE', token });

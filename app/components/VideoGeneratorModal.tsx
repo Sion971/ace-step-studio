@@ -5,6 +5,7 @@ import { Song } from '../types';
 import { fillTemplate } from '../utils/fillTemplate';
 import { MASTERING_PRESETS, type MasteringPresetId } from '../services/masteringPresets';
 import { audioDuration, composeCoverStill, renderSimpleVideo, shiftLrc, type StillBackground } from '../services/simpleVideo';
+import { failureText } from '../services/request';
 
 /**
  * Video Studio: the song's cover and its synchronised lyrics, made into an MP4 by ffmpeg on the server.
@@ -158,7 +159,7 @@ export const VideoGeneratorModal: React.FC<VideoGeneratorModalProps> = ({ isOpen
       setNote({ ok: true, text: notes.join(' ') });
     } catch (e) {
       if (abort.signal.aborted) setNote(null);
-      else setNote({ ok: false, text: `${t('quickVideoFailed')} ${e instanceof Error ? e.message : String(e)}` });
+      else setNote({ ok: false, text: `${t('quickVideoFailed')} ${failureText(e, t, (status) => `HTTP ${status}`)}` });
     } finally {
       clearInterval(tick);
       abortRef.current = null;

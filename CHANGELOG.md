@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Separating a song whose audio file is gone no longer sends an error page to the separation: the window says the file is not there.
+- A cover that cannot be saved says why in plain words; the window showed the raw answer of the server.
+- With the Studio stopped, the separation, the cover, the video and the files of a dataset say it in the language of the page, no longer "Failed to fetch".
+
 ## 3.8.0 (30 December 2026)
 
 ### Fixed

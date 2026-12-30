@@ -1373,7 +1373,6 @@ export const ja = {
     abMatch: "両方を同じ音量で聴く（大きい方を {{db}} dB 下げる）",
     downloadNormalized: "正規化してダウンロード…",
     midiConverting: "MIDI に変換中...",
-    midiConversionError: "変換エラー。",
     midiDownload: ".mid をダウンロード",
     midiFailed: "変換に失敗しました（{{status}}）。",
     stemsCount: "ステム数",

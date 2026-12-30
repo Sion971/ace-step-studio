@@ -3,6 +3,8 @@
 // "Analyser l'audio" : ce que le moteur comprend d'un morceau importe (style, paroles, BPM, tonalite, mesure, duree,
 // langue), et comment le reporter dans les champs de l'onglet Creer.
 
+import { request, RequestError } from './request';
+
 export interface AudioAnalysis {
   available: boolean;
   status: string;
@@ -27,18 +29,16 @@ export class AnalysisError extends Error {
   }
 }
 
+const refused = (error: unknown): never => {
+  if (!(error instanceof RequestError)) throw error;
+  throw error.status === 409 ? new AnalysisError('busy', 'busy') : new AnalysisError('failed', error.message);
+};
+
 /** `saved`: the analysis was also kept with the imported audio (it then shows in the song details). */
 export async function analyzeAudio(audioUrl: string, token: string, signal?: AbortSignal): Promise<{ analysis: AudioAnalysis; saved: boolean }> {
-  const response = await fetch('/api/audio-analysis', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ audioUrl }),
-    signal,
-  });
-  const body = await response.json().catch(() => ({} as { analysis?: AudioAnalysis; saved?: boolean; error?: string }));
-  if (response.status === 409) throw new AnalysisError('busy', 'busy');
-  if (!response.ok || !body.analysis) throw new AnalysisError('failed', body.error || response.statusText);
-  return { analysis: body.analysis as AudioAnalysis, saved: Boolean(body.saved) };
+  const { analysis, saved } = await request<{ analysis?: AudioAnalysis; saved?: boolean }>('/api/audio-analysis', { method: 'POST', body: { audioUrl }, token, signal }).catch(refused);
+  if (!analysis) throw new AnalysisError('failed', 'no analysis');
+  return { analysis, saved: Boolean(saved) };
 }
 
 /**
@@ -46,14 +46,8 @@ export async function analyzeAudio(audioUrl: string, token: string, signal?: Abo
  * video's) are timed again from the words Whisper heard. `retimed` false: too few words found, the previous timing is kept.
  */
 export async function saveCorrectedLyrics(audioUrl: string, lyrics: string, token: string): Promise<{ saved: boolean; retimed: boolean }> {
-  const response = await fetch('/api/audio-analysis/lyrics', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ audioUrl, lyrics }),
-  });
-  const body = await response.json().catch(() => ({} as { saved?: boolean; retimed?: boolean; error?: string }));
-  if (!response.ok) throw new AnalysisError('failed', body.error || response.statusText);
-  return { saved: Boolean(body.saved), retimed: Boolean(body.retimed) };
+  const { saved, retimed } = await request<{ saved?: boolean; retimed?: boolean }>('/api/audio-analysis/lyrics', { method: 'POST', body: { audioUrl, lyrics }, token }).catch(refused);
+  return { saved: Boolean(saved), retimed: Boolean(retimed) };
 }
 
 /** The language model's lyrics and language are an estimate (often wrong outside English / Chinese): not checked by default. */

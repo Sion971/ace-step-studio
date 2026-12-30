@@ -1449,7 +1449,6 @@ export const fr = {
     abMatch: "Même volume pour les deux ({{db}} dB sur le plus fort)",
     downloadNormalized: "Télécharger normalisé…",
     midiConverting: "Conversion en MIDI...",
-    midiConversionError: "Erreur de conversion.",
     midiDownload: "Télécharger le .mid",
     midiFailed: "Échec de la conversion ({{status}}).",
     stemsCount: "Nombre de pistes",

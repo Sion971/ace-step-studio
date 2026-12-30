@@ -42,7 +42,6 @@ const KEYS = [
   'loudnessFailed',
   'downloadNormalized',
   'midiConverting',
-  'midiConversionError',
   'midiDownload',
   'midiFailed',
   'stemsCount',

@@ -1381,7 +1381,6 @@ export const ru = {
     abMatch: "Одинаковая громкость для обоих ({{db}} дБ потише у более громкого)",
     downloadNormalized: "Скачать нормализованным…",
     midiConverting: "Преобразование в MIDI...",
-    midiConversionError: "Ошибка преобразования.",
     midiDownload: "Скачать .mid",
     midiFailed: "Не удалось преобразовать ({{status}}).",
     stemsCount: "Количество стемов",

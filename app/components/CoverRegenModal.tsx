@@ -5,6 +5,7 @@ import { songsApi, CoverApiError } from '../services/api';
 import { buildCoverPrompt } from '../services/cover/prompts';
 import type { Song } from '../types';
 import { fillTemplate } from '../utils/fillTemplate';
+import { failureText } from '../services/request';
 
 /**
  * Manual cover regeneration modal.
@@ -173,11 +174,11 @@ export const CoverRegenModal: React.FC<Props> = ({ song, token, onClose, onCover
       onClose();
     } catch (e: any) {
       console.warn('[cover-regen] save failed:', e);
-      setError(e?.message || String(e));
+      setError(failureText(e, t, (status) => `HTTP ${status}`));
     } finally {
       setSaving(false);
     }
-  }, [history, selectedIdx, song.id, token, onCoverSaved, onClose]);
+  }, [history, selectedIdx, song.id, token, onCoverSaved, onClose, t]);
 
   const current = history[selectedIdx];
   const canGenerate = aiAvailable !== false;

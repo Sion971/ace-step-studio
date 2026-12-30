@@ -15,7 +15,7 @@ import { AbCompare } from './AbCompare';
 import { parseLufsHeader } from '../services/levelMatch';
 import { MASTERING_PRESETS, NO_MASTERING, isMasteringOn, matchPreset, type MasteringSettings } from '../services/masteringPresets';
 import { audioApi, fileOf } from '../services/audioApi';
-import { failureKey, RequestError } from '../services/request';
+import { failureText } from '../services/request';
 
 interface LoudnessNormalizationModalProps {
   audioUrl: string;
@@ -88,8 +88,7 @@ export const LoudnessNormalizationModal: React.FC<LoudnessNormalizationModalProp
       setLevels({ original: parseLufsHeader(original), result: parseLufsHeader(result) });
       setResultUrl(URL.createObjectURL(audio));
     } catch (err) {
-      const key = failureKey(err);
-      setError(key ? t(key) : err instanceof RequestError ? err.said ?? fillTemplate(t('loudnessFailed'), { status: err.status }) : (err as Error).message);
+      setError(failureText(err, t, (status) => fillTemplate(t('loudnessFailed'), { status })));
     } finally {
       setIsProcessing(false);
     }

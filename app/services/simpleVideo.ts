@@ -4,6 +4,8 @@
 // draws one still picture (the cover blurred behind, the cover itself in front, the title and the artist), then the
 // server loops it under the song with the synchronised lyrics as subtitles.
 
+import { send } from './request';
+
 export interface StillLayout {
   /** Centre and side of the sharp cover. */
   coverX: number;
@@ -221,22 +223,11 @@ export interface SimpleVideoRequest {
 /** Where the karaoke's word times came from: the import's analysis, an earlier video, Whisper now, or none (even split). */
 export type WordTimingSource = 'analysis' | 'cache' | 'whisper' | 'none';
 
-export class SimpleVideoError extends Error {}
-
 /** Asks the server for the video; returns it with whether the lyrics could be burnt in. */
 export async function renderSimpleVideo(req: SimpleVideoRequest, signal?: AbortSignal): Promise<{ blob: Blob; lyricsBurned: boolean; wordTiming: WordTimingSource }> {
-  const res = await fetch('/api/render-video/simple', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...req, lrc: req.lrc || undefined, fps: 25 }),
-    signal,
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
-    throw new SimpleVideoError(err.error || `HTTP ${res.status}`);
-  }
+  const res = await send('/api/render-video/simple', { method: 'POST', body: { ...req, lrc: req.lrc || undefined, fps: 25 }, signal });
   const blob = await res.blob();
-  if (!blob.size) throw new SimpleVideoError('Empty video');
+  if (!blob.size) throw new Error('Empty video');
   const source = res.headers.get('X-Word-Timing');
   const wordTiming: WordTimingSource = source === 'analysis' || source === 'cache' || source === 'whisper' ? source : 'none';
   return { blob, lyricsBurned: res.headers.get('X-Lyrics-Burned') === '1', wordTiming };
