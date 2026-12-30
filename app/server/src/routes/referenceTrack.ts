@@ -8,6 +8,7 @@ import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { receiveUpload } from '../middleware/receive-upload.js';
 import { blockWhileTraining } from '../middleware/training-busy.js';
 import { getStorageProvider } from '../services/storage/factory.js';
+import { trashImport } from '../services/song-trash.js';
 import { withAnalysis } from '../services/track-analysis.js';
 import { findWhisperExecutable, transcribeWithWhisper } from '../services/whisper.js';
 import { coverKeyFor, extractEmbeddedCover } from '../services/audio-cover.js';
@@ -94,7 +95,7 @@ router.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response)
   try {
     const result = await pool.query(
       `SELECT id, filename, storage_key, duration, file_size_bytes, tags, created_at, analysis, cover_key
-       FROM reference_tracks
+       FROM library_reference_tracks
        WHERE user_id = $1
        ORDER BY created_at DESC`,
       [req.user!.id]
@@ -250,7 +251,7 @@ router.post('/:id/cover', authMiddleware, (req: AuthenticatedRequest, res: Respo
       return;
     }
     try {
-      const check = await pool.query('SELECT user_id, storage_key, cover_key FROM reference_tracks WHERE id = $1', [req.params.id]);
+      const check = await pool.query('SELECT user_id, storage_key, cover_key FROM library_reference_tracks WHERE id = $1', [req.params.id]);
       if (check.rows.length === 0) { res.status(404).json({ error: 'Track not found' }); return; }
       if (check.rows[0].user_id !== req.user!.id) { res.status(403).json({ error: 'Access denied' }); return; }
       if (!req.file?.buffer?.length) { res.status(400).json({ error: 'Empty cover upload' }); return; }
@@ -274,7 +275,7 @@ router.patch('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Resp
   try {
     // Verify ownership
     const check = await pool.query(
-      'SELECT user_id FROM reference_tracks WHERE id = $1',
+      'SELECT user_id FROM library_reference_tracks WHERE id = $1',
       [req.params.id]
     );
     if (check.rows.length === 0) {
@@ -336,7 +337,7 @@ router.post('/:id/transcribe', authMiddleware, blockWhileTraining, async (req: A
     }
 
     const result = await pool.query(
-      'SELECT user_id, filename, storage_key FROM reference_tracks WHERE id = $1',
+      'SELECT user_id, filename, storage_key FROM library_reference_tracks WHERE id = $1',
       [req.params.id]
     );
     if (result.rows.length === 0) {
@@ -364,12 +365,12 @@ router.post('/:id/transcribe', authMiddleware, blockWhileTraining, async (req: A
   }
 });
 
-// Delete a reference track
+// Delete a reference track: to the bin, with its files (services/song-trash.ts)
 router.delete('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     // Verify ownership
     const check = await pool.query(
-      'SELECT user_id, storage_key, cover_key FROM reference_tracks WHERE id = $1',
+      'SELECT user_id FROM library_reference_tracks WHERE id = $1',
       [req.params.id]
     );
     if (check.rows.length === 0) {
@@ -381,17 +382,7 @@ router.delete('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Res
       return;
     }
 
-    // Delete from storage
-    const storage = getStorageProvider();
-    if (check.rows[0].cover_key) await storage.delete(check.rows[0].cover_key).catch(() => {});
-    try {
-      await storage.delete(check.rows[0].storage_key);
-    } catch (storageError) {
-      console.error('Failed to delete from storage:', storageError);
-    }
-
-    // Delete from database
-    await pool.query('DELETE FROM reference_tracks WHERE id = $1', [req.params.id]);
+    await trashImport(req.params.id);
 
     res.json({ success: true });
   } catch (error) {

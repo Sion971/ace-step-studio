@@ -1,4 +1,4 @@
-// The bin of the library: the songs deleted in the last 30 days, to bring back or to delete for good (server: services/song-trash.ts).
+// The bin of the library: the songs and the imported audio deleted in the last 30 days, to bring back or to delete for good (server: services/song-trash.ts).
 import React, { useCallback, useEffect, useState } from 'react';
 import { RotateCcw, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';

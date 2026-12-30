@@ -328,7 +328,6 @@ export const zh = {
     failedToCreatePlaylist: '创建歌单失败',
     songAddedToPlaylist: '已添加到歌单',
     failedToAddSong: '添加歌曲失败',
-    songDeleted: '歌曲删除成功',
     trash: "回收站",
     trashEmpty: "回收站为空。删除的歌曲会在这里保留 30 天。",
     trashIntro: "歌曲在这里保留 {{days}} 天，之后永久删除。占用空间：{{size}}。",
@@ -800,7 +799,7 @@ export const zh = {
     deleteSongsConfirm: "将 {count} 首歌曲移到回收站？30 天内可在“音乐库 > 回收站”中恢复。",
     songsDeletedSuccess: "歌曲已移到回收站",
     songsDeletedPartial: "已移到回收站：{succeeded}/{total}",
-    deleteUploadConfirm: '确定要删除此上传文件吗？此操作无法撤销。',
+    deleteUploadConfirm: "将此导入的音频移到回收站？30 天内可在“音乐库 > 回收站”中恢复。",
 
     // Player
     nowPlaying: '正在播放',

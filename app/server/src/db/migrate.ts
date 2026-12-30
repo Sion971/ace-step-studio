@@ -146,14 +146,19 @@ function migrate(): void {
     try { db.exec('ALTER TABLE songs ADD COLUMN openrouter_model TEXT'); } catch {}
     // Playlist or workspace.
     try { db.exec("ALTER TABLE playlists ADD COLUMN kind TEXT DEFAULT 'playlist'"); } catch {}
-    // The bin (services/song-trash.ts): a deleted song keeps its row for 30 days. What shows songs reads these two views, which leave
-    // it out (library-views.test.ts); made again at each start, so that they have the columns added above.
+    // The bin (services/song-trash.ts): a deleted song, or imported audio, keeps its row for 30 days. What shows them reads these views,
+    // which leave them out (library-views.test.ts); made again at each start, so that they have the columns added above.
     try { db.exec('ALTER TABLE songs ADD COLUMN deleted_at TEXT'); } catch {}
+    try { db.exec('ALTER TABLE reference_tracks ADD COLUMN deleted_at TEXT'); } catch {}
     db.exec(`
       DROP VIEW IF EXISTS library_songs;
       DROP VIEW IF EXISTS library_playlist_songs;
+      DROP VIEW IF EXISTS library_reference_tracks;
+      DROP VIEW IF EXISTS library_playlist_tracks;
       CREATE VIEW library_songs AS SELECT * FROM songs WHERE deleted_at IS NULL;
       CREATE VIEW library_playlist_songs AS SELECT * FROM playlist_songs WHERE song_id IN (SELECT id FROM songs WHERE deleted_at IS NULL);
+      CREATE VIEW library_reference_tracks AS SELECT * FROM reference_tracks WHERE deleted_at IS NULL;
+      CREATE VIEW library_playlist_tracks AS SELECT * FROM playlist_tracks WHERE track_id IN (SELECT id FROM reference_tracks WHERE deleted_at IS NULL);
     `);
     console.log('Migrations completed successfully!');
   } catch (error) {

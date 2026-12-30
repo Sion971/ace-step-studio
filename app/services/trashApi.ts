@@ -1,4 +1,4 @@
-// services/trashApi.ts: the bin of songs (routes/trash.ts). A song goes there by songsApi.deleteSong.
+// services/trashApi.ts: the bin (routes/trash.ts). A song goes there by songsApi.deleteSong, imported audio by importsApi.remove; its id is "upload_<id>".
 import { request } from './request';
 
 export interface TrashedSong {

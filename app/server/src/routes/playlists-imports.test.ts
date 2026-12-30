@@ -46,7 +46,7 @@ describe('imports in playlists and workspaces', () => {
     answer = (sql) => {
       if (sql.includes('FROM playlists WHERE id')) return { rows: [{ user_id: 'u1' }] };
       if (sql.includes('MAX(pos)')) return { rows: [{ max_pos: 4 }] };
-      if (sql.includes('FROM reference_tracks WHERE id')) return { rows: [{ user_id: 'u1' }] };
+      if (sql.includes('FROM library_reference_tracks WHERE id')) return { rows: [{ user_id: 'u1' }] };
       return { rows: [] };
     };
     const res = await fetch(`${base}/p1/songs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ songId: 'upload_t1' }) });
@@ -62,7 +62,7 @@ describe('imports in playlists and workspaces', () => {
 
   it("refuses someone else's import", async () => {
     answer = (sql) => sql.includes('FROM playlists WHERE id') ? { rows: [{ user_id: 'u1' }] }
-      : sql.includes('FROM reference_tracks WHERE id') ? { rows: [{ user_id: 'other' }] } : { rows: [{ max_pos: 0 }] };
+      : sql.includes('FROM library_reference_tracks WHERE id') ? { rows: [{ user_id: 'other' }] } : { rows: [{ max_pos: 0 }] };
     const res = await fetch(`${base}/p1/songs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ songId: 'upload_t9' }) });
     expect(res.status).toBe(403);
     expect(calls.some((c) => c.sql.includes('INSERT'))).toBe(false);
@@ -94,7 +94,7 @@ describe('imports in playlists and workspaces', () => {
     answer = (sql) => {
       if (sql.includes('FROM playlists p') && sql.includes('JOIN users')) return { rows: [{ id: 'p1', user_id: 'u1', is_public: 1 }] };
       if (sql.includes('FROM library_playlist_songs ps')) return { rows: [{ id: 'song-1', title: 'Créé', audio_url: '/audio/s.mp3', is_public: 1, position: 1 }] };
-      if (sql.includes('FROM playlist_tracks pt')) return { rows: [{
+      if (sql.includes('FROM library_playlist_tracks pt')) return { rows: [{
         id: 't1', filename: 'Merci Seigneur.mp3', storage_key: 'reference-tracks/u1/1.mp3', duration: 225, cover_key: 'reference-tracks/u1/1.cover.jpg',
         analysis: JSON.stringify({ lyrics: 'Merci Seigneur', caption: 'gospel', lrc: '[00:10.00]Merci Seigneur' }), user_id: 'u1', creator: 'sion', added_at: 'x', position: 0,
       }] };

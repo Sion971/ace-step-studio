@@ -331,7 +331,6 @@ export const en = {
     failedToCreatePlaylist: 'Failed to create playlist',
     songAddedToPlaylist: 'Song added to playlist',
     failedToAddSong: 'Failed to add song to playlist',
-    songDeleted: 'Song deleted successfully',
     trash: "Bin",
     trashEmpty: "The bin is empty. A deleted song stays here for 30 days.",
     trashIntro: "A song stays here for {{days}} days, then leaves for good. Space used: {{size}}.",
@@ -808,7 +807,7 @@ export const en = {
     deleteSongsConfirm: "Move {count} songs to the bin? You can restore them for 30 days, in Library > Bin.",
     songsDeletedSuccess: "Songs moved to the bin",
     songsDeletedPartial: "Songs moved to the bin: {succeeded}/{total}",
-    deleteUploadConfirm: 'Delete this upload? This action cannot be undone.',
+    deleteUploadConfirm: "Move this imported audio to the bin? You can restore it for 30 days, in Library > Bin.",
 
     // Player
     nowPlaying: 'Now Playing',

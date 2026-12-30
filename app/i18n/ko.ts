@@ -328,7 +328,6 @@ export const ko = {
     failedToCreatePlaylist: '재생목록 생성에 실패했습니다',
     songAddedToPlaylist: '재생목록에 추가되었습니다',
     failedToAddSong: '곡 추가에 실패했습니다',
-    songDeleted: '곡이 삭제되었습니다',
     trash: "휴지통",
     trashEmpty: "휴지통이 비어 있습니다. 삭제한 곡은 30일 동안 여기에 보관됩니다.",
     trashIntro: "곡은 {{days}}일 동안 여기에 보관된 후 영구 삭제됩니다. 사용 공간: {{size}}.",
@@ -800,7 +799,7 @@ export const ko = {
     deleteSongsConfirm: "{count}곡을 휴지통으로 옮기시겠습니까? 30일 동안 라이브러리 > 휴지통에서 복원할 수 있습니다.",
     songsDeletedSuccess: "곡을 휴지통으로 옮겼습니다",
     songsDeletedPartial: "휴지통으로 옮긴 곡: {succeeded}/{total}",
-    deleteUploadConfirm: '이 업로드를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.',
+    deleteUploadConfirm: "이 가져온 오디오를 휴지통으로 옮기시겠습니까? 30일 동안 라이브러리 > 휴지통에서 복원할 수 있습니다.",
 
     // Player
     nowPlaying: '재생 중',

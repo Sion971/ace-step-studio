@@ -328,7 +328,6 @@ export const ja = {
   failedToCreatePlaylist: 'プレイリストの作成に失敗しました',
   songAddedToPlaylist: 'プレイリストに追加しました',
   failedToAddSong: '曲の追加に失敗しました',
-  songDeleted: '曲を削除しました',
   trash: "ごみ箱",
   trashEmpty: "ごみ箱は空です。削除した曲は30日間ここに残ります。",
   trashIntro: "曲は{{days}}日間ここに残り、その後完全に削除されます。使用容量：{{size}}。",
@@ -801,7 +800,7 @@ export const ja = {
   deleteSongsConfirm: "{count}曲をごみ箱に移動しますか？30日間は「ライブラリ > ごみ箱」から元に戻せます。",
   songsDeletedSuccess: "曲をごみ箱に移動しました",
   songsDeletedPartial: "ごみ箱に移動しました：{succeeded}/{total}",
-  deleteUploadConfirm: 'このアップロードを削除しますか？この操作は元に戻せません。',
+  deleteUploadConfirm: "このインポートした音声をごみ箱に移動しますか？30日間は「ライブラリ > ごみ箱」から元に戻せます。",
 
   // Player
   nowPlaying: '再生中',

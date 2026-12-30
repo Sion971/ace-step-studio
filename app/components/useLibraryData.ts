@@ -195,10 +195,10 @@ export function useLibraryData({ token, isAuthenticated, currentView }: LibraryD
     if (!token) return;
     const workspaceId = activeWorkspaceIdRef.current;
     await Promise.all([
-      loadSongs(), refreshWorkspaceSongIds(), workspaceId ? refreshActiveWorkspaceSongIds(workspaceId) : undefined,
+      loadSongs(), loadReferenceTracks(), refreshWorkspaceSongIds(), workspaceId ? refreshActiveWorkspaceSongIds(workspaceId) : undefined,
       playlistsApi.getMyPlaylists(token).then((res) => setPlaylists(res.playlists)).catch((e) => console.error('Failed to load playlists', e)),
     ]);
-  }, [token, loadSongs, refreshWorkspaceSongIds, refreshActiveWorkspaceSongIds]);
+  }, [token, loadSongs, loadReferenceTracks, refreshWorkspaceSongIds, refreshActiveWorkspaceSongIds]);
 
   return {
     reloadLibrary, songs, setSongs, playlists, setPlaylists, regularPlaylists, workspaces, likedSongIds, setLikedSongIds,

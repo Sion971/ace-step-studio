@@ -332,7 +332,6 @@ export const ru = {
     failedToCreatePlaylist: 'Не удалось создать плейлист',
     songAddedToPlaylist: 'Песня добавлена в плейлист',
     failedToAddSong: 'Не удалось добавить песню в плейлист',
-    songDeleted: 'Песня успешно удалена',
     trash: "Корзина",
     trashEmpty: "Корзина пуста. Удалённая песня хранится здесь 30 дней.",
     trashIntro: "Песня хранится здесь дней: {{days}}, затем удаляется навсегда. Занято: {{size}}.",
@@ -804,7 +803,7 @@ export const ru = {
     deleteSongsConfirm: "Переместить песни в корзину ({count})? Их можно восстановить в течение 30 дней: Библиотека > Корзина.",
     songsDeletedSuccess: "Песни перемещены в корзину",
     songsDeletedPartial: "Перемещено в корзину: {succeeded}/{total}",
-    deleteUploadConfirm: 'Удалить эту загрузку? Это действие нельзя отменить.',
+    deleteUploadConfirm: "Переместить этот импортированный файл в корзину? Его можно восстановить в течение 30 дней: Библиотека > Корзина.",
 
     // Player
     nowPlaying: 'Сейчас играет',

@@ -230,7 +230,7 @@ export function useLibraryActions({
           await importsApi.remove(trackId, token);
           setReferenceTracks(prev => prev.filter(track => track.id !== trackId));
           forgetSongs([`upload_${trackId}`]);
-          showToast(t('songDeleted'));
+          showToast(t('songTrashed'));
         } catch (error) {
           console.error('Failed to delete upload:', error);
           showToast(t('failedToDeleteSong'), 'error');

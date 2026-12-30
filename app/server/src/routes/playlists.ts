@@ -47,7 +47,7 @@ router.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response)
         const result = await pool.query(
             `SELECT p.*,
                     (SELECT COUNT(*) FROM library_playlist_songs ps WHERE ps.playlist_id = p.id)
-                  + (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.playlist_id = p.id) as song_count
+                  + (SELECT COUNT(*) FROM library_playlist_tracks pt WHERE pt.playlist_id = p.id) as song_count
              FROM playlists p
              WHERE p.user_id = $1
              ORDER BY p.created_at DESC`,
@@ -120,7 +120,7 @@ router.get('/workspace-song-ids', authMiddleware, async (req: AuthenticatedReque
         // Imported audio in a workspace, under the id the interface gives them ("upload_<id>").
         const tracks = await pool.query(
             `SELECT DISTINCT pt.track_id
-             FROM playlist_tracks pt
+             FROM library_playlist_tracks pt
              JOIN playlists p ON p.id = pt.playlist_id
              WHERE p.user_id = $1 AND p.kind = 'workspace'`,
             [req.user!.id]
@@ -216,8 +216,8 @@ router.get('/:id', optionalAuthMiddleware, async (req: AuthenticatedRequest, res
             const tracksResult = await pool.query(
                 `SELECT rt.id, rt.filename, rt.storage_key, rt.duration, rt.analysis, rt.cover_key, rt.user_id, rt.created_at,
                         u.username as creator, pt.added_at, pt.position
-                 FROM playlist_tracks pt
-                 JOIN reference_tracks rt ON pt.track_id = rt.id
+                 FROM library_playlist_tracks pt
+                 JOIN library_reference_tracks rt ON pt.track_id = rt.id
                  JOIN users u ON rt.user_id = u.id
                  WHERE pt.playlist_id = $1`,
                 [req.params.id]
@@ -260,7 +260,7 @@ router.post('/:id/songs', authMiddleware, async (req: AuthenticatedRequest, res:
         // An imported audio ("upload_<id>"): only its owner can file it.
         const trackId = importTrackId(String(songId || ''));
         if (trackId) {
-            const own = await pool.query('SELECT user_id FROM reference_tracks WHERE id = $1', [trackId]);
+            const own = await pool.query('SELECT user_id FROM library_reference_tracks WHERE id = $1', [trackId]);
             if (own.rows.length === 0) return res.status(404).json({ error: 'Track not found' });
             if (own.rows[0].user_id !== req.user!.id) return res.status(403).json({ error: 'Access denied' });
             await pool.query(

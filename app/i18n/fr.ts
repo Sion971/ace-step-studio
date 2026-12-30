@@ -340,7 +340,6 @@ export const fr = {
     failedToCreatePlaylist: 'Échec de la création de la playlist',
     songAddedToPlaylist: 'Chanson ajoutée à la playlist',
     failedToAddSong: 'Échec de l’ajout de la chanson à la playlist',
-    songDeleted: 'Chanson supprimée avec succès',
     trash: "Corbeille",
     trashEmpty: "La corbeille est vide. Une chanson supprimée y reste 30 jours.",
     trashIntro: "Une chanson reste ici {{days}} jours, puis disparaît définitivement. Place occupée : {{size}}.",
@@ -836,7 +835,7 @@ export const fr = {
     deleteSongsConfirm: "Mettre {count} chansons à la corbeille ? Vous pourrez les restaurer pendant 30 jours, dans Bibliothèque > Corbeille.",
     songsDeletedSuccess: "Chansons mises à la corbeille",
     songsDeletedPartial: "Chansons mises à la corbeille : {succeeded}/{total}",
-    deleteUploadConfirm: 'Supprimer ce fichier envoyé ? Cette action est irréversible.',
+    deleteUploadConfirm: "Mettre cet audio importé à la corbeille ? Vous pourrez le restaurer pendant 30 jours, dans Bibliothèque > Corbeille.",
 
     // Player
     nowPlaying: 'Lecture en cours',

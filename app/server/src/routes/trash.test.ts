@@ -30,6 +30,7 @@ beforeAll(async () => {
   const app = express();
   app.use(express.json());
   for (const name of ['songs', 'playlists', 'users', 'trash']) app.use(`/api/${name}`, (await import(`./${name}.ts`)).default);
+  app.use('/api/reference-tracks', (await import('./referenceTrack.js')).default);
   server = app.listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
@@ -126,4 +127,54 @@ it('after 30 days, and not before, a song leaves by itself', async () => {
 it('a request without a list of songs restores nothing', async () => {
   expect((await call('POST', '/trash/restore', {})).status).toBe(400);
   expect((await call('POST', '/trash/empty', { ids: 'a' })).status).toBe(400);
+});
+
+// ---------------------------------------------------------------------------------------------------------- imported audio
+const addImport = (id: string, user = 'u1') => {
+  writeFileSync(file(`${id}.mp3`), 'import');
+  writeFileSync(file(`${id}.png`), 'cover');
+  db.prepare("INSERT INTO reference_tracks (id, user_id, filename, storage_key, cover_key) VALUES (?, ?, ?, ?, ?)").run(id, user, `Demo ${id}.mp3`, `u1/${id}.mp3`, `u1/${id}.png`);
+};
+const seenImports = async () => ({
+  mine: ids((await call('GET', '/reference-tracks')).body.tracks),
+  playlist: ids((await call('GET', '/playlists/p')).body.songs),
+  counts: (await call('GET', '/playlists')).body.playlists.map((p: any) => `${p.id}${p.song_count}`).sort(),
+  filed: (await call('GET', '/playlists/workspace-song-ids')).body.songIds.sort(),
+});
+
+it('imported audio goes to the bin as well, and comes back with its playlist and its workspace', async () => {
+  addImport('t');
+  db.exec("INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES ('p', 't', 3), ('w', 't', 2)");
+  const before = await seenImports();
+  expect(before).toEqual({ mine: ['t'], playlist: ['a', 'b', 'upload_t'], counts: ['p3', 'w2'], filed: ['a', 'upload_t'] });
+  expect((await call('DELETE', '/reference-tracks/t', undefined, 'u2')).status).toBe(403);
+  expect((await call('DELETE', '/reference-tracks/t')).status).toBe(200);
+  expect(await seenImports()).toEqual({ mine: [], playlist: ['a', 'b'], counts: ['p2', 'w1'], filed: ['a'] });
+  for (const [method, route] of [['PATCH', ''], ['DELETE', '']]) expect((await call(method, `/reference-tracks/t${route}`, method === 'PATCH' ? { duration: 3 } : undefined)).status).toBe(404);
+  expect(existsSync(file('t.mp3'))).toBe(true);
+  await call('DELETE', '/songs/a');
+  expect((await call('GET', '/trash')).body.songs).toHaveLength(2);
+  expect((await call('GET', '/trash')).body.songs.find((s: any) => s.id === 'upload_t'))
+    .toMatchObject({ title: 'Demo t', cover_url: expect.stringContaining('t.png'), days_left: 30, bytes: 11 });
+  expect((await call('POST', '/trash/restore', { ids: ['a', 'upload_t'] })).body).toEqual({ restored: 2 });
+  expect(await seenImports()).toEqual(before);
+});
+
+it('an import leaves the bin with its files, by hand or after 30 days, and nothing else goes with it', async () => {
+  addImport('t'); addImport('v'); addImport('x');
+  for (const id of ['t', 'v']) await call('DELETE', `/reference-tracks/${id}`);
+  expect((await call('POST', '/trash/empty', { ids: ['upload_t'] })).body).toEqual({ removed: 1, failed: 0 });
+  expect(['t.mp3', 't.png', 'v.mp3'].map((f) => existsSync(file(f)))).toEqual([false, false, true]);
+  db.exec("UPDATE reference_tracks SET deleted_at = datetime('now', '-31 days') WHERE id = 'v'");
+  expect(await trash.removeOldTrash()).toBe(1);
+  expect(['v.mp3', 'x.mp3', 'a.flac'].map((f) => existsSync(file(f)))).toEqual([false, true, true]);
+  expect(ids((await call('GET', '/reference-tracks')).body.tracks)).toEqual(['x']);
+});
+
+it('a file that a song still uses stays when the import goes', async () => {
+  addImport('t');
+  add('c', 't.mp3');
+  await call('DELETE', '/reference-tracks/t');
+  await call('POST', '/trash/empty');
+  expect(existsSync(file('t.mp3'))).toBe(true);
 });
