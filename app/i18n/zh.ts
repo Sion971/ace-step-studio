@@ -1185,6 +1185,8 @@ export const zh = {
     scoreMeterFallback: "暂不支持此拍号：以 4/4 显示。",
     scorePrint: "打印",
     scoreDownload: "下载 .abc",
+    scoreDownloadXml: "下载 MusicXML",
+    scoreDownloadXmlHint: "可在 MuseScore、Finale、Sibelius 或 Dorico 中打开并修改乐谱",
     scoreLoading: "正在绘制乐谱…",
     scoreLoadFailed: "无法绘制乐谱。请重新加载页面后重试；.abc 仍可下载。",
     scoreWords: "歌词",

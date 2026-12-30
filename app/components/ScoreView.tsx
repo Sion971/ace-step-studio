@@ -9,6 +9,7 @@ import { Download, FileMusic, Loader2, Printer, X } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
 import { fillTemplate } from '../utils/fillTemplate';
 import { abcKey, abcMeter, fitGrid, guessKey, melodyLine, writeScore } from './abcScore';
+import { musicXml } from './musicXml';
 import { KEY_SIGNATURES } from './musicalOptions';
 import type { RollNote } from './pianoRollModel';
 import { unsungNotes, type SungWord } from './scoreLyrics';
@@ -127,9 +128,10 @@ export const ScoreView: React.FC<ScoreViewProps> = ({ notes, stemName, song, sun
   const title = song?.title ? `${song.title} (${stemName})` : stemName;
   const words = lyrics.words;
   const unsung = useMemo(() => unsungNotes(notes, line, words ?? []), [notes, line, words]);
-  const { abc, ids } = useMemo(
+  const score = useMemo(
     () => writeScore(line, { ...fitted, keyScale: key, timeSignature: meter, title, grid, shiftBeats: shift, words }),
     [line, fitted, key, meter, title, grid, shift, words]);
+  const { abc, ids } = score;
 
   useEffect(() => {
     if (line.length === 0) return;
@@ -188,11 +190,11 @@ export const ScoreView: React.FC<ScoreViewProps> = ({ notes, stemName, song, sun
     const stored = shiftKey(song);
     try { if (stored) localStorage.setItem(stored, String(next)); } catch { /* private window: kept while it is open */ }
   };
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([abc], { type: 'text/vnd.abc' }));
+  const download = (text: string, type: string, extension: string) => {
+    const url = URL.createObjectURL(new Blob([text], { type }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${title.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').replace(/ \)/g, ')').trim()}.abc`;
+    link.download = `${title.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').replace(/ \)/g, ')').trim()}.${extension}`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -264,7 +266,10 @@ export const ScoreView: React.FC<ScoreViewProps> = ({ notes, stemName, song, sun
           <button onClick={() => drawingRef.current && printScore(drawingRef.current, title)} disabled={state !== 'drawn' || line.length === 0} className={`${actionClass} h-8`}>
             <Printer size={13} />{t('scorePrint')}
           </button>
-          <button onClick={download} disabled={line.length === 0} className={`${actionClass} h-8`}>
+          <button onClick={() => download(musicXml(score, { title: song?.title ?? stemName, part: stemName }), 'application/vnd.recordare.musicxml+xml', 'musicxml')} disabled={line.length === 0} title={t('scoreDownloadXmlHint')} className={`${actionClass} h-8`}>
+            <Download size={13} />{t('scoreDownloadXml')}
+          </button>
+          <button onClick={() => download(abc, 'text/vnd.abc', 'abc')} disabled={line.length === 0} className={`${actionClass} h-8`}>
             <Download size={13} />{t('scoreDownload')}
           </button>
         </div>

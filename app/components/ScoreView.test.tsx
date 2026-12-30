@@ -127,6 +127,19 @@ describe('the score window', () => {
     expect(await blob!.text()).toBe(abc());
   });
 
+  it('downloads the same score for MuseScore and the like', async () => {
+    let blob: Blob | undefined; let name = '';
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(b => { blob = b as Blob; return 'blob:x'; });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { name = this.download; });
+    await open();
+    act(() => { button(en.scoreDownloadXml).click(); });
+    expect(name).toBe('My song (Voix).musicxml');
+    const xml = await blob!.text();
+    expect(xml).toContain('<score-partwise version="4.0">');
+    expect(xml).toContain('<part-name>Voix</part-name>');
+    expect(xml.match(/<pitch>/g)).toHaveLength(32);
+  });
+
   it('prints the score alone, from a page of its own', async () => {
     await open();
     // happy-dom gives a frame no document: one is put in its place.

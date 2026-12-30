@@ -1200,6 +1200,8 @@ export const en = {
     scoreMeterFallback: "This time signature is not written yet: shown in 4/4.",
     scorePrint: "Print",
     scoreDownload: "Download the .abc",
+    scoreDownloadXml: "Download the MusicXML",
+    scoreDownloadXmlHint: "To open and correct the score in MuseScore, Finale, Sibelius or Dorico",
     scoreLoading: "Drawing the score…",
     scoreLoadFailed: "The score could not be drawn. Reload the page and try again; the .abc can still be downloaded.",
     scoreWords: "Lyrics",

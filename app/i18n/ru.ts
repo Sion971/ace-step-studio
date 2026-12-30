@@ -1194,6 +1194,8 @@ export const ru = {
     scoreMeterFallback: "Этот размер пока не поддерживается: показано в 4/4.",
     scorePrint: "Печать",
     scoreDownload: "Скачать .abc",
+    scoreDownloadXml: "Скачать MusicXML",
+    scoreDownloadXmlHint: "Чтобы открыть и исправить ноты в MuseScore, Finale, Sibelius или Dorico",
     scoreLoading: "Подготовка нот…",
     scoreLoadFailed: "Не удалось показать ноты. Перезагрузите страницу и повторите; файл .abc по-прежнему можно скачать.",
     scoreWords: "Слова",

@@ -1268,6 +1268,8 @@ export const fr = {
     scoreMeterFallback: "Cette mesure n'est pas encore prise en charge : affichage en 4/4.",
     scorePrint: "Imprimer",
     scoreDownload: "Télécharger le .abc",
+    scoreDownloadXml: "Télécharger le MusicXML",
+    scoreDownloadXmlHint: "Pour ouvrir et corriger la partition dans MuseScore, Finale, Sibelius ou Dorico",
     scoreLoading: "Préparation de la partition…",
     scoreLoadFailed: "La partition n'a pas pu être dessinée. Rechargez la page et réessayez ; le .abc reste téléchargeable.",
     scoreWords: "Paroles",

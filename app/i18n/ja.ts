@@ -1186,6 +1186,8 @@ export const ja = {
     scoreMeterFallback: "この拍子はまだ対応していません。4/4で表示しています。",
     scorePrint: "印刷",
     scoreDownload: ".abc をダウンロード",
+    scoreDownloadXml: "MusicXML をダウンロード",
+    scoreDownloadXmlHint: "MuseScore、Finale、Sibelius、Dorico で楽譜を開いて修正できます",
     scoreLoading: "楽譜を作成中…",
     scoreLoadFailed: "楽譜を表示できませんでした。ページを再読み込みしてもう一度お試しください。.abc はダウンロードできます。",
     scoreWords: "歌詞",

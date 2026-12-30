@@ -4,13 +4,28 @@
 // the notes, one voice is kept, the notes are put on the grid, split into values that can be written and spelled in the key.
 
 import type { RollNote } from './pianoRollModel';
-import { abcSyllable, placeWords, type SungWord } from './scoreLyrics';
+import { abcSyllable, placeWords, type SungWord, type UnderNote } from './scoreLyrics';
 
 export interface Grid { bpm: number; /** Seconds of a beat. */ offset: number; /** The notes do follow this tempo. */ sure: boolean }
 export interface GridOptions { bpm: number; offset?: number; grid?: 8 | 16; /** Beats added before the first one, to place the bars; halves are allowed. */ shiftBeats?: number }
 export interface ScoreOptions extends GridOptions { keyScale?: string; timeSignature?: string; title?: string; /** The words sung, written under the notes. */ words?: SungWord[] }
 /** A note on the grid, counted in sixteenths. */
 export interface GridNote { pitch: number; start: number; len: number; /** The note of the piano roll it comes from. */ id: string }
+/** A pitch as it is written: its letter, its octave (0 for the one of middle C), sharp or flat, and whether that sign is shown. */
+export interface Spelled { letter: string; octave: number; sign: number; isShown: boolean }
+/** A value on the staff, in sixteenths; without a pitch, a silence. A note tied over a beat is written several times. */
+export interface WrittenNote { len: number; pitch: Spelled | null; isTiedBack: boolean; isTiedOn: boolean; under: UnderNote }
+export interface Score {
+  abc: string;
+  /** The piano-roll note behind each written one, in order. */
+  ids: string[];
+  bars: WrittenNote[][];
+  key: { fifths: number; isMinor: boolean };
+  /** Quarter notes in a bar. */
+  meter: number;
+  clef: 'treble' | 'bass' | 'bass-8';
+  bpm: number;
+}
 
 const BEAT = 4; // sixteenths in a beat: 2/4, 3/4 and 4/4 only
 const LETTERS = 'CDEFGAB';
@@ -71,8 +86,8 @@ function signature(key: string): { signs: Record<string, number>; count: number 
   return { signs, count };
 }
 
-/** A pitch in ABC, with the sign its bar needs; `bar` holds the signs already written since the bar line. */
-export function spell(pitch: number, key: string, bar: Map<string, number>): string {
+/** A pitch in a key, with the sign its bar needs; `bar` holds the signs already written since the bar line. */
+function spellNote(pitch: number, key: string, bar: Map<string, number>): Spelled {
   const { signs, count } = signature(key);
   const pc = ((pitch % 12) + 12) % 12;
   const within = (letter: number, sign: number) => (NATURAL[letter] + sign + 12) % 12 === pc;
@@ -91,9 +106,14 @@ export function spell(pitch: number, key: string, bar: Map<string, number>): str
   const elsewhere = [...bar].some(([where, s]) => where[0] === name && where !== name + octave && s !== sign);
   const shown = inBar !== sign || elsewhere || (sign !== usual && !bar.has(name + octave));
   if (shown) bar.set(name + octave, sign);
-  return (shown ? { '-1': '_', 0: '=', 1: '^' }[String(sign) as '-1' | '0' | '1'] : '')
-    + (octave > 0 ? name.toLowerCase() + "'".repeat(octave - 1) : name + ','.repeat(-octave));
+  return { letter: name, octave, sign, isShown: shown };
 }
+
+const abcNote = ({ letter, octave, sign, isShown }: Spelled): string => (isShown ? { '-1': '_', 0: '=', 1: '^' }[String(sign) as '-1' | '0' | '1'] : '')
+  + (octave > 0 ? letter.toLowerCase() + "'".repeat(octave - 1) : letter + ','.repeat(-octave));
+
+/** The same in ABC. */
+export const spell = (pitch: number, key: string, bar: Map<string, number>): string => abcNote(spellNote(pitch, key, bar));
 
 /**
  * The exact tempo around the one the song carries, and where the beat falls, from the notes alone. The song's tempo is a whole
@@ -194,8 +214,8 @@ export function splitDuration(start: number, len: number, beat: number): number[
 /** The notes as an ABC tune: one voice, 4 bars a line (3 with words). */
 export const notesToAbc = (notes: RollNote[], o: ScoreOptions): string => writeScore(notes, o).abc;
 
-/** The same, with the piano-roll note behind each written one, in order (a note tied over a beat is written several times). */
-export function writeScore(notes: RollNote[], o: ScoreOptions): { abc: string; ids: string[] } {
+/** The same, with what other programs need to write it (musicXml.ts). */
+export function writeScore(notes: RollNote[], o: ScoreOptions): Score {
   const key = abcKey(o.keyScale);
   const { num } = abcMeter(o.timeSignature);
   const bar = num * BEAT;
@@ -209,11 +229,12 @@ export function writeScore(notes: RollNote[], o: ScoreOptions): { abc: string; i
   // The clef follows the middle of the part. A bass guitar is read an octave above what it plays.
   const sorted = voice.map(n => n.pitch).sort((a, b) => a - b);
   const middle = sorted[sorted.length >> 1] ?? 60;
-  const clef = middle < 45 ? ' clef=bass-8' : middle < 55 ? ' clef=bass' : '';
+  const clef = middle < 45 ? 'bass-8' : middle < 55 ? 'bass' : 'treble';
   if (middle < 45) voice = voice.map(n => ({ ...n, pitch: n.pitch + 12 }));
 
   const bars = Math.max(1, Math.ceil(voice.reduce((end, n) => Math.max(end, n.start + n.len), 0) / bar));
   const written: string[] = [];
+  const staff: WrittenNote[][] = [];
   const ids: string[] = [];
   const sung: string[][] = []; // for each bar, what goes under each of its written notes
   let next = 0;
@@ -222,12 +243,16 @@ export function writeScore(notes: RollNote[], o: ScoreOptions): { abc: string; i
     const signs = new Map<string, number>();
     let text = '';
     const below: string[] = [];
-    const put = (at: number, len: number, name: string | null, goesOn: boolean) => {
+    const values: WrittenNote[] = [];
+    const put = (at: number, len: number, pitch: Spelled | null, comesFrom: boolean, goesOn: boolean, under: UnderNote) => {
       const pieces = splitDuration(at - from, len, BEAT);
       let where = at - from;
       pieces.forEach((piece, i) => {
         if (where > 0 && where % BEAT === 0) text += ' ';
-        text += (name === null ? 'z' : i === 0 ? name : name.replace(/^[_=^]/, '')) + (piece > 1 ? piece : '') + (name !== null && (i < pieces.length - 1 || goesOn) ? '-' : '');
+        const isTiedOn = pitch !== null && (i < pieces.length - 1 || goesOn);
+        const shown = pitch && { ...pitch, isShown: pitch.isShown && i === 0 };
+        text += (shown ? abcNote(shown) : 'z') + (piece > 1 ? piece : '') + (isTiedOn ? '-' : '');
+        values.push({ len: piece, pitch: shown, isTiedBack: pitch !== null && (i > 0 || comesFrom), isTiedOn, under: i === 0 && !comesFrom ? under : under && 'hold' });
         where += piece;
       });
     };
@@ -235,8 +260,8 @@ export function writeScore(notes: RollNote[], o: ScoreOptions): { abc: string; i
     while (at < to) {
       while (next < voice.length && voice[next].start + voice[next].len <= at) next++;
       const n = voice[next];
-      if (!n || n.start >= to) { put(at, to - at, null, false); break; }
-      if (n.start > at) { put(at, n.start - at, null, false); at = n.start; }
+      if (!n || n.start >= to) { put(at, to - at, null, false, false, null); break; }
+      if (n.start > at) { put(at, n.start - at, null, false, false, null); at = n.start; }
       const end = Math.min(to, n.start + n.len);
       // A note written in several, tied: its syllable goes under the first one.
       const first = n.start === at ? abcSyllable(under[next]) : under[next] ? '_' : '~';
@@ -244,10 +269,11 @@ export function writeScore(notes: RollNote[], o: ScoreOptions): { abc: string; i
         ids.push(n.id);
         below.push(i === 0 ? first : under[next] ? '_' : '~');
       });
-      put(at, end - at, spell(n.pitch, key, signs), n.start + n.len > to);
+      put(at, end - at, spellNote(n.pitch, key, signs), n.start < at, n.start + n.len > to, under[next]);
       at = end;
     }
     sung.push(below);
+    staff.push(values);
     written.push(/^z\d+$/.test(text) && Number(text.slice(1)) === bar ? 'Z' : text);
   }
   const lines: string[] = [];
@@ -259,6 +285,6 @@ export function writeScore(notes: RollNote[], o: ScoreOptions): { abc: string; i
     if (words) lines.push(`w:${words}`);
   }
 
-  const abc = ['X:1', `T:${(o.title || '').replace(/\s+/g, ' ').trim()}`, `M:${num}/4`, 'L:1/16', `Q:1/4=${Math.round(o.bpm)}`, `K:${key}${clef}`, ...lines].join('\n');
-  return { abc, ids };
+  const abc = ['X:1', `T:${(o.title || '').replace(/\s+/g, ' ').trim()}`, `M:${num}/4`, 'L:1/16', `Q:1/4=${Math.round(o.bpm)}`, `K:${key}${clef === 'treble' ? '' : ` clef=${clef}`}`, ...lines].join('\n');
+  return { abc, ids, bars: staff, key: { fifths: signature(key).count, isMinor: key.endsWith('m') }, meter: num, clef, bpm: o.bpm };
 }

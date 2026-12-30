@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Sheet music: the score can be downloaded as MusicXML, to open and correct it in MuseScore, Finale, Sibelius or Dorico. Notes, ties, signs and lyrics are those of the page.
+
 ## 3.9.0 (30 December 2026)
 
 ### Fixed

@@ -1185,6 +1185,8 @@ export const ko = {
     scoreMeterFallback: "이 박자는 아직 지원되지 않아 4/4로 표시합니다.",
     scorePrint: "인쇄",
     scoreDownload: ".abc 다운로드",
+    scoreDownloadXml: "MusicXML 다운로드",
+    scoreDownloadXmlHint: "MuseScore, Finale, Sibelius, Dorico에서 악보를 열고 수정할 수 있습니다",
     scoreLoading: "악보를 그리는 중…",
     scoreLoadFailed: "악보를 그릴 수 없습니다. 페이지를 새로고침한 후 다시 시도하세요. .abc는 다운로드할 수 있습니다.",
     scoreWords: "가사",
