@@ -16,6 +16,19 @@ export const JOB_POLL_TIMEOUT_MS = 10_000;
 /** Failed polls in a row (every 2 s: about a minute) before a job is given up. */
 export const JOB_POLL_FAILURES_MAX = 30;
 
+/** The status of a job, or an error when no answer comes within JOB_POLL_TIMEOUT_MS. */
+async function askStatus(jobId: string, token: string) {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      generateApi.getStatus(jobId, token),
+      new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error('no answer')), JOB_POLL_TIMEOUT_MS); }),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export interface GenerationJobsDeps {
   token: string | null;
   isAuthenticated: boolean;
@@ -328,27 +341,6 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       watchers.clear();
     };
   }, []);
-  const watchCover = useCallback((jobId: string) => {
-    if (!token || coverWatchersRef.current.has(jobId)) return;
-    const startedAt = Date.now();
-    const stop = () => {
-      clearInterval(timer);
-      coverWatchersRef.current.delete(jobId);
-    };
-    const timer = setInterval(async () => {
-      try {
-        const st = await generateApi.getStatus(jobId, token);
-        // 45 minutes is above the server's own 30-minute wait for a free GPU plus the model load.
-        if (st.coverPending && Date.now() - startedAt < 45 * 60 * 1000) return;
-        stop();
-        await refreshSongsList();
-      } catch {
-        stop();
-      }
-    }, 4000);
-    coverWatchersRef.current.set(jobId, timer);
-  }, [token, refreshSongsList]);
-
   // A list reload that failed just as a job ended: asked again every 2 s (up to JOB_POLL_FAILURES_MAX times, one at a time).
   const refreshRetryRef = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => () => { if (refreshRetryRef.current) clearInterval(refreshRetryRef.current); }, []);
@@ -369,6 +361,39 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     }, 2000);
   }, [refreshSongsList]);
 
+  const watchCover = useCallback((jobId: string) => {
+    if (!token || coverWatchersRef.current.has(jobId)) return;
+    const startedAt = Date.now();
+    // Like the polling of a job: one request at a time, and a short cut does not end it, only JOB_POLL_FAILURES_MAX failures in a row.
+    let busy = false;
+    let failures = 0;
+    const stop = () => {
+      clearInterval(timer);
+      coverWatchersRef.current.delete(jobId);
+    };
+    const timer = setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const st = await askStatus(jobId, token);
+        if (coverWatchersRef.current.get(jobId) !== timer) return; // stopped meanwhile
+        failures = 0;
+        // 45 minutes is above the server's own 30-minute wait for a free GPU plus the model load.
+        if (st.coverPending && Date.now() - startedAt < 45 * 60 * 1000) return;
+        stop();
+        if (!(await refreshSongsList())) retryRefreshUntilShown();
+      } catch (error) {
+        failures += 1;
+        if (failures < JOB_POLL_FAILURES_MAX) return;
+        console.warn(`Cover of job ${jobId} no longer followed:`, error);
+        stop();
+      } finally {
+        busy = false;
+      }
+    }, 4000);
+    coverWatchersRef.current.set(jobId, timer);
+  }, [token, refreshSongsList, retryRefreshUntilShown]);
+
   const beginPollingJob = useCallback((jobId: string, tempId: string) => {
     if (!token) return;
     if (activeJobsRef.current.has(jobId)) return;
@@ -381,12 +406,8 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     const pollInterval = setInterval(async () => {
       if (busy) return;
       busy = true;
-      let timeout: ReturnType<typeof setTimeout> | undefined;
       try {
-        const status = await Promise.race([
-          generateApi.getStatus(jobId, token),
-          new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error('no answer')), JOB_POLL_TIMEOUT_MS); }),
-        ]);
+        const status = await askStatus(jobId, token);
         // Read while it was being stopped, or once it was.
         if (stoppingRef.current.has(jobId) || activeJobsRef.current.get(jobId)?.pollInterval !== pollInterval) return;
         failures = 0;
@@ -444,7 +465,6 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
           showToastRef.current(tRef.current('jobTrackingLost'), 'error');
         }
       } finally {
-        if (timeout) clearTimeout(timeout);
         busy = false;
       }
     }, 2000);

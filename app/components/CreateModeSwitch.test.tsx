@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
-import { CreateModeSwitch, hasNothingToSend, readCreateView, saveCreateView, CREATE_VIEW_KEY } from './CreateModeSwitch';
+import { CreateModeSwitch, readCreateView, saveCreateView, CREATE_VIEW_KEY } from './CreateModeSwitch';
+import { hasNothingToSend } from '../utils/nothingToSend';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 const t = (k: string) => k;

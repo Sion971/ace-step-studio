@@ -1,9 +1,10 @@
-import { CreateModeSwitch, hasNothingToSend, readCreateView, saveCreateView, type CreateView } from './CreateModeSwitch';
+import { CreateModeSwitch, readCreateView, saveCreateView, type CreateView } from './CreateModeSwitch';
 import { AudioAnalysisDialog, AudioLibraryModal, ModalSlot } from './lazyModals';
 import { LoraPanel } from './LoraPanel';
 import { VocalSettings } from './VocalSettings';
 import type { CotDebugTogglesValues } from './CotDebugToggles';
 import { useFavoriteStyle } from './SavedStylesButtons';
+import { hasNothingToSend } from '../utils/nothingToSend';
 import { emptyStyleUse } from '../utils/emptyStyle';
 import { VoiceRecorder } from './VoiceRecorder';
 import { ModelMenu } from './ModelMenu';
@@ -16,6 +17,7 @@ import { defaultGuidance, isTrackAudioMode, BASE_GUIDANCE, TRACK_TASK_GUIDANCE }
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Sparkles, Sliders, Dices } from 'lucide-react';
 import { GenerationParams, Song } from '../types';
+import { hasSongInput } from '../shared/generation-params';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import type { TranslationKey } from '../i18n/translations';
@@ -575,16 +577,14 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // Ce que le pre-vol comblera reellement : un champ deja rempli par
   // l'utilisateur n'est jamais ecrase (voir la resolution des eff* plus bas).
   const preflightWillFillStyle = anyPreflightWillRun && !sentStyle.trim();
-  // Le serveur (generate.ts l.423) exige style OU paroles OU audio de
-  // reference. Quand l'un des trois est deja la, un echec du pre-vol ne doit
-  // pas faire tomber la generation : on part sans le brouillon.
+  // Quand la demande tient deja debout (la regle du serveur), un echec du
+  // pre-vol ne doit pas faire tomber la generation : on part sans le brouillon.
   const payloadValidWithoutDraft =
-    Boolean(sentStyle.trim() || cleanText(sentLyrics) || referenceAudioUrl.trim() || sourceAudioUrl.trim());
+    hasSongInput({ style: sentStyle, lyrics: cleanText(sentLyrics), referenceAudioUrl, sourceAudioUrl });
   // Description saisie, rien pour la developper, et rien d'autre a envoyer :
-  // la requete partirait en 400 « Style, lyrics, or reference audio required ».
+  // le serveur refuserait la requete (400).
   const descriptionCannotBeUsed =
-    Boolean(songDescription.trim()) && !cleanText(sentLyrics) && !sentStyle.trim()
-    && !useOpenRouter && !localLmReady && !referenceAudioUrl.trim() && !sourceAudioUrl.trim();
+    Boolean(songDescription.trim()) && !payloadValidWithoutDraft && !useOpenRouter && !localLmReady;
 
   // Cover sans fichier source charge : AUDIO_MODE_MAP['cover'].field ===
   // 'source', donc sans sourceAudioUrl le taskType retombe silencieusement

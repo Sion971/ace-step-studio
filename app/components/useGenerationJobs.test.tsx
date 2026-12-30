@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { useGenerationJobs } from './useGenerationJobs';
+import { JOB_POLL_FAILURES_MAX, useGenerationJobs } from './useGenerationJobs';
 import type { Song, GenerationParams } from '../types';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 let statusCalls = 0;
+let reloads = 0;
 let jobs: ReturnType<typeof useGenerationJobs>;
 let songs: Song[] = [];
 const toasts: string[] = [];
@@ -27,7 +28,7 @@ const Host = () => {
     token: 'tok', isAuthenticated: true, user: { username: 'tester' }, t: ((l) => (k) => `${l}:${k}`)(lang), // like the provider: each t knows only the language it was made for
     setSongs: setList, setSelectedSong: () => {}, setShowRightSidebar: () => {}, setShowUsernameModal: () => {},
     setCurrentView: () => {}, setMobileShowList: () => {}, showToast: (m) => { toasts.push(m); },
-    refreshSongsList: async () => true,
+    refreshSongsList: async () => { reloads += 1; return true; },
     activeWorkspaceIdRef: { current: undefined }, refreshWorkspaceSongIdsRef: { current: null },
     refreshActiveWorkspaceSongIdsRef: { current: null },
   });
@@ -149,4 +150,36 @@ it('Reset on one card stops its song, not the others', async () => {
   const asked = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
   expect(asked).toContain('/api/generate/cancel/job1');
   expect(asked).not.toContain('/api/generate/reset');
+});
+
+describe('the AI cover, made after the song', () => {
+  const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+  const song = async () => {
+    failAs = { status: 'succeeded', result: { audioUrls: [] }, coverPending: true };
+    await act(async () => { await jobs.handleGenerate({ customMode: true, style: 'pop', lyrics: '' } as GenerationParams); });
+    await tick();
+    reloads = 0;
+  };
+  const cut = () => { failAs = new Proxy({}, { ownKeys: () => { throw new TypeError('Failed to fetch'); } }); };
+
+  it('shows by itself after a short cut', async () => {
+    await song();
+    cut();
+    for (let i = 0; i < 5; i++) await tick();
+    failAs = { status: 'succeeded', result: { audioUrls: [] }, coverPending: false };
+    await tick();
+    expect(reloads).toBe(1);
+    const before = statusCalls;
+    await tick();
+    expect(statusCalls).toBe(before); // no longer asked for
+  });
+
+  it('is given up when the server stays away', async () => {
+    await song();
+    cut();
+    for (let i = 0; i < JOB_POLL_FAILURES_MAX; i++) await tick();
+    const before = statusCalls;
+    await tick();
+    expect([statusCalls, reloads]).toEqual([before, 0]);
+  });
 });

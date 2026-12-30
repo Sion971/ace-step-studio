@@ -150,3 +150,11 @@ export function generationFields<T extends object>(source: T): Partial<Pick<T, E
     Object.keys(GENERATION_FIELDS).filter((key) => given[key] !== undefined).map((key) => [key, given[key]]),
   ) as Partial<Pick<T, Extract<keyof T, keyof GenerationParams>>>;
 }
+
+/**
+ * The engine has something to work from: a style, lyrics, a reference or a source audio (Extract, Lego, Cover and Repaint need nothing
+ * else). The page greys Create without it and the server refuses the request: one rule for both, or the page offers what fails.
+ */
+export function hasSongInput(f: { style?: string; lyrics?: string; referenceAudioUrl?: string; sourceAudioUrl?: string }): boolean {
+  return [f.style, f.lyrics, f.referenceAudioUrl, f.sourceAudioUrl].some((value) => Boolean(value?.trim()));
+}

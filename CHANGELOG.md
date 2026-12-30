@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Fixed
+- **Cover, Repaint, Extract and Lego were refused when Style and Lyrics were both empty.** Create was active, then the generation failed with an error in English: the server did not count the source audio. The page and the server now follow one rule (`hasSongInput` in `shared/generation-params.ts`).
+- AI cover: after a short cut of the connection, the cover only showed once the page was reloaded. It now shows by itself.
 - **Backup: a folder with nothing to take stopped the whole export (Linux).** It happened while the first project of the Studio was being sent, or with a single LoRA that holds only a broken link. That folder is now left out.
 - While the engine starts, the page says so. It still spoke of Gradio, which the Studio does not start by default.
 - Settings, About: the Studio is shown under the name of its developer. The author of the original interface is still credited just below.

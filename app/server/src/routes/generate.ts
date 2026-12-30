@@ -20,7 +20,7 @@ import {
   stopJob,
   hasUnfinishedGeneration,
 } from '../services/acestep.js';
-import { generationFields, type GenerationParams } from '../../../shared/generation-params.js';
+import { generationFields, hasSongInput, type GenerationParams } from '../../../shared/generation-params.js';
 import { getStorageProvider } from '../services/storage/factory.js';
 import { consumeCoverState, getCoverState } from '../services/cover-jobs.js';
 import { finishSong } from '../services/finished-songs.js';
@@ -99,8 +99,8 @@ router.post('/', authMiddleware, blockWhileTraining, async (req: AuthenticatedRe
       return;
     }
 
-    if (params.customMode && !params.style && !params.lyrics && !params.referenceAudioUrl) {
-      res.status(400).json({ error: 'Style, lyrics, or reference audio required for custom mode' });
+    if (params.customMode && !hasSongInput(params)) {
+      res.status(400).json({ error: 'Style, lyrics, a reference or a source audio required for custom mode' });
       return;
     }
 
