@@ -491,7 +491,7 @@ export const fr = {
     showLessStyle: "Réduire",
     styleEmptyFavorite: "Vide : ★ {name} sera utilisé",
     styleEmptyLm: "Vide : le LM écrira la description",
-    styleEmptyDefault: "Vide : « pop music » sera utilisé. Choisissez un favori dans Mes styles (★)",
+    styleEmptyNone: "Vide : aucun style imposé, le moteur choisit. Choisissez un favori dans Mes styles (★)",
     noStyleMatch: "Aucun style ne correspond",
     useStyle: "Utiliser ce style",
     renameStyle: "Renommer",

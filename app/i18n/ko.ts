@@ -471,7 +471,7 @@ export const ko = {
     showLessStyle: "접기",
     styleEmptyFavorite: "비어 있음: ★ {name} 사용",
     styleEmptyLm: "비어 있음: LM이 설명을 작성합니다",
-    styleEmptyDefault: "비어 있음: \"pop music\"이 사용됩니다. 내 스타일에서 즐겨찾기(★)를 선택하세요",
+    styleEmptyNone: "비어 있음: 스타일을 지정하지 않고 엔진이 선택합니다. 내 스타일에서 즐겨찾기(★)를 선택하세요",
     noStyleMatch: "일치하는 스타일이 없습니다",
     useStyle: "이 스타일 사용",
     renameStyle: "이름 바꾸기",

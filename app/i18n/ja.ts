@@ -472,7 +472,7 @@ export const ja = {
   showLessStyle: "折りたたむ",
   styleEmptyFavorite: "空欄：★ {name} が使われます",
   styleEmptyLm: "空欄：LM が説明を書きます",
-  styleEmptyDefault: "空欄：「pop music」が使われます。マイスタイルでお気に入り（★）を選んでください",
+  styleEmptyNone: "空欄：スタイルは指定されず、エンジンが選びます。マイスタイルでお気に入り（★）を選んでください",
   noStyleMatch: "一致するスタイルはありません",
   useStyle: "このスタイルを使う",
   renameStyle: "名前を変更",

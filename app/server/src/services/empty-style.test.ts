@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { captionFor, lmWritesCaption, wantsFavoriteStyle } from './empty-style.js';
 
 describe('empty Style box', () => {
-  it('lets the language model write the description when it is asked to (nothing sent, no "pop music")', () => {
+  it('lets the language model write the description when it is asked to (nothing sent)', () => {
     expect(captionFor({ style: '', thinking: true })).toBe('');
     expect(captionFor({ style: '', enhance: true, taskType: 'text2music' })).toBe('');
     expect(wantsFavoriteStyle({ style: '', thinking: true })).toBe(false);
@@ -17,7 +17,7 @@ describe('empty Style box', () => {
       { thinking: true, useCotCaption: false },
     ]) {
       expect(lmWritesCaption(p)).toBe(false);
-      expect(captionFor({ style: '', ...p })).toBe('pop music');
+      expect(captionFor({ style: '', ...p })).toBe(''); // no genre nobody asked for: a Cover is not pushed to pop
       expect(wantsFavoriteStyle({ style: '', ...p })).toBe(true);
     }
   });
@@ -32,6 +32,6 @@ describe('empty Style box', () => {
   it('keeps a typed style and the track of a track task', () => {
     expect(captionFor({ style: 'zouk', thinking: true })).toBe('zouk');
     expect(captionFor({ style: '', taskType: 'lego', trackName: 'backing_vocals' })).toBe('backing vocals');
-    expect(captionFor({})).toBe('pop music');
+    expect(captionFor({})).toBe('');
   });
 });

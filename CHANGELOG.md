@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- **An empty Style box no longer sends "pop music".** Nobody had asked for that genre, and it could pull a Cover towards pop. Without a favorite style, no description is sent: the engine works from the lyrics and the audio.
+
 ### Fixed
 - **New install, Simple view: Create did nothing, without a word.** OpenRouter is on by default, and counted even without a key; its failure gave no message. It now counts only once a key and a model are set; until then the local language model writes the song, for the AI buttons too. When nothing can start, the page says why, and while the engine starts it says to wait.
 - Extract, Lego and Complete: with a vocal gender chosen and Style empty, a track without a voice was described to the engine as "Male vocals" (the drums, say). It is described by its own name again.

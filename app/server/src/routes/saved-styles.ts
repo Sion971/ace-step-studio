@@ -8,7 +8,7 @@
 // name is given).
 //
 // One style may be the favorite (a star in the window). It comes first in the list, and a generation whose Style box is
-// empty uses it (see routes/generate.ts) instead of the server's "pop music".
+// empty uses it (see routes/generate.ts).
 
 import { Router, Response } from 'express';
 import { randomUUID } from 'crypto';

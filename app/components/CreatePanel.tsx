@@ -705,7 +705,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     switch (styleUse) {
       case 'lm': return t('styleEmptyLm');
       case 'favorite': return t('styleEmptyFavorite').replace('{name}', favoriteStyle?.name ?? '');
-      case 'default': return t('styleEmptyDefault');
+      case 'none': return t('styleEmptyNone');
       default: return t('stylePlaceholder');
     }
   })();

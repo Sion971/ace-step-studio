@@ -471,7 +471,7 @@ export const zh = {
     showLessStyle: "收起",
     styleEmptyFavorite: "为空：将使用 ★ {name}",
     styleEmptyLm: "为空：LM 将撰写描述",
-    styleEmptyDefault: "为空：将使用 \"pop music\"。可在我的风格中选择收藏（★）",
+    styleEmptyNone: "为空：不指定风格，由引擎选择。可在我的风格中选择收藏（★）",
     noStyleMatch: "没有匹配的风格",
     useStyle: "使用此风格",
     renameStyle: "重命名",

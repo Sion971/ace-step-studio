@@ -475,7 +475,7 @@ export const ru = {
     showLessStyle: "Свернуть",
     styleEmptyFavorite: "Пусто: будет использован ★ {name}",
     styleEmptyLm: "Пусто: LM напишет описание",
-    styleEmptyDefault: "Пусто: будет использовано «pop music». Выберите любимый стиль в «Мои стили» (★)",
+    styleEmptyNone: "Пусто: стиль не задан, движок выберет сам. Выберите любимый стиль в «Мои стили» (★)",
     noStyleMatch: "Нет подходящих стилей",
     useStyle: "Использовать этот стиль",
     renameStyle: "Переименовать",

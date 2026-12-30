@@ -5,9 +5,9 @@
  *   a text2music task: the engine skips the LM for cover, repaint and extract);
  * - 'track': a track task, described by the track asked for;
  * - 'favorite': the favorite style (the star in "My styles");
- * - 'default': "pop music".
+ * - 'none': no style, the engine works from the lyrics and the audio.
  */
-export type EmptyStyleUse = 'lm' | 'track' | 'favorite' | 'default';
+export type EmptyStyleUse = 'lm' | 'track' | 'favorite' | 'none';
 
 export interface EmptyStyleInput {
   taskType: string;
@@ -24,5 +24,5 @@ export function emptyStyleUse(p: EmptyStyleInput): EmptyStyleUse {
   if (TRACK_TASKS.has(p.taskType)) return 'track';
   const text2music = !p.taskType || p.taskType === 'text2music';
   if (text2music && p.lmLoaded && (p.thinking || p.enhance) && p.useCotCaption) return 'lm';
-  return p.hasFavorite ? 'favorite' : 'default';
+  return p.hasFavorite ? 'favorite' : 'none';
 }

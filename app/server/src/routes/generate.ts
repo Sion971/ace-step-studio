@@ -105,7 +105,7 @@ router.post('/', authMiddleware, blockWhileTraining, async (req: AuthenticatedRe
     }
 
     // Style box left empty, no language model to write the description, no track task: the user's favorite style
-    // (the star in "My styles") rather than the "pop music" the engine call would fall back to. Written into the
+    // (the star in "My styles"). Written into the
     // params, so the song keeps the style it was really made with.
     if (wantsFavoriteStyle(params)) {
       const favorite = await favoriteStyleText(req.user!.id);

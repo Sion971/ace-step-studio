@@ -1,13 +1,11 @@
 // What a generation uses when the Style box is left empty.
 //
 // 1. The language model writes the description (Thinking or Enhance on, its "caption" step on, a text2music task the
-//    engine runs the LM for): nothing is sent, and the engine takes the LM's description. Sending "pop music" there
-//    gave the LM a pop starting point it would build on.
+//    engine runs the LM for): nothing is sent, and the engine takes the LM's description.
 // 2. Otherwise the user's favorite style (the star in "My styles"), filled in by routes/generate.ts.
-// 3. Otherwise, as before: the track asked for in a track task, else "pop music".
+// 3. Otherwise the track asked for in a track task, else nothing: the engine works from the lyrics and the audio.
+//    "pop music" was sent there until 3.10.1: a genre nobody had asked for, which could also pull a Cover towards pop.
 import { trackCaptionFallback } from './track-tasks.js';
-
-export const DEFAULT_CAPTION = 'pop music';
 
 export interface EmptyStyleParams {
   style?: string;
@@ -30,8 +28,7 @@ export const lmWritesCaption = (p: EmptyStyleParams): boolean =>
 /** The description sent to the engine. */
 export const captionFor = (p: EmptyStyleParams): string =>
   p.style
-  || trackCaptionFallback(p.taskType, p.trackName, p.completeTrackClasses)
-  || (lmWritesCaption(p) ? '' : DEFAULT_CAPTION);
+  || trackCaptionFallback(p.taskType, p.trackName, p.completeTrackClasses);
 
 /** The Style box is empty and nothing else would describe the music: the favorite style should fill it. */
 export const wantsFavoriteStyle = (p: EmptyStyleParams): boolean =>

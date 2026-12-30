@@ -479,7 +479,7 @@ export const en = {
     showLessStyle: "Show less",
     styleEmptyFavorite: "Empty: ★ {name} will be used",
     styleEmptyLm: "Empty: the LM will write the description",
-    styleEmptyDefault: "Empty: \"pop music\" will be used. Pick a favorite in My styles (★)",
+    styleEmptyNone: "Empty: no style is imposed, the engine chooses. Pick a favorite in My styles (★)",
     noStyleMatch: "No style matches",
     useStyle: "Use this style",
     renameStyle: "Rename",
