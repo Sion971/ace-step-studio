@@ -353,6 +353,7 @@ export const ja = {
   trashDeleteConfirm: "「{{title}}」を完全に削除しますか？この操作は元に戻せません。",
   trashEmptyConfirm: "{{count}}件を完全に削除します。この操作は元に戻せません。",
   trashFilesInUse: "ファイルが使用中のため、{{count}}件がごみ箱に残っています。後でもう一度お試しください。",
+  trashNotRestored: "ファイルが使用中のため、{{count}}件を元に戻せませんでした。後でもう一度お試しください。",
   songTrashed: "曲をごみ箱に移動しました",
   failedToDeleteSong: '曲の削除に失敗しました',
 
@@ -1366,6 +1367,7 @@ export const ja = {
     networkError: "ネットワークエラー。",
     audioFileGone: "音声ファイルはもうありません。分離したトラックだった場合は、曲をもう一度分離してください。",
     notAudio: "このファイルには音声が含まれていません。",
+    audioKind: "この種類のファイルは読み込めません。MP3, WAV, FLAC, OGG, OPUS, M4A、MP4 を使用してください。",
     downloadFailed: "曲をダウンロードできませんでした。",
     renameNeedsSignIn: "名前を変更するにはサインインしてください。",
     renameEmptyTitle: "タイトルを空にすることはできません。",

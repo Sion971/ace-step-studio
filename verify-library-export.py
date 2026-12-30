@@ -174,7 +174,7 @@ def main():
         loras = {}
         for n in members:
             parts = n.split('/')
-            if parts[0] == 'lora_output' and len(parts) > 2:
+            if parts[0] == 'lora_output' and len(parts) > 2 and parts[1] != '.trash':
                 loras.setdefault(parts[1], []).append(n)
         for name, files in sorted(loras.items()):
             if not any(f.endswith('.safetensors') or f.endswith('.pt') for f in files):

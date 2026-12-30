@@ -24,7 +24,7 @@ export function trashLora(userId: string, name: string): { trashed: boolean } | 
   mkdirSync(BIN, { recursive: true });
   if (isFromHub(from)) {
     renameSync(from, path.join(BIN, id)); // in one go: half deleted, it would still be in the menu
-    rmSync(path.join(BIN, id), { recursive: true, force: true });
+    try { rmSync(path.join(BIN, id), { recursive: true, force: true }); } catch { /* in use: without a note, sweepLoraBin takes it later */ }
     return { trashed: false };
   }
   writeFileSync(noteOf(id), JSON.stringify({ name, userId, deletedAt: new Date().toISOString() }));
@@ -37,13 +37,12 @@ export function trashLora(userId: string, name: string): { trashed: boolean } | 
   return { trashed: true };
 }
 
-/** Of everybody, without `userId`. */
-export function lorasInBin(userId?: string): TrashedLora[] {
+export function lorasInBin(): TrashedLora[] {
   if (!existsSync(BIN)) return [];
   return readdirSync(BIN).filter((id) => ID.test(id)).flatMap((id) => {
     try {
       const { name, userId: owner, deletedAt } = JSON.parse(readFileSync(noteOf(id), 'utf8')) as Record<string, unknown>;
-      if (typeof name !== 'string' || typeof owner !== 'string' || typeof deletedAt !== 'string' || (userId !== undefined && owner !== userId)) return [];
+      if (typeof name !== 'string' || typeof owner !== 'string' || typeof deletedAt !== 'string') return [];
       return [{ id, name, userId: owner, deletedAt, bytes: folderBytes(path.join(BIN, id)) }];
     } catch {
       return [];
@@ -52,15 +51,12 @@ export function lorasInBin(userId?: string): TrashedLora[] {
 }
 
 /** Under its name, or the next free one ("final-2"): a new LoRA may have taken it since. */
-export function restoreLora(userId: string, id: string): boolean {
-  const lora = lorasInBin(userId).find((l) => l.id === id);
-  if (!lora) return false;
-  const base = path.basename(lora.name);
+export function restoreLora(id: string, wanted: string): void {
+  const base = path.basename(wanted);
   let name = base;
   for (let n = 2; existsSync(path.join(LORA_DIR, name)); n++) name = `${base}-${n}`;
   renameSync(path.join(BIN, id), path.join(LORA_DIR, name));
-  rmSync(noteOf(id), { force: true });
-  return true;
+  try { rmSync(noteOf(id), { force: true }); } catch { /* it is back: sweepLoraBin takes the note later */ }
 }
 
 /** For good. The folder first: while it is there with its note, it is in the bin. */

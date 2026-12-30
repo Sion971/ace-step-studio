@@ -8,7 +8,7 @@ import { stat } from 'fs/promises';
 import path from 'path';
 import { config } from '../config/index.js';
 import { pool } from '../db/pool.js';
-import { lorasInBin, removeLora, restoreLora, sweepLoraBin } from './lora-trash.js';
+import { lorasInBin, removeLora, restoreLora, sweepLoraBin, type TrashedLora } from './lora-trash.js';
 import { audioKeyFromUrl } from './song-fields.js';
 import { getStorageProvider } from './storage/factory.js';
 import { projectsOf, projectUsers, readProject, removeProject, writeProjectMeta } from './studio-projects.js';
@@ -50,15 +50,17 @@ async function inBin(where: string, params: unknown[]): Promise<Binned[]> {
   }))];
 }
 
-/** The projects and LoRAs, which are files alone; `bytes` is known here. */
+const row = (id: string, title: string, deletedAt: string, bytes: number): Binned & { bytes: number } => ({
+  id, title, audio_url: null, cover_url: null, duration: null, deleted_at: deletedAt, age: (Date.now() - Date.parse(deletedAt)) / DAY_MS, bytes,
+});
+const projectsInBin = async (userId: string) => (await projectsOf(userId)).flatMap(({ id, name, size, deletedAt }) => (deletedAt ? [row(`${PROJECT}${id}`, name, deletedAt, size)] : []));
+const loraRow = ({ id, name, deletedAt, bytes }: TrashedLora) => row(`${LORA}${id}`, name, deletedAt, bytes);
+
+/** The projects and LoRAs of a user, which are files alone. A LoRA whose account is unknown here (the library of another computer was
+ *  restored) is everybody's: it would leave after 30 days without having been seen. */
 async function filesInBin(userId: string): Promise<(Binned & { bytes: number })[]> {
-  const row = (id: string, title: string, deletedAt: string, bytes: number) => ({
-    id, title, audio_url: null, cover_url: null, duration: null, deleted_at: deletedAt, age: (Date.now() - Date.parse(deletedAt)) / DAY_MS, bytes,
-  });
-  return [
-    ...(await projectsOf(userId)).flatMap(({ id, name, size, deletedAt }) => (deletedAt ? [row(`${PROJECT}${id}`, name, deletedAt, size)] : [])),
-    ...lorasInBin(userId).map(({ id, name, deletedAt, bytes }) => row(`${LORA}${id}`, name, deletedAt, bytes)),
-  ];
+  const known = new Set((await pool.query('SELECT id FROM users')).rows.map(({ id }) => String(id)));
+  return [...await projectsInBin(userId), ...lorasInBin().filter((lora) => lora.userId === userId || !known.has(lora.userId)).map(loraRow)];
 }
 
 /** The files kept in the audio folder: the sound and the cover (a cover can also be drawn, or come from elsewhere). */
@@ -75,19 +77,27 @@ export async function trashedSongs(userId: string): Promise<TrashedSong[]> {
     .map(({ age, ...song }) => ({ ...song, days_left: Math.max(0, Math.ceil(TRASH_DAYS - age)) }));
 }
 
-/** Returns how many came back: those of this user that were in the bin. */
-export async function restoreSongs(userId: string, ids: string[]): Promise<number> {
+/** Only those that this user has in the bin. One that cannot come back (a file in use, on Windows) stays there, and does not hold the others. */
+export async function restoreSongs(userId: string, ids: string[]): Promise<{ restored: number; failed: number }> {
   const back = async (table: string, some: string[]) => (some.length === 0 ? 0
     : (await pool.query(`UPDATE ${table} SET deleted_at = NULL WHERE user_id = ? AND deleted_at IS NOT NULL AND id IN (${marks(some)})`, [userId, ...some])).rowCount);
-  const without = (prefix: string) => ids.filter((id) => id.startsWith(prefix)).map((id) => id.slice(prefix.length));
-  let files = without(LORA).filter((id) => restoreLora(userId, id)).length;
-  for (const id of without(PROJECT)) {
-    const project = await readProject(userId, id);
-    if (!project?.deletedAt) continue;
-    await writeProjectMeta(userId, id, { ...project, deletedAt: null });
-    files += 1;
+  let restored = await back('songs', ids.filter((id) => ![UPLOAD, PROJECT, LORA].some((prefix) => id.startsWith(prefix))))
+    + await back('reference_tracks', ids.filter((id) => id.startsWith(UPLOAD)).map((id) => id.slice(UPLOAD.length)));
+  let failed = 0;
+  for (const { id, title } of (await filesInBin(userId)).filter((file) => ids.includes(file.id))) {
+    try {
+      if (id.startsWith(LORA)) restoreLora(id.slice(LORA.length), title);
+      else {
+        const project = await readProject(userId, id.slice(PROJECT.length));
+        if (project) await writeProjectMeta(userId, project.id, { ...project, deletedAt: null });
+      }
+      restored += 1;
+    } catch (error) {
+      console.error(`[Trash] could not bring ${id} back:`, error);
+      failed += 1;
+    }
   }
-  return files + await back('songs', ids.filter((id) => ![UPLOAD, PROJECT, LORA].some((prefix) => id.startsWith(prefix)))) + await back('reference_tracks', without(UPLOAD));
+  return { restored, failed };
 }
 
 /** Does something else than `id` still use this file, in the library or in the bin? */
@@ -136,9 +146,9 @@ export async function emptyTrash(userId: string, ids?: string[]): Promise<{ remo
 export async function removeOldTrash(): Promise<number> {
   const files: { userId: string; id: string }[] = [];
   sweepLoraBin();
-  for (const userId of new Set([...await projectUsers(), ...lorasInBin().map((lora) => lora.userId)])) {
-    files.push(...(await filesInBin(userId)).filter(({ age }) => age > TRASH_DAYS).map(({ id }) => ({ userId, id })));
-  }
+  const isOld = ({ age }: Binned) => age > TRASH_DAYS;
+  for (const userId of await projectUsers()) files.push(...(await projectsInBin(userId)).filter(isOld).map(({ id }) => ({ userId, id })));
+  files.push(...lorasInBin().map(loraRow).filter(isOld).map(({ id }) => ({ userId: '', id })));
   const { removed } = await remove(await inBin(`deleted_at < datetime('now', '-${TRASH_DAYS} days')`, []), files);
   if (removed > 0) console.log(`[Trash] ${removed} item${removed === 1 ? '' : 's'} deleted more than ${TRASH_DAYS} days ago, removed for good`);
   return removed;

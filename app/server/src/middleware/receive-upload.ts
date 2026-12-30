@@ -11,6 +11,7 @@ export function receiveUpload(upload: (limits: { fileSize: number }) => RequestH
       if (!err) next();
       else if (err.code === 'LIMIT_FILE_SIZE') res.status(413).json({ error: `This file is too big: ${maxMb} MB at most`, code: 'file_too_big' });
       else if (err.code === 'LIMIT_UNEXPECTED_FILE') res.status(400).json({ error: 'Too many files at once' });
+      else if (err.refused) res.status(415).json({ error: err.message, code: err.refused });
       else if (err.code && err.name !== 'MulterError') next(err); // the disk, not the file sent
       else res.status(400).json({ error: err.message || 'Upload failed' });
     });

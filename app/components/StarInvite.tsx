@@ -1,6 +1,6 @@
 // A small card that asks for a star on GitHub: once some songs are made, never over the work under way. The answer is kept in this browser;
 // nothing is sent anywhere.
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Star, X } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
 
@@ -8,7 +8,7 @@ const PROJECT_URL = 'https://github.com/Sion971/ace-step-studio';
 const KEY = 'starInvite';
 const SONGS = 5;
 const LATER_MS = 14 * 86_400_000;
-const TIMES = 3; // asked at most
+const TIMES = 3; // shown at most
 
 interface Answer { isOver?: boolean; times: number; last: number }
 
@@ -21,17 +21,29 @@ function readAnswer(): Answer {
   }
 }
 
+function keep(answer: Answer): void {
+  try { localStorage.setItem(KEY, JSON.stringify(answer)); } catch { /* private window */ }
+}
+
 export const StarInvite: React.FC<{ /** Finished songs of the user. */ songCount: number }> = ({ songCount }) => {
   const { t } = useI18n();
   const [isDue, setIsDue] = useState(() => {
     const { isOver, times, last } = readAnswer();
     return !isOver && times < TIMES && Date.now() - last >= LATER_MS;
   });
-  if (!isDue || songCount < SONGS) return null;
+  const isShown = isDue && songCount >= SONGS;
+  // Counted when it is shown: left without an answer, it would come back at each opening.
+  const isCounted = useRef(false);
+  useEffect(() => {
+    if (!isShown || isCounted.current) return;
+    isCounted.current = true;
+    keep({ times: readAnswer().times + 1, last: Date.now() });
+  }, [isShown]);
+  if (!isShown) return null;
 
   const answer = (isOver: boolean) => {
     setIsDue(false);
-    try { localStorage.setItem(KEY, JSON.stringify({ isOver, times: readAnswer().times + 1, last: Date.now() })); } catch { /* private window */ }
+    if (isOver) keep({ ...readAnswer(), isOver });
   };
   const quiet = 'px-2 py-1.5 rounded-lg text-xs text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors';
   return (

@@ -13,6 +13,7 @@ import { withAnalysis } from '../services/track-analysis.js';
 import { findWhisperExecutable, transcribeWithWhisper } from '../services/whisper.js';
 import { coverKeyFor, extractEmbeddedCover } from '../services/audio-cover.js';
 import { cropAudio, reverseAudio, speedAudio } from '../services/audio-transcode.js';
+import { audioKindRefused, isAudioKind } from '../services/audio-kinds.js';
 import { localAudioFile } from '../services/local-audio.js';
 import { getAudioDuration, holdsAudio } from '../services/audio-duration.js';
 
@@ -65,29 +66,7 @@ async function backfillCovers(rows: { id: string; storage_key: string }[]): Prom
 const receiveAudio = receiveUpload((limits) => multer({
   storage: multer.memoryStorage(),
   limits,
-  fileFilter: (_req, file, cb) => {
-    const allowedTypes = [
-      'audio/mpeg',
-      'audio/wav',
-      'audio/flac',
-      'audio/mp3',
-      'audio/x-wav',
-      'audio/x-flac',
-      'audio/mp4',
-      'audio/x-m4a',
-      'audio/aac',
-      'video/mp4',
-      // Format natif du navigateur pour MediaRecorder (voir VoiceRecorder.tsx
-      // — enregistrement direct au micro). Opus/webm est un format audio
-      // legitime et courant, pas un cas limite a exclure.
-      'audio/webm',
-    ];
-    if (allowedTypes.includes(file.mimetype) || file.mimetype.startsWith('audio/webm') || file.originalname.match(/\.(mp3|wav|flac|m4a|mp4|webm)$/i)) {
-      cb(null, true);
-    } else {
-      cb(new Error('Invalid file type. Only MP3, WAV, FLAC, M4A, and MP4 are allowed.'));
-    }
-  }
+  fileFilter: (_req, file, cb) => { if (isAudioKind(file)) cb(null, true); else cb(audioKindRefused()); },
 }).single('audio'), 200);
 
 // Get user's reference tracks

@@ -356,6 +356,7 @@ export const en = {
     trashDeleteConfirm: "Delete \"{{title}}\" for good? This action cannot be undone.",
     trashEmptyConfirm: "Deleted for good: {{count}} item(s). This action cannot be undone.",
     trashFilesInUse: "Left in the bin because a file is in use: {{count}}. Try again later.",
+    trashNotRestored: "Not brought back because a file is in use: {{count}}. Try again later.",
     songTrashed: "Song moved to the bin",
     failedToDeleteSong: 'Failed to delete song',
 
@@ -1380,6 +1381,7 @@ export const en = {
     networkError: "Network error.",
     audioFileGone: "The audio file is no longer there. Separate the song again if it was one of its parts.",
     notAudio: "This file holds no audio.",
+    audioKind: "This kind of file cannot be imported. Use MP3, WAV, FLAC, OGG, OPUS, M4A or MP4.",
     downloadFailed: "The song could not be downloaded.",
     renameNeedsSignIn: "Sign in to rename.",
     renameEmptyTitle: "The title cannot be empty.",

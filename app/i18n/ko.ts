@@ -353,6 +353,7 @@ export const ko = {
     trashDeleteConfirm: "「{{title}}」을(를) 영구 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
     trashEmptyConfirm: "{{count}}개 항목이 영구 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
     trashFilesInUse: "파일이 사용 중이라 {{count}}개 항목이 휴지통에 남았습니다. 나중에 다시 시도하세요.",
+    trashNotRestored: "파일이 사용 중이라 {{count}}개 항목을 복원하지 못했습니다. 나중에 다시 시도하세요.",
     songTrashed: "곡을 휴지통으로 옮겼습니다",
     failedToDeleteSong: '곡 삭제에 실패했습니다',
 
@@ -1365,6 +1366,7 @@ export const ko = {
     networkError: "네트워크 오류.",
     audioFileGone: "오디오 파일이 더 이상 없습니다. 분리된 트랙이었다면 곡을 다시 분리하세요.",
     notAudio: "이 파일에는 오디오가 없습니다.",
+    audioKind: "이 종류의 파일은 가져올 수 없습니다. MP3, WAV, FLAC, OGG, OPUS, M4A 또는 MP4를 사용하세요.",
     downloadFailed: "곡을 다운로드할 수 없습니다.",
     renameNeedsSignIn: "이름을 바꾸려면 로그인하세요.",
     renameEmptyTitle: "제목은 비워 둘 수 없습니다.",

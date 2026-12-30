@@ -62,3 +62,12 @@ it('"Later" asks again two weeks after, and twice at most', async () => {
   await open(5, 400);
   expect(card()).toBeNull();
 });
+
+it('left without an answer, it does not come back at each opening', async () => {
+  await open(5, 0);
+  expect(card()).not.toBeNull();
+  for (const day of [0, 1, 13]) { await open(5, day); expect(card(), `day ${day}`).toBeNull(); }
+  await open(5, 14); expect(card()).not.toBeNull();
+  await open(5, 28); expect(card()).not.toBeNull();
+  await open(5, 400); expect(card()).toBeNull();
+});

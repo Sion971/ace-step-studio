@@ -45,6 +45,14 @@ describe('backupGroups', () => {
     expect(backupGroups(paths).flatMap((g) => g.entries)).toContain('lora_output/exported');
     rmSync(dir, { recursive: true });
   });
+  it('takes the LoRAs of the bin, with their notes', () => {
+    const bin = path.join(paths.loraDir, '.trash');
+    mkdirSync(path.join(bin, 'id1'), { recursive: true });
+    writeFileSync(path.join(bin, 'id1.json'), '{}');
+    mkdirSync(path.join(bin, 'half-deleted'));
+    expect(backupGroups(paths).flatMap((g) => g.entries).filter((e) => e.includes('.trash'))).toEqual(['lora_output/.trash/id1', 'lora_output/.trash/id1.json']);
+    rmSync(bin, { recursive: true });
+  });
   it('skips a folder that does not exist yet', () => {
     expect(backupGroups({ ...paths, projectsDir: path.join(root, 'none') }).flatMap((g) => g.entries)).not.toContain('none');
   });

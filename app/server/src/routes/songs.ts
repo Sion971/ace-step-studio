@@ -3,6 +3,7 @@ import multer from 'multer';
 import { pool } from '../db/pool.js';
 import { SONG_COLUMNS } from '../db/song-columns.js';
 import { authMiddleware, optionalAuthMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
+import { audioKindRefused, isAudioKind } from '../services/audio-kinds.js';
 import { parseExportFormat, stretchAudio, transcodeAudio } from '../services/audio-transcode.js';
 import { getStorageProvider } from '../services/storage/factory.js';
 import { updateMp3Cover } from '../services/id3-tagger.js';
@@ -265,18 +266,7 @@ router.get('/:id/full', optionalAuthMiddleware, async (req: AuthenticatedRequest
 const audioUploadOnly = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 200 * 1024 * 1024 }, // 200MB max: the Studio hands over the mix of an editor as a WAV, about 10 MB per minute
-  fileFilter: (_req, file, cb) => {
-    const allowedTypes = [
-      'audio/mpeg', 'audio/wav', 'audio/flac', 'audio/mp3',
-      'audio/x-wav', 'audio/x-flac', 'audio/mp4', 'audio/x-m4a',
-      'audio/aac', 'video/mp4',
-    ];
-    if (allowedTypes.includes(file.mimetype) || file.mimetype.startsWith('audio/webm') || file.originalname.match(/\.(mp3|wav|flac|m4a|mp4|webm)$/i)) {
-      cb(null, true);
-    } else {
-      cb(new Error('Invalid file type. Only MP3, WAV, FLAC, M4A, MP4, and WEBM are allowed.'));
-    }
-  }
+  fileFilter: (_req, file, cb) => { if (isAudioKind(file)) cb(null, true); else cb(audioKindRefused()); },
 });
 
 // The Studio brings a song to the tempo of its project: the audio comes back faster or slower, same pitch, as a WAV.

@@ -126,7 +126,7 @@ export const AudioLibraryModal: React.FC<AudioLibraryModalProps> = ({
             onClick={() => {
               const input = document.createElement('input');
               input.type = 'file';
-              input.accept = '.mp3,.wav,.flac,.m4a,.mp4,audio/*';
+              input.accept = '.mp3,.wav,.flac,.m4a,.mp4,.ogg,.opus,audio/*';
               input.onchange = (e) => {
                 const file = (e.target as HTMLInputElement).files?.[0];
                 if (file) onUpload(file);

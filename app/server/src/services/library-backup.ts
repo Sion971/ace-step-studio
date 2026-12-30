@@ -7,7 +7,7 @@
 //                       they are left out, and counted in the manifest.
 //   studio-projects/    the projects of the Studio editor, whole (<user>/<id>.amss + .json). An .amss carries the samples of
 //                       its clips itself: a project points to no file of the audio folder, so it needs nothing from there.
-//   lora_output/<name>  the LoRAs trained here; those installed from the hub are left out (they download again)
+//   lora_output/<name>  the LoRAs trained here, those of the bin too (.trash); those installed from the hub are left out (they download again)
 //   MANIFEST.txt        what is inside and where each part goes back
 // The session key (data/jwt-secret) stays out: a restored install makes its own, and the page logs in again by itself.
 //
@@ -57,6 +57,10 @@ export function backupGroups(p: BackupPaths): BackupGroup[] {
       .filter((d) => d.isDirectory() && !d.name.startsWith('.') && !isFromHub(path.join(p.loraDir, d.name)))
       .map((d) => `${path.basename(p.loraDir)}/${d.name}`)
       .sort();
+    // Those of the bin (lora-trash.ts), each with its note.
+    const bin = path.join(p.loraDir, '.trash');
+    const names = new Set(isDir(bin) ? readdirSync(bin) : []);
+    for (const id of [...names].filter((name) => names.has(`${name}.json`)).sort()) trained.push(...[id, `${id}.json`].map((name) => `${path.basename(p.loraDir)}/.trash/${name}`));
     if (trained.length) groups.push({ cwd: path.dirname(p.loraDir), entries: trained });
   }
   return groups;
@@ -151,7 +155,8 @@ function manifest(version: string, now: Date, groups: BackupGroup[], audio: Retu
     'Contents:',
     '  acestep.db',
     `  audio/ (${audio.files.length} files, ${gb(audio.bytes)}: the ones the library points to)`,
-    ...parts.map((e) => `  ${e}/`),
+    ...parts.filter((e) => !e.includes('/.trash/')).map((e) => `  ${e}/`),
+    ...(parts.some((e) => e.includes('/.trash/')) ? ['  lora_output/.trash/ (the LoRAs of the bin)'] : []),
     '',
     `Left out: ${audio.leftOut.files} file${audio.leftOut.files === 1 ? '' : 's'} (${gb(audio.leftOut.bytes)}) of the audio folder that no song, cover,`,
     '  video, avatar or import points to. They stay in app/server/public/audio.',

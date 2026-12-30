@@ -34,7 +34,7 @@ beforeEach(async () => {
     const { ids } = JSON.parse(String(init.body)) as { ids?: string[] };
     posts.push([url, ids]);
     if (!failed) inBin = inBin.filter((s) => ids && !ids.includes(s.id));
-    return Response.json(url.endsWith('restore') ? { restored: 1 } : { removed: 1, failed });
+    return Response.json(url.endsWith('restore') ? { restored: 1, failed } : { removed: 1, failed });
   }));
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -133,4 +133,11 @@ it('a LoRA says what it is', async () => {
   inBin = [{ id: 'lora_1', title: 'rap', days_left: 9, bytes: 5, audio_url: null }];
   await click('Restore');
   expect(container.textContent).toContain('LoRA • ');
+});
+
+it('says when something could not be brought back', async () => {
+  failed = 1;
+  await click('Restore');
+  expect(container.querySelector('[role="alert"]')!.textContent).toContain('in use');
+  expect(onRestored).toHaveBeenCalled();
 });

@@ -26,7 +26,7 @@ router.get('/', answer(async (req) => {
   return { songs, bytes: songs.reduce((sum, song) => sum + song.bytes, 0), days: TRASH_DAYS };
 }));
 
-router.post('/restore', answer(async (req) => (areIds(req.body?.ids) ? { restored: await restoreSongs(req.user!.id, req.body.ids) } : null)));
+router.post('/restore', answer(async (req) => (areIds(req.body?.ids) ? await restoreSongs(req.user!.id, req.body.ids) : null)));
 
 /** Without `ids`: the whole bin. */
 router.post('/empty', answer(async (req) => {

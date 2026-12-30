@@ -127,7 +127,10 @@ app.use(cors({
 app.use(express.json({ limit: '50mb' }));
 
 // Serve static audio files
-app.use('/audio', express.static(config.storage.audioDir));
+app.use('/audio', express.static(config.storage.audioDir, {
+  // Express does not know .opus, and helmet's "nosniff" keeps a browser from finding out.
+  setHeaders: (res, file) => { if (/\.opus$/i.test(file)) res.setHeader('Content-Type', 'audio/ogg'); },
+}));
 
 // Audio Editor (AudioMass) - needs relaxed CSP for inline scripts and external images
 app.use('/editor', (_req, res, next) => {

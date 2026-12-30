@@ -353,6 +353,7 @@ export const zh = {
     trashDeleteConfirm: "永久删除“{{title}}”？此操作无法撤销。",
     trashEmptyConfirm: "将永久删除 {{count}} 项。此操作无法撤销。",
     trashFilesInUse: "因文件正在使用，{{count}} 项仍在回收站中。请稍后重试。",
+    trashNotRestored: "因文件正在使用，{{count}} 项未能恢复。请稍后重试。",
     songTrashed: "歌曲已移到回收站",
     failedToDeleteSong: '删除歌曲失败',
 
@@ -1365,6 +1366,7 @@ export const zh = {
     networkError: "网络错误。",
     audioFileGone: "音频文件已不存在。如果它是分离出的音轨，请重新分离歌曲。",
     notAudio: "此文件不包含音频。",
+    audioKind: "无法导入此类型的文件。请使用 MP3, WAV, FLAC, OGG, OPUS, M4A 或 MP4。",
     downloadFailed: "无法下载歌曲。",
     renameNeedsSignIn: "请登录后再重命名。",
     renameEmptyTitle: "标题不能为空。",

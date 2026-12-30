@@ -297,6 +297,8 @@ describe('the restore, at the next start', () => {
     const withBin = async () => {
       const other = install('other');
       const db = new Database(other.dbPath);
+      put(path.join(other.loraDir, '.trash/id-new/adapter.safetensors'), 'binned');
+      put(path.join(other.loraDir, '.trash/id-new.json'), JSON.stringify({ name: 'rap', userId: 'u', deletedAt: '2026-10-01T10:00:00Z' }));
       db.exec(`ALTER TABLE songs ADD COLUMN deleted_at TEXT; INSERT INTO songs VALUES ('3', 'binned', '/audio/binned.mp3', '2026-10-01 10:00:00');
         CREATE TABLE reference_tracks (id TEXT, deleted_at TEXT); INSERT INTO reference_tracks VALUES ('t', '2026-10-01 10:00:00'), ('kept', NULL)`);
       put(path.join(other.projectsDir, 'u/b.amss'), 'b');
@@ -307,10 +309,12 @@ describe('the restore, at the next start', () => {
 
     it('is not counted in what the page announces', async () => {
       await withBin();
-      expect(await unpack()).toMatchObject({ songs: 2, withoutFile: 1, projects: 1 });
+      expect(await unpack()).toMatchObject({ songs: 2, withoutFile: 1, projects: 1, loras: ['only-new', 'voice'] });
     });
 
     it('starts its 30 days again: what is brought back from an old backup must not leave at once', async () => {
+      put(path.join(here.loraDir, '.trash/id-old/adapter.safetensors'), 'here');
+      put(path.join(here.loraDir, '.trash/id-old.json'), '{}');
       await withBin();
       await ask();
       applyRestore(here);
@@ -322,6 +326,10 @@ describe('the restore, at the next start', () => {
       expect(ages('reference_tracks')[1]).toBeLessThan(1);
       db.close();
       const note = JSON.parse(readFileSync(path.join(here.projectsDir, 'u/b.json'), 'utf8')) as { name: string; deletedAt: string };
+      expect(readFileSync(path.join(here.loraDir, '.trash/id-new/adapter.safetensors'), 'utf8')).toBe('binned');
+      expect(readFileSync(path.join(here.loraDir, '.trash/id-old/adapter.safetensors'), 'utf8')).toBe('here'); // the bin here is kept
+      const lora = JSON.parse(readFileSync(path.join(here.loraDir, '.trash/id-new.json'), 'utf8')) as { deletedAt: string };
+      expect(Date.now() - Date.parse(lora.deletedAt)).toBeLessThan(60_000);
       expect(note.name).toBe('b');
       expect(Date.now() - Date.parse(note.deletedAt)).toBeLessThan(60_000);
     });
@@ -341,5 +349,20 @@ describe('the restore, at the next start', () => {
     applyRestore(here);
     expect(existsSync(path.join(root, 'here/data', name))).toBe(false);
     expect(look(here).db).toBe('old');
+  });
+
+  it('on several disks, a former file in use is removed at a later start', async () => {
+    await ask();
+    cut.elsewhere = true; cut.locked = 'audio.moved';
+    applyRestore(here);
+    expect(look(here)).toEqual(NEW);
+    const left = () => readdirSync(path.join(root, 'here/public'));
+    expect(left()).toContain('audio.moved');
+    applyRestore(here); // still in use
+    expect(left()).toContain('audio.moved');
+    cut.locked = '';
+    applyRestore(here);
+    expect(left()).toEqual(['audio']);
+    expect(look(here)).toEqual(NEW);
   });
 });

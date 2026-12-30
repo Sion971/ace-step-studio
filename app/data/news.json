@@ -11,12 +11,12 @@
       "ko": "🚀 첫 공개 릴리스"
     },
     "body": {
-      "en": "This Linux fork is now public. Attribution cleaned up throughout — credit where it's due, all the way back to the original ace-step-ui — README rewritten to describe what this fork actually does instead of the generic upstream docs, and a distinct visual identity.",
-      "fr": "Ce fork Linux est désormais public. Attribution nettoyée de bout en bout — crédit là où il revient, jusqu'à l'ace-step-ui d'origine — README réécrit pour décrire ce que ce fork fait vraiment plutôt que la documentation générique d'origine, et une identité visuelle propre.",
-      "ru": "Этот Linux-форк теперь публичен. Атрибуция приведена в порядок повсюду — благодарность там, где она уместна, вплоть до оригинального ace-step-ui — README переписан, чтобы описывать реальные возможности этого форка вместо общей документации от исходного проекта, и появилась собственная визуальная идентичность.",
-      "zh": "这个 Linux 分支现已公开。全局梳理了署名——将功劳归于应得之处，一直追溯到最初的 ace-step-ui——README 重写以描述这个分支实际做的事情，而非泛泛的上游文档，并拥有了独立的视觉标识。",
-      "ja": "このLinuxフォークが一般公開されました。全体にわたって帰属表示を整理——本家のace-step-uiまで遡って然るべきクレジットを付与し、READMEも一般的な上流ドキュメントではなくこのフォークの実際の内容を説明するよう書き直し、独自のビジュアルアイデンティティも用意しました。",
-      "ko": "이 리눅스 포크가 공개되었습니다. 전반에 걸쳐 저작자 표시를 정리했습니다 — 원본 ace-step-ui까지 거슬러 올라가 마땅한 곳에 공을 돌렸고, README도 일반적인 업스트림 문서 대신 이 포크가 실제로 하는 일을 설명하도록 다시 작성했으며, 고유한 시각적 아이덴티티도 갖췄습니다."
+      "en": "ACE-Step Studio is now public. Attribution cleaned up throughout — credit where it's due, all the way back to the original ace-step-ui — README rewritten to describe what the Studio actually does instead of the generic upstream docs, and a distinct visual identity.",
+      "fr": "ACE-Step Studio est désormais public. Attribution nettoyée de bout en bout — crédit là où il revient, jusqu'à l'ace-step-ui d'origine — README réécrit pour décrire ce que le Studio fait vraiment plutôt que la documentation générique d'origine, et une identité visuelle propre.",
+      "ru": "ACE-Step Studio теперь доступен всем. Атрибуция приведена в порядок повсюду — благодарность там, где она уместна, вплоть до оригинального ace-step-ui — README переписан, чтобы описывать реальные возможности Studio вместо общей документации от исходного проекта, и появилась собственная визуальная идентичность.",
+      "zh": "ACE-Step Studio 现已公开。全局梳理了署名——将功劳归于应得之处，一直追溯到最初的 ace-step-ui——README 重写以描述 Studio 实际做的事情，而非泛泛的上游文档，并拥有了独立的视觉标识。",
+      "ja": "ACE-Step Studio が一般公開されました。全体にわたって帰属表示を整理——本家のace-step-uiまで遡って然るべきクレジットを付与し、READMEも一般的な上流ドキュメントではなくStudio の実際の内容を説明するよう書き直し、独自のビジュアルアイデンティティも用意しました。",
+      "ko": "ACE-Step Studio가 공개되었습니다. 전반에 걸쳐 저작자 표시를 정리했습니다 — 원본 ace-step-ui까지 거슬러 올라가 마땅한 곳에 공을 돌렸고, README도 일반적인 업스트림 문서 대신 Studio가 실제로 하는 일을 설명하도록 다시 작성했으며, 고유한 시각적 아이덴티티도 갖췄습니다."
     },
     "tags": [
       "release",

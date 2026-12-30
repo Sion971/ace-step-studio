@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Bin, "Restore all": a LoRA with a file in use kept everything else from coming back.** Each item is now restored apart, and the message says how many stayed in the bin.
+- Bin: a LoRA deleted on another computer, come with its library, was not shown and would have left after 30 days unseen.
+- Import: `.ogg` and `.opus` files (WhatsApp voice messages) are accepted; the page offered them and the server refused. Another kind of file is refused in the language of the page.
+- Backup: the LoRAs trained here that are in the bin are in it too.
+- The invitation to star the project counts the times it is shown: left without an answer, it came back at each opening.
+- Deleting a LoRA of the catalog no longer shows an error when one of its files is in use: it has left the menu, and the rest goes later.
+- Restoring between two disks: a former file that was in use is removed at a later start; it kept its room for good.
+- A malformed address is answered as such (400).
+
 ## 3.10.0 (30 December 2026)
 
 ### Added

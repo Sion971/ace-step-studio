@@ -365,6 +365,7 @@ export const fr = {
     trashDeleteConfirm: "Supprimer définitivement « {{title}} » ? Cette action est irréversible.",
     trashEmptyConfirm: "Éléments supprimés définitivement : {{count}}. Cette action est irréversible.",
     trashFilesInUse: "Éléments restés dans la corbeille, car un fichier est en cours d’utilisation : {{count}}. Réessayez plus tard.",
+    trashNotRestored: "Éléments non restaurés, car un fichier est en cours d’utilisation : {{count}}. Réessayez plus tard.",
     songTrashed: "Chanson mise à la corbeille",
     failedToDeleteSong: 'Échec de la suppression de la chanson',
 
@@ -1442,6 +1443,7 @@ export const fr = {
     networkError: "Erreur réseau.",
     audioFileGone: "Le fichier audio n’est plus là. Si c’était une piste séparée, relancez la séparation.",
     notAudio: "Ce fichier ne contient pas de son.",
+    audioKind: "Ce type de fichier ne peut pas être importé. Utilisez MP3, WAV, FLAC, OGG, OPUS, M4A ou MP4.",
     downloadFailed: "La chanson n’a pas pu être téléchargée.",
     renameNeedsSignIn: "Connectez-vous pour renommer.",
     renameEmptyTitle: "Le titre ne peut pas être vide.",

@@ -168,7 +168,7 @@ export const ScoreTool: React.FC<ScoreToolProps> = ({ token, songs, tracks, onIm
               {isUploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
               {isUploading ? t('uploadingAudio') : t('uploadAudio')}
             </button>
-            <input ref={fileRef} type="file" accept=".mp3,.wav,.flac,.m4a,audio/*" className="hidden"
+            <input ref={fileRef} type="file" accept=".mp3,.wav,.flac,.m4a,.ogg,.opus,audio/*" className="hidden"
               onChange={(e) => { const file = e.target.files?.[0]; void importFile(file); e.target.value = ''; }} />
           </div>
           <div className="max-h-64 overflow-y-auto space-y-0.5">

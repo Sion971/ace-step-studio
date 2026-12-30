@@ -37,9 +37,9 @@ beforeAll(async () => {
 beforeEach(() => { db.exec('DELETE FROM reference_tracks'); rmSync(path.join(dir, 'audio/reference-tracks'), { recursive: true, force: true }); cropAudio.mockClear(); });
 afterAll(() => { server.close(); db.close(); rmSync(dir, { recursive: true, force: true }); vi.restoreAllMocks(); });
 
-const send = async () => {
+const send = async (name = 'notes.mp3', type = 'audio/mpeg') => {
   const form = new FormData();
-  form.append('audio', new Blob(['hello'], { type: 'audio/mpeg' }), 'notes.mp3');
+  form.append('audio', new Blob(['hello'], { type }), name);
   const r = await fetch(base, { method: 'POST', body: form });
   return { status: r.status, body: await r.json() as any };
 };
@@ -64,4 +64,11 @@ it('a crop that starts after the end is refused', async () => {
   expect(await crop(8, 60)).toBe(201);
   file.seconds = 0; // unknown: the page has checked
   expect(await crop(50, 60)).toBe(201);
+});
+
+it('voice messages (.ogg, .opus) are imported; a kind the Studio does not read is refused by name', async () => {
+  file.sound = true;
+  for (const [name, type] of [['PTT.ogg', 'audio/ogg'], ['PTT.opus', 'audio/ogg'], ['PTT.OPUS', 'application/octet-stream']]) expect((await send(name, type)).status, name).toBe(201);
+  expect(kept().map((f) => path.extname(f)).sort()).toEqual(['.OPUS', '.ogg', '.opus']);
+  expect(await send('score.pdf', 'application/pdf')).toMatchObject({ status: 415, body: { code: 'audio_kind' } });
 });

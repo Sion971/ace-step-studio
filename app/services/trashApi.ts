@@ -15,7 +15,7 @@ export interface Trash { songs: TrashedSong[]; bytes: number; days: number }
 
 export const trashApi = {
   list: (token: string) => request<Trash>('/api/trash', { token }),
-  restore: (ids: string[], token: string) => request<{ restored: number }>('/api/trash/restore', { method: 'POST', body: { ids }, token }),
+  restore: (ids: string[], token: string) => request<{ restored: number; failed: number }>('/api/trash/restore', { method: 'POST', body: { ids }, token }),
   /** For good: these songs, or the whole bin. */
   empty: (token: string, ids?: string[]) => request<{ removed: number; failed: number }>('/api/trash/empty', { method: 'POST', body: { ids }, token }),
 };

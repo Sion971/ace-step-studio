@@ -21,6 +21,13 @@ vi.mock('../middleware/auth.js', () => {
   return { authMiddleware: user, optionalAuthMiddleware: user };
 });
 
+const locked = vi.hoisted(() => ({ name: '' }));
+vi.mock('fs', async (orig) => {
+  const fs = await orig<typeof import('fs')>();
+  const held = (full: unknown) => { if (locked.name && String(full).includes(locked.name)) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); };
+  return { ...fs, renameSync: (from: string, to: string) => { held(from); fs.renameSync(from, to); }, rmSync: (full: string, o?: object) => { held(full); fs.rmSync(full, o); } };
+});
+
 let db: any;
 let trash: typeof import('../services/song-trash.js');
 let server: http.Server;
@@ -87,7 +94,7 @@ it('a deleted song is seen nowhere, keeps its files, and comes back with its pla
   expect(songs).toMatchObject([{ id: 'a', title: 'Song a', days_left: 30, bytes: 10 }]);
   expect([bytes, days]).toEqual([10, 30]);
 
-  expect((await call('POST', '/trash/restore', { ids: ['a'] })).body).toEqual({ restored: 1 });
+  expect((await call('POST', '/trash/restore', { ids: ['a'] })).body).toEqual({ restored: 1, failed: 0 });
   expect(await seen()).toEqual(before);
   expect((await call('GET', '/trash')).body.songs).toEqual([]);
 });
@@ -160,7 +167,7 @@ it('imported audio goes to the bin as well, and comes back with its playlist and
   expect((await call('GET', '/trash')).body.songs).toHaveLength(2);
   expect((await call('GET', '/trash')).body.songs.find((s: any) => s.id === 'upload_t'))
     .toMatchObject({ title: 'Demo t', cover_url: expect.stringContaining('t.png'), days_left: 30, bytes: 11 });
-  expect((await call('POST', '/trash/restore', { ids: ['a', 'upload_t'] })).body).toEqual({ restored: 2 });
+  expect((await call('POST', '/trash/restore', { ids: ['a', 'upload_t'] })).body).toEqual({ restored: 2, failed: 0 });
   expect(await seenImports()).toEqual(before);
 });
 
@@ -200,8 +207,8 @@ it('a project of the editor goes to the bin, comes back as it was, and leaves wi
   expect(await projects()).toEqual([]);
   expect((await call('GET', '/trash')).body.songs).toMatchObject([{ id: `project_${id}`, title: 'My mix', days_left: 30, bytes: 5, audio_url: null }]);
   expect((await call('GET', '/trash', undefined, 'u2')).body.songs).toEqual([]);
-  expect((await call('POST', '/trash/restore', { ids: [`project_${id}`] }, 'u2')).body).toEqual({ restored: 0 });
-  expect((await call('POST', '/trash/restore', { ids: [`project_${id}`, 'project_../../x'] })).body).toEqual({ restored: 1 });
+  expect((await call('POST', '/trash/restore', { ids: [`project_${id}`] }, 'u2')).body).toEqual({ restored: 0, failed: 0 });
+  expect((await call('POST', '/trash/restore', { ids: [`project_${id}`, 'project_../../x'] })).body).toEqual({ restored: 1, failed: 0 });
   expect(await projects()).toEqual(before);
   expect((await call('POST', '/trash/empty', { ids: [`project_${id}`] })).body.removed).toBe(0); // not in the bin
   await call('DELETE', `/studio-projects/${id}`);
@@ -243,7 +250,7 @@ it('a LoRA trained here goes to the bin of who deleted it, and comes back whole'
   expect(songs[0].bytes).toBeGreaterThan(8);
   expect((await call('GET', '/trash', undefined, 'u2')).body.songs).toEqual([]);
   expect((await call('POST', '/trash/restore', { ids: [songs[0].id] }, 'u2')).body.restored).toBe(0);
-  expect((await call('POST', '/trash/restore', { ids: [songs[0].id, 'lora_../../x'] })).body).toEqual({ restored: 1 });
+  expect((await call('POST', '/trash/restore', { ids: [songs[0].id, 'lora_../../x'] })).body).toEqual({ restored: 1, failed: 0 });
   expect(await loras()).toEqual(['other', 'Rap français']);
   expect(binOf()).toEqual([]);
 });
@@ -298,4 +305,38 @@ it('a LoRA in use, or one that is not in the list, is not deleted', async () => 
   tool.end();
   for (const name of ['checkpoints', '..%2F..', '.trash', 'none']) expect((await refused(name))[0], name).toBe(404);
   expect(weightsOf('rap')).toBe('weights');
+});
+
+it('what cannot come back does not hold the rest, and is said', async () => {
+  rmSync(loraDir, { recursive: true, force: true });
+  addLora('held'); await call('DELETE', '/lora/available/held'); await call('DELETE', '/songs/a');
+  const project = await addProject('mix'); await call('DELETE', `/studio-projects/${project}`);
+  const binned = (await call('GET', '/trash')).body.songs as { id: string }[];
+  locked.name = binned.find((s) => s.id.startsWith('lora_'))!.id.slice('lora_'.length);
+  try {
+    expect((await call('POST', '/trash/restore', { ids: binned.map((s) => s.id) })).body).toEqual({ restored: 2, failed: 1 });
+  } finally { locked.name = ''; }
+  expect((await call('GET', '/trash')).body.songs.map((s: any) => s.title)).toEqual(['held']);
+  await call('POST', '/trash/empty');
+});
+
+it('a LoRA whose account is gone (a library from another computer) is shown to everybody, never lost unseen', async () => {
+  rmSync(loraDir, { recursive: true, force: true });
+  addLora('mine'); await call('DELETE', '/lora/available/mine');
+  const [{ id }] = (await call('GET', '/trash')).body.songs;
+  const note = path.join(loraDir, '.trash', `${id.slice('lora_'.length)}.json`);
+  writeFileSync(note, JSON.stringify({ ...JSON.parse(readFileSync(note, 'utf8')), userId: 'of-the-other-computer' }));
+  expect((await call('GET', '/trash')).body.songs).toMatchObject([{ id, title: 'mine' }]);
+  expect((await call('POST', '/trash/restore', { ids: [id] })).body).toEqual({ restored: 1, failed: 0 });
+});
+
+it('one of the catalog with a file in use has left the menu all the same: no error', async () => {
+  rmSync(loraDir, { recursive: true, force: true });
+  addLora('house', { source: 'huggingface', repo: 'someone/house' });
+  locked.name = `.trash${path.sep}`;
+  try {
+    expect(await call('DELETE', '/lora/available/house')).toEqual({ status: 200, body: { trashed: false } });
+  } finally { locked.name = ''; }
+  await trash.removeOldTrash();
+  expect(binOf()).toEqual([]);
 });

@@ -13,6 +13,10 @@ export const requestErrors: ErrorRequestHandler = (error: Error & { status?: num
     res.status(error.status).json({ error: SAID[error.type] ?? 'Bad request' });
     return;
   }
+  if (error instanceof URIError) { // "/songs/%"
+    res.status(400).json({ error: 'This address cannot be read.' });
+    return;
+  }
   console.error('Unhandled error:', error);
   res.status(500).json({ error: 'Internal server error' });
 };

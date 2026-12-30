@@ -163,7 +163,7 @@ function readContents(folder: string): BackupContents {
     version: /^ACE-Step Studio (\S+)/.exec(manifest)?.[1] ?? null,
     projects: subfolders(projects).flatMap((user) => readdirSync(path.join(projects, user)).filter((f) => f.endsWith('.amss'))
       .filter((f) => !readJson<{ deletedAt?: string }>(path.join(projects, user, f.replace(/\.amss$/, '.json')))?.deletedAt)).length,
-    loras: subfolders(path.join(folder, 'lora_output')),
+    loras: subfolders(path.join(folder, 'lora_output')).filter((name) => name !== '.trash'),
     bytes: folderBytes(folder),
   };
 }
@@ -260,7 +260,7 @@ const hasFiles = (full: string): boolean => existsSync(full)
 
 /** Deletes what is whole elsewhere. Under another name first: half deleted, it must not pass for the whole. */
 function drop(full: string): void {
-  rmSync(`${full}.moved`, { recursive: true, force: true });
+  if (existsSync(`${full}.moved`)) rmSync(`${full}.moved`, { recursive: true, force: true });
   renameSync(full, `${full}.moved`);
   try { rmSync(`${full}.moved`, { recursive: true, force: true }); } catch { /* a file in use: tidy() tries again */ }
 }
@@ -315,7 +315,8 @@ function plan(p: BackupPaths, journal: Journal, aside: string): Step[] {
     step(staged('acestep.db'), p.dbPath, 'acestep.db'),
     step(staged('audio'), p.audioDir, 'audio'),
     step(staged('studio-projects'), p.projectsDir, 'studio-projects'),
-    ...subfolders(path.join(from, 'lora_output')).map((name) => step(path.join(from, 'lora_output', name), path.join(p.loraDir, name), `lora_output/${name}`)),
+    // One by one in the bin too: that of here is kept.
+    ...subfolders(path.join(from, 'lora_output')).flatMap((name) => (name === '.trash' ? readdirSync(path.join(from, 'lora_output', name)).map((id) => `${name}/${id}`) : [name])).map((name) => step(path.join(from, 'lora_output', name), path.join(p.loraDir, name), `lora_output/${name}`)),
   ];
   return steps.filter((s) => s.staged || s.hadTarget);
 }
@@ -365,14 +366,14 @@ function back(step: Step, save: () => void): void {
   }
 }
 
-/** The copies cut short, and what could not be deleted at once. */
-function tidy(steps: Step[]): void {
+/** The copies cut short, and what could not be deleted at once. What is still in use is written down, for a later start. */
+function tidy(p: BackupPaths, steps: Step[]): void {
+  const left: string[] = [];
   for (const place of steps.flatMap(({ staged, target, aside }) => [staged, target, aside])) {
     if (!place) continue;
-    for (const left of [`${place}.copying`, `${place}.moved`]) {
-      try { rmSync(left, { recursive: true, force: true }); } catch { /* in use: it takes room, nothing more */ }
-    }
+    left.push(`${place}.copying`, `${place}.moved`);
   }
+  removeLeft(p, left);
 }
 
 /** The 30 days of the bin start again: in an old backup, or a library set aside long ago, they are over, and what the user came to fetch would
@@ -384,9 +385,10 @@ function restartBin(p: BackupPaths): void {
     for (const table of ['songs', 'reference_tracks']) {
       if (hasBin(db, table)) db.exec(`UPDATE ${table} SET deleted_at = datetime('now') WHERE deleted_at IS NOT NULL`);
     }
-    for (const user of subfolders(p.projectsDir)) {
-      for (const name of readdirSync(path.join(p.projectsDir, user)).filter((f) => f.endsWith('.json'))) {
-        const file = path.join(p.projectsDir, user, name);
+    const loraBin = path.join(p.loraDir, '.trash');
+    for (const folder of [...subfolders(p.projectsDir).map((user) => path.join(p.projectsDir, user)), ...(existsSync(loraBin) ? [loraBin] : [])]) {
+      for (const name of readdirSync(folder).filter((f) => f.endsWith('.json'))) {
+        const file = path.join(folder, name);
         const note = readJson<{ deletedAt?: string }>(file);
         if (!note?.deletedAt) continue;
         writeFileSync(`${file}.tmp`, JSON.stringify({ ...note, deletedAt: new Date().toISOString() }));
@@ -398,6 +400,15 @@ function restartBin(p: BackupPaths): void {
   } finally {
     db?.close();
   }
+}
+
+const leftFile = (p: BackupPaths) => path.join(dataDir(p), 'restore-left.json');
+function removeLeft(p: BackupPaths, places: string[]): void {
+  const inUse = places.filter((place) => {
+    try { rmSync(place, { recursive: true, force: true }); return false; } catch { return true; }
+  });
+  if (inUse.length) writeFileSync(leftFile(p), JSON.stringify(inUse));
+  else rmSync(leftFile(p), { force: true });
 }
 
 const EMPTIED = 'emptied.json';
@@ -432,6 +443,8 @@ function closeJournal(p: BackupPaths): void {
  */
 export function applyRestore(p: BackupPaths, { switchedOff = false } = {}): void {
   discardEmptied(p);
+  const left = readJson<string[]>(leftFile(p));
+  if (left) removeLeft(p, left.filter((place) => /\.(copying|moved)$/.test(place)));
   let journal = readJournal(p);
   if (!journal) {
     discard(at(p, 'new')); // a backup whose reading was cut short
@@ -466,7 +479,7 @@ export function applyRestore(p: BackupPaths, { switchedOff = false } = {}): void
   }
   if (journal.state === 'undoing') {
     [...steps].reverse().forEach((step) => back(step, save));
-    tidy(steps);
+    tidy(p, steps);
     if (hasFiles(aside)) keepAside(); // everything went back; should something be left all the same, it is kept, and the Settings show it
     else discard(aside);
     closeJournal(p);
@@ -475,7 +488,7 @@ export function applyRestore(p: BackupPaths, { switchedOff = false } = {}): void
     console.error(`[Restore] it failed, and the library is as it was: ${journal.error}`);
     return;
   }
-  tidy(steps);
+  tidy(p, steps);
   keepAside();
   writeFileSync(path.join(dataDir(p), 'library-id'), path.basename(aside));
   restartBin(p);

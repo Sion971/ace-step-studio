@@ -77,10 +77,11 @@ export const TrashTab: React.FC<TrashTabProps> = ({ onRestored, player }) => {
 
   const restore = (ids: string[]) => {
     if (playingId && ids.includes(playingId)) stop();
+    let left = 0;
     return during(async (tok) => {
-      await trashApi.restore(ids, tok);
+      left = (await trashApi.restore(ids, tok)).failed;
       onRestored();
-    });
+    }).then(() => { if (left > 0) setError(fillTemplate(t('trashNotRestored'), { count: left })); });
   };
 
   const remove = (ids?: string[]) => {

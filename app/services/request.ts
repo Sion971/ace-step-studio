@@ -42,13 +42,13 @@ export async function request<T>(route: string, options?: RequestOptions): Promi
 
 /** The text of a failure that has no words of the server: an audio that is gone (audioApi.fileOf), or a server that does not
  *  answer, which each browser says its own way, in English. Null for the others. */
-export function failureKey(error: unknown): 'audioFileGone' | 'notAudio' | 'networkError' | null {
-  if (error instanceof RequestError) return error.code === 'file_gone' ? 'audioFileGone' : error.code === 'not_audio' ? 'notAudio' : null;
+export function failureKey(error: unknown): 'audioFileGone' | 'notAudio' | 'audioKind' | 'networkError' | null {
+  if (error instanceof RequestError) return error.code === 'file_gone' ? 'audioFileGone' : error.code === 'not_audio' ? 'notAudio' : error.code === 'audio_kind' ? 'audioKind' : null;
   return error instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(error.message) ? 'networkError' : null;
 }
 
 /** What a window shows of a failure: the texts of failureKey, the server's own words, or `refused` when it gave none. */
-export function failureText(error: unknown, t: (key: 'audioFileGone' | 'notAudio' | 'networkError') => string, refused: string | ((status: number) => string)): string {
+export function failureText(error: unknown, t: (key: 'audioFileGone' | 'notAudio' | 'audioKind' | 'networkError') => string, refused: string | ((status: number) => string)): string {
   const key = failureKey(error);
   if (key) return t(key);
   if (error instanceof RequestError) return error.said ?? (typeof refused === 'string' ? refused : refused(error.status));
