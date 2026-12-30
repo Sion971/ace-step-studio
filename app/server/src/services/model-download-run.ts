@@ -5,8 +5,8 @@ import { engineFolder } from './engine-folder.js';
 import type { DownloadEvent } from './model-download-jobs.js';
 import { downloadPlan, isLmModel } from './model-downloads.js';
 
-/** The last line that says something: neither empty nor a progress bar. */
-const lastWords = (text: string): string => text.split(/[\r\n]+/).map((line) => line.trim()).filter((line) => line && !/\d+%\|/.test(line)).at(-1) ?? '';
+/** The last line that says something: neither empty nor a progress bar. Of an address, only the host (Hugging Face signs them, 900 characters). */
+const lastWords = (text: string): string => (text.split(/[\r\n]+/).map((line) => line.trim()).filter((line) => line && !/\d+%\|/.test(line)).at(-1) ?? '').replace(/(https?:\/\/[^/\s)]+\/)[^\s)]+/g, '$1…');
 
 /** Downloads a model of the menu with the `hf` command, then puts its files in place; reports through `send`. */
 export async function runModelDownload(model: string, send: (event: DownloadEvent) => void): Promise<void> {

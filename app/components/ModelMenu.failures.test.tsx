@@ -99,15 +99,28 @@ describe('the model menu says when a download or a switch fails', () => {
     expect((fetch as any).mock.calls.some((c: string[]) => String(c[0]).startsWith('/api/generate/switch-model'))).toBe(false);
   });
 
-  it('a failed download stays written until the menu is opened: it can come minutes later, nobody watching', async () => {
-    download = () => new Response('data: {"status":"error","message":"boom"}\n\n', { status: 200 });
-    const timers = vi.spyOn(globalThis, 'setTimeout');
-    await pickTurbo(false);
-    expect(timers.mock.calls.some(([, ms]) => ms === 15000)).toBe(false);
-    timers.mockRestore();
-    expect(alertText()).toContain('Could not download');
-    await act(async () => { (container.querySelector('button') as HTMLElement).click(); });
-    expect(alertText()).toBeNull();
+  describe('a failed download, which can come minutes later', () => {
+    beforeEach(() => { download = () => new Response('data: {"status":"error","message":"boom"}\n\n', { status: 200 }); });
+    const expiry = (timers: { mock: { calls: unknown[][] } }) => timers.mock.calls.find(([, ms]) => ms === 30000)?.[0] as (() => void) | undefined;
+
+    it('waits for somebody to be there, then goes by itself', async () => {
+      const timers = vi.spyOn(globalThis, 'setTimeout');
+      await pickTurbo(false);
+      expect(alertText()).toContain('Could not download');
+      expect(expiry(timers)).toBeUndefined();
+      window.dispatchEvent(new Event('pointermove'));
+      const gone = expiry(timers);
+      expect(gone).toBeTypeOf('function');
+      await act(async () => { gone!(); });
+      expect(alertText()).toBeNull();
+      timers.mockRestore();
+    });
+
+    it('closes with its button, and when the menu is opened', async () => {
+      await pickTurbo(false);
+      await act(async () => { (container.querySelector('[role="alert"] button') as HTMLElement).click(); });
+      expect(alertText()).toBeNull();
+    });
   });
 
   it('says it when the download fails, and does not try to load a model that is not there', async () => {

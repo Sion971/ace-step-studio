@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { isStillChosen, noteModelChoice } from '../services/modelChoice';
 import { useI18n } from '../context/I18nContext';
 import { getModelDisplayName, MODEL_INFO } from '../utils/modelNames';
@@ -77,13 +77,25 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
   /** Dernier échec de téléchargement ou de bascule, montré quelques secondes : ces échecs étaient silencieux. */
   const [switchError, setSwitchError] = useState<string | null>(null);
   const errorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [errorWaits, setErrorWaits] = useState(false);
   useEffect(() => () => { if (errorTimer.current) clearTimeout(errorTimer.current); }, []);
-  /** `stays`: until the menu is opened, for a download, which can fail long after it was asked for. */
-  const reportFailure = (message: string, stays = false) => {
-    setSwitchError(message);
+  const hideErrorIn = (ms: number) => {
     if (errorTimer.current) clearTimeout(errorTimer.current);
-    if (!stays) errorTimer.current = setTimeout(() => setSwitchError(null), 15000);
+    errorTimer.current = setTimeout(() => setSwitchError(null), ms);
   };
+  /** `waits`: the time only starts once somebody is at the page, for a download, which can fail long after it was asked for. */
+  const reportFailure = (message: string, waits = false) => {
+    setSwitchError(message);
+    setErrorWaits(waits);
+    if (waits) { if (errorTimer.current) clearTimeout(errorTimer.current); } else hideErrorIn(15000);
+  };
+  useEffect(() => {
+    if (!switchError || !errorWaits) return;
+    const seen = () => { setErrorWaits(false); hideErrorIn(30000); };
+    const signs = ['pointermove', 'pointerdown', 'keydown'];
+    signs.forEach((sign) => window.addEventListener(sign, seen, { once: true }));
+    return () => signs.forEach((sign) => window.removeEventListener(sign, seen));
+  }, [switchError, errorWaits]);
   /** Mémoire de la carte graphique en Go ; null tant qu'elle est inconnue (alors rien n'est masqué). */
   const [vramGb, setVramGb] = useState<number | null>(null);
   const [showAllModels, setShowAllModels] = useState(false);
@@ -233,9 +245,10 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
           <p
             role="alert"
             data-testid="model-switch-error"
-            className="absolute right-0 top-full mt-1 z-40 w-72 rounded-md border border-red-300 bg-red-50 p-2 text-[11px] text-red-700 shadow-lg dark:border-red-500/40 dark:bg-red-950 dark:text-red-300"
+            className="absolute right-0 top-full mt-1 z-40 w-72 rounded-md border border-red-300 bg-red-50 p-2 pr-7 text-[11px] text-red-700 shadow-lg dark:border-red-500/40 dark:bg-red-950 dark:text-red-300"
           >
             {switchError}
+            <button type="button" onClick={() => setSwitchError(null)} aria-label={t('analysisClose')} title={t('analysisClose')} className="absolute right-1 top-1 p-1 hover:opacity-70"><X size={12} /></button>
           </p>
         )}
 
