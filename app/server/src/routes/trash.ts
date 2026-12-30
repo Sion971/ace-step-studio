@@ -1,5 +1,6 @@
 // routes/trash.ts: the bin (services/song-trash.ts). A song goes there by DELETE /api/songs/:id, imported audio by DELETE
-// /api/reference-tracks/:id, a project of the editor by DELETE /api/studio-projects/:id.
+// /api/reference-tracks/:id, a project of the editor by DELETE /api/studio-projects/:id, a LoRA by DELETE
+// /api/lora/available/:name.
 import { Router, type Response } from 'express';
 import { authMiddleware, type AuthenticatedRequest } from '../middleware/auth.js';
 import { emptyTrash, restoreSongs, TRASH_DAYS, trashedSongs } from '../services/song-trash.js';

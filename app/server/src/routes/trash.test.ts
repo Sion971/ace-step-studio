@@ -3,7 +3,7 @@
 // it leaves the bin.
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import express from 'express';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -14,6 +14,8 @@ const audioDir = path.join(dir, 'audio');
 process.env.DATABASE_PATH = path.join(dir, 'test.db');
 process.env.AUDIO_DIR = audioDir;
 process.env.STUDIO_PROJECTS_DIR = path.join(dir, 'projects');
+process.env.ACESTEP_PATH = path.join(dir, 'engine');
+vi.mock('../services/engine-service.js', () => ({ engineLora: {}, reloadEngine: vi.fn(), readEngineSettings: vi.fn() }));
 vi.mock('../middleware/auth.js', () => {
   const user = (req: any, _res: any, next: any) => { req.user = { id: String(req.headers['x-user'] ?? 'u1'), username: 'sion' }; next(); };
   return { authMiddleware: user, optionalAuthMiddleware: user };
@@ -30,7 +32,7 @@ beforeAll(async () => {
   trash = await import('../services/song-trash.js');
   const app = express();
   app.use(express.json());
-  for (const name of ['songs', 'playlists', 'users', 'trash']) app.use(`/api/${name}`, (await import(`./${name}.ts`)).default);
+  for (const name of ['songs', 'playlists', 'users', 'trash', 'lora']) app.use(`/api/${name}`, (await import(`./${name}.ts`)).default);
   app.use('/api/studio-projects', (await import('./studio-projects.js')).default);
   app.use('/api/reference-tracks', (await import('./referenceTrack.js')).default);
   server = app.listen(0, '127.0.0.1');
@@ -217,4 +219,83 @@ it('a project too leaves by itself after 30 days, and not before', async () => {
   expect(await trash.removeOldTrash()).toBe(1);
   expect([old, recent, kept].map(projectFiles)).toEqual([[false, false], [true, true], [true, true]]);
   await call('POST', '/trash/empty');
+});
+
+// ---------------------------------------------------------------------------------------------------------------------- LoRAs
+const loraDir = path.join(dir, 'engine', 'lora_output');
+const addLora = (name: string, hub?: object, weights = 'weights') => {
+  mkdirSync(path.join(loraDir, name), { recursive: true });
+  writeFileSync(path.join(loraDir, name, 'adapter_config.json'), '{}');
+  writeFileSync(path.join(loraDir, name, 'adapter_model.safetensors'), weights);
+  if (hub) writeFileSync(path.join(loraDir, name, 'lora_hub.json'), JSON.stringify(hub));
+};
+const loras = async () => (await call('GET', '/lora/available')).body.loras.map((l: any) => l.name);
+const weightsOf = (name: string) => readFileSync(path.join(loraDir, name, 'adapter_model.safetensors'), 'utf8');
+const binOf = () => (existsSync(path.join(loraDir, '.trash')) ? readdirSync(path.join(loraDir, '.trash')) : []);
+
+it('a LoRA trained here goes to the bin of who deleted it, and comes back whole', async () => {
+  rmSync(loraDir, { recursive: true, force: true });
+  addLora('Rap français', { source: 'studio-training', repo: null }); addLora('other');
+  expect((await call('DELETE', `/lora/available/${encodeURIComponent('Rap français')}`)).body).toEqual({ trashed: true });
+  expect(await loras()).toEqual(['other']);
+  const { songs } = (await call('GET', '/trash')).body;
+  expect(songs).toMatchObject([{ id: expect.stringMatching(/^lora_/), title: 'Rap français', days_left: 30, audio_url: null }]);
+  expect(songs[0].bytes).toBeGreaterThan(8);
+  expect((await call('GET', '/trash', undefined, 'u2')).body.songs).toEqual([]);
+  expect((await call('POST', '/trash/restore', { ids: [songs[0].id] }, 'u2')).body.restored).toBe(0);
+  expect((await call('POST', '/trash/restore', { ids: [songs[0].id, 'lora_../../x'] })).body).toEqual({ restored: 1 });
+  expect(await loras()).toEqual(['other', 'Rap français']);
+  expect(binOf()).toEqual([]);
+});
+
+it('one that comes back while its name is taken gets another, and replaces nothing', async () => {
+  rmSync(loraDir, { recursive: true, force: true });
+  addLora('final', undefined, 'first');
+  await call('DELETE', '/lora/available/final');
+  addLora('final', undefined, 'second');
+  const [{ id }] = (await call('GET', '/trash')).body.songs;
+  await call('POST', '/trash/restore', { ids: [id] });
+  expect([weightsOf('final'), weightsOf('final-2')]).toEqual(['second', 'first']);
+});
+
+it('one of the catalog is deleted at once: it downloads again', async () => {
+  rmSync(loraDir, { recursive: true, force: true });
+  addLora('house', { source: 'huggingface', repo: 'someone/house' });
+  expect((await call('DELETE', '/lora/available/house')).body).toEqual({ trashed: false });
+  expect(await loras()).toEqual([]);
+  expect(binOf()).toEqual([]);
+  expect((await call('GET', '/trash')).body.songs).toEqual([]);
+});
+
+it('a LoRA leaves the bin for good by hand or after 30 days, with what a cut left behind', async () => {
+  rmSync(loraDir, { recursive: true, force: true });
+  for (const n of ['a', 'b', 'c']) { addLora(n); await call('DELETE', `/lora/available/${n}`); }
+  const binned = (await call('GET', '/trash')).body.songs as { id: string; title: string }[];
+  const idOf = (title: string) => binned.find((s) => s.title === title)!.id;
+  expect((await call('POST', '/trash/empty', { ids: [idOf('a')] })).body).toEqual({ removed: 1, failed: 0 });
+  const note = path.join(loraDir, '.trash', `${idOf('b').slice('lora_'.length)}.json`);
+  writeFileSync(note, JSON.stringify({ ...JSON.parse(readFileSync(note, 'utf8')), deletedAt: new Date(Date.now() - 31 * 86_400_000).toISOString() }));
+  mkdirSync(path.join(loraDir, '.trash', 'half-deleted'));
+  expect(await trash.removeOldTrash()).toBe(1);
+  expect((await call('GET', '/trash')).body.songs.map((s: any) => s.title)).toEqual(['c']);
+  expect(binOf()).toHaveLength(2);
+  await call('POST', '/trash/empty');
+});
+
+it('a LoRA in use, or one that is not in the list, is not deleted', async () => {
+  rmSync(loraDir, { recursive: true, force: true });
+  addLora('rap'); addLora('checkpoints');
+  const { setLoraState } = await import('../services/lora-state.js');
+  const { work } = await import('../services/work.js');
+  const refused = async (name: string) => { const r = await call('DELETE', `/lora/available/${name}`); return [r.status, r.body.code]; };
+  for (const held of ['./lora_output/rap', path.join(loraDir, 'rap')]) {
+    setLoraState({ loaded: true, active: false, scale: 1, path: held });
+    expect(await refused('rap')).toEqual([409, 'lora_loaded']);
+  }
+  setLoraState();
+  const tool = work.begin('tool');
+  expect(await refused('rap')).toEqual([409, 'lora_busy']);
+  tool.end();
+  for (const name of ['checkpoints', '..%2F..', '.trash', 'none']) expect((await refused(name))[0], name).toBe(404);
+  expect(weightsOf('rap')).toBe('weights');
 });

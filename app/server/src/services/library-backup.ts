@@ -39,10 +39,13 @@ const isDir = (p: string) => {
 };
 
 /** Installed from the catalog, which has it still. A LoRA trained here has a lora_hub.json too, once exported to the menu. */
-function isFromHub(dir: string): boolean {
+export function isFromHub(dir: string): boolean {
   const file = path.join(dir, 'lora_hub.json');
   if (!existsSync(file)) return false;
-  try { return JSON.parse(readFileSync(file, 'utf8')).source !== TRAINED_LORA_SOURCE; } catch { return false; }
+  try {
+    const { source, repo } = JSON.parse(readFileSync(file, 'utf8'));
+    return source !== TRAINED_LORA_SOURCE && typeof repo === 'string' && repo !== '';
+  } catch { return false; }
 }
 
 /** The folders kept whole (Studio projects, trained LoRAs), without what does not exist yet and without the hub's LoRAs. */

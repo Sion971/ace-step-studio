@@ -15,6 +15,8 @@
   <a href="https://github.com/Sion971/ace-step-studio/commits/master"><img src="https://img.shields.io/github/last-commit/Sion971/ace-step-studio?style=flat-square" alt="Last Commit"></a>
 </p>
 
+<p align="center">⭐ If the Studio is useful to you, a star helps other musicians find it.</p>
+
 ---
 
 ## About this project

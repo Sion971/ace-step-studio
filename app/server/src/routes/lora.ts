@@ -1,4 +1,5 @@
 import { loaded } from '../services/loaded-models.js';
+import path from 'path';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { engineLora, readEngineSettings, reloadEngine } from '../services/engine-service.js';
@@ -6,6 +7,7 @@ import { noteQuantizationSwitch } from '../services/quantization-switch.js';
 import { listAvailableLoras } from '../services/lora-available.js';
 import { LORA_DIR } from '../services/library-paths.js';
 import { loraState, setLoraState } from '../services/lora-state.js';
+import { trashLora } from '../services/lora-trash.js';
 import { work } from '../services/work.js';
 import { describeLoadFailure } from '../services/lora-engine-status.js';
 import { isStreamMode, loraNeedsStreamMode, xlLoraRefusalMessage } from '../services/hardware-mode.js';
@@ -192,6 +194,28 @@ router.get('/available', authMiddleware, async (_req: AuthenticatedRequest, res:
   } catch (error) {
     console.error('[LoRA] Available list error:', error);
     res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to list available LoRAs' });
+  }
+});
+
+// DELETE /api/lora/available/:name: to the bin (services/lora-trash.ts), or gone at once when the catalog has it.
+router.delete('/available/:name', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
+  const { name } = req.params;
+  try {
+    // The engine reads "./lora_output/x" from its own folder.
+    if (loraState.loaded && path.resolve(path.dirname(LORA_DIR), loraState.path) === path.join(LORA_DIR, name)) {
+      res.status(409).json({ error: 'This LoRA is loaded: unload it first.', code: 'lora_loaded' });
+      return;
+    }
+    if (work.has('training') || work.has('tool')) {
+      res.status(409).json({ error: 'A training or a tool is running and may use it: delete the LoRA once it is done.', code: 'lora_busy' });
+      return;
+    }
+    const result = trashLora(req.user!.id, name);
+    if (result) res.json(result);
+    else res.status(404).json({ error: 'LoRA not found' });
+  } catch (error) {
+    console.error('[LoRA] Delete error:', error);
+    res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to delete the LoRA' });
   }
 });
 

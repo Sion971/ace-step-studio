@@ -15,18 +15,27 @@ describe('LoraPanel after a change of tab', () => {
   let loadCalls: number;
   let scaleStatus: number;
   let posted: Array<[string, unknown]>;
+  let deleted: string[];
+  let deleteAnswer: Response | null;
+  let hub: object[];
+  let list: string[];
 
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem('language', 'en');
     loadCalls = 0;
-    posted = [];
+    posted = []; deleted = []; deleteAnswer = null; hub = []; list = ['rap', 'other'];
     loadStatus = 200;
     scaleStatus = 200;
     status = { loaded: true, active: true, scale: 0.7, path: './lora_output/rap', small_gpu: true };
     vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
       if (init?.method === 'POST') posted.push([String(input), init.body ? JSON.parse(String(init.body)) : null]);
       const path = String(input).split('?')[0];
+      if (init?.method === 'DELETE') {
+        if (deleteAnswer) return deleteAnswer;
+        deleted.push(path); list = list.filter((n) => !path.endsWith(`/${n}`));
+        return Response.json({ trashed: true });
+      }
       if (path === '/api/lora/load') {
         loadCalls += 1;
         return loadStatus === 200
@@ -35,11 +44,11 @@ describe('LoraPanel after a change of tab', () => {
       }
       if (path === '/api/lora/scale') return new Response('{}', { status: scaleStatus });
       const bodies: Record<string, unknown> = {
-        '/api/lora/available': { loras: [{ name: 'rap', path: './lora_output/rap' }, { name: 'other', path: './lora_output/other' }] },
+        '/api/lora/available': { loras: list.map((name) => ({ name, path: `./lora_output/${name}` })) },
         '/api/lora/quantization-status': { quantization_enabled: false },
         '/api/lora/unload': { message: 'ok' },
         '/api/lora/status': status,
-        '/api/lora-hub/installed': { installed: [] },
+        '/api/lora-hub/installed': { installed: hub },
       };
       return path in bodies ? new Response(JSON.stringify(bodies[path]), { status: 200 }) : new Response('{}', { status: 404 });
     }));
@@ -152,5 +161,43 @@ describe('LoraPanel after a change of tab', () => {
     expect(loadCalls).toBe(1);
     expect(document.body.textContent).not.toContain('already in use');
     expect(button('Unload')).toBeDefined();
+  });
+
+  describe('deleting a LoRA', () => {
+    const bin = () => document.body.querySelector<HTMLButtonElement>('[data-testid="lora-delete"]')!;
+    const press = async (b: HTMLButtonElement) => { await act(async () => { b.click(); }); await settle(20); };
+    const chosen = () => (document.body.querySelector('select') as HTMLSelectElement).value;
+    const confirm = () => [...document.body.querySelectorAll('button')].filter((b) => b.textContent === 'Delete').pop()!;
+    beforeEach(() => { status = { ...status, loaded: false }; });
+
+    it('waits for the yes, then the next one of the list is chosen; without any, nothing can be loaded', async () => {
+      await mountFresh();
+      await press(bin());
+      expect(document.body.textContent).toContain('Library > Bin');
+      expect(deleted).toEqual([]);
+      const first = chosen();
+      await press(confirm());
+      expect(deleted).toEqual([`/api/lora/available/${first.split('/').pop()}`]);
+      expect(chosen()).not.toBe(first);
+      await press(bin()); await press(confirm());
+      expect(bin().disabled).toBe(true);
+      expect(button('Load')!.disabled).toBe(true);
+    });
+
+    it('says that one of the catalog downloads again', async () => {
+      hub = [{ name: 'rap', path: './lora_output/rap', repo: 'a/rap', baseModel: [], recommended: {} }];
+      list = ['rap'];
+      await mountFresh();
+      await press(bin());
+      expect(document.body.textContent).toContain('catalog');
+      expect(document.body.textContent).not.toContain('Library > Bin');
+    });
+
+    it('says why one is not deleted', async () => {
+      await mountFresh();
+      deleteAnswer = Response.json({ error: 'x', code: 'lora_loaded' }, { status: 409 });
+      await press(bin()); await press(confirm());
+      expect(document.body.textContent).toContain('Unload it first');
+    });
   });
 });

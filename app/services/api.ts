@@ -483,6 +483,9 @@ export const generateApi = {
   getAvailableLoras: (token: string): Promise<{
     loras: Array<{ name: string; path: string }>;
   }> => api('/api/lora/available', { token }),
+
+  /** To the bin, unless the catalog has it. */
+  deleteLora: (name: string, token: string): Promise<{ trashed: boolean }> => api(`/api/lora/available/${encodeURIComponent(name)}`, { method: 'DELETE', token }),
 };
 
 // Users API

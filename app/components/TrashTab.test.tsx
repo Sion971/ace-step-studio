@@ -128,3 +128,9 @@ it('a project of the editor says what it is, and has nothing to play', async () 
   expect(container.textContent).toContain('Editor project');
   expect(button('Play')).toBeUndefined();
 });
+
+it('a LoRA says what it is', async () => {
+  inBin = [{ id: 'lora_1', title: 'rap', days_left: 9, bytes: 5, audio_url: null }];
+  await click('Restore');
+  expect(container.textContent).toContain('LoRA • ');
+});

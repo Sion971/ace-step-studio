@@ -940,6 +940,9 @@ if defined SAC_FAILED (
 echo.
 echo   Demarrage : run.bat ^(ou le raccourci "ACE-Step Studio" du Bureau et du menu Demarrer^)
 echo   Les modeles se telechargent au premier lancement.
+echo.
+echo   Le Studio vous plait ? Une etoile sur GitHub aide d'autres musiciens a le decouvrir :
+echo   https://github.com/Sion971/ace-step-studio
 echo ========================================
 pause
 exit /b 0

@@ -20,6 +20,7 @@ import { usePlaylistModals } from './components/usePlaylistModals';
 import { Player } from './components/Player';
 import { CreatePlaylistModal, AddToPlaylistModal } from './components/PlaylistModals';
 import { UsernameModal } from './components/UsernameModal';
+import { StarInvite } from './components/StarInvite';
 import { Song } from './types';
 // Resizable panel hook
 function useResizablePanel(key: string, defaultWidth: number, min: number, max: number, direction: 'left' | 'right' = 'left') {
@@ -785,6 +786,7 @@ function AppContent() {
           setIsCreatePlaylistModalOpen(true);
         }}
       />
+      {user && <StarInvite songCount={songs.filter(s => s.userId === user.id && s.audioUrl && !s.isGenerating).length} />}
       <Toast
         message={toast.message}
         type={toast.type}

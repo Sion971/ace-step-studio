@@ -6,6 +6,8 @@
 - Sheet music: the score can be downloaded as MusicXML, to open and correct it in MuseScore, Finale, Sibelius or Dorico. Notes, ties, signs and lyrics are those of the page.
 - Bin: the projects of the Studio editor go there too, for 30 days; they were deleted at once.
 - Bin: a song or imported audio can be listened to before it is restored.
+- LoRA: a LoRA can be deleted from its panel. One trained here goes to the bin for 30 days; one of the catalog is deleted at once, as it downloads again. A LoRA that is loaded, or while a training or a tool runs, is not deleted.
+- Once five songs are made, a small card invites you to give the project a star on GitHub. "No, thanks" is for good, and it is shown three times at most. Nothing is sent anywhere.
 
 ### Fixed
 - With `AUDIO_DIR` set to another folder, the songs were written there but looked for in `public/audio`, and none could be played.

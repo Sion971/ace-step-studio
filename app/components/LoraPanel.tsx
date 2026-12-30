@@ -12,10 +12,14 @@
  * ==========================================================================*/
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { LoraCatalogModal, ModalSlot } from './lazyModals';
-import { Sliders, ChevronDown, Library, Check, Copy } from 'lucide-react';
+import { Sliders, ChevronDown, Library, Check, Copy, Trash2 } from 'lucide-react';
 import { generateApi } from '../services/api';
+import { failureText, RequestError } from '../services/request';
+import { ConfirmDialog } from './ConfirmDialog';
 import { EditableSlider } from './EditableSlider';
+import { fillTemplate } from '../utils/fillTemplate';
 import { isTurboModel } from '../utils/modelNames';
 import { loraHubApi, recommendedParts, scaleFor, trainedParts, type InstalledLoraDto } from '../services/loraHub';
 import type { TranslationKey } from '../i18n/translations';
@@ -303,6 +307,33 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
     [refreshAvailableLoras, refreshInstalledInfo, loraLoaded],
   );
 
+  /** The LoRA whose deletion waits for its yes. */
+  const [toDelete, setToDelete] = useState<{ name: string; isFromCatalog: boolean } | null>(null);
+  const handleDelete = async () => {
+    if (!toDelete || !token) return;
+    setToDelete(null);
+    setIsLoading(true);
+    setLoraError(null);
+    try {
+      await generateApi.deleteLora(toDelete.name, token);
+    } catch (err) {
+      const code = err instanceof RequestError ? err.code : (err as { code?: string }).code;
+      setLoraError(code === 'lora_loaded' ? t('loraDeleteLoaded') : code === 'lora_busy' ? t('loraDeleteBusy') : failureText(err, t, t('loraDeleteFailed')));
+      setIsLoading(false);
+      return;
+    }
+    try {
+      const { loras } = await generateApi.getAvailableLoras(token);
+      setAvailableLoras(loras);
+      setLoraPath((current) => (loras.length === 0 ? '' : pathInList(loras, current)));
+    } catch {
+      setAvailableLoras((list) => list.filter((l) => l.name !== toDelete.name));
+    }
+    refreshInstalledInfo();
+    setIsLoading(false);
+  };
+  const chosen = availableLoras.find((l) => l.path === loraPath);
+
   const selectedInfo = installedInfo.find((i) => i.path === loraPath) ?? null;
   // The "Copied" mark goes away after 1.5 s; stopped if the panel closes first.
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -349,18 +380,31 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
           {/* Chemin de l'adaptateur */}
           <div className="space-y-2">
             <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{t('loraPath')}</label>
-            <select
-              value={loraPath}
-              onChange={(e) => setLoraPath(e.target.value)}
-              className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-pink-500 dark:focus:border-pink-500 transition-colors"
-            >
-              {availableLoras.length === 0 && (
-                <option value={loraPath}>{loraPath}</option>
-              )}
-              {availableLoras.map((lora) => (
-                <option key={lora.path} value={lora.path}>{lora.name}</option>
-              ))}
-            </select>
+            <div className="flex gap-2">
+              <select
+                value={loraPath}
+                onChange={(e) => setLoraPath(e.target.value)}
+                className="flex-1 min-w-0 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-pink-500 dark:focus:border-pink-500 transition-colors"
+              >
+                {availableLoras.length === 0 && (
+                  <option value={loraPath}>{loraPath}</option>
+                )}
+                {availableLoras.map((lora) => (
+                  <option key={lora.path} value={lora.path}>{lora.name}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                data-testid="lora-delete"
+                onClick={() => chosen && setToDelete({ name: chosen.name, isFromCatalog: !!selectedInfo?.repo })}
+                disabled={!chosen || isLoading}
+                aria-label={t('loraDelete')}
+                title={t('loraDelete')}
+                className="px-2 rounded-lg text-zinc-500 hover:text-red-600 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors disabled:opacity-40"
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
           </div>
 
           {/* Catalogue de LoRA */}
@@ -494,6 +538,18 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
             />
           </div>
         </div>
+      )}
+
+      {createPortal( // over the whole page: the panel would keep it under the sidebar and the list
+        <ConfirmDialog
+          isOpen={toDelete !== null}
+          title={t('loraDelete')}
+          message={fillTemplate(t(toDelete?.isFromCatalog ? 'loraDeleteCatalogConfirm' : 'loraDeleteConfirm'), { name: toDelete?.name ?? '' })}
+          confirmLabel={t('delete')}
+          onConfirm={() => void handleDelete()}
+          onCancel={() => setToDelete(null)}
+        />,
+        document.body,
       )}
 
       {showCatalog && (
