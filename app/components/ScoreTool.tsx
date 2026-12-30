@@ -137,88 +137,94 @@ export const ScoreTool: React.FC<ScoreToolProps> = ({ token, songs, tracks, onIm
   const heading = 'text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-2';
 
   return (
-    <div className="space-y-3 max-w-3xl mx-auto" data-testid="score-tool">
+    <div className="space-y-3" data-testid="score-tool">
       <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('scoreToolDescription')}</p>
 
-      <section
-        className={`${card} ${isOver ? 'ring-2 ring-pink-500' : ''}`}
-        onDragOver={(e) => { e.preventDefault(); setIsOver(true); }}
-        onDragLeave={() => setIsOver(false)}
-        onDrop={(e) => { e.preventDefault(); setIsOver(false); void importFile(e.dataTransfer.files[0]); }}
-      >
-        <h3 className={heading}>{t('scoreToolChoose')}</h3>
-        <div className="flex gap-2 mb-2">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('scoreToolSearch')}
-            aria-label={t('scoreToolSearch')}
-            className="flex-1 min-w-0 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200 focus:outline-none focus:border-pink-500/50"
-          />
+      {/* The song on the left, what is written and the button on the right, down to the foot of the list (one under the other on a narrow page). */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <section
+          className={`${card} min-w-0 ${isOver ? 'ring-2 ring-pink-500' : ''}`}
+          onDragOver={(e) => { e.preventDefault(); setIsOver(true); }}
+          onDragLeave={() => setIsOver(false)}
+          onDrop={(e) => { e.preventDefault(); setIsOver(false); void importFile(e.dataTransfer.files[0]); }}
+        >
+          <h3 className={heading}>{t('scoreToolChoose')}</h3>
+          <div className="flex gap-2 mb-2">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('scoreToolSearch')}
+              aria-label={t('scoreToolSearch')}
+              className="flex-1 min-w-0 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200 focus:outline-none focus:border-pink-500/50"
+            />
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={isBusy}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-100 dark:bg-white/5 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-white/10 disabled:opacity-50 transition-colors"
+            >
+              {isUploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+              {isUploading ? t('uploadingAudio') : t('uploadAudio')}
+            </button>
+            <input ref={fileRef} type="file" accept=".mp3,.wav,.flac,.m4a,audio/*" className="hidden"
+              onChange={(e) => { const file = e.target.files?.[0]; void importFile(file); e.target.value = ''; }} />
+          </div>
+          <div className="max-h-64 overflow-y-auto space-y-0.5">
+            {shown.length === 0 && <p className="py-6 text-center text-xs text-zinc-500">{all.length === 0 ? t('scoreToolEmpty') : t('scoreToolNoMatch')}</p>}
+            {shown.map(({ song, isImport }) => {
+              const on = song.id === chosenId;
+              return (
+                <button
+                  key={song.id}
+                  type="button"
+                  aria-pressed={on}
+                  disabled={isBusy}
+                  onClick={() => { setChosenId(song.id); setError(null); }}
+                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-xs transition-colors ${on ? 'bg-pink-500/15 text-pink-600 dark:text-pink-400' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5'}`}
+                >
+                  {on ? <Check size={14} className="flex-shrink-0" /> : <Music2 size={14} className="flex-shrink-0 text-zinc-400" />}
+                  <span className="truncate flex-1">{song.title || t('untitled')}</span>
+                  {isImport && <span className="px-1.5 py-0.5 rounded text-[10px] bg-zinc-200 dark:bg-white/10 text-zinc-600 dark:text-zinc-400">{t('stepUpload')}</span>}
+                  <span className="tabular-nums text-zinc-500">{song.duration}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <div className="min-w-0 flex flex-col gap-3">
+          <section className={`${card} flex-1 flex flex-col`}>
+            <h3 className={heading}>{t('scoreToolPart')}</h3>
+            <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2">
+              {parts.map(p => (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={part === p.id}
+                  disabled={isBusy}
+                  onClick={() => setPart(p.id)}
+                  className={`px-3 py-2 rounded-lg text-left border transition-colors ${part === p.id ? 'bg-pink-500/15 border-pink-500/40 text-pink-600 dark:text-pink-400' : 'border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-white/20'}`}
+                >
+                  <span className="block text-xs font-semibold">{p.label}</span>
+                  <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">{p.hint}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
           <button
             type="button"
-            onClick={() => fileRef.current?.click()}
-            disabled={isBusy}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-100 dark:bg-white/5 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-white/10 disabled:opacity-50 transition-colors"
+            onClick={() => void start()}
+            disabled={!chosen || isBusy}
+            className="w-full py-2.5 rounded-lg text-sm font-semibold bg-gradient-to-r from-pink-500 to-purple-600 text-white hover:from-pink-600 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all"
           >
-            {isUploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-            {isUploading ? t('uploadingAudio') : t('uploadAudio')}
+            {step ? <Loader2 size={16} className="animate-spin" /> : <FileMusic size={16} />}
+            {step === 'tempo' ? t('scoreToolTempo') : step === 'separate' ? t('stemsSeparating') : t('scoreToolStart')}
           </button>
-          <input ref={fileRef} type="file" accept=".mp3,.wav,.flac,.m4a,audio/*" className="hidden"
-            onChange={(e) => { const file = e.target.files?.[0]; void importFile(file); e.target.value = ''; }} />
         </div>
-        <div className="max-h-64 overflow-y-auto space-y-0.5">
-          {shown.length === 0 && <p className="py-6 text-center text-xs text-zinc-500">{all.length === 0 ? t('scoreToolEmpty') : t('scoreToolNoMatch')}</p>}
-          {shown.map(({ song, isImport }) => {
-            const on = song.id === chosenId;
-            return (
-              <button
-                key={song.id}
-                type="button"
-                aria-pressed={on}
-                disabled={isBusy}
-                onClick={() => { setChosenId(song.id); setError(null); }}
-                className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-xs transition-colors ${on ? 'bg-pink-500/15 text-pink-600 dark:text-pink-400' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5'}`}
-              >
-                {on ? <Check size={14} className="flex-shrink-0" /> : <Music2 size={14} className="flex-shrink-0 text-zinc-400" />}
-                <span className="truncate flex-1">{song.title || t('untitled')}</span>
-                {isImport && <span className="px-1.5 py-0.5 rounded text-[10px] bg-zinc-200 dark:bg-white/10 text-zinc-600 dark:text-zinc-400">{t('stepUpload')}</span>}
-                <span className="tabular-nums text-zinc-500">{song.duration}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      </div>
 
-      <section className={card}>
-        <h3 className={heading}>{t('scoreToolPart')}</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          {parts.map(p => (
-            <button
-              key={p.id}
-              type="button"
-              aria-pressed={part === p.id}
-              disabled={isBusy}
-              onClick={() => setPart(p.id)}
-              className={`px-3 py-2 rounded-lg text-left border transition-colors ${part === p.id ? 'bg-pink-500/15 border-pink-500/40 text-pink-600 dark:text-pink-400' : 'border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-white/20'}`}
-            >
-              <span className="block text-xs font-semibold">{p.label}</span>
-              <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">{p.hint}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <button
-        type="button"
-        onClick={() => void start()}
-        disabled={!chosen || isBusy}
-        className="w-full py-2.5 rounded-lg text-sm font-semibold bg-gradient-to-r from-pink-500 to-purple-600 text-white hover:from-pink-600 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all"
-      >
-        {step ? <Loader2 size={16} className="animate-spin" /> : <FileMusic size={16} />}
-        {step === 'tempo' ? t('scoreToolTempo') : step === 'separate' ? t('stemsSeparating') : t('scoreToolStart')}
-      </button>
       {step && <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">{t('scoreToolStay')}</p>}
       {error && <p role="alert" className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 px-3 py-2 rounded-lg">{error}</p>}
 
