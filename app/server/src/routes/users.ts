@@ -37,10 +37,10 @@ router.get('/public/featured', async (_req, res: Response) => {
         // First try to get users with public songs
         let result = await pool.query(
             `SELECT u.id, u.username, u.bio, u.avatar_url, u.created_at,
-                    (SELECT COUNT(*) FROM songs WHERE user_id = u.id AND is_public = 1) as song_count
+                    (SELECT COUNT(*) FROM library_songs WHERE user_id = u.id AND is_public = 1) as song_count
              FROM users u
-             WHERE EXISTS (SELECT 1 FROM songs WHERE user_id = u.id AND is_public = 1)
-             ORDER BY (SELECT COUNT(*) FROM songs WHERE user_id = u.id AND is_public = 1) DESC
+             WHERE EXISTS (SELECT 1 FROM library_songs WHERE user_id = u.id AND is_public = 1)
+             ORDER BY (SELECT COUNT(*) FROM library_songs WHERE user_id = u.id AND is_public = 1) DESC
              LIMIT 20`
         );
 
@@ -103,7 +103,7 @@ router.get('/:username/songs', async (req, res: Response) => {
 
         const songsResult = await pool.query(
             `SELECT ${SONG_COLUMNS}, u.username as creator
-       FROM songs s
+       FROM library_songs s
        LEFT JOIN users u ON s.user_id = u.id
        WHERE s.user_id = $1 AND s.is_public = 1
        ORDER BY s.created_at DESC`,
@@ -143,7 +143,7 @@ router.get('/:username/playlists', async (req, res: Response) => {
             `SELECT p.id, p.name, p.description, p.cover_url, p.created_at,
               COUNT(ps.song_id) as song_count
        FROM playlists p
-       LEFT JOIN playlist_songs ps ON p.id = ps.playlist_id
+       LEFT JOIN library_playlist_songs ps ON p.id = ps.playlist_id
        WHERE p.user_id = $1 AND p.is_public = 1
        GROUP BY p.id
        ORDER BY p.created_at DESC`,

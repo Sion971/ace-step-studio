@@ -9,6 +9,9 @@
 - A cover that cannot be saved says why in plain words; the window showed the raw answer of the server.
 - With the Studio stopped, the separation, the cover, the video and the files of a dataset say it in the language of the page, no longer "Failed to fetch".
 
+### Added
+- A bin for songs: a deleted song stays 30 days in Library > Bin, and comes back with its cover, its playlists, its workspace and its heart. It can be deleted for good, and the bin emptied; the files are removed only then. Imported audio is still deleted at once.
+
 ## 3.8.0 (30 December 2026)
 
 ### Fixed

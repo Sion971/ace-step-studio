@@ -113,7 +113,7 @@ function AppContent() {
   // LibraryView est demonte/remonte a chaque changement de currentView (le
   // switch/case ne fait pas que masquer/afficher), donc initialiser son
   // useState local depuis cette prop fonctionne de facon fiable.
-  const [libraryInitialTab, setLibraryInitialTab] = useState<'all' | 'workspaces' | 'playlists' | 'liked' | 'uploads'>('all');
+  const [libraryInitialTab, setLibraryInitialTab] = useState<'all' | 'workspaces' | 'playlists' | 'liked' | 'uploads' | 'trash'>('all');
   const [showLeftSidebar, setShowLeftSidebar] = useState(true);
   const [pendingAudioSelection, setPendingAudioSelection] = useState<{ target: 'reference' | 'source'; url: string; title?: string; mode?: AudioModeId; meta?: CoverMeta } | null>(null);
 
@@ -134,6 +134,7 @@ function AppContent() {
     refreshWorkspaceSongIdsRef, refreshActiveWorkspaceSongIdsRef, activeWorkspaceSongIds, setActiveWorkspaceSongIds,
     songsInAnyWorkspace, refreshWorkspaceSongIds, refreshActiveWorkspaceSongIds, loadReferenceTracks,
     handleImportCreated,
+    reloadLibrary,
   } = useLibraryData({ token, isAuthenticated, currentView });
 
 
@@ -412,6 +413,7 @@ function AppContent() {
             onReusePrompt={handleReuse}
             onDeleteSong={handleDeleteSong}
             onDeleteReferenceTrack={handleDeleteReferenceTrack}
+            onSongsRestored={() => void reloadLibrary()}
           />
         );
       }

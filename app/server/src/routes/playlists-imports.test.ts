@@ -93,7 +93,7 @@ describe('imports in playlists and workspaces', () => {
   it("shows the owner's imports in the playlist, in order, with cover, lyrics and timed lyrics", async () => {
     answer = (sql) => {
       if (sql.includes('FROM playlists p') && sql.includes('JOIN users')) return { rows: [{ id: 'p1', user_id: 'u1', is_public: 1 }] };
-      if (sql.includes('FROM playlist_songs ps')) return { rows: [{ id: 'song-1', title: 'Créé', audio_url: '/audio/s.mp3', is_public: 1, position: 1 }] };
+      if (sql.includes('FROM library_playlist_songs ps')) return { rows: [{ id: 'song-1', title: 'Créé', audio_url: '/audio/s.mp3', is_public: 1, position: 1 }] };
       if (sql.includes('FROM playlist_tracks pt')) return { rows: [{
         id: 't1', filename: 'Merci Seigneur.mp3', storage_key: 'reference-tracks/u1/1.mp3', duration: 225, cover_key: 'reference-tracks/u1/1.cover.jpg',
         analysis: JSON.stringify({ lyrics: 'Merci Seigneur', caption: 'gospel', lrc: '[00:10.00]Merci Seigneur' }), user_id: 'u1', creator: 'sion', added_at: 'x', position: 0,

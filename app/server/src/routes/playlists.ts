@@ -46,7 +46,7 @@ router.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response)
     try {
         const result = await pool.query(
             `SELECT p.*,
-                    (SELECT COUNT(*) FROM playlist_songs ps WHERE ps.playlist_id = p.id)
+                    (SELECT COUNT(*) FROM library_playlist_songs ps WHERE ps.playlist_id = p.id)
                   + (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.playlist_id = p.id) as song_count
              FROM playlists p
              WHERE p.user_id = $1
@@ -71,7 +71,7 @@ router.get('/public/featured', async (_req, res: Response) => {
                     COUNT(ps.song_id) as song_count
              FROM playlists p
              JOIN users u ON p.user_id = u.id
-             LEFT JOIN playlist_songs ps ON p.id = ps.playlist_id
+             LEFT JOIN library_playlist_songs ps ON p.id = ps.playlist_id
              WHERE p.is_public = true
              GROUP BY p.id, u.username, u.avatar_url
              HAVING COUNT(ps.song_id) > 0
@@ -112,7 +112,7 @@ router.get('/workspace-song-ids', authMiddleware, async (req: AuthenticatedReque
     try {
         const result = await pool.query(
             `SELECT DISTINCT ps.song_id
-             FROM playlist_songs ps
+             FROM library_playlist_songs ps
              JOIN playlists p ON p.id = ps.playlist_id
              WHERE p.user_id = $1 AND p.kind = 'workspace'`,
             [req.user!.id]
@@ -196,8 +196,8 @@ router.get('/:id', optionalAuthMiddleware, async (req: AuthenticatedRequest, res
         // Get songs
         const songsResult = await pool.query(
             `SELECT ${SONG_COLUMNS}, u.username as creator, ps.added_at, ps.position
-             FROM playlist_songs ps
-             JOIN songs s ON ps.song_id = s.id
+             FROM library_playlist_songs ps
+             JOIN library_songs s ON ps.song_id = s.id
              JOIN users u ON s.user_id = u.id
              WHERE ps.playlist_id = $1
              ORDER BY ps.position ASC`,

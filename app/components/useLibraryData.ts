@@ -85,45 +85,43 @@ export function useLibraryData({ token, isAuthenticated, currentView }: LibraryD
   }, [token]);
 
   // Load Songs Effect
-  useEffect(() => {
+  const loadSongs = useCallback(async () => {
     if (!isAuthenticated || !token) return;
 
-    const loadSongs = async () => {
+    try {
+      // One conversion for every list (services/songMapper.ts).
+      const mapSong = toSong;
+
+      // Load my songs (always works)
+      const mySongsRes = await songsApi.getMySongs(token);
+      const mySongs = mySongsRes.songs.map(mapSong);
+
+      // Load liked songs (may fail — don't block)
+      let likedSongs: Song[] = [];
       try {
-        // One conversion for every list (services/songMapper.ts).
-        const mapSong = toSong;
+        const likedSongsRes = await songsApi.getLikedSongs(token);
+        likedSongs = (likedSongsRes.songs || []).map(mapSong);
+      } catch {}
 
-        // Load my songs (always works)
-        const mySongsRes = await songsApi.getMySongs(token);
-        const mySongs = mySongsRes.songs.map(mapSong);
+      const songsMap = new Map<string, Song>();
+      // Liked first, then my songs overwrite — my songs have full data (lrc, bpm, etc)
+      [...likedSongs, ...mySongs].forEach(s => songsMap.set(s.id, s));
 
-        // Load liked songs (may fail — don't block)
-        let likedSongs: Song[] = [];
-        try {
-          const likedSongsRes = await songsApi.getLikedSongs(token);
-          likedSongs = (likedSongsRes.songs || []).map(mapSong);
-        } catch {}
+      setSongs(prev => {
+        const generatingSongs = prev.filter(s => s.isGenerating);
+        const loadedSongs = Array.from(songsMap.values());
+        return [...generatingSongs, ...loadedSongs];
+      });
 
-        const songsMap = new Map<string, Song>();
-        // Liked first, then my songs overwrite — my songs have full data (lrc, bpm, etc)
-        [...likedSongs, ...mySongs].forEach(s => songsMap.set(s.id, s));
+      const likedIds = new Set(likedSongs.map(s => s.id));
+      setLikedSongIds(likedIds);
 
-        setSongs(prev => {
-          const generatingSongs = prev.filter(s => s.isGenerating);
-          const loadedSongs = Array.from(songsMap.values());
-          return [...generatingSongs, ...loadedSongs];
-        });
-
-        const likedIds = new Set(likedSongs.map(s => s.id));
-        setLikedSongIds(likedIds);
-
-      } catch (error) {
-        console.error('Failed to load songs:', error);
-      }
-    };
-
-    void loadSongs();
+    } catch (error) {
+      console.error('Failed to load songs:', error);
+    }
   }, [isAuthenticated, token]);
+
+  useEffect(() => { void loadSongs(); }, [loadSongs]);
 
   const loadReferenceTracks = useCallback(async () => {
     if (!isAuthenticated || !token) return;
@@ -192,8 +190,18 @@ export function useLibraryData({ token, isAuthenticated, currentView }: LibraryD
   }, [token]);
   refreshActiveWorkspaceSongIdsRef.current = refreshActiveWorkspaceSongIds;
 
+  /** Songs came back from the bin: with them, their hearts, playlists and workspaces. */
+  const reloadLibrary = useCallback(async () => {
+    if (!token) return;
+    const workspaceId = activeWorkspaceIdRef.current;
+    await Promise.all([
+      loadSongs(), refreshWorkspaceSongIds(), workspaceId ? refreshActiveWorkspaceSongIds(workspaceId) : undefined,
+      playlistsApi.getMyPlaylists(token).then((res) => setPlaylists(res.playlists)).catch((e) => console.error('Failed to load playlists', e)),
+    ]);
+  }, [token, loadSongs, refreshWorkspaceSongIds, refreshActiveWorkspaceSongIds]);
+
   return {
-    songs, setSongs, playlists, setPlaylists, regularPlaylists, workspaces, likedSongIds, setLikedSongIds,
+    reloadLibrary, songs, setSongs, playlists, setPlaylists, regularPlaylists, workspaces, likedSongIds, setLikedSongIds,
     referenceTracks, setReferenceTracks, importedSongsForCover, activeWorkspaceFilter, setActiveWorkspaceFilter,
     activeWorkspaceIdRef, refreshWorkspaceSongIdsRef, refreshActiveWorkspaceSongIdsRef, activeWorkspaceSongIds,
     setActiveWorkspaceSongIds, songsInAnyWorkspace, refreshWorkspaceSongIds, refreshActiveWorkspaceSongIds,

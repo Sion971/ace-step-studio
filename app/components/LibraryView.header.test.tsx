@@ -21,7 +21,7 @@ describe('the tabs of the library', () => {
       <LibraryView
         allSongs={[]} likedSongs={[]} playlists={[]} workspaces={[]} referenceTracks={[]}
         onPlaySong={vi.fn()} onCreatePlaylist={vi.fn()} onCreateWorkspace={vi.fn()} onSelectPlaylist={vi.fn()} onSelectWorkspace={vi.fn()} onAddToPlaylist={vi.fn()} onAddToWorkspace={vi.fn()}
-        onCoverSong={vi.fn()} onUseAsReference={vi.fn()} onOpenVideo={vi.fn()} onReusePrompt={vi.fn()} onDeleteSong={vi.fn()} onDeleteReferenceTrack={vi.fn()}
+        onCoverSong={vi.fn()} onUseAsReference={vi.fn()} onOpenVideo={vi.fn()} onReusePrompt={vi.fn()} onDeleteSong={vi.fn()} onDeleteReferenceTrack={vi.fn()} onSongsRestored={vi.fn()}
       />
     </I18nProvider>,
   ));
@@ -43,10 +43,10 @@ describe('the tabs of the library', () => {
     expect(bar.querySelector('h1')!.textContent!.trim().length).toBeGreaterThan(0);
   });
 
-  it('hold the five tabs, and come before the content', () => {
+  it('hold the six tabs, and come before the content', () => {
     render();
     const bar = container.querySelector<HTMLElement>('[data-library-tabs]')!;
-    expect(bar.querySelectorAll('button').length).toBe(5);
+    expect(bar.querySelectorAll('button').length).toBe(6);
     expect(bar.compareDocumentPosition(container.querySelector('.space-y-1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

@@ -333,6 +333,19 @@ export const ru = {
     songAddedToPlaylist: 'Песня добавлена в плейлист',
     failedToAddSong: 'Не удалось добавить песню в плейлист',
     songDeleted: 'Песня успешно удалена',
+    trash: "Корзина",
+    trashEmpty: "Корзина пуста. Удалённая песня хранится здесь 30 дней.",
+    trashIntro: "Песня хранится здесь дней: {{days}}, затем удаляется навсегда. Занято: {{size}}.",
+    trashRestore: "Восстановить",
+    trashRestoreAll: "Восстановить все",
+    trashEmptyNow: "Очистить корзину",
+    trashDeleteForGood: "Удалить навсегда",
+    trashDaysLeft: "осталось дней: {{days}}",
+    trashLastDay: "последний день",
+    trashDeleteConfirm: "Удалить «{{title}}» навсегда? Это действие нельзя отменить.",
+    trashEmptyConfirm: "Будет удалено песен навсегда: {{count}}. Это действие нельзя отменить.",
+    trashFilesInUse: "Песен осталось в корзине, потому что файл используется: {{count}}. Попробуйте позже.",
+    songTrashed: "Песня перемещена в корзину",
     failedToDeleteSong: 'Не удалось удалить песню',
 
     // Sidebar
@@ -671,7 +684,7 @@ export const ru = {
 
     // CreatePanel - Errors
     formatFailed: 'Форматирование не удалось',
-    deleteSongConfirm: 'Вы уверены, что хотите удалить "{title}"? Это действие нельзя отменить.',
+    deleteSongConfirm: "Переместить «{title}» в корзину? Её можно восстановить в течение 30 дней: Библиотека > Корзина.",
     profileUpdateFailed: 'Не удалось обновить профиль',
 
     // SongList / Filters
@@ -788,9 +801,9 @@ export const ru = {
     coverSong: 'Сделать кавер',
     confirmDeleteTitle: 'Удалить песню',
     confirmDeleteManyTitle: 'Удалить песни',
-    deleteSongsConfirm: 'Удалить {count} песен? Это действие нельзя отменить.',
-    songsDeletedSuccess: 'Песни успешно удалены',
-    songsDeletedPartial: 'Удалено {succeeded}/{total} песен',
+    deleteSongsConfirm: "Переместить песни в корзину ({count})? Их можно восстановить в течение 30 дней: Библиотека > Корзина.",
+    songsDeletedSuccess: "Песни перемещены в корзину",
+    songsDeletedPartial: "Перемещено в корзину: {succeeded}/{total}",
     deleteUploadConfirm: 'Удалить эту загрузку? Это действие нельзя отменить.',
 
     // Player

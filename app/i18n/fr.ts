@@ -341,6 +341,19 @@ export const fr = {
     songAddedToPlaylist: 'Chanson ajoutée à la playlist',
     failedToAddSong: 'Échec de l’ajout de la chanson à la playlist',
     songDeleted: 'Chanson supprimée avec succès',
+    trash: "Corbeille",
+    trashEmpty: "La corbeille est vide. Une chanson supprimée y reste 30 jours.",
+    trashIntro: "Une chanson reste ici {{days}} jours, puis disparaît définitivement. Place occupée : {{size}}.",
+    trashRestore: "Restaurer",
+    trashRestoreAll: "Tout restaurer",
+    trashEmptyNow: "Vider la corbeille",
+    trashDeleteForGood: "Supprimer définitivement",
+    trashDaysLeft: "encore {{days}} jours",
+    trashLastDay: "dernier jour",
+    trashDeleteConfirm: "Supprimer définitivement « {{title}} » ? Cette action est irréversible.",
+    trashEmptyConfirm: "Chansons supprimées définitivement : {{count}}. Cette action est irréversible.",
+    trashFilesInUse: "Chansons restées dans la corbeille, car un fichier est en cours d’utilisation : {{count}}. Réessayez plus tard.",
+    songTrashed: "Chanson mise à la corbeille",
     failedToDeleteSong: 'Échec de la suppression de la chanson',
 
     // Sidebar
@@ -687,7 +700,7 @@ export const fr = {
 
     // CreatePanel - Errors
     formatFailed: 'Échec du formatage',
-    deleteSongConfirm: 'Êtes-vous sûr de vouloir supprimer "{title}" ? Cette action est irréversible.',
+    deleteSongConfirm: "Mettre « {title} » à la corbeille ? Vous pourrez la restaurer pendant 30 jours, dans Bibliothèque > Corbeille.",
     profileUpdateFailed: 'Échec de la mise à jour du profil',
 
     // SongList / Filters
@@ -820,9 +833,9 @@ export const fr = {
     coverSong: 'Reprendre la chanson (Cover)',
     confirmDeleteTitle: 'Supprimer la chanson',
     confirmDeleteManyTitle: 'Supprimer les chansons',
-    deleteSongsConfirm: 'Supprimer {count} chansons ? Cette action est irréversible.',
-    songsDeletedSuccess: 'Chansons supprimées avec succès',
-    songsDeletedPartial: '{succeeded}/{total} chansons supprimées',
+    deleteSongsConfirm: "Mettre {count} chansons à la corbeille ? Vous pourrez les restaurer pendant 30 jours, dans Bibliothèque > Corbeille.",
+    songsDeletedSuccess: "Chansons mises à la corbeille",
+    songsDeletedPartial: "Chansons mises à la corbeille : {succeeded}/{total}",
     deleteUploadConfirm: 'Supprimer ce fichier envoyé ? Cette action est irréversible.',
 
     // Player

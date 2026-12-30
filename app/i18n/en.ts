@@ -332,6 +332,19 @@ export const en = {
     songAddedToPlaylist: 'Song added to playlist',
     failedToAddSong: 'Failed to add song to playlist',
     songDeleted: 'Song deleted successfully',
+    trash: "Bin",
+    trashEmpty: "The bin is empty. A deleted song stays here for 30 days.",
+    trashIntro: "A song stays here for {{days}} days, then leaves for good. Space used: {{size}}.",
+    trashRestore: "Restore",
+    trashRestoreAll: "Restore all",
+    trashEmptyNow: "Empty the bin",
+    trashDeleteForGood: "Delete for good",
+    trashDaysLeft: "{{days}} days left",
+    trashLastDay: "last day",
+    trashDeleteConfirm: "Delete \"{{title}}\" for good? This action cannot be undone.",
+    trashEmptyConfirm: "Songs deleted for good: {{count}}. This action cannot be undone.",
+    trashFilesInUse: "Songs left in the bin because a file is in use: {{count}}. Try again later.",
+    songTrashed: "Song moved to the bin",
     failedToDeleteSong: 'Failed to delete song',
 
     // Sidebar
@@ -675,7 +688,7 @@ export const en = {
 
     // CreatePanel - Errors
     formatFailed: 'Format failed',
-    deleteSongConfirm: 'Are you sure you want to delete "{title}"? This action cannot be undone.',
+    deleteSongConfirm: "Move \"{title}\" to the bin? You can restore it for 30 days, in Library > Bin.",
     profileUpdateFailed: 'Failed to update profile',
 
     // SongList / Filters
@@ -792,9 +805,9 @@ export const en = {
     coverSong: 'Cover Song',
     confirmDeleteTitle: 'Delete Song',
     confirmDeleteManyTitle: 'Delete Songs',
-    deleteSongsConfirm: 'Delete {count} songs? This action cannot be undone.',
-    songsDeletedSuccess: 'Songs deleted successfully',
-    songsDeletedPartial: 'Deleted {succeeded}/{total} songs',
+    deleteSongsConfirm: "Move {count} songs to the bin? You can restore them for 30 days, in Library > Bin.",
+    songsDeletedSuccess: "Songs moved to the bin",
+    songsDeletedPartial: "Songs moved to the bin: {succeeded}/{total}",
     deleteUploadConfirm: 'Delete this upload? This action cannot be undone.',
 
     // Player

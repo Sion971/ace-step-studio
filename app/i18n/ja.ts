@@ -329,6 +329,19 @@ export const ja = {
   songAddedToPlaylist: 'プレイリストに追加しました',
   failedToAddSong: '曲の追加に失敗しました',
   songDeleted: '曲を削除しました',
+  trash: "ごみ箱",
+  trashEmpty: "ごみ箱は空です。削除した曲は30日間ここに残ります。",
+  trashIntro: "曲は{{days}}日間ここに残り、その後完全に削除されます。使用容量：{{size}}。",
+  trashRestore: "元に戻す",
+  trashRestoreAll: "すべて元に戻す",
+  trashEmptyNow: "ごみ箱を空にする",
+  trashDeleteForGood: "完全に削除",
+  trashDaysLeft: "残り{{days}}日",
+  trashLastDay: "最終日",
+  trashDeleteConfirm: "「{{title}}」を完全に削除しますか？この操作は元に戻せません。",
+  trashEmptyConfirm: "{{count}}曲を完全に削除します。この操作は元に戻せません。",
+  trashFilesInUse: "ファイルが使用中のため、{{count}}曲がごみ箱に残っています。後でもう一度お試しください。",
+  songTrashed: "曲をごみ箱に移動しました",
   failedToDeleteSong: '曲の削除に失敗しました',
 
   // Sidebar
@@ -668,7 +681,7 @@ export const ja = {
 
   // CreatePanel - Errors
   formatFailed: 'フォーマットに失敗しました',
-  deleteSongConfirm: '「{title}」を削除しますか？この操作は元に戻せません。',
+  deleteSongConfirm: "「{title}」をごみ箱に移動しますか？30日間は「ライブラリ > ごみ箱」から元に戻せます。",
   profileUpdateFailed: 'プロフィールの更新に失敗しました',
 
   // SongList / Filters
@@ -785,9 +798,9 @@ export const ja = {
   coverSong: 'カバーソング',
   confirmDeleteTitle: '曲を削除',
   confirmDeleteManyTitle: '曲を削除',
-  deleteSongsConfirm: '{count}曲を削除しますか？この操作は元に戻せません。',
-  songsDeletedSuccess: '曲を削除しました',
-  songsDeletedPartial: '{succeeded}/{total}曲を削除しました',
+  deleteSongsConfirm: "{count}曲をごみ箱に移動しますか？30日間は「ライブラリ > ごみ箱」から元に戻せます。",
+  songsDeletedSuccess: "曲をごみ箱に移動しました",
+  songsDeletedPartial: "ごみ箱に移動しました：{succeeded}/{total}",
   deleteUploadConfirm: 'このアップロードを削除しますか？この操作は元に戻せません。',
 
   // Player

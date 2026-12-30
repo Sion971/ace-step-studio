@@ -329,6 +329,19 @@ export const zh = {
     songAddedToPlaylist: '已添加到歌单',
     failedToAddSong: '添加歌曲失败',
     songDeleted: '歌曲删除成功',
+    trash: "回收站",
+    trashEmpty: "回收站为空。删除的歌曲会在这里保留 30 天。",
+    trashIntro: "歌曲在这里保留 {{days}} 天，之后永久删除。占用空间：{{size}}。",
+    trashRestore: "恢复",
+    trashRestoreAll: "全部恢复",
+    trashEmptyNow: "清空回收站",
+    trashDeleteForGood: "永久删除",
+    trashDaysLeft: "还剩 {{days}} 天",
+    trashLastDay: "最后一天",
+    trashDeleteConfirm: "永久删除“{{title}}”？此操作无法撤销。",
+    trashEmptyConfirm: "将永久删除 {{count}} 首歌曲。此操作无法撤销。",
+    trashFilesInUse: "因文件正在使用，{{count}} 首歌曲仍在回收站中。请稍后重试。",
+    songTrashed: "歌曲已移到回收站",
     failedToDeleteSong: '删除歌曲失败',
 
     // Sidebar
@@ -667,7 +680,7 @@ export const zh = {
 
     // CreatePanel - Errors
     formatFailed: '格式化失败',
-    deleteSongConfirm: '确定要删除"{title}"吗？此操作无法撤销。',
+    deleteSongConfirm: "将“{title}”移到回收站？30 天内可在“音乐库 > 回收站”中恢复。",
     profileUpdateFailed: '更新个人资料失败',
 
     // SongList / Filters
@@ -784,9 +797,9 @@ export const zh = {
     coverSong: '翻唱歌曲',
     confirmDeleteTitle: '删除歌曲',
     confirmDeleteManyTitle: '删除歌曲',
-    deleteSongsConfirm: '确定要删除 {count} 首歌曲吗？此操作无法撤销。',
-    songsDeletedSuccess: '歌曲删除成功',
-    songsDeletedPartial: '已删除 {succeeded}/{total} 首歌曲',
+    deleteSongsConfirm: "将 {count} 首歌曲移到回收站？30 天内可在“音乐库 > 回收站”中恢复。",
+    songsDeletedSuccess: "歌曲已移到回收站",
+    songsDeletedPartial: "已移到回收站：{succeeded}/{total}",
     deleteUploadConfirm: '确定要删除此上传文件吗？此操作无法撤销。',
 
     // Player

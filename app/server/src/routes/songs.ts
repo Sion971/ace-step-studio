@@ -12,6 +12,7 @@ import { hearSong, MIN_HEARD_SHARE } from '../services/song-words.js';
 import { alignLyrics } from '../services/lyrics-align.js';
 import { audioKeyFromUrl, songVocalLanguage } from '../services/song-fields.js';
 import { blockWhileTraining } from '../middleware/training-busy.js';
+import { trashSong } from '../services/song-trash.js';
 import { work } from '../services/work.js';
 
 // 10MB cap — a 512×512 AI cover is about 60KB; this leaves room for a photo the user uploads.
@@ -88,7 +89,7 @@ router.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response)
     const result = await pool.query(
       `SELECT ${SONG_COLUMNS},
               COALESCE(u.username, 'Anonymous') as creator
-       FROM songs s
+       FROM library_songs s
        LEFT JOIN users u ON s.user_id = u.id
        WHERE s.user_id = $1
        ORDER BY s.created_at DESC`,
@@ -116,7 +117,7 @@ router.get('/public/featured', optionalAuthMiddleware, async (_req: Authenticate
     const result = await pool.query(
       `SELECT ${SONG_COLUMNS},
               COALESCE(u.username, 'Anonymous') as creator, u.avatar_url as creator_avatar
-       FROM songs s
+       FROM library_songs s
        LEFT JOIN users u ON s.user_id = u.id
        ORDER BY RANDOM()
        LIMIT 20`
@@ -149,7 +150,7 @@ router.get('/public', optionalAuthMiddleware, async (req: AuthenticatedRequest, 
     const result = await pool.query(
       `SELECT ${SONG_COLUMNS},
               COALESCE(u.username, 'Anonymous') as creator
-       FROM songs s
+       FROM library_songs s
        LEFT JOIN users u ON s.user_id = u.id
        WHERE s.is_public = true
        ORDER BY s.created_at DESC
@@ -177,7 +178,7 @@ router.get('/:id', optionalAuthMiddleware, async (req: AuthenticatedRequest, res
     const result = await pool.query(
       `SELECT ${SONG_COLUMNS},
               COALESCE(u.username, 'Anonymous') as creator, u.avatar_url as creator_avatar
-       FROM songs s
+       FROM library_songs s
        LEFT JOIN users u ON s.user_id = u.id
        WHERE s.id = $1`,
       [req.params.id]
@@ -214,7 +215,7 @@ router.get('/:id/full', optionalAuthMiddleware, async (req: AuthenticatedRequest
     const songResult = await pool.query(
       `SELECT ${SONG_COLUMNS},
               COALESCE(u.username, 'Anonymous') as creator, u.avatar_url as creator_avatar
-       FROM songs s
+       FROM library_songs s
        LEFT JOIN users u ON s.user_id = u.id
        WHERE s.id = $1`,
       [req.params.id]
@@ -379,7 +380,7 @@ router.post('/', authMiddleware, async (req: AuthenticatedRequest, res: Response
 router.patch('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     // Verify ownership
-    const check = await pool.query('SELECT user_id FROM songs WHERE id = $1', [req.params.id]);
+    const check = await pool.query('SELECT user_id FROM library_songs WHERE id = $1', [req.params.id]);
     if (check.rows.length === 0) {
       res.status(404).json({ error: 'Song not found' });
       return;
@@ -418,7 +419,7 @@ router.patch('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Resp
     // Return full song with creator JOIN
     const result = await pool.query(
       `SELECT s.*, COALESCE(u.username, 'Anonymous') as creator, u.avatar_url as creator_avatar
-       FROM songs s LEFT JOIN users u ON s.user_id = u.id WHERE s.id = $1`,
+       FROM library_songs s LEFT JOIN users u ON s.user_id = u.id WHERE s.id = $1`,
       [req.params.id]
     );
 
@@ -433,7 +434,7 @@ router.patch('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Resp
 // model's attention and often packs the first lines at 00:00 or starts them during the intro.
 router.post('/:id/realign-lyrics', authMiddleware, blockWhileTraining, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const found = await pool.query('SELECT user_id, lyrics, audio_url, duration, generation_params FROM songs WHERE id = $1', [req.params.id]);
+    const found = await pool.query('SELECT user_id, lyrics, audio_url, duration, generation_params FROM library_songs WHERE id = $1', [req.params.id]);
     if (found.rows.length === 0) {
       res.status(404).json({ error: 'Song not found' });
       return;
@@ -489,7 +490,7 @@ router.post('/:id/realign-lyrics', authMiddleware, blockWhileTraining, async (re
 // Delete song
 router.delete('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const check = await pool.query('SELECT user_id, audio_url, cover_url FROM songs WHERE id = $1', [req.params.id]);
+    const check = await pool.query('SELECT user_id FROM library_songs WHERE id = $1', [req.params.id]);
     if (check.rows.length === 0) {
       res.status(404).json({ error: 'Song not found' });
       return;
@@ -499,33 +500,8 @@ router.delete('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Res
       return;
     }
 
-    const song = check.rows[0];
-    const storage = getStorageProvider();
-
-    // Delete audio file from storage
-    if (song.audio_url) {
-      try {
-        // Handle local storage paths (/audio/filename.mp3 -> filename.mp3)
-        const storageKey = song.audio_url.startsWith('/audio/')
-          ? song.audio_url.replace('/audio/', '')
-          : song.audio_url.replace('s3://', '');
-        await storage.delete(storageKey);
-      } catch (err) {
-        console.error(`Failed to delete audio file ${song.audio_url}:`, err);
-      }
-    }
-
-    // Delete cover image if it's stored locally
-    if (song.cover_url && song.cover_url.startsWith('/audio/')) {
-      try {
-        const coverKey = song.cover_url.replace('/audio/', '');
-        await storage.delete(coverKey);
-      } catch (err) {
-        console.error(`Failed to delete cover ${song.cover_url}:`, err);
-      }
-    }
-
-    await pool.query('DELETE FROM songs WHERE id = $1', [req.params.id]);
+    // Into the bin (routes/trash.ts): its files stay until it leaves it.
+    await trashSong(req.params.id);
     res.json({ success: true });
   } catch (error) {
     console.error('Delete song error:', error);
@@ -553,7 +529,7 @@ router.post('/:id/regen-cover', authMiddleware, (req: AuthenticatedRequest, res:
       // Verify ownership, grab the previous cover_url so we can clean up an
       // orphaned file when the extension changes, and grab audio_url so we
       // can also patch the embedded ID3 cover frame in the MP3 itself.
-      const check = await pool.query('SELECT user_id, cover_url, audio_url FROM songs WHERE id = $1', [req.params.id]);
+      const check = await pool.query('SELECT user_id, cover_url, audio_url FROM library_songs WHERE id = $1', [req.params.id]);
       if (check.rows.length === 0) {
         res.status(404).json({ error: 'Song not found' });
         return;
@@ -693,7 +669,7 @@ router.get('/liked/list', authMiddleware, async (req: AuthenticatedRequest, res:
       `SELECT ${SONG_COLUMNS},
               COALESCE(u.username, 'Anonymous') as creator
        FROM liked_songs ls
-       JOIN songs s ON ls.song_id = s.id
+       JOIN library_songs s ON ls.song_id = s.id
        LEFT JOIN users u ON s.user_id = u.id
        WHERE ls.user_id = $1
        ORDER BY ls.liked_at DESC`,
@@ -717,7 +693,7 @@ router.get('/liked/list', authMiddleware, async (req: AuthenticatedRequest, res:
 // Toggle song privacy
 router.patch('/:id/privacy', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const check = await pool.query('SELECT user_id, is_public FROM songs WHERE id = $1', [req.params.id]);
+    const check = await pool.query('SELECT user_id, is_public FROM library_songs WHERE id = $1', [req.params.id]);
     if (check.rows.length === 0) {
       res.status(404).json({ error: 'Song not found' });
       return;
@@ -747,7 +723,7 @@ router.post('/:id/play', optionalAuthMiddleware, async (req: AuthenticatedReques
     const result = await pool.query(
       `UPDATE songs
        SET view_count = COALESCE(view_count, 0) + 1, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $1
+       WHERE id = $1 AND deleted_at IS NULL
        RETURNING view_count`,
       [req.params.id]
     );

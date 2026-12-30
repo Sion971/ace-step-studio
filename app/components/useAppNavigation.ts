@@ -8,7 +8,7 @@ import { View } from '../types';
 // `true` : le profil de l'utilisateur. `false` : le panneau Créer.
 export const OPEN_ON_PROFILE = true;
 
-export type LibraryTab = 'all' | 'workspaces' | 'playlists' | 'liked' | 'uploads';
+export type LibraryTab = 'all' | 'workspaces' | 'playlists' | 'liked' | 'uploads' | 'trash';
 
 export interface AppNavigationDeps {
   user: { username?: string } | null;

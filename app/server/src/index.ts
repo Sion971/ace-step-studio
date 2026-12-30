@@ -34,6 +34,8 @@ import { createPresenceRouter } from './routes/presence.js';
 import { Presence } from './services/presence.js';
 import { studioIsBusy } from './services/studio-busy.js';
 import { removeLeftovers } from './services/leftovers.js';
+import { removeOldTrash } from './services/song-trash.js';
+import trashRoutes from './routes/trash.js';
 import { LORA_DIR, PROJECTS_DIR } from './services/library-paths.js';
 import { aiCover } from './services/ai-cover.js';
 import { work } from './services/work.js';
@@ -157,7 +159,7 @@ app.get('/api/search', async (req, res) => {
       const songsResult = await pool.query(
         `SELECT ${SONG_COLUMNS},
                 u.username as creator, u.avatar_url as creator_avatar
-         FROM songs s
+         FROM library_songs s
          LEFT JOIN users u ON s.user_id = u.id
          WHERE s.is_public = 1
            AND (s.title LIKE ? COLLATE NOCASE OR s.style LIKE ? COLLATE NOCASE)
@@ -184,11 +186,11 @@ app.get('/api/search', async (req, res) => {
       const playlistsResult = await pool.query(
         `SELECT p.id, p.name, p.description, p.cover_url, p.created_at,
                 u.username as creator, u.avatar_url as creator_avatar,
-                (SELECT COUNT(*) FROM playlist_songs ps WHERE ps.playlist_id = p.id) as song_count
+                (SELECT COUNT(*) FROM library_playlist_songs ps WHERE ps.playlist_id = p.id) as song_count
          FROM playlists p
          JOIN users u ON p.user_id = u.id
          WHERE p.is_public = 1 AND p.name LIKE ? COLLATE NOCASE
-         ORDER BY (SELECT COUNT(*) FROM playlist_songs ps WHERE ps.playlist_id = p.id) DESC
+         ORDER BY (SELECT COUNT(*) FROM library_playlist_songs ps WHERE ps.playlist_id = p.id) DESC
          LIMIT 20`,
         [searchPattern]
       );
@@ -206,6 +208,7 @@ app.get('/api/search', async (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/songs', songsRoutes);
 app.use('/api/generate', generateRoutes, modelsRoutes, writingRoutes, machineRoutes);
+app.use('/api/trash', trashRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/playlists', playlistsRoutes);
 app.use('/api/reference-tracks', referenceTrackRoutes);
@@ -273,6 +276,7 @@ if (existsSync(distPath)) {
 cron.schedule('0 3 * * *', async () => {
   try {
     await cleanupDeletedSongs();
+    await removeOldTrash();
   } catch (error) {
     console.error('Cleanup job failed:', error);
   }
@@ -284,6 +288,8 @@ const managePipeline = process.env.MANAGE_PIPELINE === 'true';
 async function startServer() {
   // Before the page can ask about them: the songs an earlier run finished without keeping them.
   await recoverLeftSongs().catch((error) => console.error('[Generate] the songs of the last run could not be checked:', error));
+
+  void removeOldTrash().catch((error) => console.error('[Trash] could not be checked:', error));
 
   if (managePipeline) {
     console.log('[Server] Starting pipeline manager...');

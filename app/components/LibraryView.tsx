@@ -5,6 +5,7 @@ import { Heart, Plus, Music, Play, MoreHorizontal, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { SongDropdownMenu } from './SongDropdownMenu';
 import { AlbumCover } from './AlbumCover';
+import { TrashTab } from './TrashTab';
 import { useI18n } from '../context/I18nContext';
 
 import { parseServerDate } from '../utils/serverDate';
@@ -19,7 +20,7 @@ interface LibraryViewProps {
   // Sur quel onglet s'ouvrir — permet a App.tsx de "viser" un onglet
   // precis avant de naviguer ici (ex: retour vers Espaces de travail
   // apres consultation d'un espace, plutot que de retomber sur "Tous").
-  initialTab?: 'all' | 'workspaces' | 'playlists' | 'liked' | 'uploads';
+  initialTab?: 'all' | 'workspaces' | 'playlists' | 'liked' | 'uploads' | 'trash';
   referenceTracks: ReferenceTrack[];
   onPlaySong: (song: Song, list?: Song[]) => void;
   onCreatePlaylist: () => void;
@@ -41,6 +42,8 @@ interface LibraryViewProps {
   onReusePrompt: (song: Song) => void;
   onDeleteSong: (song: Song) => void;
   onDeleteReferenceTrack: (trackId: string) => void;
+  /** Songs came back from the bin. */
+  onSongsRestored: () => void;
 }
 
 interface ReferenceTrack {
@@ -74,10 +77,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     onReusePrompt,
     onDeleteSong,
     onDeleteReferenceTrack,
+    onSongsRestored,
 }) => {
     const { t } = useI18n();
     const { user } = useAuth();
-    const [activeTab, setActiveTab] = useState<'all' | 'workspaces' | 'playlists' | 'liked' | 'uploads'>(initialTab || 'all');
+    const [activeTab, setActiveTab] = useState<'all' | 'workspaces' | 'playlists' | 'liked' | 'uploads' | 'trash'>(initialTab || 'all');
     const [shareModalOpen, setShareModalOpen] = useState(false);
     const [shareSong, setShareSong] = useState<Song | null>(null);
 
@@ -138,6 +142,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                  >
                     {t('uploads')}
                     {activeTab === 'uploads' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-green-500 rounded-full"></div>}
+                 </button>
+                 <button 
+                    onClick={() => setActiveTab('trash')}
+                    className={`pb-3 text-sm font-bold transition-colors relative ${activeTab === 'trash' ? 'text-zinc-900 dark:text-white' : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'}`}
+                 >
+                    {t('trash')}
+                    {activeTab === 'trash' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-green-500 rounded-full"></div>}
                  </button>
              </div>
              </div>
@@ -357,6 +368,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     )}
                  </div>
              )}
+             {activeTab === 'trash' && <TrashTab onRestored={onSongsRestored} />}
         </div>
         {shareSong && shareModalOpen && (
             <ModalSlot>

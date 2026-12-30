@@ -210,7 +210,7 @@ export function useLibraryActions({
         if (failed.length > 0) {
           showToast(t('songsDeletedPartial').replace('{succeeded}', String(succeeded.length)).replace('{total}', String(songsToDelete.length)), 'error');
         } else if (isSingle) {
-          showToast(t('songDeleted'));
+          showToast(t('songTrashed'));
         } else {
           showToast(t('songsDeletedSuccess'));
         }

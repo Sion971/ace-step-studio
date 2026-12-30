@@ -329,6 +329,19 @@ export const ko = {
     songAddedToPlaylist: '재생목록에 추가되었습니다',
     failedToAddSong: '곡 추가에 실패했습니다',
     songDeleted: '곡이 삭제되었습니다',
+    trash: "휴지통",
+    trashEmpty: "휴지통이 비어 있습니다. 삭제한 곡은 30일 동안 여기에 보관됩니다.",
+    trashIntro: "곡은 {{days}}일 동안 여기에 보관된 후 영구 삭제됩니다. 사용 공간: {{size}}.",
+    trashRestore: "복원",
+    trashRestoreAll: "모두 복원",
+    trashEmptyNow: "휴지통 비우기",
+    trashDeleteForGood: "영구 삭제",
+    trashDaysLeft: "{{days}}일 남음",
+    trashLastDay: "마지막 날",
+    trashDeleteConfirm: "「{{title}}」을(를) 영구 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+    trashEmptyConfirm: "{{count}}곡이 영구 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+    trashFilesInUse: "파일이 사용 중이라 {{count}}곡이 휴지통에 남았습니다. 나중에 다시 시도하세요.",
+    songTrashed: "곡을 휴지통으로 옮겼습니다",
     failedToDeleteSong: '곡 삭제에 실패했습니다',
 
     // Sidebar
@@ -667,7 +680,7 @@ export const ko = {
 
     // CreatePanel - Errors
     formatFailed: '포맷 실패',
-    deleteSongConfirm: '「{title}」을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.',
+    deleteSongConfirm: "「{title}」을(를) 휴지통으로 옮기시겠습니까? 30일 동안 라이브러리 > 휴지통에서 복원할 수 있습니다.",
     profileUpdateFailed: '프로필 업데이트에 실패했습니다',
 
     // SongList / Filters
@@ -784,9 +797,9 @@ export const ko = {
     coverSong: '커버 곡',
     confirmDeleteTitle: '곡 삭제',
     confirmDeleteManyTitle: '곡 삭제',
-    deleteSongsConfirm: '{count}곡을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.',
-    songsDeletedSuccess: '곡이 삭제되었습니다',
-    songsDeletedPartial: '{succeeded}/{total}곡 삭제됨',
+    deleteSongsConfirm: "{count}곡을 휴지통으로 옮기시겠습니까? 30일 동안 라이브러리 > 휴지통에서 복원할 수 있습니다.",
+    songsDeletedSuccess: "곡을 휴지통으로 옮겼습니다",
+    songsDeletedPartial: "휴지통으로 옮긴 곡: {succeeded}/{total}",
     deleteUploadConfirm: '이 업로드를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.',
 
     // Player
