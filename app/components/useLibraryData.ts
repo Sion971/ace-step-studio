@@ -7,21 +7,10 @@ import { songsApi, playlistsApi } from '../services/api';
 import { toSong } from '../services/songMapper';
 import { sortByName } from '../utils/sortByName';
 import { coverSongFromImport } from './coverPrefill';
-import type { AudioAnalysis } from '../services/audioAnalysis';
+import { importsApi, type ImportedTrack } from '../services/importsApi';
 
 /** An import (an uploaded file) as the server lists it. */
-export interface ReferenceTrack {
-  id: string;
-  filename: string;
-  storage_key: string;
-  duration: number | null;
-  file_size_bytes: number | null;
-  tags: string[] | null;
-  created_at: string;
-  audio_url: string;
-  cover_url?: string | null;
-  analysis?: AudioAnalysis | null;
-}
+export type ReferenceTrack = ImportedTrack;
 
 export interface LibraryDataDeps {
   token: string | null;
@@ -139,12 +128,7 @@ export function useLibraryData({ token, isAuthenticated, currentView }: LibraryD
   const loadReferenceTracks = useCallback(async () => {
     if (!isAuthenticated || !token) return;
     try {
-      const response = await fetch('/api/reference-tracks', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (!response.ok) return;
-      const data = await response.json();
-      setReferenceTracks(data.tracks || []);
+      setReferenceTracks(await importsApi.list(token));
     } catch (error) {
       console.error('Failed to load reference tracks:', error);
     }

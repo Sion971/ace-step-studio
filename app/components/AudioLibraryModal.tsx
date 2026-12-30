@@ -5,17 +5,9 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Music2, Pause, Play, RefreshCw, Trash2, Upload } from 'lucide-react';
 import type { Song } from '../types';
 import { useI18n } from '../context/I18nContext';
+import type { ImportedTrack } from '../services/importsApi';
 
-export interface ReferenceTrack {
-  id: string;
-  filename: string;
-  storage_key: string;
-  duration: number | null;
-  file_size_bytes: number | null;
-  tags: string[] | null;
-  created_at: string;
-  audio_url: string;
-}
+export type ReferenceTrack = ImportedTrack;
 
 export type LibraryTab = 'uploads' | 'created';
 

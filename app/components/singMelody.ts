@@ -1,6 +1,7 @@
 // "Sing this melody": the piano roll makes its notes into an audio guide (services/melodyRender.ts), imports it, and
 // hands it to the Create panel in Melody mode. The piano roll is opened deep in other windows, so it reaches the app
 // the way "Edit the audio" reaches the editor (openInStudio.ts): a window event the app listens for.
+import { importsApi } from '../services/importsApi';
 
 export const SING_MELODY_EVENT = 'ace-sing-melody';
 
@@ -17,13 +18,4 @@ export function melodySelection(track: MelodyTrack): { target: 'source'; url: st
 }
 
 /** The guide imported like any audio upload. */
-export async function uploadMelody(file: File, token: string): Promise<MelodyTrack> {
-  const formData = new FormData();
-  formData.append('audio', file);
-  const response = await fetch('/api/reference-tracks', {
-    method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: formData,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.track) throw new Error(data.error || response.statusText || 'Upload failed');
-  return data.track as MelodyTrack;
-}
+export const uploadMelody = async (file: File, token: string): Promise<MelodyTrack> => (await importsApi.upload(file, token)).track;

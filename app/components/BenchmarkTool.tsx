@@ -334,7 +334,7 @@ export const BenchmarkTool: React.FC<{ token: string | null }> = ({ token }) => 
             </select>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-auto text-xs [&_td]:px-2 [&_th]:px-2">
+            <table className="w-auto text-xs [&_td]:px-1.5 [&_th]:px-1.5 [&_td:not(:first-child)]:whitespace-nowrap">
               <thead>
                 <tr className="text-zinc-500 text-left">
                   <th className="py-1 pr-2">{t('benchSong')}</th>

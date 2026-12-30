@@ -28,9 +28,9 @@ it('an error keeps what the server said, its code and its figures', async () => 
 // The files that still call fetch by themselves. A file leaves this list when its requests go through services/; none comes in.
 const STILL_DIRECT = [
   'components/AudioWaveform.tsx', 'components/LoudnessNormalizationModal.tsx', 'components/MidiPianoRoll.tsx', 'components/NewsPage.tsx',
-  'components/ScoreView.tsx', 'components/SetupScreen.tsx', 'components/StudioPage.tsx', 'components/VoiceRecorder.tsx', 'components/singMelody.ts',
-  'components/training/TrainTab.tsx', 'components/useAudioSource.ts', 'components/useGenerationJobs.ts', 'components/useLibraryActions.ts',
-  'components/useLibraryData.ts', 'components/useStudioLinks.ts', 'utils/downloadSong.ts',
+  'components/ScoreView.tsx', 'components/SetupScreen.tsx', 'components/StudioPage.tsx', 'components/VoiceRecorder.tsx',
+  'components/training/TrainTab.tsx', 'components/useGenerationJobs.ts',
+  'components/useStudioLinks.ts', 'utils/downloadSong.ts',
 ];
 it('no other screen calls fetch: a request goes through services/', () => {
   const root = path.resolve(__dirname, '..');

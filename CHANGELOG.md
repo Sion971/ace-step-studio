@@ -6,6 +6,7 @@
 - A model whose download was cut on the way (the Studio closed, the network gone) is no longer taken for complete by the model menu, which tried to load it: it says the download failed. The message waits until somebody is at the page, then goes after 30 seconds or with its button, and the reason is in the terminal.
 - Tools: a conversion, a merge or a LoRA bake the server could not stop was shown as cancelled while it went on. It is still shown as running.
 - Benchmark: the reasons it cannot start are in the language of the page; they were always in English.
+- Imported audio: when an import cannot be sent, the message gives the cause (a full disk, a file too large). When one cannot be deleted, the audio window says so; nothing happened before. One already deleted in another tab leaves the list.
 
 ### Added
 - Benchmark: a past result can be deleted from the list, with the bin at the end of its line.

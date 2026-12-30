@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Song } from '../types';
 import { AUDIO_MODE_MAP, audioModeDefaults, keepsCreateFields, type AudioModeId } from './audioModes';
 import { isMidiFile, melodyFile, MelodyError, type MelodyErrorCode } from '../services/melodyRender';
+import { importsApi } from '../services/importsApi';
 import type { LibraryTab, ReferenceTrack } from './AudioLibraryModal';
 import { coverMetaFromSong, type CoverMeta } from './coverPrefill';
 import { KEY_SIGNATURES, TIME_SIGNATURES } from './musicalOptions';
@@ -243,13 +244,7 @@ export function useAudioSource({
     if (!token) return;
     setIsLoadingTracks(true);
     try {
-      const response = await fetch('/api/reference-tracks', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setReferenceTracks(data.tracks || []);
-      }
+      setReferenceTracks(await importsApi.list(token));
     } catch (err) {
       console.error('Failed to fetch reference tracks:', err);
     } finally {
@@ -288,21 +283,7 @@ export function useAudioSource({
     setUploadError(null);
     setIsUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('audio', file);
-
-      const response = await fetch('/api/reference-tracks', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData
-      });
-
-      if (!response.ok) {
-        const err = await response.json();
-        throw new Error(err.error || 'Upload failed');
-      }
-
-      const data = await response.json();
+      const data = await importsApi.upload(file, token);
       setReferenceTracks(prev => [data.track, ...prev]);
       announceNewImport(data.track.id);
 
@@ -315,7 +296,7 @@ export function useAudioSource({
       applyAudioTargetUrl(selectedTarget, data.track.audio_url, data.track.filename);
       offerAnalysis(data.track.audio_url, data.track.filename);
       // The analysis window transcribes the lyrics itself: doing it here too ran Whisper twice at once.
-      if (data.whisper_available && data.track?.id && !(analysisAuto && token)) {
+      if (data.whisper_available && !(analysisAuto && token)) {
         void transcribeReferenceTrack(data.track.id).then(() => undefined);
       } else {
         setShowAudioModal(false);
@@ -334,18 +315,8 @@ export function useAudioSource({
     const controller = new AbortController();
     transcribeAbortRef.current = controller;
     try {
-      const response = await fetch(`/api/reference-tracks/${trackId}/transcribe`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        throw new Error('Failed to transcribe');
-      }
-      const data = await response.json();
-      if (data.lyrics) {
-        setLyrics(prev => prev || data.lyrics);
-      }
+      const heard = await importsApi.transcribe(trackId, token, controller.signal);
+      if (heard) setLyrics(prev => prev || heard);
     } catch (err) {
       if (controller.signal.aborted) return;
       console.error('Transcription failed:', err);
@@ -367,17 +338,14 @@ export function useAudioSource({
 
   const deleteReferenceTrack = async (trackId: string) => {
     if (!token) return;
+    setUploadError(null);
     try {
-      const response = await fetch(`/api/reference-tracks/${trackId}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (response.ok) {
-        setReferenceTracks(prev => prev.filter(t => t.id !== trackId));
-        onReferenceTracksChanged?.(trackId);
-      }
+      await importsApi.remove(trackId, token);
+      setReferenceTracks(prev => prev.filter(t => t.id !== trackId));
+      onReferenceTracksChanged?.(trackId);
     } catch (err) {
       console.error('Failed to delete track:', err);
+      setUploadError(err instanceof Error ? err.message : String(err)); // shown in the window; the import stays listed
     }
   };
 
@@ -389,14 +357,7 @@ export function useAudioSource({
   // An import played in the library window had no length recorded: keep it (database, then the lists).
   const recordTrackDuration = (trackId: string, seconds: number) => {
     if (!token) return;
-    fetch(`/api/reference-tracks/${trackId}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`
-      },
-      body: JSON.stringify({ duration: seconds })
-    }).then(() => {
+    importsApi.keepDuration(trackId, seconds, token).then(() => {
       setReferenceTracks(prev => prev.map(t => (t.id === trackId ? { ...t, duration: seconds } : t)));
       onReferenceTracksChanged?.();
     }).catch(() => undefined);
@@ -534,19 +495,14 @@ export function useAudioSource({
     if (!token) { setProcessError({ kind, message: signInMessages.process }); return false; }
     setProcessingKind(kind);
     try {
-      const response = await fetch(`/api/reference-tracks/${kind}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(kind === 'reverse' ? { audioUrl: url, filename: name }
-          : kind === 'speed' ? { audioUrl: url, filename: name, factor: speed.factor, keepPitch: speed.keepPitch }
-          : { audioUrl: url, filename: name, start: range!.start, end: range!.end }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.track?.audio_url) throw new Error(data.details || data.error || response.statusText);
-      setReferenceTracks(prev => [data.track, ...prev]);
-      announceNewImport(data.track.id);
+      const track = await importsApi.copy(kind, {
+        audioUrl: url, filename: name,
+        ...(kind === 'speed' ? { factor: speed.factor, keepPitch: speed.keepPitch } : kind === 'crop' ? { start: range!.start, end: range!.end } : {}),
+      }, token);
+      setReferenceTracks(prev => [track, ...prev]);
+      announceNewImport(track.id);
       if (run !== processRunRef.current) return false;
-      setSourceAudioUrl(data.track.audio_url);
+      setSourceAudioUrl(track.audio_url);
       setSourceAudioTitle(name);
       setSourceTime(0);
       setSourceDuration(0);

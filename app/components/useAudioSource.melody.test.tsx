@@ -111,4 +111,20 @@ describe('a melody in the Create panel', () => {
     expect(fetchMock.mock.calls.some(([url]) => url === '/api/reference-tracks')).toBe(false);
     expect(hook.melodyError).toBe(en.melodyNoNotes);
   });
+
+  it('an import the server refuses to delete stays listed, and the window says why', async () => {
+    const track = { id: 't1', audio_url: '/audio/a.mp3', filename: 'a.mp3' };
+    let status = 500;
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => init?.method === 'DELETE'
+      ? new Response(JSON.stringify({ error: 'The file is in use' }), { status }) : new Response(JSON.stringify({ tracks: [track] })));
+    const onReferenceTracksChanged = vi.fn();
+    mount(options({ onReferenceTracksChanged }));
+    await act(async () => { hook.openAudioModal('source'); });
+    await act(async () => { await hook.deleteReferenceTrack('t1'); });
+    expect([hook.referenceTracks.length, hook.uploadError]).toEqual([1, 'The file is in use']);
+    status = 404; // gone already, from another tab
+    await act(async () => { await hook.deleteReferenceTrack('t1'); });
+    expect([hook.referenceTracks.length, hook.uploadError]).toEqual([0, null]);
+    expect(onReferenceTracksChanged).toHaveBeenCalledWith('t1');
+  });
 });

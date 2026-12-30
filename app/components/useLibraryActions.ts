@@ -11,6 +11,7 @@ import type { ToastType } from './Toast';
 import type { TranslationKey } from '../i18n/translations';
 import type { ReferenceTrack } from './useLibraryData';
 import type { LibraryTab } from './useAppNavigation';
+import { importsApi } from '../services/importsApi';
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 
@@ -226,13 +227,7 @@ export function useLibraryActions({
       onConfirm: async () => {
         setConfirmDialog(null);
         try {
-          const response = await fetch(`/api/reference-tracks/${trackId}`, {
-            method: 'DELETE',
-            headers: { Authorization: `Bearer ${token!}` }
-          });
-          if (!response.ok) {
-            throw new Error('Failed to delete upload');
-          }
+          await importsApi.remove(trackId, token);
           setReferenceTracks(prev => prev.filter(track => track.id !== trackId));
           forgetSongs([`upload_${trackId}`]);
           showToast(t('songDeleted'));
