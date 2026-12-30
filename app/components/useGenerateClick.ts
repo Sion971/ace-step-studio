@@ -55,13 +55,16 @@ export interface GenerateClickOptions {
   waitForJobsToDrain?: () => Promise<void>;
 }
 
+/** What a failed pre-flight led to, noted at the click: the song made without its lyrics, or nothing started. The fields can change since. */
+export type PreflightFailure = 'sent' | 'nothing' | null;
+
 /** The click handler, and what the last click's pre-flight left to say (shown under the Create button). */
 export interface GenerateClick {
   handleGenerate: () => Promise<void>;
   /** OpenRouter did not answer (generated without its lyrics, or nothing started). */
-  preflightFailed: boolean;
+  preflightFailed: PreflightFailure;
   /** The local language model could not expand the description (generated without it, or nothing started). */
-  localPreflightFailed: boolean;
+  localPreflightFailed: PreflightFailure;
 }
 
 export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
@@ -86,8 +89,8 @@ export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
   // Vrai quand le dernier clic a genere malgre un pre-vol en echec : les
   // paroles manqueront. Sans ce signal, l'echec n'apparaissait que dans la
   // console du navigateur. Each click starts by clearing both.
-  const [preflightFailed, setPreflightFailed] = useState(false);
-  const [localPreflightFailed, setLocalPreflightFailed] = useState(false);
+  const [preflightFailed, setPreflightFailed] = useState<PreflightFailure>(null);
+  const [localPreflightFailed, setLocalPreflightFailed] = useState<PreflightFailure>(null);
 
   const handleGenerate = async () => {
     // Per-click LLM draft from pre-flight (used to populate effStyle/effLyrics/etc
@@ -111,8 +114,8 @@ export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
     // contente de ne pas partir, pour eviter le 400 et la carte fantome.
     if (blocked) return;
 
-    setPreflightFailed(false);
-    setLocalPreflightFailed(false);
+    setPreflightFailed(null);
+    setLocalPreflightFailed(null);
     // Ordre des remises au serveur : le brouillon du clic suivant attend que celui-ci ait lance sa generation (voir handoffBarrier.ts).
     const handoff = handoffBarrierRef.current.enter();
     incrementPendingClicks?.(bulkCount);
@@ -203,9 +206,7 @@ export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
     if (!waiting().length) return;
     if (!perClickDraft && (preflightWillRun || (isLocal && token))) {
       // Not written (key refused, too long, model down…): the songs are made without lyrics, unless nothing else can carry the request.
-      // Said in both cases: the panel words it by whether the songs leave or nothing was started.
-      if (isLocal) setLocalPreflightFailed(true);
-      else setPreflightFailed(true);
+      (isLocal ? setLocalPreflightFailed : setPreflightFailed)(payloadValidWithoutDraft ? 'sent' : 'nothing');
       if (!payloadValidWithoutDraft) { release(waiting()); return; }
     }
     if (preflightWillRun) {

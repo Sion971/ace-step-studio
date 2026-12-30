@@ -27,7 +27,7 @@ vi.mock('../services/engine-service.js', () => ({
   }),
 }));
 vi.mock('../services/pipeline-manager.js', () => ({
-  pipelineManager: { pauseHealthCheck: vi.fn(), resumeHealthCheck: vi.fn(), on: vi.fn(), isReady: () => false },
+  pipelineManager: { pauseHealthCheck: vi.fn(), resumeHealthCheck: vi.fn(), on: vi.fn(), isReady: () => false, stoppedFor: () => null },
 }));
 vi.mock('../services/acestep.js', () => ({ resolvePythonPath: vi.fn(() => 'python') }));
 

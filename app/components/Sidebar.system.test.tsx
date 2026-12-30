@@ -47,6 +47,20 @@ describe('sidebar system panel', () => {
     expect(container.innerHTML).not.toMatch(/gradio/i);
   });
 
+  it('an engine that stopped for good, or for a training, is not said to be starting', async () => {
+    for (const [stopped, text] of [['failed', 'Engine stopped, see the terminal'], ['training', 'Engine paused for the training']]) {
+      act(() => root.unmount());
+      root = createRoot(container);
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ connected: false, stopped }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+      await act(async () => {
+        root.render(<I18nProvider><Sidebar currentView="create" onNavigate={() => {}} theme="dark" onToggleTheme={() => {}} /></I18nProvider>);
+      });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(container.textContent).toContain(text);
+      expect(container.textContent).not.toContain('Engine starting');
+    }
+  });
+
   it('an AMD card: its name and memory, no made-up use or load', async () => {
     await mount({ gpu: 'AMD Radeon RX 7800 XT', vram_total: 16, vram_used: 0, gpu_util: 0, gpu_temp: 0, gpu_backend: 'rocm', ram_total: 32, ram_used: 8, cpu_cores: 8, cpu_util: 5 });
     expect(container.textContent).toContain('AMD Radeon RX 7800 XT');

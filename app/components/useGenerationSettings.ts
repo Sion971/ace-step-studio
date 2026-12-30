@@ -13,8 +13,9 @@ export type GenerationSettingSetters = {
 const KEYS = Object.keys(DEFAULT_GENERATION_SETTINGS) as (keyof GenerationSettings)[];
 const setterName = (key: string) => `set${key[0].toUpperCase()}${key.slice(1)}`;
 
-export function useGenerationSettings() {
-  const [settings, setSettings] = useState<GenerationSettings>(DEFAULT_GENERATION_SETTINGS);
+/** `start`: what a new install starts with instead of the defaults. */
+export function useGenerationSettings(start: Partial<GenerationSettings> = {}) {
+  const [settings, setSettings] = useState<GenerationSettings>(() => ({ ...DEFAULT_GENERATION_SETTINGS, ...start }));
 
   // Made once: stable like useState's own setters, so effects and children that receive one do not re-run.
   const setters = useMemo(() => {

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Simple view: the title, length, BPM, key and time signature were shown but not used.** What they show is now sent; on Auto, the model chooses.
+- **Simple view: "Cover this song" and "Reuse prompt" led nowhere**, the fields they fill being hidden. The Custom view now opens. And coming back to Create later no longer puts the reused song over what was typed since.
+- **An engine that stopped for good was said to be starting, without end.** The page now says "Engine stopped, see the terminal", and that it is paused during a training. A missing Python or engine folder counts too.
+- The message after OpenRouter or the local model failed could change to its contrary with the fields. It now says what happened at the click.
+- The vocal language of a new install is that of the page, no longer English: a French description asked for English lyrics. It follows the page until another one is chosen.
+- Phone: the menu covered the page at each load, and part of it once closed. It now opens from a bar at the top. Tablet: the menu starts closed and Create takes half of the width at most, which leaves room for the songs.
+- Screen readers: 82 buttons that show only an icon have a name, and so do the fields of Create and of the player. A test refuses a new one without.
+- Extract, Lego and Complete: the track is added to the title, "Le soleil (drums)", so the result is not taken for its source.
+
 ## 3.10.2 (30 December 2026)
 
 ### Changed

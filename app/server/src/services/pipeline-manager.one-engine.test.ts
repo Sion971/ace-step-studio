@@ -109,4 +109,19 @@ describe('one engine at a time', () => {
     expect(engines).toHaveLength(1);
     expect(manager.getStatus().state).toBe('stopped');
   });
+
+  it('says when no engine will come: all the restarts used up, or a training; not between two tries', async () => {
+    expect(manager.stoppedFor()).toBeNull();
+    for (let i = 0; i < 40 && manager.stoppedFor() === null; i++) {
+      engines.at(-1).die(1);
+      await vi.advanceTimersByTimeAsync(1);
+      if (manager.getStatus().state === 'restarting') expect(manager.stoppedFor()).toBeNull();
+      else break;
+      await vi.advanceTimersByTimeAsync(300_000);
+    }
+    expect(manager.getStatus().state).toBe('error');
+    expect(manager.stoppedFor()).toBe('failed');
+    await manager.stopForTraining();
+    expect(manager.stoppedFor()).toBe('training');
+  });
 });

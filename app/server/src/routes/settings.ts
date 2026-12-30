@@ -2,12 +2,11 @@ import { Router, Response } from 'express';
 import { pool } from '../db/pool.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 
-// Not here: the steps, the guidance, the shift, ADG, the sampler and the scheduler. The model decides them (applyModelDefaults in
+// Not here: the language of the vocals, which starts as that of the page. Nor the steps, the guidance, the shift, ADG, the sampler and the scheduler. The model decides them (applyModelDefaults in
 // CreatePanel.tsx, utils/benchmarkSettings.ts); a value given here would pass for the user's own.
 const DEFAULTS: Record<string, unknown> = {
   customMode: false,
   instrumental: false,
-  vocalLanguage: 'en',
   vocalGender: '',
   duration: -1,
   batchSize: 1,

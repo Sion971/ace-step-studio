@@ -7,6 +7,7 @@ import { DIT_MODEL_IDS } from '../shared/models';
 import { fillTemplate } from '../utils/fillTemplate';
 import { formatGb, needsMoreVram, splitByVram } from '../utils/modelFit';
 import { modelsApi } from '../services/modelsApi';
+import { engineAbsence } from '../services/engineStatus';
 
 export interface FetchedModel {
   name: string;
@@ -20,6 +21,7 @@ export interface ModelLoadingState {
   connected?: boolean;
   activeModel?: string;
   backendDown?: boolean;
+  stopped?: 'failed' | 'training';
 }
 
 interface ModelMenuProps {
@@ -209,7 +211,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
       <div className="flex items-center gap-2">
         <div className={`w-2 h-2 rounded-full ${
           modelLoadingState.state === 'loading' || modelLoadingState.state === 'unloading' ? 'bg-orange-400 animate-pulse' :
-          modelLoadingState.backendDown ? 'bg-red-500' :
+          modelLoadingState.backendDown || modelLoadingState.stopped === 'failed' ? 'bg-red-500' :
           modelLoadingState.connected ? 'bg-green-500' :
           'bg-yellow-500 animate-pulse'
         }`}></div>
@@ -218,7 +220,7 @@ export const ModelMenu: React.FC<ModelMenuProps> = ({
            modelLoadingState.state === 'loading' ? t('modelLoading') || 'Loading model...' :
            modelLoadingState.state === 'unloading' ? t('modelUnloading') || 'Unloading...' :
            modelLoadingState.connected ? 'ACE-Step v1.5' :
-           t('engineStarting')}
+           t(engineAbsence(modelLoadingState.stopped))}
         </span>
       </div>
 

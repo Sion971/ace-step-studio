@@ -110,7 +110,7 @@ export const AudioLibraryModal: React.FC<AudioLibraryModalProps> = ({
                   : t('coverModalDescription')}
               </p>
             </div>
-            <button
+            <button aria-label={t('btnClose')}
               onClick={onClose}
               className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
             >
@@ -223,7 +223,7 @@ export const AudioLibraryModal: React.FC<AudioLibraryModalProps> = ({
                       className="px-5 py-3 flex items-center gap-3 hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors group"
                     >
                       {/* Play Button */}
-                      <button
+                      <button aria-label={t(playingTrackId === track.id && playingTrackSource === 'uploads' ? 'pause' : 'play')}
                         type="button"
                         onClick={() => toggleModalTrack({ id: track.id, audio_url: track.audio_url, source: 'uploads' })}
                         className="flex-shrink-0 w-9 h-9 rounded-full bg-zinc-100 dark:bg-white/10 text-zinc-600 dark:text-zinc-300 flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-white/20 transition-colors"
@@ -294,7 +294,7 @@ export const AudioLibraryModal: React.FC<AudioLibraryModalProps> = ({
                         >
                           {t('useTrack')}
                         </button>
-                        <button
+                        <button aria-label={t('delete')}
                           type="button"
                           onClick={() => void remove(track.id)}
                           className="p-1.5 rounded-lg hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-400 hover:text-rose-500 transition-colors"
@@ -319,7 +319,7 @@ export const AudioLibraryModal: React.FC<AudioLibraryModalProps> = ({
                     key={track.id}
                     className="px-5 py-3 flex items-center gap-3 hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors group"
                   >
-                    <button
+                    <button aria-label={t(playingTrackId === track.id && playingTrackSource === 'created' ? 'pause' : 'play')}
                       type="button"
                       onClick={() => toggleModalTrack({ id: track.id, audio_url: track.audio_url, source: 'created' })}
                       className="flex-shrink-0 w-9 h-9 rounded-full bg-zinc-100 dark:bg-white/10 text-zinc-600 dark:text-zinc-300 flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-white/20 transition-colors"

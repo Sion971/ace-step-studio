@@ -228,7 +228,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ token, onSongCreat
                     {tf('recordSongDescription', "Enregistre directement au micro, sans passer par la generation IA.")}
                   </p>
                 </div>
-                <button
+                <button aria-label={tf('btnClose', 'Close')}
                   onClick={closeModal}
                   className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
                 >
@@ -238,7 +238,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ token, onSongCreat
 
               <div className="mt-6 flex flex-col items-center">
                 {step === 'idle' && (
-                  <button
+                  <button aria-label={tf('recordSongTitle', 'Enregistrer une chanson')}
                     type="button"
                     onClick={() => void startRecording()}
                     className="flex items-center justify-center w-20 h-20 rounded-full bg-pink-500 hover:bg-pink-600 text-white transition-colors shadow-lg"
@@ -249,7 +249,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ token, onSongCreat
 
                 {step === 'recording' && (
                   <>
-                    <button
+                    <button aria-label={tf('btnStopRecording', 'Stop recording')}
                       type="button"
                       onClick={stopRecording}
                       className="flex items-center justify-center w-20 h-20 rounded-full bg-red-500 hover:bg-red-600 text-white transition-colors shadow-lg animate-pulse"
@@ -272,7 +272,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ token, onSongCreat
                       className="hidden"
                     />
                     <div className="flex items-center justify-center gap-3">
-                      <button
+                      <button aria-label={isPlayingPreview ? tf('pause', 'Pause') : tf('play', 'Play')}
                         type="button"
                         onClick={togglePreviewPlayback}
                         disabled={step === 'saving'}

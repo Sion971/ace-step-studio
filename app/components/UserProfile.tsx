@@ -408,7 +408,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
                                 )}
                             </div>
                             {isOwner && (
-                                <button
+                                <button aria-label={t('editProfile')}
                                     onClick={() => setIsEditModalOpen(true)}
                                     className="absolute bottom-1 right-1 md:bottom-2 md:right-2 p-1.5 md:p-2 bg-zinc-200 dark:bg-zinc-800 rounded-full text-zinc-700 dark:text-white hover:bg-zinc-300 dark:hover:bg-zinc-700 border border-zinc-50 dark:border-black shadow-lg"
                                 >
@@ -575,7 +575,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
                                                 <p className="text-xs md:text-sm text-zinc-500 dark:text-zinc-400 truncate mb-2">{song.style}</p>
                                             </div>
                                             {onToggleLike && (
-                                                <button
+                                                <button aria-label={t('btnLike')} aria-pressed={isLiked}
                                                     onClick={(e) => { e.stopPropagation(); onToggleLike(song.id); }}
                                                     className={`p-1.5 rounded-full transition-colors ${isLiked ? 'text-pink-500' : 'text-zinc-400 hover:text-pink-500'}`}
                                                 >
@@ -668,7 +668,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
                                             </div>
                                         </div>
                                         {onToggleLike && (
-                                            <button
+                                            <button aria-label={t('btnLike')} aria-pressed={isLiked}
                                                 onClick={(e) => { e.stopPropagation(); onToggleLike(song.id); }}
                                                 className={`p-2 rounded-full transition-colors flex-shrink-0 ${isLiked ? 'text-pink-500' : 'text-zinc-400 hover:text-pink-500'}`}
                                             >
@@ -721,7 +721,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
                     <div className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
                         <div className="px-4 md:px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between sticky top-0 bg-white dark:bg-zinc-900 z-10">
                             <h2 className="text-lg md:text-xl font-bold text-zinc-900 dark:text-white">{t('editProfile')}</h2>
-                            <button onClick={() => setIsEditModalOpen(false)} className="text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors">
+                            <button aria-label={t('btnClose')} onClick={() => setIsEditModalOpen(false)} className="text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors">
                                 <X size={20} />
                             </button>
                         </div>

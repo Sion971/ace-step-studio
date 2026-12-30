@@ -109,7 +109,7 @@ export const GuidanceSettings: React.FC<GuidanceSettingsProps> = ({
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400" title={tf('hintCfgIntervalStart', 'Fraction of the diffusion process to start applying guidance.')}>{t('cfgIntervalStart')}</label>
-          <input
+          <input aria-label={t('cfgIntervalStart')}
             type="number"
             step="0.01"
             min="0"
@@ -121,7 +121,7 @@ export const GuidanceSettings: React.FC<GuidanceSettingsProps> = ({
         </div>
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400" title={tf('hintCfgIntervalEnd', 'Fraction of the diffusion process to stop applying guidance.')}>{t('cfgIntervalEnd')}</label>
-          <input
+          <input aria-label={t('cfgIntervalEnd')}
             type="number"
             step="0.01"
             min="0"
@@ -147,7 +147,7 @@ export const GuidanceSettings: React.FC<GuidanceSettingsProps> = ({
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400" title={tf('hintScoreScale', 'Scales score-based guidance (advanced).')}>{t('scoreScale')}</label>
-          <input
+          <input aria-label={t('scoreScale')}
             type="number"
             step="0.01"
             min="0.01"
@@ -159,7 +159,7 @@ export const GuidanceSettings: React.FC<GuidanceSettingsProps> = ({
         </div>
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400" title={tf('hintLmBatchChunkSize', 'Bigger chunks can be faster but use more memory.')}>{t('lmBatchChunkSize')}</label>
-          <input
+          <input aria-label={t('lmBatchChunkSize')}
             type="number"
             min="1"
             max="32"

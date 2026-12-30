@@ -92,7 +92,7 @@ export const FlowEditSettings: React.FC<FlowEditSettingsProps> = ({
                       <span>{tf('flowEditNMinLabel', 'n_min')}</span>
                       <span className="text-zinc-500">{nMin.toFixed(2)}</span>
                     </label>
-                    <input
+                    <input aria-label={tf('flowEditNMinLabel', 'n_min')}
                       type="range" min={0} max={1} step={0.05}
                       value={nMin}
                       onChange={(e) => onNMinChange(Number(e.target.value))}
@@ -104,7 +104,7 @@ export const FlowEditSettings: React.FC<FlowEditSettingsProps> = ({
                       <span>{tf('flowEditNMaxLabel', 'n_max')}</span>
                       <span className="text-zinc-500">{nMax.toFixed(2)}</span>
                     </label>
-                    <input
+                    <input aria-label={tf('flowEditNMaxLabel', 'n_max')}
                       type="range" min={0} max={1} step={0.05}
                       value={nMax}
                       onChange={(e) => onNMaxChange(Number(e.target.value))}
@@ -116,7 +116,7 @@ export const FlowEditSettings: React.FC<FlowEditSettingsProps> = ({
                       <span>{tf('flowEditNAvgLabel', 'n_avg')}</span>
                       <span className="text-zinc-500">{nAvg}</span>
                     </label>
-                    <input
+                    <input aria-label={tf('flowEditNAvgLabel', 'n_avg')}
                       type="number" min={1} max={5} step={1}
                       value={nAvg}
                       onChange={(e) => onNAvgChange(Math.max(1, Math.min(5, parseInt(e.target.value, 10) || 1)))}

@@ -32,8 +32,10 @@ import { aiCoverStorage } from '../services/cover/settings';
 import { formatTimeSignature } from '../services/timeSignature';
 import { cleanText } from '../utils/cleanText';
 import { isDurationLockedBySource, type CoverMeta } from './coverPrefill';
-import { needsSource, type AudioModeId } from './audioModes';
-import { buildGenerationPayload, songFields, type JobSlot, type PayloadState } from './generationPayload';
+import { trackLabel } from './TrackPicker';
+import { engineAbsence } from '../services/engineStatus';
+import { isTrackTask, needsSource, type AudioModeId } from './audioModes';
+import { buildGenerationPayload, songFields, titleWithTrack, type JobSlot, type PayloadState } from './generationPayload';
 import { useGenerateClick } from './useGenerateClick';
 import { useAiAssist } from './useAiAssist';
 import { useLmState } from './useLmState';
@@ -52,6 +54,8 @@ interface CreatePanelProps {
   isGenerating: boolean;
   activeJobCount?: number;
   initialData?: { song: Song, timestamp: number } | null;
+  /** The song is in the fields: forget it, or coming back to Create would put it there again, over what was typed since. */
+  onInitialDataApplied?: () => void;
   createdSongs?: Song[];
   /** The imported audios shown as songs (with their analysis): a cover of one takes its lyrics too. */
   importedSongs?: Song[];
@@ -95,6 +99,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   isGenerating,
   activeJobCount = 0,
   initialData,
+  onInitialDataApplied,
   createdSongs = [],
   importedSongs = [],
   pendingAudioSelection,
@@ -165,7 +170,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   }, []);
 
   // The generation settings: one state object (useGenerationSettings), read and set under their usual names.
-  const { settings, setters, apply: applySettingValues } = useGenerationSettings();
+  const { settings, setters, apply: applySettingValues } = useGenerationSettings({ vocalLanguage: language });
   const {
     instrumental, vocalLanguage, vocalGender, bpm, keyScale, timeSignature, duration, batchSize, bulkCount, thinking,
     enhance, getLrc, lmTemperature, lmTopK, lmTopP, useAdg, cfgIntervalStart, cfgIntervalEnd, customTimesteps,
@@ -182,6 +187,14 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     setTrackName, setCompleteTrackClasses, setMixWithSource, setMixStemLevel, setFadeInDuration, setFadeOutDuration,
     setRetakeEnabled,
   } = setters;
+
+  // The vocals start in the language of the page (a French description asked for English words), and follow it until another one is chosen.
+  const pageLanguageRef = useRef(language);
+  useEffect(() => {
+    const before = pageLanguageRef.current;
+    pageLanguageRef.current = language;
+    if (before !== language) setVocalLanguage((chosen) => (chosen === before ? language : chosen));
+  }, [language, setVocalLanguage]);
 
   // Advanced Settings
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -450,6 +463,11 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     setReuseModelChoice(null);
   };
 
+  // A song loaded from its menu fills fields the Simple view does not show: the Custom view opens.
+  useEffect(() => {
+    if (initialData || pendingAudioSelection) { setCreateView('custom'); saveCreateView('custom'); }
+  }, [initialData, pendingAudioSelection]);
+
   // Reuse Effect - must be after all state declarations
   useEffect(() => {
     if (initialData) {
@@ -471,6 +489,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       }
       if (p.seed !== undefined && p.seed >= 0) { setSeed(p.seed); setRandomSeed(false); }
       lm.keepUntilApplied(p.lmModel, p.lmBackend);
+      onInitialDataApplied?.();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a song reused: applied once when it arrives, with the panel as it is then
   }, [initialData]);
@@ -563,16 +582,10 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // pas de style, et rien ne les genere sur la route text2music standard).
   // Exiger aussi un style vide, comme dans une premiere version, laissait le
   // cas « style ecrit + paroles vides » sans aucun redacteur.
-  // What a generation uses of the style, lyrics and title fields: the Simple view hides them, so it leaves them out and
-  // works from the description alone (the pre-flight writes them); they stay as they are for the Custom view.
+  // The Simple view hides the style and the lyrics: a generation from it leaves them out and works from the description (the pre-flight
+  // writes them); they stay as they are for the Custom view. The title and the quick settings are shown in both, so they count in both.
   const sentStyle = simpleView ? '' : style;
   const sentLyrics = simpleView ? '' : lyrics;
-  const sentTitle = simpleView ? '' : title;
-  // The same for the BPM, key, time signature and duration, also hidden in Simple: there, the pre-flight's draft gives
-  // them, else the model picks ("auto"). A French house written at 120 BPM no longer leaves at the 90 BPM of Custom.
-  const sentMetadata = simpleView
-    ? { bpm: 0, keyScale: '', timeSignature: '', duration: -1 }
-    : { bpm, keyScale, timeSignature, duration };
   const preflightWillRun =
     openRouterReady && Boolean(songDescription.trim()) && !cleanText(sentLyrics);
   // Sans OpenRouter, le LM local du moteur (create_sample) developpe la
@@ -613,7 +626,9 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     ? tf('errDescribeFirst', 'Décris ta chanson pour pouvoir créer.')
     : tf('errFillStyleOrLyrics', 'Remplis Style ou Paroles (ou charge un audio) pour pouvoir créer.');
   // Before the engine has answered once, its language model is not known: it is loading, nothing is missing.
-  const descriptionBlockReason = serverPollSeen ? t('errNothingToGenerate') : t('waitLocalLm');
+  // Stopped for good, waiting would be in vain.
+  const { stopped } = modelLoadingState;
+  const descriptionBlockReason = stopped ? t(engineAbsence(stopped)) : serverPollSeen ? t('errNothingToGenerate') : t('waitLocalLm');
   const blockGenerateReason = nothingToSend
     ? nothingToSendReason
     : descriptionCannotBeUsed
@@ -637,20 +652,19 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const styleUse = emptyStyleUse({ taskType, lmLoaded: !!activeLmModel, thinking, enhance, useCotCaption, hasFavorite: !!favoriteStyle });
 
   // What a click sends: the song's fields and the request of each job, once the pre-flight draft (if any) is known.
+  const titled = (name: string) => titleWithTrack(name, taskType, trackName, completeTrackClasses, (track) => trackLabel(track, tf).toLocaleLowerCase(language));
   const prepareRequest = (d: SongDraft | null) => {
     // Priorite : ce que l'utilisateur a ecrit dans le champ, puis le brouillon
     // du pre-vol de ce clic, puis la ref (derniere generation streamee).
     // L'ordre inverse ecrasait un style saisi a la main par la caption du LLM.
     // The favorite is put in here, not left to the server: a vocal gender would make the style « Male vocals », no longer empty for it.
     const emptyStyle = styleUse === 'favorite' ? favoriteStyle?.style ?? '' : '';
-    const fields = songFields({ style: sentStyle, lyrics: sentLyrics, title: sentTitle }, { ...settings, ...sentMetadata }, d,
-      simpleView
-        ? { style: emptyStyle, lyrics: '', title: '', ...sentMetadata }
-        : {
-          style: styleRef.current.trim() || emptyStyle, lyrics: lyricsTextRef.current, title: titleRef.current, bpm: settingsRef.current.bpm,
-          keyScale: settingsRef.current.keyScale, timeSignature: settingsRef.current.timeSignature,
-          duration: settingsRef.current.duration,
-        }, taskType);
+    const latest = settingsRef.current;
+    const songOf = songFields({ style: sentStyle, lyrics: sentLyrics, title }, settings, d, {
+      style: (simpleView ? '' : styleRef.current.trim()) || emptyStyle, lyrics: simpleView ? '' : lyricsTextRef.current, title: titleRef.current,
+      bpm: latest.bpm, keyScale: latest.keyScale, timeSignature: latest.timeSignature, duration: latest.duration,
+    }, taskType);
+    const fields = { ...songOf, effTitle: titled(songOf.effTitle || (isTrackTask(taskType) ? sourceAudioTitle : '')) };
     // Everything the request reads besides the song's fields (see components/generationPayload.ts).
     const payloadState: PayloadState = {
       ...settings, selectedModel, turboActive, activeLmModel, lmBackend, lmModel, useAiCover, songDescription,
@@ -668,8 +682,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const { handleGenerate, preflightFailed, localPreflightFailed } = useGenerateClick({
     blocked: Boolean(descriptionCannotBeUsed || coverModeMissingSource || trackModeBlock),
     preflightWillRun, localPreflightWillRun, payloadValidWithoutDraft, token,
-    bulkCount, setBulkCount, randomSeed, seed, title: sentTitle, style: sentStyle, lyrics: sentLyrics, songDescription, selectedModel,
-    vocalLanguage, instrumental, duration: sentMetadata.duration, thinking, lmTemperature, lmTopK, lmTopP,
+    bulkCount, setBulkCount, randomSeed, seed, title: title && titled(title), style: sentStyle, lyrics: sentLyrics, songDescription, selectedModel,
+    vocalLanguage, instrumental, duration, thinking, lmTemperature, lmTopK, lmTopP,
     setLastOpenRouterModelId, prepareRequest, onGenerate,
     incrementPendingClicks, decrementPendingClicks, createTempSongForClick, removeTempSongForClick,
     updateTempSongForClick, registerPreflightAbort, unregisterPreflightAbort, waitForJobsToDrain,
@@ -864,7 +878,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
                 </p>
               )}
               {descriptionCannotBeUsed && (
-                <p className={`px-3 pb-2.5 text-[10px] ${serverPollSeen ? 'text-red-500' : 'text-amber-500'}`}>{descriptionBlockReason}</p>
+                <p className={`px-3 pb-2.5 text-[10px] ${serverPollSeen || stopped === 'failed' ? 'text-red-500' : 'text-amber-500'}`}>{descriptionBlockReason}</p>
               )}
               {Boolean(songDescription.trim()) && !anyPreflightWillRun && !descriptionCannotBeUsed && (
                 <p className="px-3 pb-2.5 text-[10px] text-zinc-400 dark:text-zinc-500">
@@ -952,6 +966,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
                   onClick={() => { if (!instrumental) setGetLrc(!getLrc); }}
                   disabled={instrumental}
                   title={instrumental ? t('lrcOffInstrumental') : undefined}
+                  aria-label="LRC"
                   aria-pressed={getLrc && !instrumental}
                   data-testid="lrc-toggle"
                   className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${getLrc && !instrumental ? 'bg-pink-500' : 'bg-zinc-300 dark:bg-zinc-600'}`}
@@ -1063,7 +1078,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{t('key')}</label>
-              <select
+              <select aria-label={t('key')}
                 value={keyScale}
                 onChange={e => setKeyScale(e.target.value)}
                 className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-xl px-2 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-pink-500 dark:focus:border-pink-500 transition-colors cursor-pointer [&>option]:bg-white [&>option]:dark:bg-zinc-800 [&>option]:text-zinc-900 [&>option]:dark:text-white"
@@ -1076,7 +1091,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{t('time')}</label>
-              <select
+              <select aria-label={t('time')}
                 value={timeSignature}
                 onChange={e => setTimeSignature(e.target.value)}
                 className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-xl px-2 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-pink-500 dark:focus:border-pink-500 transition-colors cursor-pointer [&>option]:bg-white [&>option]:dark:bg-zinc-800 [&>option]:text-zinc-900 [&>option]:dark:text-white"
@@ -1201,7 +1216,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
         <div aria-hidden="true" className="pointer-events-none absolute -top-3.5 left-4 right-4 h-3.5 rounded-t-lg bg-gradient-to-b from-transparent to-zinc-50/95 dark:to-suno-panel/95" />
         {preflightFailed && (
           <p className="text-[11px] text-amber-500 leading-snug">
-            {!payloadValidWithoutDraft ? t('errPreflightFailed') : tf('warnPreflightFailed', 'OpenRouter n\'a pas répondu (clé refusée ou service indisponible) : le morceau a été généré sans paroles. Vérifie ta clé dans les réglages avancés.')}
+            {preflightFailed === 'nothing' ? t('errPreflightFailed') : tf('warnPreflightFailed', 'OpenRouter n\'a pas répondu (clé refusée ou service indisponible) : le morceau a été généré sans paroles. Vérifie ta clé dans les réglages avancés.')}
           </p>
         )}
         {nothingToSend && (
@@ -1209,13 +1224,16 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
         )}
         {localPreflightFailed && (
           <p data-testid="local-preflight-failed" className="text-[11px] text-amber-500 leading-snug">
-            {payloadValidWithoutDraft
+            {localPreflightFailed === 'sent'
               ? tf('warnLocalPreflightFailed', 'Le modèle local n’a pas pu écrire le style et les paroles : le morceau a été généré sans.')
               : tf('errLocalPreflightFailed', 'Le modèle local n’a pas pu développer la description : rien n’a été lancé. Réessaie, ou remplis Style ou Paroles.')}
           </p>
         )}
         {descriptionCannotBeUsed && (
-          <p className={`text-[11px] leading-snug ${serverPollSeen ? 'text-red-500' : 'text-amber-500'}`}>{descriptionBlockReason}</p>
+          <p className={`text-[11px] leading-snug ${serverPollSeen || stopped === 'failed' ? 'text-red-500' : 'text-amber-500'}`}>{descriptionBlockReason}</p>
+        )}
+        {!descriptionCannotBeUsed && stopped === 'failed' && (
+          <p className="text-[11px] text-red-500 leading-snug">{t(engineAbsence(stopped))}</p>
         )}
         {!descriptionCannotBeUsed && !coverModeMissingSource && isRegionSelecting && (
           <p className="text-[11px] text-amber-500 leading-snug">{t('cropFirst')}</p>

@@ -163,7 +163,7 @@ export const PlaylistDetail: React.FC<PlaylistDetailProps> = ({ playlistId, onBa
 
             {/* Actions Bar */}
             <div className="px-4 md:px-8 py-3 md:py-4 bg-black/20 flex items-center gap-3 md:gap-4">
-                <button
+                <button aria-label={t('play')}
                     onClick={() => songs.length > 0 && onPlaySong(songs[0], songs)}
                     className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-green-500 hover:scale-105 transition-transform flex items-center justify-center text-black shadow-lg"
                 >
@@ -216,7 +216,7 @@ export const PlaylistDetail: React.FC<PlaylistDetailProps> = ({ playlistId, onBa
                                 <div className="flex items-center gap-3 overflow-hidden flex-1 md:flex-none">
                                     <div className="w-12 h-12 md:w-10 md:h-10 rounded bg-zinc-800 flex-shrink-0 overflow-hidden relative group/img">
                                         <img src={song.coverUrl} alt="" className="w-full h-full object-cover" />
-                                        <button
+                                        <button aria-label={t('play')}
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 onPlaySong(song, songs);
@@ -253,7 +253,7 @@ export const PlaylistDetail: React.FC<PlaylistDetailProps> = ({ playlistId, onBa
                                         {song.duration}
                                     </span>
                                     {isOwner && (
-                                        <button
+                                        <button aria-label={t('delete')}
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 void handleRemoveSong(song.id);
@@ -267,7 +267,7 @@ export const PlaylistDetail: React.FC<PlaylistDetailProps> = ({ playlistId, onBa
 
                                 {/* Mobile delete button */}
                                 {isOwner && (
-                                    <button
+                                    <button aria-label={t('delete')}
                                         onClick={(e) => {
                                             e.stopPropagation();
                                             void handleRemoveSong(song.id);
@@ -284,7 +284,7 @@ export const PlaylistDetail: React.FC<PlaylistDetailProps> = ({ playlistId, onBa
             </div>
 
             {/* Back button absolute */}
-            <button
+            <button aria-label={t('back')}
                 onClick={onBack}
                 className="absolute top-6 left-6 z-50 w-8 h-8 rounded-full bg-black/50 flex items-center justify-center text-white hover:bg-black/70 transition-colors"
             >

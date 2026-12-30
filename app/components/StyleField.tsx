@@ -50,7 +50,7 @@ export const StyleField: React.FC<Props> = ({ style, onChange, placeholder, enha
             </button>
           )}
           <SavedStylesButtons style={style} token={token} onPick={onChange} />
-          <button
+          <button aria-label={t('btnClear')}
             className="p-1.5 hover:bg-zinc-200 dark:hover:bg-white/10 rounded text-zinc-500 hover:text-black dark:hover:text-white transition-colors"
             onClick={() => onChange('')}
           >

@@ -456,7 +456,7 @@ export const LmProviderPanel: React.FC = () => {
         <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
           {t('lmProvider.maxTokens') || 'Max tokens'}
         </label>
-        <input
+        <input aria-label={t('lmProvider.maxTokens') || 'Max tokens'}
           type="number"
           value={cfg.maxTokens}
           min={1}
@@ -515,7 +515,7 @@ export const LmProviderPanel: React.FC = () => {
         </button>
         {showSysPromptGen && (
           <div className="mt-1 space-y-1">
-            <textarea
+            <textarea aria-label={t('lmProvider.systemPromptGenerate')}
               value={valueGen}
               onChange={e => setCfg(c => ({ ...c, systemPromptGenerate: e.target.value }))}
               rows={20}
@@ -555,7 +555,7 @@ export const LmProviderPanel: React.FC = () => {
         </button>
         {showSysPromptFmt && (
           <div className="mt-1 space-y-1">
-            <textarea
+            <textarea aria-label={t('lmProvider.systemPromptFormat')}
               value={valueFmt}
               onChange={e => setCfg(c => ({ ...c, systemPromptFormat: e.target.value }))}
               rows={20}

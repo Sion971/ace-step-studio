@@ -93,6 +93,21 @@ describe('a description on a new install, OpenRouter on without a key', () => {
   });
 });
 
+it('an engine that stopped for good is said, instead of a start without end', async () => {
+  engine = { state: 'idle', connected: false, stopped: 'failed' };
+  await render();
+  expect(container.textContent).toContain(en.engineStoppedSeeTerminal);
+  expect(container.textContent).not.toContain(en.engineStarting);
+  expect(container.textContent).not.toContain(en.waitLocalLm);
+});
+
+it('the vocals start in the language of the page', async () => {
+  localStorage.setItem('language', 'fr');
+  await render();
+  const select = Array.from(container.querySelectorAll('select')).find((s) => Array.from(s.options).some((o) => o.value === 'yue'))!;
+  expect(select.value).toBe('fr');
+});
+
 it('OpenRouter that fails with nothing typed says that nothing was started', async () => {
   llmStorage.setOpenRouter({ apiKey: 'refused', model: 'some/model' });
   orGenerate.mockRejectedValue(new Error('401'));
@@ -101,6 +116,14 @@ it('OpenRouter that fails with nothing typed says that nothing was started', asy
   expect(onGenerate).not.toHaveBeenCalled();
   expect(container.textContent).toContain(en.errPreflightFailed);
   expect(container.textContent).not.toContain(en.warnPreflightFailed);
+  // What happened at the click stays true once the Custom view, with a style typed, could send something.
+  localStorage.setItem('ace-style', 'zouk');
+  const custom = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === en.custom)!;
+  await act(async () => { custom.click(); });
+  const box = Array.from(container.querySelectorAll('textarea')).at(-1)!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'zouk'); box.dispatchEvent(new Event('input', { bubbles: true })); });
+  expect(box.value).toBe('zouk');
+  expect(container.textContent).toContain(en.errPreflightFailed);
 });
 
 it('an empty Style box takes the favorite style, as it says, also with a vocal gender chosen', async () => {

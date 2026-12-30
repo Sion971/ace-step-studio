@@ -49,6 +49,8 @@ router.get('/model-status', async (_req, res: Response) => {
   res.json({
     ...modelLoadingStatus,
     connected: gradioAlive,
+    // Without it the page said "starting" for ever once the restarts were used up.
+    ...(gradioAlive || !engineStop() ? {} : { stopped: engineStop() }),
     activeModel: loaded.dit,
     activeLmModel: loaded.lm,
     activeLmBackend: loaded.lmBackend,
@@ -62,7 +64,9 @@ router.get('/model-status', async (_req, res: Response) => {
 // Reset model state when pipeline restarts after crash
 // Only reset variables — do NOT call switch-model here,
 // Gradio isn't ready yet. The next health poll will reconnect automatically.
+let engineStop: () => 'failed' | 'training' | null = () => null;
 import('../services/pipeline-manager.js').then(({ pipelineManager }) => {
+  engineStop = () => pipelineManager.stoppedFor();
   pipelineManager.onRestart(() => {
     console.log('[Model] Pipeline restarted — resetting model state to defaults');
     Object.assign(loaded, startupModels());

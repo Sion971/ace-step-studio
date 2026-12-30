@@ -206,7 +206,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
             {searching ? (
               <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 text-pink-500 animate-spin" size={18} />
             ) : searchQuery && (
-              <button
+              <button aria-label={t('btnClear')}
                 onClick={() => { setSearchQuery(''); setSearchResults(null); }}
                 className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-white"
               >
@@ -226,7 +226,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
               )}
             </h2>
             {!isSearching && displaySongs.length > 4 && (
-              <button
+              <button aria-label={t('btnScrollRight')}
                 onClick={() => scroll(songsScrollRef, 'right')}
                 className="p-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-white/5 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
               >
@@ -282,13 +282,13 @@ export const SearchPage: React.FC<SearchPageProps> = ({
             </h2>
             {!isSearching && displayCreators.length > 6 && (
               <div className="flex gap-1">
-                <button
+                <button aria-label={t('btnScrollLeft')}
                   onClick={() => scroll(creatorsScrollRef, 'left')}
                   className="p-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-white/5 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
                 >
                   <ChevronLeft size={20} />
                 </button>
-                <button
+                <button aria-label={t('btnScrollRight')}
                   onClick={() => scroll(creatorsScrollRef, 'right')}
                   className="p-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-white/5 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
                 >
@@ -341,13 +341,13 @@ export const SearchPage: React.FC<SearchPageProps> = ({
             </h2>
             {!isSearching && displayPlaylists.length > 5 && (
               <div className="flex gap-1">
-                <button
+                <button aria-label={t('btnScrollLeft')}
                   onClick={() => scroll(playlistsScrollRef, 'left')}
                   className="p-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-white/5 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
                 >
                   <ChevronLeft size={20} />
                 </button>
-                <button
+                <button aria-label={t('btnScrollRight')}
                   onClick={() => scroll(playlistsScrollRef, 'right')}
                   className="p-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-white/5 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
                 >

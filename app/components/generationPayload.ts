@@ -93,6 +93,18 @@ export function songFields(
   };
 }
 
+/**
+ * The title of what a track task makes: "Le soleil (drums)", or the result would be taken for its source. Made again from that title, it
+ * is not added twice. Without a title: the track alone.
+ */
+export function titleWithTrack(title: string, taskType: string, trackName: string, completeTrackClasses: string, label: (name: string) => string): string {
+  if (!isTrackTask(taskType)) return title;
+  const tracks = (taskType === 'complete' ? completeTrackClasses.split(',') : [trackName]).map((name) => name.trim()).filter(Boolean).map(label).join(', ');
+  const base = title.trim();
+  if (!tracks || base.endsWith(`(${tracks})`)) return title;
+  return base ? `${base} (${tracks})` : tracks;
+}
+
 /** The seed of the job `index` of a click: the user's for the first, a new random one for the others (-1: random). */
 export function jobSeed(randomSeed: boolean, seed: number, index: number, random: () => number = Math.random): number {
   if (randomSeed) return -1;

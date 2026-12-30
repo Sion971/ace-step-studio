@@ -180,7 +180,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                 
                                 <div className="text-zinc-500 dark:text-zinc-400 text-sm font-mono">{song.duration}</div>
                                 <div className="relative ml-2">
-                                    <button
+                                    <button aria-label={t('btnMore')}
                                         className="p-2 rounded-full hover:bg-zinc-200 dark:hover:bg-white/5 text-zinc-400 hover:text-black dark:hover:text-white transition-colors"
                                         onClick={(e) => {
                                             e.stopPropagation();
@@ -251,7 +251,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                 <div className="text-zinc-500 dark:text-zinc-400 text-sm font-mono">{song.duration}</div>
                                 <div className="text-green-500"><Heart fill="#22c55e" size={16} /></div>
                                 <div className="relative ml-2">
-                                    <button
+                                    <button aria-label={t('btnMore')}
                                         className="p-2 rounded-full hover:bg-zinc-200 dark:hover:bg-white/5 text-zinc-400 hover:text-black dark:hover:text-white transition-colors"
                                         onClick={(e) => {
                                             e.stopPropagation();

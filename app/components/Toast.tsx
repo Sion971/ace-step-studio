@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { CheckCircle, AlertCircle, X } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 
 export type ToastType = 'success' | 'error' | 'info';
 
@@ -18,6 +19,7 @@ export const Toast: React.FC<ToastProps> = ({
     onClose,
     duration = 3000
 }) => {
+    const { t } = useI18n();
     useEffect(() => {
         if (isVisible && duration > 0) {
             const timer = setTimeout(() => {
@@ -45,7 +47,7 @@ export const Toast: React.FC<ToastProps> = ({
         <div className={`fixed top-6 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-3 px-6 py-4 rounded-full shadow-2xl border ${bgColors[type]} animate-in slide-in-from-top-4 fade-in duration-300`}>
             {icons[type]}
             <span className="font-medium text-sm">{message}</span>
-            <button onClick={onClose} className="ml-2 hover:opacity-70">
+            <button aria-label={t('btnClose')} onClick={onClose} className="ml-2 hover:opacity-70">
                 <X size={16} />
             </button>
         </div>

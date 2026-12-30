@@ -140,7 +140,7 @@ export const Player: React.FC<PlayerProps> = ({
                 <div className="fixed inset-0 z-50 bg-gradient-to-b from-zinc-100 to-zinc-50 dark:from-zinc-900 dark:to-black flex flex-col safe-area-inset-top safe-area-inset-bottom transition-colors duration-300">
                     {/* Header with close button */}
                     <div className="flex items-center justify-between px-4 py-3">
-                        <button
+                        <button aria-label={t('btnMinimize')}
                             onClick={() => setIsFullscreen(false)}
                             className="p-2 text-zinc-600 dark:text-white/70 tap-highlight-none"
                         >
@@ -182,7 +182,7 @@ export const Player: React.FC<PlayerProps> = ({
                                     {currentSong.creator || t('unknownArtist')}
                                 </p>
                             </div>
-                            <button
+                            <button aria-label={t('btnLike')} aria-pressed={isLiked}
                                 onClick={onToggleLike}
                                 className={`p-2 tap-highlight-none ${isLiked ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400 dark:text-white/50'}`}
                             >
@@ -213,31 +213,31 @@ export const Player: React.FC<PlayerProps> = ({
 
                     {/* Main Controls */}
                     <div className="flex items-center justify-center gap-8 py-4">
-                        <button
+                        <button aria-label={t('btnShuffle')} aria-pressed={isShuffle}
                             onClick={onToggleShuffle}
                             className={`p-2 tap-highlight-none ${isShuffle ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400 dark:text-white/50'}`}
                         >
                             <Shuffle size={22} />
                         </button>
-                        <button
+                        <button aria-label={t('previous')}
                             onClick={onPrevious}
                             className="p-2 text-zinc-800 dark:text-white tap-highlight-none"
                         >
                             <SkipBack size={32} fill="currentColor" />
                         </button>
-                        <button
+                        <button aria-label={t(isPlaying ? 'pause' : 'play')}
                             onClick={onTogglePlay}
                             className="w-16 h-16 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-black flex items-center justify-center shadow-lg tap-highlight-none"
                         >
                             {isPlaying ? <Pause size={32} fill="currentColor" /> : <Play size={32} fill="currentColor" className="ml-1" />}
                         </button>
-                        <button
+                        <button aria-label={t('next')}
                             onClick={onNext}
                             className="p-2 text-zinc-800 dark:text-white tap-highlight-none"
                         >
                             <SkipForward size={32} fill="currentColor" />
                         </button>
-                        <button
+                        <button aria-label={t('btnRepeat')} aria-pressed={repeatMode !== 'none'}
                             onClick={onToggleRepeat}
                             className={`p-2 tap-highlight-none relative ${repeatMode !== 'none' ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400 dark:text-white/50'}`}
                         >
@@ -248,7 +248,7 @@ export const Player: React.FC<PlayerProps> = ({
                     {/* Volume Control - Vertical */}
                     <div className="flex flex-col items-center gap-3 px-6 py-4">
                         <div className="relative h-32 w-8 flex items-center justify-center">
-                            <input
+                            <input aria-label={t('btnVolume')}
                                 type="range"
                                 min="0"
                                 max="1"
@@ -262,7 +262,7 @@ export const Player: React.FC<PlayerProps> = ({
                                 }}
                             />
                         </div>
-                        <button
+                        <button aria-label={t(volume === 0 ? 'btnUnmute' : 'btnMute')}
                             onClick={toggleMute}
                             className="text-zinc-400 dark:text-white/50 tap-highlight-none"
                         >
@@ -282,7 +282,7 @@ export const Player: React.FC<PlayerProps> = ({
                         >
                             <Download size={20} />
                         </button>
-                        <button
+                        <button aria-label={t('btnMore')}
                             onClick={() => setShowDropdown(!showDropdown)}
                             className="p-3 tap-highlight-none relative"
                         >
@@ -366,25 +366,25 @@ export const Player: React.FC<PlayerProps> = ({
 
                     {/* Mobile Controls - compact */}
                     <div className="flex items-center gap-1 flex-shrink-0">
-                        <button
+                        <button aria-label={t('btnLike')} aria-pressed={isLiked}
                             onClick={onToggleLike}
                             className={`p-2 tap-highlight-none ${isLiked ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400'}`}
                         >
                             <Heart size={20} fill={isLiked ? "currentColor" : "none"} />
                         </button>
-                        <button
+                        <button aria-label={t('previous')}
                             onClick={onPrevious}
                             className="p-2 text-zinc-700 dark:text-zinc-300 tap-highlight-none"
                         >
                             <SkipBack size={22} fill="currentColor" />
                         </button>
-                        <button
+                        <button aria-label={t(isPlaying ? 'pause' : 'play')}
                             onClick={onTogglePlay}
                             className="w-11 h-11 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-black flex items-center justify-center shadow-lg tap-highlight-none"
                         >
                             {isPlaying ? <Pause size={22} fill="currentColor" /> : <Play size={22} fill="currentColor" className="ml-0.5" />}
                         </button>
-                        <button
+                        <button aria-label={t('next')}
                             onClick={onNext}
                             className="p-2 text-zinc-700 dark:text-zinc-300 tap-highlight-none"
                         >
@@ -405,7 +405,7 @@ export const Player: React.FC<PlayerProps> = ({
             >
                 {/* Header with close button */}
                 <div className="flex items-center justify-between px-6 py-4" onClick={(e) => e.stopPropagation()}>
-                    <button
+                    <button aria-label={t('btnMinimize')}
                         onClick={() => setIsFullscreen(false)}
                         className="p-2 text-zinc-600 dark:text-white/70 hover:bg-zinc-200 dark:hover:bg-white/10 rounded-full transition-colors"
                     >
@@ -471,31 +471,31 @@ export const Player: React.FC<PlayerProps> = ({
 
                             {/* Main Controls */}
                             <div className="flex items-center justify-center gap-8 py-2 w-full">
-                                <button
+                                <button aria-label={t('btnShuffle')} aria-pressed={isShuffle}
                                     onClick={onToggleShuffle}
                                     className={`p-2 transition-colors ${isShuffle ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400 hover:text-zinc-900 dark:hover:text-white'}`}
                                 >
                                     <Shuffle size={22} />
                                 </button>
-                                <button
+                                <button aria-label={t('previous')}
                                     onClick={onPrevious}
                                     className="p-2 text-zinc-800 dark:text-white hover:scale-110 transition-transform"
                                 >
                                     <SkipBack size={36} fill="currentColor" />
                                 </button>
-                                <button
+                                <button aria-label={t(isPlaying ? 'pause' : 'play')}
                                     onClick={onTogglePlay}
                                     className="w-18 h-18 p-5 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-black flex items-center justify-center shadow-lg hover:scale-105 transition-transform"
                                 >
                                     {isPlaying ? <Pause size={36} fill="currentColor" /> : <Play size={36} fill="currentColor" className="ml-1" />}
                                 </button>
-                                <button
+                                <button aria-label={t('next')}
                                     onClick={onNext}
                                     className="p-2 text-zinc-800 dark:text-white hover:scale-110 transition-transform"
                                 >
                                     <SkipForward size={36} fill="currentColor" />
                                 </button>
-                                <button
+                                <button aria-label={t('btnRepeat')} aria-pressed={repeatMode !== 'none'}
                                     onClick={onToggleRepeat}
                                     className={`p-2 transition-colors relative ${repeatMode !== 'none' ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400 hover:text-zinc-900 dark:hover:text-white'}`}
                                 >
@@ -534,14 +534,14 @@ export const Player: React.FC<PlayerProps> = ({
 
                             {/* Volume Control */}
                             <div className="flex items-center gap-4 w-full max-w-xs">
-                                <button
+                                <button aria-label={t(volume === 0 ? 'btnUnmute' : 'btnMute')}
                                     onClick={toggleMute}
                                     className="text-zinc-500 dark:text-white/50 hover:text-zinc-900 dark:hover:text-white transition-colors"
                                 >
                                     {volume === 0 ? <VolumeX size={22} /> : <Volume2 size={22} />}
                                 </button>
                                 <div className="flex-1 h-1.5 bg-zinc-300 dark:bg-white/20 rounded-full relative">
-                                    <input
+                                    <input aria-label={t('btnVolume')}
                                         type="range"
                                         min="0"
                                         max="1"
@@ -565,7 +565,7 @@ export const Player: React.FC<PlayerProps> = ({
 
                             {/* Extra Actions */}
                             <div className="flex items-center justify-center gap-4 text-zinc-400 dark:text-white/50">
-                                <button
+                                <button aria-label={t('btnLike')} aria-pressed={isLiked}
                                     onClick={onToggleLike}
                                     className={`p-3 rounded-full hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors ${isLiked ? 'text-pink-600 dark:text-pink-500' : ''}`}
                                 >
@@ -586,7 +586,7 @@ export const Player: React.FC<PlayerProps> = ({
                                     <Download size={20} />
                                 </button>
                                 <div className="relative">
-                                    <button
+                                    <button aria-label={t('btnMore')}
                                         onClick={() => setShowDropdown(!showDropdown)}
                                         className="p-3 rounded-full hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors"
                                     >
@@ -667,7 +667,7 @@ export const Player: React.FC<PlayerProps> = ({
                         </h4>
                         <p className="text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-400 truncate hover:underline cursor-pointer">{currentSong.creator || t('unknownArtist')}</p>
                     </div>
-                    <button
+                    <button aria-label={t('btnLike')} aria-pressed={isLiked}
                         onClick={onToggleLike}
                         className={`ml-1 sm:ml-2 transition-colors flex-shrink-0 hidden sm:block ${isLiked ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400 hover:text-zinc-900 dark:hover:text-white'}`}
                     >
@@ -678,31 +678,31 @@ export const Player: React.FC<PlayerProps> = ({
                 {/* Controls */}
                 <div className="flex flex-col items-center justify-center flex-shrink-0">
                     <div className="flex items-center gap-2 sm:gap-4 lg:gap-6">
-                        <button
+                        <button aria-label={t('btnShuffle')} aria-pressed={isShuffle}
                             onClick={onToggleShuffle}
                             className={`transition-colors hidden sm:block ${isShuffle ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400 hover:text-zinc-900 dark:hover:text-white'}`}
                         >
                             <Shuffle size={16} />
                         </button>
-                        <button
+                        <button aria-label={t('previous')}
                             onClick={onPrevious}
                             className="text-zinc-700 dark:text-zinc-300 hover:text-black dark:hover:text-white transition-colors"
                         >
                             <SkipBack size={18} className="sm:w-[22px] sm:h-[22px]" fill="currentColor" />
                         </button>
-                        <button
+                        <button aria-label={t(isPlaying ? 'pause' : 'play')}
                             onClick={onTogglePlay}
                             className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-black flex items-center justify-center hover:scale-105 transition-transform shadow-lg"
                         >
                             {isPlaying ? <Pause size={18} className="sm:w-5 sm:h-5" fill="currentColor" /> : <Play size={18} className="sm:w-5 sm:h-5 ml-0.5" fill="currentColor" />}
                         </button>
-                        <button
+                        <button aria-label={t('next')}
                             onClick={onNext}
                             className="text-zinc-700 dark:text-zinc-300 hover:text-black dark:hover:text-white transition-colors"
                         >
                             <SkipForward size={18} className="sm:w-[22px] sm:h-[22px]" fill="currentColor" />
                         </button>
-                        <button
+                        <button aria-label={t('btnRepeat')} aria-pressed={repeatMode !== 'none'}
                             onClick={onToggleRepeat}
                             className={`transition-colors hidden sm:block ${repeatMode !== 'none' ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400 hover:text-zinc-900 dark:hover:text-white'} relative`}
                         >
@@ -757,7 +757,7 @@ export const Player: React.FC<PlayerProps> = ({
                             volumeHideTimer.current = setTimeout(() => setIsHoveringVolume(false), 400);
                         }}
                     >
-                        <button
+                        <button aria-label={t(volume === 0 ? 'btnUnmute' : 'btnMute')}
                             onClick={toggleMute}
                             className="p-1.5 lg:p-2 hover:bg-zinc-100 dark:hover:bg-white/10 rounded-full transition-colors"
                         >
@@ -769,7 +769,7 @@ export const Player: React.FC<PlayerProps> = ({
                             <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 pb-2">
                                 <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-xl border border-zinc-200 dark:border-white/10 p-2">
                                     <div className="relative h-24 w-8 flex items-center justify-center">
-                                        <input
+                                        <input aria-label={t('btnVolume')}
                                             type="range"
                                             min="0"
                                             max="1"
@@ -798,14 +798,14 @@ export const Player: React.FC<PlayerProps> = ({
                     >
                         <Download size={18} />
                     </button>
-                    <button
+                    <button aria-label={t('btnFullscreen')}
                         onClick={() => setIsFullscreen(true)}
                         className="p-1.5 lg:p-2 hover:bg-zinc-100 dark:hover:bg-white/10 rounded-full transition-colors"
                     >
                         <Maximize2 size={16} />
                     </button>
                     <div className="relative hidden sm:block">
-                        <button
+                        <button aria-label={t('btnMore')}
                             onClick={() => setShowDropdown(!showDropdown)}
                             className="p-1.5 lg:p-2 hover:bg-zinc-100 dark:hover:bg-white/10 rounded-full transition-colors"
                         >

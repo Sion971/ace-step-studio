@@ -13,6 +13,7 @@ const dataDir = mkdtempSync(path.join(tmpdir(), 'switch-failed-'));
 const asked: Record<string, unknown>[] = [];
 let running: string | null | undefined; // undefined: the engine does not answer
 let fails = false;
+let stopped: string | null = null;
 vi.mock('../config/index.js', () => ({ config: { acestep: { apiUrl: 'http://127.0.0.1:9' }, storage: {}, database: { path: path.join(dataDir, 'acestep.db') } } }));
 const pass = (_req: unknown, _res: unknown, next: () => void) => next();
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: pass }));
@@ -26,7 +27,7 @@ vi.mock('../services/engine-door.js', () => ({
     return Response.json({ data: route === '/health' ? { dit_model: running } : { models: running ? [{ name: running }] : [] } });
   },
 }));
-vi.mock('../services/pipeline-manager.js', () => ({ pipelineManager: { pauseHealthCheck: vi.fn(), resumeHealthCheck: vi.fn(), onRestart: vi.fn() } }));
+vi.mock('../services/pipeline-manager.js', () => ({ pipelineManager: { pauseHealthCheck: vi.fn(), resumeHealthCheck: vi.fn(), onRestart: vi.fn(), stoppedFor: () => stopped } }));
 vi.mock('../services/lora-state.js', () => ({ reapplyLoraAfterReload: async () => null }));
 const { default: router } = await import('./models.js');
 const { loaded } = await import('../services/loaded-models.js');
@@ -71,4 +72,13 @@ it('an engine that lost its model says so; one that does not answer changes noth
   expect((await status()).activeModel).toBe(OLD);
   running = null;
   expect((await status()).activeModel).toBe('');
+});
+
+it('says why no engine runs: the page showed a start without end', async () => {
+  running = undefined;
+  stopped = 'failed';
+  expect(await status()).toMatchObject({ connected: false, stopped: 'failed' });
+  running = OLD; // it answers after all
+  expect(await status()).not.toHaveProperty('stopped');
+  stopped = null;
 });

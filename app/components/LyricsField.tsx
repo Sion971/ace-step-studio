@@ -90,7 +90,7 @@ export const LyricsField: React.FC<Props> = ({ lyrics, onChange, instrumental, o
               <Undo2 size={14} />
             </button>
           )}
-          <button
+          <button aria-label={t('btnClear')}
             className="p-1.5 hover:bg-zinc-200 dark:hover:bg-white/10 rounded text-zinc-500 hover:text-black dark:hover:text-white transition-colors"
             onClick={() => onChange('')}
           >

@@ -69,7 +69,7 @@ export const SeedSettings: React.FC<SeedSettingsProps> = ({
                 {tf('generationSeed', 'Graine de génération')}
               </span>
             </div>
-            <button
+            <button aria-label={tf('generationSeed', 'Graine de génération')} aria-pressed={randomSeed}
               onClick={onToggleRandomSeed}
               className={`w-10 h-5 rounded-full flex items-center transition-colors duration-200 px-0.5 border border-zinc-200 dark:border-white/5 ${randomSeed ? 'bg-pink-600' : 'bg-zinc-300 dark:bg-black/40'}`}
             >
@@ -124,7 +124,7 @@ export const SeedSettings: React.FC<SeedSettingsProps> = ({
             <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
               {tf('retakeLabel', 'Nouvelle prise')}
             </label>
-            <button
+            <button aria-label={tf('retakeLabel', 'Nouvelle prise')} aria-pressed={retakeEnabled}
               type="button"
               onClick={() => {
                 const next = !retakeEnabled;
@@ -147,7 +147,7 @@ export const SeedSettings: React.FC<SeedSettingsProps> = ({
                   <span>{tf('retakeVarianceLabel', 'Variance')}</span>
                   <span className="text-zinc-500">{retakeVariance.toFixed(2)}</span>
                 </label>
-                <input
+                <input aria-label={tf('retakeVarianceLabel', 'Variance')}
                   type="range" min={0} max={1} step={0.01}
                   value={retakeVariance}
                   onChange={(e) => onRetakeVarianceChange(Number(e.target.value))}

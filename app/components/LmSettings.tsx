@@ -93,7 +93,7 @@ export const LmSettings: React.FC<LmSettingsProps> = ({
           {/* LM Backend */}
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{tf('lmBackendLabel', 'LM Backend')}</label>
-            <select
+            <select aria-label={tf('lmBackendLabel', 'LM Backend')}
               value={lmBackend}
               onChange={e => { onLmBackendChange(e.target.value as 'pt' | 'vllm'); lmEditingRef.current = true; }}
               className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none cursor-pointer [&>option]:bg-white [&>option]:dark:bg-zinc-800 [&>option]:text-zinc-900 [&>option]:dark:text-white"
@@ -107,7 +107,7 @@ export const LmSettings: React.FC<LmSettingsProps> = ({
           {/* LM Model */}
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{t('lmModelLabel')}</label>
-            <select
+            <select aria-label={t('lmModelLabel')}
               value={lmModel}
               onChange={(e) => { onLmModelChange(e.target.value); lmEditingRef.current = true; }}
               className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none cursor-pointer [&>option]:bg-white [&>option]:dark:bg-zinc-800 [&>option]:text-zinc-900 [&>option]:dark:text-white"
@@ -127,7 +127,7 @@ export const LmSettings: React.FC<LmSettingsProps> = ({
       {vae && onVaeChange && (
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{t('vaeLabel')}</label>
-          <select
+          <select aria-label={t('vaeLabel')}
             data-testid="vae-select"
             value={vae}
             onChange={(e) => { onVaeChange(e.target.value as VaeVariant); lmEditingRef.current = true; }}
@@ -177,7 +177,7 @@ export const LmSettings: React.FC<LmSettingsProps> = ({
           <span className={`text-xs font-medium ${loraLoaded ? 'text-zinc-400 dark:text-zinc-600' : 'text-zinc-600 dark:text-zinc-400'}`} title={useOpenRouter ? t('orThinkingHint') : (tf('hintThinkingCot', 'Lets the lyric model reason about structure and metadata. Slightly slower.'))}>
             {t('thinkingCot')}
           </span>
-          <button
+          <button aria-label={t('thinkingCot')} aria-pressed={thinking}
             onClick={() => !loraLoaded && onThinkingChange(!thinking)}
             disabled={loraLoaded}
             className={`w-10 h-5 rounded-full flex items-center transition-colors duration-200 px-0.5 border border-zinc-200 dark:border-white/5 ${thinking ? 'bg-pink-600' : 'bg-zinc-300 dark:bg-black/40'} ${loraLoaded ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}

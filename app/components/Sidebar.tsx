@@ -8,7 +8,7 @@ import { llmStorage } from '../services/llm/storage';
 // Le logo est dessine par AnimatedLogo, avec le meme trace que le favicon de l'onglet (app/favicon.svg) ;
 // AnimatedLogo.test.tsx verifie que les deux restent identiques.
 import { AnimatedLogo } from './AnimatedLogo';
-import { watchEngine } from '../services/engineStatus';
+import { engineAbsence, watchEngine } from '../services/engineStatus';
 import { aiCoverStorage } from '../services/cover/settings';
 import { modelsApi } from '../services/modelsApi';
 
@@ -34,6 +34,7 @@ interface SidebarProps {
 
 /** Données renvoyées par /api/generate/system-info et /model-status. */
 interface SystemInfo {
+  stopped?: 'failed' | 'training';
   gpu?: string;
   gpu_temp?: number;
   gpu_util?: number;
@@ -63,7 +64,7 @@ interface SystemInfo {
  * ligne de connexion, ligne LM) — une seule source de vérité.
  */
 const dotColor = (info: SystemInfo): string =>
-  info.backendDown ? 'bg-red-500' :
+  info.backendDown || info.stopped === 'failed' ? 'bg-red-500' :
   info.state === 'loading' || info.state === 'unloading' ? 'bg-orange-400 animate-pulse' :
   info.connected ? 'bg-green-600' :
   'bg-yellow-500 animate-pulse';
@@ -74,7 +75,7 @@ const stateLabel = (info: SystemInfo, t: (key: TranslationKey) => string): strin
   info.state === 'loading' ? t('modelLoading') :
   info.state === 'unloading' ? t('stateModelUnloading') :
   info.connected ? t('stateServiceReady') :
-  t('engineStarting');
+  t(engineAbsence(info.stopped));
 
 const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
   const { t } = useI18n();
@@ -186,7 +187,7 @@ const SystemWidget: React.FC<{ isOpen?: boolean }> = ({ isOpen }) => {
             info.state === 'loading' ? (t('modelLoading') || 'Loading...') :
             info.state === 'unloading' ? (t('modelUnloading') || 'Unloading...') :
             info.connected ? (t('connected') || 'connected') :
-            t('engineStarting')
+            t(engineAbsence(info.stopped))
           }</span>
         </span>
         <span className="truncate text-zinc-600 dark:text-zinc-500">{modelShort || '—'}</span>
@@ -283,7 +284,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className={`
         flex flex-col h-full bg-white dark:bg-suno-sidebar border-r md:border-r-0 md:rounded-[20px] md:ring-1 ring-zinc-300/70 dark:ring-white/[0.07] border-zinc-200 dark:border-white/5 flex-shrink-0 py-4 overflow-y-auto scrollbar-hide transition-all duration-300
         fixed left-0 top-0 z-50 md:relative
-        ${isOpen ? 'w-[200px]' : 'w-[72px]'}
+        ${isOpen ? 'w-[200px]' : 'w-[72px] max-md:hidden'}
       `}>
       {/* Logo & Brand */}
       <div className={`px-3 ${isOpen ? 'mb-8' : 'mb-1'} flex items-center justify-between`}>

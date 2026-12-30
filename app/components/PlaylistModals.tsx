@@ -36,7 +36,7 @@ export const CreatePlaylistModal: React.FC<CreatePlaylistModalProps> = ({ isOpen
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 rounded-xl w-full max-w-md p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-xl font-bold text-zinc-900 dark:text-white">{isWorkspace ? t('createWorkspaceModalTitle') : t('createPlaylist')}</h2>
-          <button onClick={onClose} className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white">
+          <button aria-label={t('btnClose')} onClick={onClose} className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white">
             <X size={20} />
           </button>
         </div>
@@ -104,7 +104,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({ isOpen, 
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 rounded-xl w-full max-w-sm p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-lg font-bold text-zinc-900 dark:text-white">{isWorkspace ? t('addToWorkspace') : t('addToPlaylist')}</h2>
-          <button onClick={onClose} className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white">
+          <button aria-label={t('btnClose')} onClick={onClose} className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white">
             <X size={20} />
           </button>
         </div>

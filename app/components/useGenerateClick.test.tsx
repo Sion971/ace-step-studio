@@ -99,7 +99,7 @@ describe('useGenerateClick', () => {
     await h.click();
     expect(h.options.onGenerate).not.toHaveBeenCalled();
     expect(h.calls).toEqual(expect.arrayContaining(['-2', 'remove tmp1', 'remove tmp2']));
-    expect(h.flags()).toEqual({ preflightFailed: false, localPreflightFailed: true });
+    expect(h.flags()).toEqual({ preflightFailed: null, localPreflightFailed: 'nothing' });
     h.unmount();
   });
 
@@ -108,11 +108,11 @@ describe('useGenerateClick', () => {
     const h = setup({ localPreflightWillRun: true, payloadValidWithoutDraft: true });
     await h.click();
     expect(h.calls).toContain('sent typed#0');
-    expect(h.flags().localPreflightFailed).toBe(true);
+    expect(h.flags().localPreflightFailed).toBe('sent');
     // The next click starts by clearing what the last one said.
     createSample.mockResolvedValue({ caption: 'lm', lyrics: 'la la' });
     await h.click();
-    expect(h.flags().localPreflightFailed).toBe(false);
+    expect(h.flags().localPreflightFailed).toBeNull();
     h.unmount();
   });
 
@@ -121,7 +121,7 @@ describe('useGenerateClick', () => {
     const h = setup({ preflightWillRun: true, payloadValidWithoutDraft: true, songDescription: 'a song about rain' });
     await h.click();
     expect(h.calls).toContain('sent typed#0');
-    expect(h.flags()).toEqual({ preflightFailed: true, localPreflightFailed: false });
+    expect(h.flags()).toEqual({ preflightFailed: 'sent', localPreflightFailed: null });
     h.unmount();
   });
 
@@ -130,7 +130,7 @@ describe('useGenerateClick', () => {
     const h = setup({ preflightWillRun: true, payloadValidWithoutDraft: false, style: '', songDescription: 'a song about rain' });
     await h.click();
     expect(h.options.onGenerate).not.toHaveBeenCalled();
-    expect(h.flags()).toEqual({ preflightFailed: true, localPreflightFailed: false });
+    expect(h.flags()).toEqual({ preflightFailed: 'nothing', localPreflightFailed: null });
     h.unmount();
   });
 });

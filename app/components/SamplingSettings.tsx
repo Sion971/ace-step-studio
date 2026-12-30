@@ -85,7 +85,7 @@ export const SamplingSettings: React.FC<SamplingSettingsProps> = ({
           </div>
           <div className="flex flex-col justify-end gap-1.5">
             <label className="block w-min mx-auto text-center text-xs leading-4 font-medium text-zinc-600 dark:text-zinc-400">{t('inferMethod')}</label>
-            <select
+            <select aria-label={t('inferMethod')}
               value={inferMethod}
               onChange={(e) => {
                 const val = e.target.value as 'ode' | 'sde';
@@ -101,7 +101,7 @@ export const SamplingSettings: React.FC<SamplingSettingsProps> = ({
           </div>
           <div className="flex flex-col justify-end gap-1.5">
             <label className="block text-center text-xs leading-4 font-medium text-zinc-600 dark:text-zinc-400">{tf('samplerMode', 'Sampler')}</label>
-            <select
+            <select aria-label={tf('samplerMode', 'Sampler')}
               value={samplerMode}
               onChange={(e) => {
                 const val = e.target.value;
@@ -133,7 +133,7 @@ export const SamplingSettings: React.FC<SamplingSettingsProps> = ({
           </div>
           <div className="flex flex-col justify-end gap-1.5">
             <label className="block text-center text-xs leading-4 font-medium text-zinc-600 dark:text-zinc-400">{tf('schedulerType', 'Scheduler')}</label>
-            <select
+            <select aria-label={tf('schedulerType', 'Scheduler')}
               value={schedulerType}
               onChange={(e) => {
                 const val = e.target.value;
@@ -180,7 +180,7 @@ export const SamplingSettings: React.FC<SamplingSettingsProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <label className="text-[11px] text-zinc-600 dark:text-zinc-400">{tf('dcwModeLabel', 'Mode')}</label>
-                    <select
+                    <select aria-label={tf('dcwModeLabel', 'Mode')}
                       value={dcwMode}
                       onChange={(e) => onDcwModeChange(e.target.value as 'low' | 'high' | 'double' | 'pix')}
                       className="w-full bg-white dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-2 py-1 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-pink-500 cursor-pointer [&>option]:bg-white [&>option]:dark:bg-zinc-800"
@@ -193,7 +193,7 @@ export const SamplingSettings: React.FC<SamplingSettingsProps> = ({
                   </div>
                   <div className="space-y-1">
                     <label className="text-[11px] text-zinc-600 dark:text-zinc-400">{tf('dcwWaveletLabel', 'Wavelet')}</label>
-                    <select
+                    <select aria-label={tf('dcwWaveletLabel', 'Wavelet')}
                       value={dcwWavelet}
                       onChange={(e) => onDcwWaveletChange(e.target.value)}
                       className="w-full bg-white dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-2 py-1 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-pink-500 cursor-pointer [&>option]:bg-white [&>option]:dark:bg-zinc-800"
@@ -213,7 +213,7 @@ export const SamplingSettings: React.FC<SamplingSettingsProps> = ({
                       <span>{tf('dcwScalerLabel', 'Low scaler')}</span>
                       <span className="text-zinc-500">{dcwScaler.toFixed(3)}</span>
                     </label>
-                    <input
+                    <input aria-label={tf('dcwScalerLabel', 'Low scaler')}
                       type="range" min={0} max={0.1} step={0.005}
                       value={dcwScaler}
                       onChange={(e) => onDcwScalerChange(Number(e.target.value))}
@@ -225,7 +225,7 @@ export const SamplingSettings: React.FC<SamplingSettingsProps> = ({
                       <span>{tf('dcwHighScalerLabel', 'High scaler')}</span>
                       <span className="text-zinc-500">{dcwHighScaler.toFixed(3)}</span>
                     </label>
-                    <input
+                    <input aria-label={tf('dcwHighScalerLabel', 'High scaler')}
                       type="range" min={0} max={0.1} step={0.005}
                       value={dcwHighScaler}
                       onChange={(e) => onDcwHighScalerChange(Number(e.target.value))}

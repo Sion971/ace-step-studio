@@ -70,7 +70,7 @@ import { useAuth } from './context/AuthContext';
 import { useResponsive } from './context/ResponsiveContext';
 import { I18nProvider, useI18n } from './context/I18nContext';
 import { SetupScreen } from './components/SetupScreen';
-import { List } from 'lucide-react';
+import { List, Menu } from 'lucide-react';
 import { Toast, ToastType } from './components/Toast';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { PageErrorBoundary } from './components/PageErrorBoundary';
@@ -115,7 +115,7 @@ function AppContent() {
   // switch/case ne fait pas que masquer/afficher), donc initialiser son
   // useState local depuis cette prop fonctionne de facon fiable.
   const [libraryInitialTab, setLibraryInitialTab] = useState<'all' | 'workspaces' | 'playlists' | 'liked' | 'uploads' | 'trash'>('all');
-  const [showLeftSidebar, setShowLeftSidebar] = useState(true);
+  const [showLeftSidebar, setShowLeftSidebar] = useState(() => window.innerWidth >= 1024); // open, it covers a phone and leaves no room on a tablet
   const [pendingAudioSelection, setPendingAudioSelection] = useState<{ target: 'reference' | 'source'; url: string; title?: string; mode?: AudioModeId; meta?: CoverMeta } | null>(null);
 
   // Mobile UI Toggle
@@ -523,7 +523,7 @@ function AppContent() {
             <div
               className={`
                 ${mobileShowList ? 'hidden md:block' : 'w-full'}
-                md:block flex-shrink-0 h-full bg-zinc-50 dark:bg-suno-panel relative z-10 transition-colors duration-300 md:rounded-[20px] md:overflow-hidden md:ring-1 ring-zinc-300/70 dark:ring-white/[0.07]
+                md:block flex-shrink-0 md:max-lg:max-w-[50%] h-full bg-zinc-50 dark:bg-suno-panel relative z-10 transition-colors duration-300 md:rounded-[20px] md:overflow-hidden md:ring-1 ring-zinc-300/70 dark:ring-white/[0.07]
               `}
               style={{ width: window.innerWidth >= 768 ? leftPanel.width : undefined }}
             >
@@ -534,6 +534,7 @@ function AppContent() {
                 isGenerating={isGenerating}
                 activeJobCount={totalGenerationSlots(activeJobCount, pendingClickCount)}
                 initialData={reuseData}
+                onInitialDataApplied={() => setReuseData(null)}
                 createdSongs={songs}
                 importedSongs={importedSongsForCover}
                 pendingAudioSelection={pendingAudioSelection}
@@ -663,6 +664,18 @@ function AppContent() {
           {t('connectingToServer') || 'Connecting to server...'}
         </div>
       )}
+      {/* On a phone the closed menu takes no room: it opens from this bar. */}
+      <div className="md:hidden flex items-center gap-2 h-11 px-2 flex-shrink-0 border-b border-zinc-200 dark:border-white/5" data-testid="phone-bar">
+        <button
+          onClick={() => setShowLeftSidebar(true)}
+          aria-label={t('expandSidebar')}
+          aria-expanded={showLeftSidebar}
+          className="w-10 h-10 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300"
+        >
+          <Menu size={20} />
+        </button>
+        <span className="text-sm font-bold">ACE-Step Studio</span>
+      </div>
       {/* The four panels (menu, create, workspace, song details) are rounded cards (20 px) on a darker ground, 10 px apart. */}
       <div className="flex-1 flex overflow-hidden md:p-2.5 md:gap-2.5 bg-zinc-200 dark:bg-black">
         <Sidebar

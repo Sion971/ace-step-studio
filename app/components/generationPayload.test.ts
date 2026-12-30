@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGenerationPayload, jobSeed, songFields, type JobSlot, type PayloadState } from './generationPayload';
+import { buildGenerationPayload, jobSeed, songFields, titleWithTrack, type JobSlot, type PayloadState } from './generationPayload';
 import { DEFAULT_GENERATION_SETTINGS } from '../utils/generationSettings';
 import type { SongDraft } from '../services/llm/types';
 
@@ -61,6 +61,19 @@ describe('songFields: what the song is made of', () => {
     expect(styleFor('lego', 'backing_vocals')).toBe('Male vocals');
     expect(styleFor('complete', '', 'drums, vocals')).toBe('Male vocals');
     expect(styleFor('cover', 'drums')).toBe('Male vocals'); // the track is only read by the track tasks
+  });
+});
+
+describe('titleWithTrack: the result of Extract, Lego and Complete is not taken for its source', () => {
+  const label = (name: string) => ({ drums: 'batterie', bass: 'basse' })[name] ?? name;
+  it.each([
+    ['le soleil', 'extract', 'drums', '', 'le soleil (batterie)'],
+    ['le soleil', 'complete', '', 'drums, bass', 'le soleil (batterie, basse)'],
+    ['le soleil (batterie)', 'extract', 'drums', '', 'le soleil (batterie)'], // made again
+    ['le soleil', 'cover', 'drums', '', 'le soleil'],
+    ['', 'lego', 'drums', '', 'batterie'],
+  ])('%s, %s', (title, task, track, classes, expected) => {
+    expect(titleWithTrack(title, task, track, classes, label)).toBe(expected);
   });
 });
 

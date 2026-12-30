@@ -41,7 +41,7 @@ export const OutputSettings: React.FC<OutputSettingsProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{tf('mp3BitrateLabel', 'MP3 Bitrate')}</label>
-              <select
+              <select aria-label={tf('mp3BitrateLabel', 'MP3 Bitrate')}
                 value={bitrate}
                 onChange={(e) => onBitrateChange(e.target.value)}
                 className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-xl px-2 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-pink-500 transition-colors cursor-pointer [&>option]:bg-white [&>option]:dark:bg-zinc-800"
@@ -55,7 +55,7 @@ export const OutputSettings: React.FC<OutputSettingsProps> = ({
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{tf('mp3SampleRateLabel', 'Sample Rate')}</label>
-              <select
+              <select aria-label={tf('mp3SampleRateLabel', 'Sample Rate')}
                 value={sampleRate}
                 onChange={(e) => onSampleRateChange(Number(e.target.value))}
                 className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-xl px-2 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-pink-500 transition-colors cursor-pointer [&>option]:bg-white [&>option]:dark:bg-zinc-800"
@@ -71,7 +71,7 @@ export const OutputSettings: React.FC<OutputSettingsProps> = ({
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{tf('fadeInLabel', 'Fade In (s)')}</label>
-            <input
+            <input aria-label={tf('fadeInLabel', 'Fade In (s)')}
               type="number" step="0.1" min="0" max="10"
               value={fadeIn}
               onChange={(e) => onFadeInChange(Number(e.target.value))}
@@ -80,7 +80,7 @@ export const OutputSettings: React.FC<OutputSettingsProps> = ({
           </div>
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{tf('fadeOutLabel', 'Fade Out (s)')}</label>
-            <input
+            <input aria-label={tf('fadeOutLabel', 'Fade Out (s)')}
               type="number" step="0.1" min="0" max="10"
               value={fadeOut}
               onChange={(e) => onFadeOutChange(Number(e.target.value))}

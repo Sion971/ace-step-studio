@@ -56,7 +56,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, t
                 {/* Header */}
                 <div className="flex items-center justify-between p-6 border-b border-zinc-200 dark:border-white/5">
                     <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">{t('settings')}</h2>
-                    <button
+                    <button aria-label={t('btnClose')}
                         onClick={onClose}
                         className="p-2 hover:bg-zinc-100 dark:hover:bg-white/5 rounded-full transition-colors"
                     >
@@ -126,7 +126,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, t
                             <Globe size={20} />
                             <h3 className="font-semibold">{t('language')}</h3>
                             <div className="relative" ref={langInfoRef}>
-                                <button
+                                <button aria-label={t('btnTranslators')}
                                     onClick={() => setShowLangInfo(!showLangInfo)}
                                     className="p-1 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
                                 >
@@ -165,7 +165,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, t
                         </div>
                         <div className="pl-7 space-y-3">
                             <div className="relative">
-                                <select
+                                <select aria-label={t('language')}
                                     value={language}
                                     onChange={(e) => setLanguage(e.target.value as Language)}
                                     className="w-full appearance-none py-3 px-4 pr-10 rounded-lg border-2 border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white font-medium transition-colors hover:border-zinc-400 dark:hover:border-zinc-600 focus:outline-none focus:border-indigo-500 dark:focus:border-indigo-500 cursor-pointer"

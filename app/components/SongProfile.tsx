@@ -221,7 +221,7 @@ export const SongProfile: React.FC<SongProfileProps> = ({ songId, onBack, onPlay
                         {/* Cover Art */}
                         <div className="relative aspect-square max-w-xs md:max-w-sm mx-auto lg:mx-0 rounded-xl overflow-hidden shadow-2xl">
                             <img src={song.coverUrl} alt={song.title} className={`w-full h-full object-cover transition-transform duration-500 ${isCurrentlyPlaying ? 'scale-105' : ''}`} />
-                            <button
+                            <button aria-label={t('play')}
                                 onClick={() => onPlay(song)}
                                 className={`absolute inset-0 transition-colors flex items-center justify-center group ${isCurrentSong ? 'bg-black/50' : 'bg-black/40 hover:bg-black/50'}`}
                             >
@@ -268,14 +268,14 @@ export const SongProfile: React.FC<SongProfileProps> = ({ songId, onBack, onPlay
                                     <span className="hidden md:inline">{t('edit')}</span>
                                 </button>
                             )}
-                            <button
+                            <button aria-label={t('share')}
                                 onClick={() => setShareModalOpen(true)}
                                 className="p-2 bg-zinc-200 dark:bg-zinc-900 hover:bg-zinc-300 dark:hover:bg-zinc-800 rounded-full transition-colors"
                             >
                                 <Share2 size={16} className="text-zinc-700 dark:text-white" />
                             </button>
                             <div className="relative">
-                                <button
+                                <button aria-label={t('btnMore')}
                                     onClick={() => setShowDropdown(!showDropdown)}
                                     className="p-2 bg-zinc-200 dark:bg-zinc-900 hover:bg-zinc-300 dark:hover:bg-zinc-800 rounded-full transition-colors"
                                 >

@@ -381,7 +381,7 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
           <div className="space-y-2">
             <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{t('loraPath')}</label>
             <div className="flex gap-2">
-              <select
+              <select aria-label={t('loraPath')}
                 value={loraPath}
                 onChange={(e) => setLoraPath(e.target.value)}
                 className="flex-1 min-w-0 bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-pink-500 dark:focus:border-pink-500 transition-colors"

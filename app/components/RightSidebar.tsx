@@ -140,7 +140,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
             {/* Header */}
             <div className="relative h-14 flex items-center justify-between px-4 flex-shrink-0 bg-zinc-50/50 dark:bg-suno-panel/50 backdrop-blur-md z-10">
                 <span className="font-semibold text-sm text-zinc-900 dark:text-white">{t('songDetails')}</span>
-                <button
+                <button aria-label={t('btnClose')}
                     onClick={onClose}
                     className="p-1.5 hover:bg-zinc-200 dark:hover:bg-white/10 rounded-full text-zinc-500 dark:text-zinc-400 transition-colors"
                 >
@@ -263,7 +263,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                                         <Edit3 size={18} />
                                     </button>
                                 )}
-                                <button
+                                <button aria-label={t('btnMore')}
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         setShowMenu(!showMenu);

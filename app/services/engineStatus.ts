@@ -9,6 +9,8 @@ export interface EngineStatus {
   model: string;
   progress?: string;
   connected: boolean;
+  /** No engine runs nor is about to: it failed for good, or a training has the card. */
+  stopped?: 'failed' | 'training';
   activeModel?: string;
   activeLmModel?: string;
   activeLmBackend?: 'pt' | 'vllm';
@@ -18,6 +20,10 @@ export interface EngineStatus {
   chunkedFfn?: number;
   pinnedMemory?: boolean;
 }
+
+/** What to say of an engine that does not answer. */
+export const engineAbsence = (stopped: EngineStatus['stopped']) =>
+  stopped === 'failed' ? 'engineStoppedSeeTerminal' : stopped === 'training' ? 'enginePausedForTraining' : 'engineStarting';
 
 /** Null: the Studio's server does not answer. */
 type Listener = (status: EngineStatus | null) => void;

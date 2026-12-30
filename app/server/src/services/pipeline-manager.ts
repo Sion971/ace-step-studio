@@ -94,6 +94,16 @@ class PipelineManager {
     };
   }
 
+  /**
+   * Why no engine is running nor about to: it failed for good (restarts used up, refused by the system, port taken…), or a training has the
+   * card. Null: it runs, starts, or is not started by this server.
+   */
+  stoppedFor(): 'failed' | 'training' | null {
+    if (this.isShuttingDown) return null;
+    if (this.isStoppedForTraining) return 'training';
+    return this.state === 'error' && !this.process && !this.restartTimer ? 'failed' : null;
+  }
+
   /** What the engine needs from the disk, and where its first-launch downloads stand. */
   private downloadSnapshot(): DownloadSnapshot {
     const { aceStepDir, defaultModel } = config.pipeline;
@@ -146,11 +156,11 @@ class PipelineManager {
 
     const { pythonPath, aceStepDir, defaultModel, port, startupTimeout } = config.pipeline;
 
-    if (!existsSync(pythonPath)) {
-      throw new Error(`Python not found: ${pythonPath}`);
-    }
-    if (!existsSync(aceStepDir)) {
-      throw new Error(`ACE-Step directory not found: ${aceStepDir}`);
+    const missing = !existsSync(pythonPath) ? `Python not found: ${pythonPath}` : !existsSync(aceStepDir) ? `ACE-Step directory not found: ${aceStepDir}` : null;
+    if (missing) {
+      this.state = 'error';
+      this.lastError = this.message = missing;
+      throw new Error(missing);
     }
 
     this.state = 'starting';
@@ -261,6 +271,7 @@ class PipelineManager {
 
     proc.on('error', (err) => {
       console.error(`[Pipeline] Spawn error:`, err);
+      if (!proc.pid) this.process = null; // never started: no 'exit' will come
       this.state = 'error';
       this.lastError = err.message;
       this.message = `Spawn failed: ${err.message}`;

@@ -99,7 +99,7 @@ export const VocalSettings: React.FC<VocalSettingsProps> = ({
     <div className="grid grid-cols-2 gap-3">
       <div className="space-y-1.5">
         <label className={labelClass}>{t('vocalLanguage')}</label>
-        <select
+        <select aria-label={t('vocalLanguage')}
           value={vocalLanguage}
           onChange={(e) => onVocalLanguageChange(e.target.value)}
           className={selectClass}
@@ -112,7 +112,7 @@ export const VocalSettings: React.FC<VocalSettingsProps> = ({
 
       <div className="space-y-1.5">
         <label className={labelClass}>{t('vocalGender')}</label>
-        <select
+        <select aria-label={t('vocalGender')}
           value={vocalGender}
           onChange={(e) => onVocalGenderChange(e.target.value as VocalGender)}
           className={selectClass}

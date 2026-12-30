@@ -157,7 +157,7 @@ export const AudioPlayerPanel: React.FC<AudioPlayerPanelProps> = ({
                 {t('analysisButton')}
               </button>
             )}
-            <button
+            <button aria-label={t('btnClear')}
               type="button"
               data-clear-audio
               onClick={onClearAudio}
@@ -178,7 +178,7 @@ export const AudioPlayerPanel: React.FC<AudioPlayerPanelProps> = ({
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400 w-14">{tf('audioCoverStrength', 'Reprise')}</span>
-                <input type="range" min="0" max="1" step="0.01" value={audioCoverStrength} onChange={(e) => onAudioCoverStrengthChange(Number(e.target.value))} className="flex-1 h-1 accent-pink-500 cursor-pointer" />
+                <input aria-label={tf('audioCoverStrength', 'Reprise')} type="range" min="0" max="1" step="0.01" value={audioCoverStrength} onChange={(e) => onAudioCoverStrengthChange(Number(e.target.value))} className="flex-1 h-1 accent-pink-500 cursor-pointer" />
                 <span className="text-[10px] text-zinc-500 tabular-nums w-8 text-right">{Math.round(audioCoverStrength * 100)}%</span>
               </div>
               <p className="text-[9px] text-zinc-400 dark:text-zinc-500 pl-16">{t(activeAudioMode?.id === 'melody' ? 'hintMelodyStrength' : 'hintAudioCoverStrength')}</p>
@@ -187,7 +187,7 @@ export const AudioPlayerPanel: React.FC<AudioPlayerPanelProps> = ({
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400 w-14">{tf('coverNoiseStrength', 'Fidelite')}</span>
-                <input type="range" min="0" max="1" step="0.01" value={coverNoiseStrength} onChange={(e) => onCoverNoiseStrengthChange(Number(e.target.value))} className="flex-1 h-1 accent-amber-500 cursor-pointer" />
+                <input aria-label={tf('coverNoiseStrength', 'Fidelite')} type="range" min="0" max="1" step="0.01" value={coverNoiseStrength} onChange={(e) => onCoverNoiseStrengthChange(Number(e.target.value))} className="flex-1 h-1 accent-amber-500 cursor-pointer" />
                 <span className={`text-[10px] tabular-nums w-8 text-right ${audioTarget === 'reference' && coverNoiseStrength > 0 ? 'text-red-500 font-medium' : 'text-zinc-500'}`}>{Math.round(coverNoiseStrength * 100)}%</span>
               </div>
               <p className="text-[9px] text-zinc-400 dark:text-zinc-500 pl-16">
@@ -203,7 +203,7 @@ export const AudioPlayerPanel: React.FC<AudioPlayerPanelProps> = ({
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400 w-10">{tf('strength', 'Strength')}</span>
-                  <input type="range" min="0" max="1" step="0.05" value={repaintStrength} onChange={(e) => onRepaintStrengthChange(Number(e.target.value))} className="flex-1 h-1 accent-purple-500 cursor-pointer" />
+                  <input aria-label={tf('strength', 'Strength')} type="range" min="0" max="1" step="0.05" value={repaintStrength} onChange={(e) => onRepaintStrengthChange(Number(e.target.value))} className="flex-1 h-1 accent-purple-500 cursor-pointer" />
                   <span className="text-[10px] text-zinc-500 tabular-nums w-8 text-right">{Math.round(repaintStrength * 100)}%</span>
                 </div>
                 <p className="text-[9px] text-zinc-400 dark:text-zinc-500 pl-12">{tf('hintRepaintStrength', '0% — stay close to the source, 100% — regenerate the region freely')}</p>

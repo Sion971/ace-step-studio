@@ -21,6 +21,12 @@ export const TRACK_LABELS: Record<(typeof TRACK_NAMES)[number], [string, string]
   vocals: ['trackVocals', 'Vocals'],
 };
 
+/** A track in the language of the page. */
+export const trackLabel = (name: string, tf: (key: string, fallback: string) => string): string => {
+  const known = TRACK_LABELS[name as (typeof TRACK_NAMES)[number]];
+  return known ? tf(known[0], known[1]) : name;
+};
+
 export type TrackMode = 'lego' | 'extract' | 'complete';
 
 interface TrackPickerProps {
@@ -57,7 +63,7 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
   mixWithSource, onMixWithSourceChange, mixLevel, onMixLevelChange, regionTooShort, regionPartial, styleEmpty, tf,
 }) => {
   const selected = completeTrackClasses.split(',').map((s) => s.trim()).filter(Boolean);
-  const label = (name: (typeof TRACK_NAMES)[number]) => tf(TRACK_LABELS[name][0], TRACK_LABELS[name][1]);
+  const label = (name: string) => trackLabel(name, tf);
   const title = mode === 'lego' ? tf('trackPickLego', 'Track to generate')
     : mode === 'extract' ? tf('trackPickExtract', 'Track to isolate')
     : tf('trackPickComplete', 'Tracks to add');
@@ -87,7 +93,7 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
           })}
         </div>
       ) : (
-        <select
+        <select aria-label={title}
           value={trackName}
           onChange={(e) => onTrackNameChange(e.target.value)}
           className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-pink-500 cursor-pointer [&>option]:bg-white [&>option]:dark:bg-zinc-800"
@@ -112,7 +118,7 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
           {mixWithSource && (
             <div className="flex items-center gap-2 pl-5">
               <span className="text-[10px] text-zinc-500 dark:text-zinc-400 flex-shrink-0">{tf('trackMixLevel', 'Level of the new track in the mix')}</span>
-              <input type="range" min={0} max={150} step={5} value={mixLevel} onChange={(e) => onMixLevelChange(Number(e.target.value))} className="flex-1 h-1 accent-pink-500 cursor-pointer" />
+              <input aria-label={tf('trackMixLevel', 'Level of the new track in the mix')} type="range" min={0} max={150} step={5} value={mixLevel} onChange={(e) => onMixLevelChange(Number(e.target.value))} className="flex-1 h-1 accent-pink-500 cursor-pointer" />
               <span className="text-[10px] text-zinc-500 tabular-nums w-9 text-right">{mixLevel}%</span>
             </div>
           )}

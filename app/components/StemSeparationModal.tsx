@@ -194,7 +194,7 @@ export const StemSeparationModal: React.FC<StemSeparationModalProps> = ({
               {t('extractStems') || 'Extraire les stems'}
             </h2>
           </div>
-          <button
+          <button aria-label={t('btnClose')}
             onClick={onClose}
             className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-white rounded-lg hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
           >

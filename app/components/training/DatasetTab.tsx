@@ -578,7 +578,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
                 <FileAudio size={12} className="text-zinc-600 dark:text-zinc-400 flex-shrink-0" />
                 <span className="text-[11px] text-zinc-700 dark:text-zinc-300 truncate flex-1">{f.name}</span>
                 <span className="text-[10px] text-zinc-500">{(f.size / 1024 / 1024).toFixed(1)}MB</span>
-                <button onClick={() => setQueuedFiles(prev => prev.filter((_, idx) => idx !== i))} className="text-zinc-500 hover:text-red-600 dark:hover:text-red-400"><X size={12} /></button>
+                <button aria-label={t('delete')} onClick={() => setQueuedFiles(prev => prev.filter((_, idx) => idx !== i))} className="text-zinc-500 hover:text-red-600 dark:hover:text-red-400"><X size={12} /></button>
               </div>
             ))}
           </div>

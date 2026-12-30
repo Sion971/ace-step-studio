@@ -706,7 +706,7 @@ const SongItem: React.FC<SongItemProps> = ({
             className={`group flex items-center gap-4 p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-[#18181b] transition-all cursor-pointer border ${isSelected ? 'bg-zinc-100 dark:bg-[#18181b] border-zinc-200 dark:border-white/10' : 'border-transparent bg-transparent'} ${song.audioUrl && !song.isGenerating ? 'cursor-grab active:cursor-grabbing' : ''}`}
         >
             {isSelectionMode && (
-                <button
+                <button aria-label={t('select')}
                     type="button"
                     onClick={(e) => {
                         e.stopPropagation();
@@ -873,8 +873,10 @@ const SongItem: React.FC<SongItemProps> = ({
 
                 {/* Actions Row - Hidden while generating */}
                 {!song.isGenerating && (
-                    <div className="flex items-center gap-1 pt-2" data-no-drag>
+                    <div className="flex flex-wrap items-center gap-1 pt-2" data-no-drag>
                         <button
+                            aria-label={t('btnLike')}
+                            aria-pressed={isLiked}
                             className={`flex items-center gap-1 px-3 py-1.5 rounded-full hover:bg-white/5 transition-colors ${isLiked ? 'text-pink-600 dark:text-pink-500 bg-pink-100 dark:bg-pink-500/10' : 'text-zinc-400 hover:text-black dark:hover:text-white'}`}
                             onClick={(e) => { e.stopPropagation(); onToggleLike(); }}
                         >
@@ -931,7 +933,7 @@ const SongItem: React.FC<SongItemProps> = ({
                         </button>
 
                         <div className="relative">
-                            <button
+                            <button aria-label={t('btnMore')}
                                 className="p-2 rounded-full hover:bg-zinc-200 dark:hover:bg-white/5 text-zinc-400 hover:text-black dark:hover:text-white transition-colors"
                                 onClick={(e) => {
                                     e.stopPropagation();

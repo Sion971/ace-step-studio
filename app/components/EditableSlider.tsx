@@ -69,7 +69,7 @@ export const EditableSlider: React.FC<EditableSliderProps> = ({
       <div className="flex items-center justify-between">
         <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400" title={title}>{label}</label>
         {isEditing ? (
-          <input
+          <input aria-label={label}
             type="number"
             value={inputValue}
             onChange={handleInputChange}
@@ -91,7 +91,7 @@ export const EditableSlider: React.FC<EditableSliderProps> = ({
           </span>
         )}
       </div>
-      <input
+      <input aria-label={label}
         type="range"
         min={min}
         max={max}

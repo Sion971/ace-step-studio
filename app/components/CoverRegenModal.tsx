@@ -319,7 +319,7 @@ export const CoverRegenModal: React.FC<Props> = ({ song, token, onClose, onCover
                 {history.length > 1 && (
                   <div className="grid grid-cols-6 gap-1.5">
                     {history.map((h, i) => (
-                      <button
+                      <button aria-label={fillTemplate(t('coverVariantAlt'), { count: i + 1 })}
                         key={h.url}
                         type="button"
                         onClick={() => setSelectedIdx(i)}
