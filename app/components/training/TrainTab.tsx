@@ -26,6 +26,7 @@ import {
 } from '../../services/training-presets';
 import type { TranslationKey } from '../../i18n/translations';
 import { copyText } from '../../utils/copyText';
+import { studioApi } from '../../services/studioApi';
 
 /* ----------------------------------------------------------------------------
  * 1. TYPES
@@ -72,9 +73,7 @@ const POLL_INTERVAL_MS = 1500;
 /** State of the Gradio engine as the server sees it ('ready', 'stopped', 'starting'...), null if unknown. */
 async function fetchEngineState(): Promise<string | null> {
   try {
-    const response = await fetch('/api/pipeline/status');
-    if (!response.ok) return null;
-    const body = await response.json();
+    const body = await studioApi.pipelineStatus();
     return typeof body?.state === 'string' ? body.state : null;
   } catch {
     return null;
@@ -234,9 +233,7 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
     let cancelled = false;
     void (async () => {
       try {
-        const response = await fetch('/api/pipeline/status');
-        if (!response.ok) return;
-        const body = await response.json();
+        const body = await studioApi.pipelineStatus();
         const profile = body?.download?.profile;
         if (cancelled || !profile) return;
         if (typeof profile.vramGiB === 'number') setDetectedVram(profile.vramGiB);

@@ -1,5 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Mic, Square, Play, Pause, RotateCcw, Loader2, X } from 'lucide-react';
+import { songsApi } from '../services/api';
+import { failureKey } from '../services/request';
 
 interface VoiceRecorderProps {
   token: string | null;
@@ -176,42 +178,16 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ token, onSongCreat
     try {
       const blob = recordedBlobRef.current;
       const ext = blob.type.includes('webm') ? 'webm' : 'wav';
-      const formData = new FormData();
-      formData.append('audio', blob, `recording-${Date.now()}.${ext}`);
-
-      const uploadRes = await fetch('/api/songs/upload-audio', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
-      if (!uploadRes.ok) {
-        const err = await uploadRes.json().catch(() => ({}));
-        throw new Error(err.error || tf('recordingUploadFailed', "Echec de l'envoi de l'enregistrement."));
-      }
-      const uploadData = await uploadRes.json();
-      const audioUrl = uploadData.audioUrl;
+      const file = new File([blob], `recording-${Date.now()}.${ext}`, { type: blob.type });
+      const { audioUrl } = await songsApi.uploadSongAudio(file, token);
       if (!audioUrl) throw new Error(tf('recordingUploadFailed', "Echec de l'envoi de l'enregistrement."));
 
-      const songRes = await fetch('/api/songs', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          title: title.trim(),
-          caption: description.trim() || undefined,
-          audioUrl,
-          duration: elapsedSeconds,
-        }),
-      });
-      if (!songRes.ok) {
-        const err = await songRes.json().catch(() => ({}));
-        throw new Error(err.error || tf('recordingSaveFailed', "Echec de la sauvegarde de la chanson."));
-      }
-      const songData = await songRes.json();
-      onSongCreated(songData.song);
+      const { song } = await songsApi.createSong({ title: title.trim(), caption: description.trim() || undefined, audioUrl, duration: elapsedSeconds }, token);
+      onSongCreated(song);
       resetAll();
       setIsOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : tf('recordingSaveFailed', "Echec de la sauvegarde de la chanson."));
+      setError(failureKey(err) ? tf('networkError', 'Erreur réseau.') : err instanceof Error ? err.message : tf('recordingSaveFailed', "Echec de la sauvegarde de la chanson."));
       setStep('preview');
     }
   }, [token, title, description, elapsedSeconds, onSongCreated, resetAll, tf]);

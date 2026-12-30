@@ -33,3 +33,30 @@ describe('a conversion that fails after a language change', () => {
     act(() => root.unmount());
   });
 });
+
+describe('an audio that cannot be read', () => {
+  const opened = async (fetched: (url: string) => Promise<Response>) => {
+    localStorage.setItem('language', 'en');
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => { calls.push(url); return fetched(url); }));
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => { root.render(<I18nProvider><MidiPianoRoll audioUrl="/api/demucs/stems/x/vocals.wav" stemName="vocals" onClose={() => {}} /></I18nProvider>); });
+    const text = container.textContent;
+    act(() => root.unmount());
+    return { calls, text };
+  };
+
+  // Break: take whatever comes back for the audio. The stems are let go after half an hour: the error page went to the conversion.
+  it('is not sent to the conversion once it is gone, and the window says why', async () => {
+    const { calls, text } = await opened(async () => new Response('{"error":"Not found"}', { status: 404 }));
+    expect(calls).toEqual(['/api/demucs/stems/x/vocals.wav']);
+    expect(text).toContain('no longer there');
+  });
+
+  it('says "network error" when the Studio is stopped, not the browser\'s own words', async () => {
+    const { text } = await opened(async () => { throw new TypeError('Failed to fetch'); });
+    expect(text).toContain('Network error.');
+    expect(text).not.toContain('Failed to fetch');
+  });
+});

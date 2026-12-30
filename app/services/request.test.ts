@@ -25,16 +25,9 @@ it('an error keeps what the server said, its code and its figures', async () => 
   expect((error as RequestError).message).toBe('HTTP 502');
 });
 
-// The files that still call fetch by themselves. A file leaves this list when its requests go through services/; none comes in.
-const STILL_DIRECT = [
-  'components/AudioWaveform.tsx', 'components/LoudnessNormalizationModal.tsx', 'components/MidiPianoRoll.tsx', 'components/NewsPage.tsx',
-  'components/ScoreView.tsx', 'components/SetupScreen.tsx', 'components/StudioPage.tsx', 'components/VoiceRecorder.tsx',
-  'components/training/TrainTab.tsx',
-  'utils/downloadSong.ts',
-];
-it('no other screen calls fetch: a request goes through services/', () => {
+it('no screen calls fetch by itself: a request goes through services/', () => {
   const root = path.resolve(__dirname, '..');
   const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'App.tsx', 'components', 'utils', 'context'], { cwd: root, encoding: 'utf8' }).split('\n');
   const direct = files.filter((f) => /\.tsx?$/.test(f) && !f.includes('.test.') && existsSync(path.join(root, f)) && /(?<![\w.])fetch\(/.test(readFileSync(path.join(root, f), 'utf8')));
-  expect(direct.sort()).toEqual([...STILL_DIRECT].sort());
+  expect(direct).toEqual([]);
 });

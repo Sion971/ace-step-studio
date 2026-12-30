@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Newspaper, X, Star, GitBranch, FileText } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
 import newsData from '../data/news.json';
+import { studioApi } from '../services/studioApi';
 
 type TabId = 'news' | 'changelog';
 
@@ -84,22 +85,13 @@ const ChangelogTab: React.FC = () => {
   const { t } = useI18n();
   const [entries, setEntries] = useState<ChangelogEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    fetch('/api/changelog')
-      .then(res => {
-        if (!res.ok) throw new Error('Failed to load');
-        return res.text();
-      })
-      .then(raw => {
-        setEntries(parseChangelog(raw));
-        setLoading(false);
-      })
-      .catch(err => {
-        setError(err.message);
-        setLoading(false);
-      });
+    studioApi.changelog()
+      .then(raw => setEntries(parseChangelog(raw)))
+      .catch(() => setFailed(true))
+      .finally(() => setLoading(false));
   }, []);
 
   if (loading) {
@@ -111,10 +103,10 @@ const ChangelogTab: React.FC = () => {
     );
   }
 
-  if (error) {
+  if (failed) {
     return (
       <div className="text-center py-16">
-        <p className="text-sm text-red-400">{error}</p>
+        <p className="text-sm text-red-400">{t('changelogFailed')}</p>
       </div>
     );
   }

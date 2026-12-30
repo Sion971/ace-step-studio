@@ -14,7 +14,7 @@ import {
     Trash2,
     Share2
 } from 'lucide-react';
-import { downloadSongAudio } from '../utils/downloadSong';
+import { saveSongAudio } from '../utils/downloadSong';
 import { openInStudio, songItem } from './openInStudio';
 
 interface SongDropdownMenuProps {
@@ -145,11 +145,7 @@ export const SongDropdownMenu: React.FC<SongDropdownMenuProps> = ({
 
     const handleDownload = async () => {
         if (!song.audioUrl) return;
-        try {
-            await downloadSongAudio(song);
-        } catch (error) {
-            console.error('Download failed:', error);
-        }
+        await saveSongAudio(song);
         onClose();
     };
 

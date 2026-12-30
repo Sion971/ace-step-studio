@@ -14,6 +14,8 @@ import { fillTemplate } from '../utils/fillTemplate';
 import { AbCompare } from './AbCompare';
 import { parseLufsHeader } from '../services/levelMatch';
 import { MASTERING_PRESETS, NO_MASTERING, isMasteringOn, matchPreset, type MasteringSettings } from '../services/masteringPresets';
+import { audioApi, fileOf } from '../services/audioApi';
+import { failureKey, RequestError } from '../services/request';
 
 interface LoudnessNormalizationModalProps {
   audioUrl: string;
@@ -74,7 +76,7 @@ export const LoudnessNormalizationModal: React.FC<LoudnessNormalizationModalProp
     const targetTP = useCustom ? -1.0 : selectedPreset.targetTP;
 
     try {
-      const audioBlob = await fetch(audioUrl).then((r) => r.blob());
+      const audioBlob = await fileOf(audioUrl);
       const formData = new FormData();
       formData.append('audio', audioBlob, 'input.audio');
       formData.append('targetI', String(targetI));
@@ -82,17 +84,12 @@ export const LoudnessNormalizationModal: React.FC<LoudnessNormalizationModalProp
       formData.append('targetLRA', '11');
       for (const { key } of MASTERING_SLIDERS) formData.append(key, String(mastering[key]));
 
-      const response = await fetch('/api/loudnorm/normalize', { method: 'POST', body: formData });
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || fillTemplate(t('loudnessFailed'), { status: response.status }));
-      }
-
-      setLevels({ original: parseLufsHeader(response.headers.get('X-Original-LUFS')), result: parseLufsHeader(response.headers.get('X-Result-LUFS')) });
-      const blob = await response.blob();
-      setResultUrl(URL.createObjectURL(blob));
+      const { audio, original, result } = await audioApi.normalize(formData);
+      setLevels({ original: parseLufsHeader(original), result: parseLufsHeader(result) });
+      setResultUrl(URL.createObjectURL(audio));
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('networkError'));
+      const key = failureKey(err);
+      setError(key ? t(key) : err instanceof RequestError ? err.said ?? fillTemplate(t('loudnessFailed'), { status: err.status }) : (err as Error).message);
     } finally {
       setIsProcessing(false);
     }

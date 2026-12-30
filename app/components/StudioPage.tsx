@@ -14,6 +14,7 @@ import type { StudioInstrumentRequest } from './StudioInstrumentPanel';
 import { TRACK_LABELS } from './TrackPicker';
 import { getModelDisplayName } from '../utils/modelNames';
 import type { StudioIncoming } from './openInStudio';
+import { fileOf } from '../services/audioApi';
 
 export type { StudioInstrumentRequest };
 
@@ -330,9 +331,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({ songs, workspaces = [], 
     const name = tf(TRACK_LABELS[trackName as keyof typeof TRACK_LABELS]?.[0] ?? '', trackName);
     const api = await waitForEditor(frameRef.current);
     for (const url of urls) {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      let blob = await res.blob();
+      let blob = await fileOf(url);
       let fileName = editorFileName(`${song.title} - ${name}`, url);
       if (region) {
         // The engine hands back the whole length: keep only the part that was asked for, and place it where it belongs.
@@ -351,9 +350,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({ songs, workspaces = [], 
     setNotice(null);
     setBusyId(song.id);
     try {
-      const res = await fetch(song.audioUrl);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
+      const blob = await fileOf(song.audioUrl);
       let file = new File([blob], editorFileName(song.title, song.audioUrl), { type: blob.type });
       const api = await waitForEditor(frameRef.current);
       if (api) { applySongTempoToEditor(frameRef.current, song); file = await alignedFile(file, song); }
@@ -387,9 +384,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({ songs, workspaces = [], 
         if (!api) throw new Error('editor not ready');
         for (const item of incoming.items) {
           if (!alive.current) return;
-          const res = await fetch(item.url);
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const blob = await res.blob();
+          const blob = await fileOf(item.url);
           let file = new File([blob], editorFileName(item.name, item.url), { type: blob.type });
           if (item.song) { applySongTempoToEditor(frameRef.current, item.song); file = await alignedFile(file, item.song); }
           if (!addTrackToEditor(frameRef.current, file, 0, item.track)) throw new Error('editor not ready');

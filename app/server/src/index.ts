@@ -61,6 +61,7 @@ import { MAIN_PAGE_CSP } from './services/main-csp.js';
 import { pool } from './db/pool.js';
 import { SONG_COLUMNS } from './db/song-columns.js';
 import './db/migrate.js';
+import { pageFallback } from './middleware/page-fallback.js';
 
 // Don't crash on unhandled rejections from third-party clients (e.g. @gradio/client
 // throws after stream close on missing endpoints). Log + continue serving requests.
@@ -263,9 +264,7 @@ if (existsSync(distPath)) {
     immutable: true,
   }));
   app.use(express.static(distPath));
-  app.get('*', (_req, res) => {
-    res.sendFile(path.resolve(distPath, 'index.html'));
-  });
+  app.get('*', pageFallback(path.resolve(distPath, 'index.html')));
 } else {
   console.log('[Server] No dist/ found — frontend served by Vite dev server');
 }

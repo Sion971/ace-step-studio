@@ -7,6 +7,8 @@
 - Tools: a conversion, a merge or a LoRA bake the server could not stop was shown as cancelled while it went on. It is still shown as running.
 - Benchmark: the reasons it cannot start are in the language of the page; they were always in English.
 - Cancel: when the server does not hear it, the song stays followed and a message says to try again. It was shown as cancelled, and came into the library all the same. Cancelling no longer shows a "generation failed" now and then.
+- A song whose audio file is gone is no longer downloaded as a file that cannot be played: the server sent the Studio's page in its place, and now says the file is not there. A download that fails is said on the screen; it was only written in the browser's console.
+- Sheet music, piano roll and loudness: an audio file that is gone (the separated parts are let go after half an hour) is no longer sent to the conversion, and the window says so. When the Studio is stopped, these windows, the microphone recorder and the changelog say it in the language of the page, no longer "Failed to fetch".
 - Imported audio: when an import cannot be sent, the message gives the cause (a full disk, a file too large). When one cannot be deleted, the audio window says so; nothing happened before. One already deleted in another tab leaves the list.
 
 ### Added

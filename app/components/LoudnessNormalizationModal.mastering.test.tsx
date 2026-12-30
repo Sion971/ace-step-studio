@@ -86,4 +86,14 @@ describe('the mastering part of the loudness window', () => {
     expect(posted!.get('glue')).toBe('80');
     expect(posted!.get('harmonics')).toBe('25');
   });
+
+  it('a song whose file is gone is not sent, and the window says why', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/loudnorm/normalize') posted = init?.body as FormData;
+      return new Response('gone', { status: 404 });
+    }));
+    await normalize();
+    expect(posted).toBeNull();
+    expect(container.textContent).toContain('no longer there');
+  });
 });

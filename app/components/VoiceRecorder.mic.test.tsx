@@ -83,4 +83,22 @@ describe('voice recorder: the microphone', () => {
     expect(recorders).toHaveLength(1);
     expect(stopTrack).not.toHaveBeenCalled();
   });
+
+  it('a recording that cannot be sent stays there, and the reason is in the language of the page', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }));
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    await open();
+    await act(async () => { micButton().click(); });
+    await act(async () => { grant(fakeStream()); });
+    await act(async () => { micButton().click(); await new Promise((r) => setTimeout(r, 5)); });
+    const title = container.querySelector<HTMLInputElement>('input[type="text"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(title, 'Take one');
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { [...container.querySelectorAll('button')].find((b) => b.textContent === 'Sauvegarder')!.click(); });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Erreur réseau.');
+    expect(container.querySelector('audio')).not.toBeNull();
+  });
 });

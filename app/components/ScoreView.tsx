@@ -13,6 +13,8 @@ import { KEY_SIGNATURES } from './musicalOptions';
 import type { RollNote } from './pianoRollModel';
 import { unsungNotes, type SungWord } from './scoreLyrics';
 import type { TranslationKey } from '../i18n/translations';
+import { audioApi } from '../services/audioApi';
+import { failureKey, RequestError } from '../services/request';
 
 /** What the score takes from a song. */
 export interface ScoreSong { id?: string; title?: string; bpm?: number; keyScale?: string; timeSignature?: string; audioUrl?: string; lyrics?: string }
@@ -63,17 +65,11 @@ function useSungWords(song: ScoreSong | undefined, token: string | null | undefi
     const controller = new AbortController();
     const load = async () => {
       try {
-        const res = await fetch('/api/sung-words', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ audioUrl, lyrics }),
-          signal: controller.signal,
-        });
-        const body = await res.json().catch(() => ({})) as { words?: SungWord[]; code?: string };
+        const words = await audioApi.sungWords(audioUrl, lyrics, token, controller.signal);
+        if (!controller.signal.aborted) setFound(words ? { audioUrl, words } : { audioUrl, error: 'scoreWordsFailed' });
+      } catch (err) {
         if (controller.signal.aborted) return;
-        setFound(res.ok && body.words ? { audioUrl, words: body.words } : { audioUrl, error: WORDS_ERRORS[body.code ?? ''] ?? 'scoreWordsFailed' });
-      } catch {
-        if (!controller.signal.aborted) setFound({ audioUrl, error: 'scoreWordsFailed' });
+        setFound({ audioUrl, error: failureKey(err) ?? WORDS_ERRORS[(err instanceof RequestError && err.code) || ''] ?? 'scoreWordsFailed' });
       }
     };
     void load();

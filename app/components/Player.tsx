@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useResponsive } from '../context/ResponsiveContext';
 import { useI18n } from '../context/I18nContext';
 import { SongDropdownMenu } from './SongDropdownMenu';
-import { downloadSongAudio } from '../utils/downloadSong';
+import { saveSongAudio } from '../utils/downloadSong';
 import { AlbumCover } from './AlbumCover';
 
 interface PlayerProps {
@@ -131,11 +131,7 @@ export const Player: React.FC<PlayerProps> = ({
     const progressPercent = duration ? (currentTime / duration) * 100 : 0;
 
     const handleDownload = async () => {
-        try {
-            await downloadSongAudio(currentSong);
-        } catch (error) {
-            console.error('Download failed:', error);
-        }
+        await saveSongAudio(currentSong);
     };
 
     if (isMobile) {

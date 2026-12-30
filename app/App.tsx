@@ -78,6 +78,7 @@ import { PageErrorBoundary } from './components/PageErrorBoundary';
 import { coverMetaFromSong, coverSongFromImport, type CoverMeta } from './components/coverPrefill';
 import type { UploadTrackLike } from './services/uploadSong';
 import { melodySelection, SING_MELODY_EVENT, type MelodyTrack } from './components/singMelody';
+import { useDownloadFailures } from './components/useDownloadFailures';
 function AppContent() {
   // i18n
   const { t } = useI18n();
@@ -179,6 +180,8 @@ function AppContent() {
   const closeToast = () => {
     setToast(prev => ({ ...prev, isVisible: false }));
   };
+
+  useDownloadFailures(showToast, t);
 
   // The player (components/useAudioPlayer.ts).
   const {

@@ -2,6 +2,8 @@
 
 /** The server refused. A server that does not answer is fetch's own error (a TypeError). */
 export class RequestError extends Error {
+  /** What the server wrote, if it wrote something. */
+  said?: string;
   code?: string;
   /** The cause, when `error` only says what failed. */
   details?: string;
@@ -10,6 +12,7 @@ export class RequestError extends Error {
   freeBytes?: number;
   constructor(readonly status: number, body: { error?: string; message?: string; details?: string; code?: string; neededBytes?: number; freeBytes?: number } | null) {
     super(body?.error || body?.message || `HTTP ${status}`);
+    this.said = body?.error || body?.message;
     this.details = typeof body?.details === 'string' ? body.details : undefined;
     this.code = body?.code;
     this.neededBytes = body?.neededBytes;
@@ -19,7 +22,8 @@ export class RequestError extends Error {
 
 export interface RequestOptions { method?: string; body?: unknown; token?: string | null; signal?: AbortSignal }
 
-export async function request<T>(route: string, { method = 'GET', body, token, signal }: RequestOptions = {}): Promise<T> {
+/** The answer as it comes: for a file, or for its headers. */
+export async function send(route: string, { method = 'GET', body, token, signal }: RequestOptions = {}): Promise<Response> {
   const response = await fetch(route, {
     method,
     // A form: the browser writes the type, with the boundary of its parts.
@@ -29,5 +33,16 @@ export async function request<T>(route: string, { method = 'GET', body, token, s
     signal,
   });
   if (!response.ok) throw new RequestError(response.status, await response.json().catch(() => null));
-  return await response.json() as T;
+  return response;
+}
+
+export async function request<T>(route: string, options?: RequestOptions): Promise<T> {
+  return await (await send(route, options)).json() as T;
+}
+
+/** The text of a failure that has no words of the server: an audio that is gone (audioApi.fileOf), or a server that does not
+ *  answer, which each browser says its own way, in English. Null for the others. */
+export function failureKey(error: unknown): 'audioFileGone' | 'networkError' | null {
+  if (error instanceof RequestError) return error.code === 'file_gone' ? 'audioFileGone' : null;
+  return error instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(error.message) ? 'networkError' : null;
 }

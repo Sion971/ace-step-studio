@@ -37,6 +37,8 @@ import {
 import type { ScoreSong } from './ScoreView';
 import { retryOnce } from './lazyPages';
 import { PageErrorBoundary } from './PageErrorBoundary';
+import { audioApi, fileOf } from '../services/audioApi';
+import { failureKey, RequestError } from '../services/request';
 
 const ScoreView = lazy(retryOnce(() => import('./ScoreView').then(m => ({ default: m.ScoreView }))));
 
@@ -125,26 +127,14 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
 
     const convert = async () => {
       try {
-        const audioBlob = await fetch(audioUrl).then((r) => r.blob());
+        const audioBlob = await fileOf(audioUrl);
         if (cancelled) return;
         // Kept for "Listen": the server may let go of the stems after half an hour.
         recording = URL.createObjectURL(audioBlob);
         audioRef.current = new Audio(recording);
-        const formData = new FormData();
-        formData.append('audio', audioBlob, 'input.audio');
         // The voice of a separation (routes/demucs.ts): the server leaves out what the instruments left in it.
-        if (/\/api\/demucs\/stems\/.*\/vocals\.wav$/.test(audioUrl)) formData.append('voice', '1');
-
-        const response = await fetch('/api/midi/convert', { method: 'POST', body: formData });
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || fillTemplate(tRef.current('midiFailed'), { status: response.status }));
-        }
-
-        // No note heard: the server says so in JSON, there is no MIDI file.
-        if (response.headers.get('Content-Type')?.includes('application/json')) throw new Error(tRef.current('midiNoNotes'));
-
-        const blob = await response.blob();
+        const blob = await audioApi.toMidi(audioBlob, /\/api\/demucs\/stems\/.*\/vocals\.wav$/.test(audioUrl));
+        if (!blob) throw new Error(tRef.current('midiNoNotes'));
         if (cancelled) return;
 
         const parsed = new Midi(await blob.arrayBuffer());
@@ -163,7 +153,12 @@ export const MidiPianoRoll: React.FC<MidiPianoRollProps> = ({
         setMidi(parsed);
         if (openScoreRef.current && loaded.length > 0) setShowScore(true);
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : tRef.current('midiConversionError'));
+        if (!cancelled) {
+          const key = failureKey(err);
+          setError(key ? tRef.current(key)
+            : err instanceof RequestError ? err.said ?? fillTemplate(tRef.current('midiFailed'), { status: err.status })
+              : err instanceof Error ? err.message : tRef.current('midiConversionError'));
+        }
       } finally {
         if (!cancelled) setIsConverting(false);
       }

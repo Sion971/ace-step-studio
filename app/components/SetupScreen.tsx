@@ -20,6 +20,7 @@ import {
   type ScreenGate,
   type ScreenMode,
 } from '../services/setup-view';
+import { studioApi } from '../services/studioApi';
 
 const POLL_MS = 2000;
 const RETRY_MS = 4000;
@@ -122,9 +123,7 @@ export function SetupScreen() {
       let delay = POLL_MS;
       let keepGoing = true;
       try {
-        const response = await fetch('/api/pipeline/status');
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const next = (await response.json()) as PipelineStatusDto;
+        const next = await studioApi.pipelineStatus();
         if (cancelled) return;
         setStatus(next);
         const updated = nextGate(gateRef.current, next, firstLook);

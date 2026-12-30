@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { fileOf } from '../services/audioApi';
 
 interface AudioWaveformProps {
   url: string;
@@ -41,8 +42,7 @@ export const AudioWaveform: React.FC<AudioWaveformProps> = ({
 
     const decode = async () => {
       try {
-        const res = await fetch(url);
-        const buf = await res.arrayBuffer();
+        const buf = await (await fileOf(url)).arrayBuffer();
         const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
         const audio = await ctx.decodeAudioData(buf);
         void ctx.close();

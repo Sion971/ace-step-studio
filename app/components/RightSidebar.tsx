@@ -6,7 +6,7 @@ import { songsApi, savedStylesApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { SongDropdownMenu } from './SongDropdownMenu';
-import { downloadSongAudio } from '../utils/downloadSong';
+import { saveSongAudio } from '../utils/downloadSong';
 import { AlbumCover } from './AlbumCover';
 import { formatTimeSignature } from '../services/timeSignature';
 import { openInStudio, songItem } from './openInStudio';
@@ -368,13 +368,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                             <button
                                 className="p-2 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
                                 title={t('downloadAudio')}
-                                onClick={async () => {
-                                    try {
-                                        await downloadSongAudio(song);
-                                    } catch (error) {
-                                        console.error('Download failed:', error);
-                                    }
-                                }}
+                                onClick={() => void saveSongAudio(song)}
                             >
                                 <Download size={20} />
                             </button>
