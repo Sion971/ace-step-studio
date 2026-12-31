@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.10.4 (31 December 2026)
 
 ### Fixed
 - **Lego and Complete no longer send the lyrics for a track without a voice**, as Extract already did: the engine sang them over the drums. The page says so.
