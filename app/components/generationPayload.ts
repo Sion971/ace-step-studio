@@ -53,7 +53,11 @@ export function songFields(
   const { style, lyrics, title } = typed;
   const { bpm, keyScale, timeSignature, duration, vocalLanguage, vocalGender, instrumental } = settings;
   const effStyle = style.trim() || d?.caption || latest.style || style;
-  const effLyrics = cleanText(lyrics) || d?.lyrics || latest.lyrics || lyrics;
+  const tracks = taskType === 'complete' ? settings.completeTrackClasses : settings.trackName;
+  const hasNoVoice = isTrackTask(taskType) && !/vocals/i.test(tracks);
+  // Extracting a track without a voice: no lyrics. With them the engine sang them over the drums (listening test of 30 December 2026, same seed).
+  const isSilent = hasNoVoice && taskType === 'extract';
+  const effLyrics = isSilent ? '' : cleanText(lyrics) || d?.lyrics || latest.lyrics || lyrics;
   const effTitle = title.trim() || d?.title || latest.title || title;
   // Meme correctif que effStyle/effLyrics/effTitle (ci-dessus) : la
   // valeur saisie par l'utilisateur doit gagner, pas le brouillon du
@@ -73,13 +77,12 @@ export function songFields(
   // through to the keyword-based default in buildCoverPrompt.
   const effCoverPrompt = d?.coverPrompt || '';
   // Langue : le choix de l'utilisateur, sinon (Auto) celle dans laquelle le LM local a ecrit les paroles.
-  const effLanguage = effectiveLanguage(vocalLanguage, d?.language);
+  const effLanguage = isSilent ? 'unknown' : effectiveLanguage(vocalLanguage, d?.language);
 
   // Genre de la voix : une voix principale de l'autre genre nommee dans le style est basculee, et la ligne
   // « Male/Female vocals » n'est ajoutee que si le style ne nomme pas deja ce genre (voir utils/vocalGender.ts).
   // Une tache par piste sans voix (batterie, basse…) n'en recoit pas : « Male vocals » y remplacait la description de la piste.
-  const tracks = taskType === 'complete' ? settings.completeTrackClasses : settings.trackName;
-  const styleWithGender = styleWithVocalGender(effStyle, isTrackTask(taskType) && !/vocals/i.test(tracks) ? '' : vocalGender);
+  const styleWithGender = styleWithVocalGender(effStyle, hasNoVoice ? '' : vocalGender);
 
   // Le moteur ignore le drapeau `instrumental` de la charge utile : seul le
   // contenu du champ paroles est interprété. On force donc le marqueur qu'il

@@ -1370,6 +1370,7 @@ export const ru = {
     trackDrums: "Ударные",
     trackBackingVocals: "Бэк-вокал",
     trackVocals: "Вокал",
+    trackExtractRemade: "Движок играет дорожку заново, а не вырезает её из аудио. Чистые барабаны, бас или голос оригинала: «Извлечь стемы» в меню песни.",
     audioModeExtendDesc: "Продолжает трек с того места, где он заканчивается",
     extendedSuffix: "продлено",
     extendAdd: "Добавить",

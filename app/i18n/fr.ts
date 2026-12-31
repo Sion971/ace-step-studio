@@ -1438,6 +1438,7 @@ export const fr = {
     trackDrums: "Batterie",
     trackBackingVocals: "Chœurs",
     trackVocals: "Voix",
+    trackExtractRemade: "Le moteur rejoue la piste, il ne la découpe pas dans l’audio. Pour la batterie, la basse ou la voix d’origine, plus propres : « Extraire les pistes (Stems) » dans le menu de la chanson.",
     audioModeExtendDesc: "Prolonge le morceau là où il s'arrête",
     extendedSuffix: "prolongé",
     extendAdd: "Ajouter",

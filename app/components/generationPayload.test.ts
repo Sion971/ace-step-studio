@@ -52,6 +52,17 @@ describe('songFields: what the song is made of', () => {
     expect(sung.finalStyle).toMatch(/female/i);
   });
 
+  it('leaves the lyrics out of the extraction of a track without a voice: the engine sang them over the drums', () => {
+    const lyricsFor = (taskType: string, trackName: string) => {
+      const f = songFields(typed, { ...DEFAULT_GENERATION_SETTINGS, vocalLanguage: 'fr', trackName }, null, EMPTY_LATEST, taskType);
+      return [f.effLyrics, f.finalLyrics, f.effLanguage];
+    };
+    expect(lyricsFor('extract', 'drums')).toEqual(['', '', 'unknown']);
+    for (const [task, track] of [['extract', 'vocals'], ['extract', 'backing_vocals'], ['lego', 'drums'], ['cover', 'drums']]) {
+      expect(lyricsFor(task, track), `${task} ${track}`).toEqual([typed.lyrics, typed.lyrics, 'fr']);
+    }
+  });
+
   it('leaves the vocal gender out of a track without a voice: the drums are not "Male vocals"', () => {
     const none = { style: '', lyrics: '', title: '' };
     const styleFor = (taskType: string, trackName: string, completeTrackClasses = '') =>

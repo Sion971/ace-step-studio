@@ -1361,6 +1361,7 @@ export const zh = {
     trackDrums: "鼓",
     trackBackingVocals: "和声",
     trackVocals: "人声",
+    trackExtractRemade: "引擎会重新演奏该音轨，而不是从音频中切出。若要原曲中干净的鼓、贝斯或人声，请使用歌曲菜单中的“提取音轨”。",
     audioModeExtendDesc: "从歌曲结束处继续延伸",
     extendedSuffix: "延长",
     extendAdd: "增加",

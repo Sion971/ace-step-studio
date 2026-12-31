@@ -1376,6 +1376,7 @@ export const en = {
     trackDrums: "Drums",
     trackBackingVocals: "Backing vocals",
     trackVocals: "Vocals",
+    trackExtractRemade: "The engine plays the track again, it does not cut it out of the audio. For the clean drums, bass or voice of the original: “Extract Stems” in the menu of the song.",
     audioModeExtendDesc: "Carries the song on where it stops",
     extendedSuffix: "extended",
     extendAdd: "Add",

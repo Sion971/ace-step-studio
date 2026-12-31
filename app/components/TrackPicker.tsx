@@ -125,6 +125,7 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
           {mixWithSource && mode === 'lego' && regionPartial && <p className="text-[10px] text-amber-500">{tf('trackMixPartial', 'The mix is made only when the region covers the whole audio.')}</p>}
         </div>
       )}
+      {mode === 'extract' && <p className="text-[10px] text-zinc-500 dark:text-zinc-400">{tf('trackExtractRemade', 'The engine plays the track again, it does not cut it out of the audio. For the clean drums, bass or voice of the original: "Extract Stems" in the menu of the song.')}</p>}
       {mode === 'lego' && regionTooShort && <p className="text-[10px] text-amber-500">{tf('trackRegionShort', 'The region is shorter than 3 s: the engine needs at least 3 s to work with.')}</p>}
       {styleEmpty && <p className="text-[10px] text-amber-500">{tf('trackStyleEmpty', 'Describe the track in Style (in English, e.g. "clean funky electric guitar, rhythmic chord stabs"): otherwise only its name is sent.')}</p>}
       {!modelIsBase && <p className="text-[10px] text-amber-500">{tf('trackNeedsBase', 'This mode needs a pure base model (for example XL Base), not a turbo or SFT one.')}</p>}
