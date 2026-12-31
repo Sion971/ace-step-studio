@@ -36,14 +36,14 @@ const SUNG_RU = '(?:петь|пой|пойте|по[её]т\\S*|песн\\S*|п�
 
 const ENGLISH = (): Reader => ({
   before: ' in (?:the )?',
-  refused: new RegExp(`(?: not| no| never| nothing| without| don t| dont)(?: any| only| a| the| be)?(?: ${SUNG_EN})?$`),
+  refused: new RegExp(`(?: not| no| never| nothing| without| don t| dont)(?: any| only| a| the| be| too many| too much| want (?:it|this|that)(?: to be)?)?(?: ${SUNG_EN})?$`),
   names: namesFrom((key) => en[key], (name) => [name], OTHER_NAMES.en),
 });
 
 function readerOf(page: string, nameOf: NameOf): Reader | null {
   if (page === 'fr') return {
     before: ' en (?:langue )?',
-    refused: new RegExp(`(?: pas| non| sans| jamais| rien| ni| aucune?)(?: de| d| une?| des| les?| la)?(?: ${SUNG_FR})?$`),
+    refused: new RegExp(`(?: pas| non| sans| jamais| rien| ni| aucune?)(?: de| d| une?| des| les?| la| trop d[e]?| que (?:ce|ca|cela|elle) soit)?(?: ${SUNG_FR})?$`),
     names: namesFrom(nameOf, (name) => [noAccent(name), feminine(noAccent(name))], OTHER_NAMES.fr),
   };
   if (page === 'ru') return {

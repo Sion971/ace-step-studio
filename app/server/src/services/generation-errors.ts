@@ -6,9 +6,11 @@
 // un simple delai depasse sur un PROCESSEUR (aucun GPU) etait donc presente comme un manque de memoire.
 // Le delai doit etre teste en premier.
 
+import { TIMED_OUT } from '../../../shared/job-failures.js';
+
 export type GenerationFailureKind = 'timeout' | 'cancelled' | 'out-of-memory' | 'other';
 
-const TIMEOUT_PATTERN = /timed out after (\d+) seconds/i;
+const TIMEOUT_PATTERN = TIMED_OUT;
 // The engine stops on a cancel with « Generation cancelled » (see cancel_guard.py): the user asked for it, it is no failure.
 // « Cancelled by user »: the Studio's own, for a song that was still waiting.
 const CANCELLED_PATTERN = /generation cancelled|cancelled by user/i;

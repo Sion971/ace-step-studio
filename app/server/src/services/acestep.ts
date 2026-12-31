@@ -19,6 +19,7 @@ import { work } from './work.js';
 import { pipelineManager } from './pipeline-manager.js';
 import { isModelSwitching, waitForModelSwitch } from './model-switch.js';
 import { isEngineAvailable } from './engine-available.js';
+import { JOB_FAILURE } from '../../../shared/job-failures.js';
 import type { GenerationParams } from '../../../shared/generation-params.js';
 import { isTurboModel } from '../../../shared/models.js';
 import { engineFetch } from './engine-door.js';
@@ -365,7 +366,7 @@ async function processQueue(): Promise<void> {
         const msg = error?.message || String(error);
         job.status = 'failed';
         const failure = classifyGenerationFailure(msg);
-        job.error = failure === 'timeout' ? friendlyTimeoutMessage(msg) : failure === 'cancelled' ? 'Cancelled by user' : msg;
+        job.error = failure === 'timeout' ? friendlyTimeoutMessage(msg) : failure === 'cancelled' ? JOB_FAILURE.cancelled : msg;
         if (failure === 'cancelled') {
           console.log(`[${jobId}] Generation cancelled by the user`);
         } else if (failure === 'timeout') {
@@ -497,7 +498,7 @@ async function processGeneration(
 
 /** A song cancelled while it waited (engine starting, model changing) is not given to the engine: the card would make it for nobody. */
 function stopIfCancelled(job: ActiveJob): void { // the job itself: once cancelled, the page may have had it taken out of activeJobs
-  if (job.status === 'failed') throw new Error('Cancelled by user');
+  if (job.status === 'failed') throw new Error(JOB_FAILURE.cancelled);
 }
 
 async function processGenerationViaEngine(
@@ -809,7 +810,7 @@ export function cancelJob(jobId: string): boolean {
   if (!job) return false;
 
   job.status = 'failed';
-  job.error = 'Cancelled by user';
+  job.error = JOB_FAILURE.cancelled;
   return true;
 }
 
@@ -822,7 +823,7 @@ export function cancelAllJobs(): number {
     const job = activeJobs.get(id);
     if (job && job.status === 'queued') {
       job.status = 'failed';
-      job.error = 'Cancelled by user';
+      job.error = JOB_FAILURE.cancelled;
       cancelled++;
     }
   }
@@ -831,7 +832,7 @@ export function cancelAllJobs(): number {
   for (const job of activeJobs.values()) {
     if (job.status === 'running') {
       job.status = 'failed';
-      job.error = 'Cancelled by user';
+      job.error = JOB_FAILURE.cancelled;
       cancelled++;
     }
   }

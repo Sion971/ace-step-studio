@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **A song cancelled or failed stayed in the details and in the player**, without any audio; liking it gave a server error. It now leaves them with its card. A finished song is still replaced by the real one.
+- The message of a failed song was badly put ("Please try again.: …") and gave its reason in English. The time limit and a stopped Studio are now told in the language of the page.
+- Changing the model: an unknown name is refused at once. A name that was no text left the request without an answer, and the watch of the engine paused.
+- Liking a song that does not exist, or putting it in a playlist, is answered "not found" instead of a server error.
+- Vocal language on Auto: "pas trop de mots en anglais" and "je ne veux pas que ce soit en anglais" no longer give English.
+
 ## 3.10.4 (31 December 2026)
 
 ### Fixed

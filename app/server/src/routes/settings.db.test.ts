@@ -95,3 +95,16 @@ describe('the name of a playlist or a workspace', () => {
     expect((await call('PATCH', `/api/playlists/${playlist.id}`, { description: 'x' })).body.playlist.name).toBe('Zouk');
   });
 });
+
+describe('a song that does not exist', () => {
+  it('cannot be liked, nor put in a playlist: 404', async () => {
+    const { playlist } = (await call('POST', '/api/playlists', { name: 'Zouk' })).body;
+    expect((await call('POST', '/api/songs/temp_1/like')).status).toBe(404);
+    for (const songId of ['temp_1', undefined, 5]) expect((await call('POST', `/api/playlists/${playlist.id}/songs`, { songId })).status, String(songId)).toBe(404);
+    expect((await call('POST', '/api/songs/s1/like')).body).toEqual({ liked: true });
+    db.prepare("INSERT INTO songs (id, user_id, title, audio_url, deleted_at) VALUES ('binned', 'u1', 'x', '/audio/x.mp3', datetime('now'))").run();
+    expect((await call('POST', '/api/songs/binned/like')).status).toBe(404);
+    expect((await call('POST', `/api/playlists/${playlist.id}/songs`, { songId: 'binned' })).status).toBe(404);
+    expect((await call('POST', `/api/playlists/${playlist.id}/songs`, { songId: 's1' })).status).toBe(200);
+  });
+});

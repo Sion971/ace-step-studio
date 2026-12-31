@@ -102,7 +102,8 @@ export function useLibraryActions({
   }, [token, selectedSongRef, setCurrentSong, setSelectedSong, setSongs]);
 
   const toggleLike = async (songId: string) => {
-    if (!token) return;
+    // A song being made is not known to the server yet (cards of useGenerationJobs.ts).
+    if (!token || /^(temp|job)_/.test(songId)) return;
 
     const isLiked = likedSongIds.has(songId);
 

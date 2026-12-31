@@ -274,6 +274,8 @@ router.post('/:id/songs', authMiddleware, async (req: AuthenticatedRequest, res:
             return res.json({ success: true });
         }
 
+        const song = await pool.query('SELECT 1 FROM library_songs WHERE id = $1', [String(songId || '')]);
+        if (song.rows.length === 0) return res.status(404).json({ error: 'Song not found' });
         await pool.query(
             `INSERT INTO playlist_songs (playlist_id, song_id, position)
              VALUES ($1, $2, $3)

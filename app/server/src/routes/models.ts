@@ -8,7 +8,7 @@ import { listModels } from '../services/installed-models.js';
 import { isGenerationInProgress, loaded, setGenerationInProgress, startupModels } from '../services/loaded-models.js';
 import { modelDownloads } from '../services/model-download-jobs.js';
 import { runModelDownload } from '../services/model-download-run.js';
-import { isDownloadableModel } from '../services/model-downloads.js';
+import { isDownloadableModel, isLmModel } from '../services/model-downloads.js';
 import { noteQuantizationSwitch, quantizationForModel } from '../services/quantization-switch.js';
 import { isVaeVariant, readVaeChoice, saveVaeChoice } from '../services/vae-choice.js';
 
@@ -80,6 +80,17 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
   const { model, lmModel, lmBackend, vae } = req.body;
   if (!model) {
     res.status(400).json({ error: 'model required' });
+    return;
+  }
+  // Checked before anything stops: a name that is no text broke the route off after it had paused the watch of the engine.
+  const isKnown = typeof model === 'string' && (model === loaded.dit || listModels(null).models.some((m) => m.name === model));
+  const unknown = !isKnown ? model : lmModel && lmModel !== loaded.lm && !(typeof lmModel === 'string' && isLmModel(lmModel)) ? lmModel : null;
+  if (unknown !== null) {
+    res.status(400).json({ error: `Unknown model: ${String(unknown)}` });
+    return;
+  }
+  if (lmBackend && !['pt', 'vllm', 'mlx'].includes(lmBackend)) {
+    res.status(400).json({ error: `Unknown LM backend: ${String(lmBackend)}` });
     return;
   }
   if (vae !== undefined && !isVaeVariant(vae)) {

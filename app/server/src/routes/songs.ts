@@ -626,6 +626,13 @@ router.post('/:id/like', authMiddleware, async (req: AuthenticatedRequest, res: 
   try {
     await client.query('BEGIN');
 
+    const song = await client.query('SELECT 1 FROM library_songs WHERE id = $1', [req.params.id]);
+    if (song.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Song not found' });
+      return;
+    }
+
     // Check if already liked
     const existing = await client.query(
       'SELECT 1 FROM liked_songs WHERE user_id = $1 AND song_id = $2',

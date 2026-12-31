@@ -69,7 +69,7 @@ describe('languageToWrite: the lyrics written from a description, on Auto', () =
     expect(french('amour sans retour en espagnol')).toBe('es');
     expect(french('ballade pas triste en espagnol')).toBe('es');
     expect(english('love without return in Spanish')).toBe('es');
-    for (const no of ['ne rien écrire en anglais', 'sans paroles en anglais', 'pas une chanson en anglais', 'no lyrics in English', 'nothing sung in English']) expect(french(no), no).toBe('fr');
+    for (const no of ['ne rien écrire en anglais', 'sans paroles en anglais', 'pas une chanson en anglais', 'pas trop de mots en anglais', 'je ne veux pas que ce soit en anglais', "I don't want it to be in English", 'no lyrics in English', 'nothing sung in English']) expect(french(no), no).toBe('fr');
     expect(english('no singing in French')).toBe('en');
   });
   it('knows every language of the menu, on the French, English and Russian pages', () => {

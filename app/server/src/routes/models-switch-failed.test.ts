@@ -82,3 +82,13 @@ it('says why no engine runs: the page showed a start without end', async () => {
   expect(await status()).not.toHaveProperty('stopped');
   stopped = null;
 });
+
+it('refuses a name it does not know, without touching the engine or its watch', async () => {
+  const { pipelineManager } = await import('../services/pipeline-manager.js');
+  vi.mocked(pipelineManager.pauseHealthCheck).mockClear();
+  const ask = async (body: unknown) => (await fetch(`${base}/switch-model`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status;
+  for (const body of [{ model: 5 }, { model: ['a'] }, { model: {} }, { model: 'no-such-model' }, { model: '../x' }, { model: 'constructor' },
+    { model: OLD, lmModel: 7 }, { model: OLD, lmModel: '../x' }, { model: OLD, lmBackend: 'x' }]) expect(await ask(body), JSON.stringify(body)).toBe(400);
+  expect(pipelineManager.pauseHealthCheck).not.toHaveBeenCalled();
+  expect(await ask({ model: OLD, lmModel: 'acestep-5Hz-lm-1.7B', lmBackend: 'pt' })).toBe(200);
+});

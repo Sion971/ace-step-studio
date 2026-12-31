@@ -16,12 +16,13 @@ import { loaded, type LoadedModels } from './loaded-models.js';
 import { localAudioFile, removeEngineCopy } from './local-audio.js';
 import { paramsWithSeed } from './seed-info.js';
 import { getStorageProvider } from './storage/factory.js';
+import { JOB_FAILURE } from '../../../shared/job-failures.js';
 import { cleanTitle } from './song-title.js';
 import { work } from './work.js';
 import { fileSongsInWorkspace } from './workspace-file.js';
 
 const UNFINISHED = "('pending', 'queued', 'running')";
-const LOST = 'The Studio was stopped before this song was finished.';
+const LOST = JOB_FAILURE.studioStopped;
 
 // Auto-generate a song title from lyrics or style when none is provided
 export function autoTitle(params: { title?: string; lyrics?: string; instrumental?: boolean; style?: string; songDescription?: string }): string {

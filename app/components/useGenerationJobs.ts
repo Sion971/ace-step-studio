@@ -10,11 +10,19 @@ import { buildGenerationRequest, enrichFromSample } from './generationRequest';
 import type { ToastType } from './Toast';
 import type { TranslationKey } from '../i18n/translations';
 import { jobsApi } from '../services/jobsApi';
+import { JOB_FAILURE, TIMED_OUT } from '../shared/job-failures';
 
 /** A job's status request without an answer after this counts as a failed poll. */
 export const JOB_POLL_TIMEOUT_MS = 10_000;
 /** Failed polls in a row (every 2 s: about a minute) before a job is given up. */
 export const JOB_POLL_FAILURES_MAX = 30;
+
+/** What to say of a song that was not made: the reason after the sentence, in the language of the page when the Studio gave it. */
+function failureMessage(t: (key: TranslationKey) => string, reason: string): string {
+  const seconds = TIMED_OUT.exec(reason)?.[1];
+  const said = seconds ? t('songTimedOut').replace('{seconds}', seconds) : reason === JOB_FAILURE.studioStopped ? t('songStudioStopped') : reason;
+  return `${t('generationFailed')} ${said}`.trim();
+}
 
 /** The status of a job, or an error when no answer comes within JOB_POLL_TIMEOUT_MS. */
 async function askStatus(jobId: string, token: string) {
@@ -35,7 +43,7 @@ export interface GenerationJobsDeps {
   user: { username?: string } | null;
   t: (key: TranslationKey) => string;
   setSongs: React.Dispatch<React.SetStateAction<Song[]>>;
-  setSelectedSong: (song: Song | null) => void;
+  setSelectedSong: React.Dispatch<React.SetStateAction<Song | null>>;
   setShowRightSidebar: (show: boolean) => void;
   setShowUsernameModal: (show: boolean) => void;
   setCurrentView: (view: View) => void;
@@ -134,6 +142,16 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     setSongs(prev => prev.map(s => s.id === tempId ? { ...s, ...patch } : s));
   }, [setSongs]);
 
+  // Cards that go away without a song leave the details and the player too: they have no audio, and the server does not know them.
+  const dropCards = useCallback((isDropped: (song: Song) => boolean) => {
+    setSongs(prev => {
+      const dropped = new Set(prev.filter(isDropped).map(s => s.id));
+      if (dropped.size === 0) return prev;
+      setSelectedSong(shown => (shown && dropped.has(shown.id) ? null : shown));
+      return prev.filter(s => !dropped.has(s.id));
+    });
+  }, [setSongs, setSelectedSong]);
+
   // Failure path — drop the placeholder so the user doesn't see a stuck "Queued…"
   // BUT only if the card is still a placeholder (no `jobId` yet). Once App.tsx
   // handleGenerate has POSTed and beginPollingJob set jobId on the song, the
@@ -141,13 +159,8 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
   // user with audio gen running invisibly. Skip in that case.
   const removeTempSongForClick = useCallback((tempId: string) => {
     tempWorkspaceRef.current.delete(tempId);
-    setSongs(prev => prev.filter(s => {
-      if (s.id !== tempId) return true;
-      // Promoted to active job → keep
-      if (s.jobId) return true;
-      return false;
-    }));
-  }, [setSongs]);
+    dropCards(s => s.id === tempId && !s.jobId); // promoted to an active job: kept
+  }, [dropCards]);
 
   // Cleanup active jobs on unmount
   useEffect(() => {
@@ -161,8 +174,9 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     };
   }, []);
 
-  // Helper to cleanup a job and check if all jobs are done
-  const cleanupJob = useCallback((jobId: string, tempId: string) => {
+  // Helper to cleanup a job and check if all jobs are done. `isMade`: the details keep the card until the list, read again, puts the
+  // real song in its place (refreshSongsList).
+  const cleanupJob = useCallback((jobId: string, tempId: string, isMade = false) => {
     const jobData = activeJobsRef.current.get(jobId);
     if (jobData) {
       clearInterval(jobData.pollInterval);
@@ -170,7 +184,8 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     }
 
     // Remove temp song
-    setSongs(prev => prev.filter(s => s.id !== tempId));
+    if (isMade) setSongs(prev => prev.filter(s => s.id !== tempId));
+    else dropCards(s => s.id === tempId);
 
     // Update active job count
     setActiveJobCount(activeJobsRef.current.size);
@@ -180,7 +195,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       setIsGenerating(false);
     }
     drainQueueWaiters();
-  }, [drainQueueWaiters, setSongs]);
+  }, [drainQueueWaiters, dropCards, setSongs]);
 
   // A job is followed for minutes, by an interval made once: it reads the current t and showToast through these, so a
   // message shows in the language chosen since the job started.
@@ -284,7 +299,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       }
       tempWorkspaceRef.current.delete(id);
       // A card cancelled once its job was known sends the job's id, not its own
-      setSongs(prev => prev.filter(s => s.id !== id && !(s.jobId === id && s.stage === 'cancelled')));
+      dropCards(s => s.id === id || (s.jobId === id && s.stage === 'cancelled'));
       drainQueueWaiters();
       return;
     }
@@ -296,7 +311,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     // show as an error every 2 s.
     clearInterval(jobData.pollInterval);
     activeJobsRef.current.delete(id);
-    setSongs(prev => prev.filter(s => s.id !== jobData.tempId));
+    dropCards(s => s.id === jobData.tempId);
     setActiveJobCount(activeJobsRef.current.size);
     if (activeJobsRef.current.size === 0) {
       setIsGenerating(false);
@@ -304,7 +319,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     // Wake parked pre-flight clicks — without this the FIFO chain hangs
     // forever and the next click never fires its LLM.
     drainQueueWaiters();
-  }, [token, askToStop, drainQueueWaiters, decrementPendingClicks, setSongs]);
+  }, [token, askToStop, drainQueueWaiters, decrementPendingClicks, dropCards]);
 
   // Cancel all (the list's button): what waits, what is written, what is sent and what is being made. What the server does not
   // know yet first: a click whose lyrics end meanwhile must already find itself cancelled. The others once it has answered.
@@ -312,7 +327,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     if (!token) return;
     preflightAbortersRef.current.forEach(ac => ac.abort());
     preflightAbortersRef.current.clear();
-    setSongs(prev => prev.filter(s => !(s.isGenerating && !s.jobId)));
+    dropCards(s => !!s.isGenerating && !s.jobId);
     setPendingClickCount(0);
 
     const jobs = [...activeJobsRef.current]; // a song asked from now on is not one of them
@@ -324,12 +339,12 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       activeJobsRef.current.delete(id);
     });
     const tempIds = new Set(jobs.map(([, job]) => job.tempId));
-    setSongs(prev => prev.filter(s => !tempIds.has(s.id)));
+    dropCards(s => tempIds.has(s.id));
     setActiveJobCount(activeJobsRef.current.size);
     if (activeJobsRef.current.size === 0) setIsGenerating(false);
     // Wake parked clicks: without this the FIFO chain stays parked forever and the next click hangs on waitForJobsToDrain.
     drainQueueWaiters();
-  }, [token, askToStop, drainQueueWaiters, setSongs]);
+  }, [token, askToStop, drainQueueWaiters, dropCards]);
 
   // The AI cover is made by the server AFTER the audio is done, so the job polling above has already stopped when it
   // lands. Keep asking the job (cheap) until the server says the cover is no longer pending, then reload the list.
@@ -432,7 +447,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
         });
 
         if (status.status === 'succeeded' && status.result) {
-          cleanupJob(jobId, tempId);
+          cleanupJob(jobId, tempId, true);
           // The server may have filed the songs in a workspace: know it before they show, or they flash in "My workspace".
           await refreshWorkspaceSongIdsRef.current?.();
           const openWorkspace = activeWorkspaceIdRef.current;
@@ -448,11 +463,13 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
         } else if (status.status === 'failed') {
           cleanupJob(jobId, tempId);
           console.error(`Job ${jobId} failed:`, status.error);
-          const err = status.error || 'Unknown error';
-          if (err.includes('VRAM') || err.includes('Insufficient free')) {
+          const err = status.error || '';
+          if (err === JOB_FAILURE.cancelled) {
+            showToastRef.current(tRef.current('songCancelled'), 'info'); // cancelled from another tab
+          } else if (err.includes('VRAM') || err.includes('Insufficient free')) {
             showToastRef.current(tRef.current('vramError') || 'Not enough GPU VRAM. Reduce duration, batch size, or switch to a lighter model.', 'error');
           } else {
-            showToastRef.current(`${tRef.current('generationFailed')}: ${err}`, 'error');
+            showToastRef.current(failureMessage(tRef.current, err), 'error');
           }
         }
       } catch (pollError) {
@@ -499,7 +516,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
       // sticks around as a ghost (no jobId, never promoted) and the N/10 badge
       // stays inflated by 1 until reload.
       if (params._tempId) {
-        setSongs(prev => prev.filter(s => s.id !== params._tempId));
+        dropCards(s => s.id === params._tempId);
       }
       decrementPendingClicks(1);
       setShowUsernameModal(true);
@@ -587,7 +604,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
           // create_sample failed — block generation, remove temp song.
           // Release the pending-click slot so the N/10 badge doesn't stick.
           console.error('[Simple] create_sample failed:', err);
-          setSongs(prev => prev.filter(s => s.id !== tempId));
+          dropCards(s => s.id === tempId);
           showToast(t('llmUnavailable'), 'error');
           setIsGenerating(false);
           decrementPendingClicks(1);
@@ -615,7 +632,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     } catch (e) {
       if (cancel?.aborted) { leave(); return; }
       console.error('Generation error:', e);
-      setSongs(prev => prev.filter(s => s.id !== tempId));
+      dropCards(s => s.id === tempId);
       // Failure path: release the pending click slot so the badge accurately
       // reflects "nothing in flight" instead of being stuck.
       decrementPendingClicks(1);
@@ -635,7 +652,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
         return;
       }
       const reason = e instanceof Error ? e.message.trim() : '';
-      showToast(reason ? `${t('generationFailed')} ${reason}` : t('generationFailed'), 'error');
+      showToast(failureMessage(t, reason), 'error');
     }
   };
 
