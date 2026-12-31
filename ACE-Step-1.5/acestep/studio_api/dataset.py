@@ -10,6 +10,7 @@ from typing import Any, Dict, Optional
 
 from acestep.studio_api import tasks
 from acestep.training import dataset_actions
+from acestep.training.path_safety import safe_path
 
 # The table of the page (ui/gradio/interfaces/training_dataset_tab_scan_settings.py), read by header in the Studio.
 TABLE_HEADERS = ["#", "Filename", "Duration", "Lyrics", "Labeled", "BPM", "Key", "Caption"]
@@ -35,6 +36,13 @@ def _sample_of(builder, index: int) -> Dict[str, Any]:
     return sample
 
 
+def _same_file(a: str, b: str) -> bool:
+    try:
+        return safe_path(a.strip()) == safe_path(b.strip())
+    except ValueError:
+        return False
+
+
 def tensors_info(path: str) -> str:
     """What a folder of preprocessed tensors holds, in words."""
     return dataset_actions.load_training_dataset(path)
@@ -46,6 +54,7 @@ class StudioDataset:
     def __init__(self):
         self._builder = None
         self._path = ""  # the file it was loaded from, or last saved to
+        self._unsaved = False  # changed since then
         self._guard = threading.Lock()
 
     def load(self, path: str) -> Dict[str, Any]:
@@ -54,7 +63,7 @@ class StudioDataset:
             status, builder = dataset_actions.load_dataset_file(path)
             rows = builder.get_samples_dataframe_data() if builder and builder.samples else []
             if rows:
-                self._builder, self._path = builder, path
+                self._builder, self._path, self._unsaved = builder, path, False
         return {
             "status": status, "table": _table(rows), "count": len(rows), "sample": _sample_of(builder, 0),
             "settings": _settings_of(builder) if rows else None,
@@ -82,6 +91,7 @@ class StudioDataset:
             rows, status, _ = dataset_actions.save_sample_edit(
                 index, caption, genre, prompt_override, lyrics, round(bpm) if bpm else None, key_scale, time_signature,
                 language, instrumental, self._builder)
+            self._unsaved = self._unsaved or status.startswith("✅")
         return {"status": status, "table": _table(rows)}
 
     def settings(self, custom_tag: str, tag_position: str, all_instrumental: bool, genre_ratio: int) -> None:
@@ -89,30 +99,49 @@ class StudioDataset:
         with self._guard:
             if self._builder is None:
                 return
+            before = self._content()
             dataset_actions.update_settings(custom_tag, tag_position, all_instrumental, genre_ratio, self._builder)
             if not custom_tag:  # update_settings skips an empty tag: the old one could not be removed
                 self._builder.set_custom_tag("", tag_position)
+            self._unsaved = self._unsaved or self._content() != before
+
+    def _content(self):
+        return _settings_of(self._builder), [sample.to_dict() for sample in self._builder.samples]
 
     def save(self, path: str, name: str) -> str:
         """Write the dataset file; returns the status."""
         with self._guard:
-            status = dataset_actions.save_dataset(path, name, self._builder)[0]
-            if status.startswith("✅"):
-                self._path = path
-            return status
+            return self._save(path, name)
+
+    def _save(self, path: str, name: str) -> str:
+        status, written = dataset_actions.save_dataset(path, name, self._builder)
+        if status.startswith("✅"):
+            self._path, self._unsaved = written, False
+        return status
 
     def label(self, dit_handler, llm_handler, skip_metas: bool, format_lyrics: bool, transcribe_lyrics: bool,
               only_unlabeled: bool) -> Dict[str, Any]:
         """Have the language model describe the samples."""
         with tasks.engine_lock:
-            rows, status, _ = dataset_actions.auto_label_all(
-                dit_handler, llm_handler, self._builder, skip_metas, format_lyrics, transcribe_lyrics, only_unlabeled)
+            try:
+                rows, status, _ = dataset_actions.auto_label_all(
+                    dit_handler, llm_handler, self._builder, skip_metas, format_lyrics, transcribe_lyrics, only_unlabeled)
+            finally:
+                self._unsaved = self._builder is not None  # also when it stopped halfway
         return {"status": status, "table": _table(rows)}
 
     def preprocess(self, dit_handler, path: str, output_dir: str, mode: str) -> str:
-        """Load a dataset file and make its training tensors; returns the status."""
+        """Make the training tensors of a dataset file; returns the status.
+
+        What the dataset in hand has not saved is written first when it is that file. Another file leaves it in hand.
+        """
         with tasks.engine_lock:
-            loaded = self.load(path)
-            if not loaded["count"]:
-                return loaded["status"]
-            return dataset_actions.preprocess_dataset(output_dir, mode, dit_handler, self._builder)
+            with self._guard:
+                if self._unsaved and _same_file(path, self._path):
+                    status = self._save(self._path, self._builder.metadata.name)
+                    if self._unsaved:
+                        return status
+            status, builder = dataset_actions.load_dataset_file(path)
+            if not (builder and builder.samples):
+                return status
+            return dataset_actions.preprocess_dataset(output_dir, mode, dit_handler, builder)

@@ -61,6 +61,7 @@ import { pipelineManager } from './services/pipeline-manager.js';
 import { maybeOpenBrowser } from './services/open-browser.js';
 import { windowsBlockHint } from './services/windows-block-hint.js';
 import { isLanMode, listenHost, localHostGuard } from './services/local-only.js';
+import { originGuard } from './services/allowed-origin.js';
 import { resolveLanPin, lanPinGate } from './services/lan-pin.js';
 import { MAIN_PAGE_CSP } from './services/main-csp.js';
 import { pool } from './db/pool.js';
@@ -100,29 +101,8 @@ const lanPin = lanMode ? resolveLanPin() : null;
 app.use(lanPinGate({ enabled: lanMode, pin: lanPin?.pin ?? '', secret: config.jwt.secret }));
 
 // Middleware
-app.use(cors({
-  origin: (origin, callback) => {
-    // Allow requests with no origin (mobile apps, curl, etc.)
-    if (!origin) return callback(null, true);
-    // Allow localhost and 127.0.0.1 on any port in development
-    if (config.nodeEnv === 'development') {
-      if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
-        return callback(null, true);
-      }
-      // Allow LAN IPs (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
-      const lanPattern = /^https?:\/\/(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/;
-      if (lanPattern.test(origin)) {
-        return callback(null, true);
-      }
-    }
-    // Allow configured frontend URL
-    if (origin === config.frontendUrl) {
-      return callback(null, true);
-    }
-    callback(new Error('Not allowed by CORS'));
-  },
-  credentials: true,
-}));
+app.use(originGuard({ lan: lanMode, development: config.nodeEnv === 'development', frontendUrl: config.frontendUrl }));
+app.use(cors({ origin: true, credentials: true }));
 
 app.use(express.json({ limit: '50mb' }));
 

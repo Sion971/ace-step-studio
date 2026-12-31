@@ -119,6 +119,59 @@ describe('loading a dataset', () => {
   });
 });
 
+describe('what a new dataset says of the words', () => {
+  const folder = path.join(root, 'words');
+  const build = async (allInstrumental: boolean) => {
+    await post('build-dataset', { datasetName: `words-${allInstrumental}`, sourceDir: folder, allInstrumental });
+    const { samples } = JSON.parse(readFileSync(path.join(config.datasets.dir, `words-${allInstrumental}.json`), 'utf8'));
+    return Object.fromEntries(samples.map((s: Record<string, unknown>) => [s.filename, [s.lyrics, s.is_instrumental, s.language]]));
+  };
+  beforeAll(() => {
+    mkdirSync(folder);
+    for (const f of ['sung.wav', 'bare.wav']) writeFileSync(path.join(folder, f), 'x');
+    writeFileSync(path.join(folder, 'sung.txt'), 'my words');
+  });
+
+  // The engine's own rule, which "Save the dataset" applied after the page had shown something else.
+  it('a song with its text file is sung, whatever the box says; the others follow the box', async () => {
+    expect(await build(true)).toEqual({ 'sung.wav': ['my words', false, 'unknown'], 'bare.wav': ['[Instrumental]', true, 'instrumental'] });
+    expect(await build(false)).toEqual({ 'sung.wav': ['my words', false, 'unknown'], 'bare.wav': ['[Instrumental]', false, 'unknown'] });
+  });
+});
+
+describe('the name of a dataset', () => {
+  const names = () => readdirSync(config.datasets.dir);
+
+  it('never leads out of the datasets folder, nor to a folder that is not there', async () => {
+    for (const [name, file] of [['../../x', '_.._x.json'], ['a/b', 'a_b.json'], ['  ', 'my_lora_dataset.json'], ['..', 'my_lora_dataset.json']]) {
+      const r = await post('build-dataset', { datasetName: name, sourceDir: songs });
+      expect([r.status, r.body.datasetPath], name).toEqual([200, path.join(config.datasets.dir, file)]);
+      expect(names()).toContain(file);
+    }
+    expect(existsSync(path.join(root, 'x.json'))).toBe(false);
+    expect(names()).not.toContain('.json');
+  });
+
+  it('gives the songs sent and the dataset built from them the same folder', async () => {
+    const form = new FormData();
+    form.append('datasetName', '../../out');
+    form.append('audio', new Blob(['x']), 'one.mp3');
+    const sent = await (await fetch(`${base}/upload-audio`, { method: 'POST', body: form })).json() as { uploadDir: string };
+    expect(sent.uploadDir).toBe(path.join(config.datasets.uploadsDir, '_.._out'));
+    expect((await post('build-dataset', { datasetName: '../../out' })).body.sampleCount).toBe(1);
+  });
+
+  it('a name that is no text is not one', async () => {
+    expect((await post('build-dataset', { datasetName: { a: 1 }, sourceDir: songs })).body.datasetPath).toBe(path.join(config.datasets.dir, 'my_lora_dataset.json'));
+  });
+
+  it('a path saved without .json is answered with the file written', async () => {
+    answers = { 'dataset/save': { status: '✅ saved' } };
+    expect((await post('save-dataset', { savePath: './datasets/bare', datasetName: 'a' })).body.path).toBe('./datasets/bare.json');
+    expect((await post('save-dataset', { datasetName: 'a/b' })).body.path).toBe('./datasets/a_b.json');
+  });
+});
+
 describe('editing, labelling and saving', () => {
   it('shows a sample', async () => {
     answers = { 'dataset/samples/3': sample };

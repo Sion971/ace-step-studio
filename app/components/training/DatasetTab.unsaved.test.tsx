@@ -1,0 +1,135 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// "Preprocess" and "Save the dataset" work on what the engine holds: what was only on screen was left out without a word.
+const held = {
+  status: 'held', datasetPath: '/d/v2.json', sampleCount: 2,
+  sample: { index: 0, caption: 'one', filename: 'one.wav', lyrics: '[Instrumental]', instrumental: true, language: 'instrumental' },
+  settings: { datasetName: 'v2', customTag: '', tagPosition: 'prepend', allInstrumental: true, genreRatio: 0 },
+  dataframe: { headers: ['#', 'Filename', 'Duration'], data: [[0, 'one.wav', '60.0s'], [1, 'two.wav', '61.0s']] },
+};
+const { calls, said } = vi.hoisted(() => {
+  const calls: Array<[string, any]> = [];
+  return { calls, said: (name: string, answer: (p: any) => object) => async (p: any) => { calls.push([name, p]); return answer(p); } };
+});
+let sampleStatus = '✅ Updated';
+let saveStatus = 'saved';
+vi.mock('../../services/api', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../services/api')>();
+  return { ...original, trainingApi: {
+    ...original.trainingApi,
+    currentDataset: async () => held,
+    loadDataset: said('load', () => ({ ...held, sample: { ...held.sample, caption: 'of the other file' } })),
+    updateSettings: said('settings', () => ({ success: true })),
+    saveSample: said('sample', () => ({ status: sampleStatus })),
+    saveDataset: said('save', (p) => ({ status: saveStatus, path: p.savePath })),
+    preprocess: said('preprocess', () => ({ status: 'done', message: 'done' })),
+    getSamplePreview: said('preview', () => ({ ...held.sample, caption: 'read again' })),
+  } };
+});
+
+import { DatasetTab } from './DatasetTab';
+
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+describe('dataset tab: what is not saved yet', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  beforeEach(async () => {
+    sampleStatus = '✅ Updated';
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => { root.render(<DatasetTab token="tok" t={(k: string) => (k === 'errorWith' ? '{{message}}' : k)} markStep={() => {}} />); });
+    calls.length = 0;
+  });
+  afterEach(() => { act(() => root.unmount()); container.remove(); });
+
+  const button = (label: string) => [...container.querySelectorAll('button')].filter((b) => b.textContent?.trim() === label).at(-1) as HTMLButtonElement;
+  const click = (label: string) => act(async () => { button(label).click(); });
+  const type = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const caption = () => container.querySelector('input[placeholder="musicDescription"]') as HTMLInputElement;
+  const preprocessPath = () => container.querySelector('input[placeholder="./datasets/my_lora_dataset.json"]') as HTMLInputElement;
+  const names = () => calls.map(([name]) => name);
+  const boxes = () => [...container.querySelectorAll('input[type="checkbox"].w-4')] as HTMLInputElement[]; // the dataset's, the song's
+
+  it('Preprocess sends the settings and the fields on screen first', async () => {
+    await type(caption(), 'slow gospel');
+    await click('preprocess');
+    expect(names()).toEqual(['settings', 'sample', 'preprocess']);
+    expect(calls[1][1]).toMatchObject({ sampleIdx: 0, caption: 'slow gospel' });
+    calls.length = 0;
+    await click('preprocess'); // nothing new on screen
+    expect(names()).toEqual(['settings', 'preprocess']);
+  });
+
+  it('Preprocess on another file leaves the dataset shown alone', async () => {
+    await type(caption(), 'slow gospel');
+    await type(preprocessPath(), '/d/other.json');
+    await click('preprocess');
+    expect(names()).toEqual(['preprocess']);
+    expect(caption().value).toBe('slow gospel');
+  });
+
+  it('Save the dataset takes the fields on screen', async () => {
+    await type(caption(), 'slow gospel');
+    await click('saveDataset');
+    expect(names()).toEqual(['settings', 'sample', 'save']);
+  });
+
+  it('a save refused leaves Preprocess on the file that exists', async () => {
+    const path = [...container.querySelectorAll('input')].filter((i) => i.value === '/d/v2.json')[1];
+    await type(path, '/elsewhere/x.json');
+    saveStatus = '❌ Failed to save dataset';
+    await click('saveDataset');
+    saveStatus = 'saved';
+    expect(container.textContent).toContain('Failed to save dataset');
+    expect(preprocessPath().value).toBe('/d/v2.json');
+  });
+
+  it('stops there when the engine refuses the fields', async () => {
+    sampleStatus = '❌ No dataset loaded';
+    await type(caption(), 'slow gospel');
+    await click('preprocess');
+    expect(names()).toEqual(['settings', 'sample']);
+    expect(container.textContent).toContain('No dataset loaded');
+  });
+
+  it('words typed for a song say that it is sung', async () => {
+    const words = container.querySelector('textarea') as HTMLTextAreaElement;
+    expect(boxes()[1].checked).toBe(true);
+    await type(words, 'my words');
+    expect(boxes()[1].checked).toBe(false);
+    await click('saveSample');
+    expect(calls[0][1]).toMatchObject({ lyrics: 'my words', instrumental: false, language: 'unknown' });
+    expect(boxes()[0].checked).toBe(true);
+  });
+
+  it('the box of the whole dataset changed: the song shown is read again', async () => {
+    await click('applySettings');
+    expect(names()).toEqual(['settings']);
+    await act(async () => { boxes()[0].click(); });
+    await click('applySettings');
+    expect(names()).toEqual(['settings', 'settings', 'preview']);
+    expect(caption().value).toBe('read again');
+  });
+
+  it('Load beside Preprocess does not read again the file in hand, and shows another one', async () => {
+    await click('load');
+    expect(names()).toEqual([]);
+    await type(preprocessPath(), '/d/other.json');
+    await click('load');
+    expect(names()).toEqual(['load']);
+    expect(caption().value).toBe('of the other file');
+  });
+
+  it('numbers the songs once, from 1', () => {
+    expect([...container.querySelectorAll('th')].map((h) => h.textContent)).toEqual(['#', 'Filename', 'Duration']);
+    expect([...container.querySelectorAll('tbody tr')].map((r) => r.firstElementChild?.textContent)).toEqual(['1', '2']);
+  });
+});

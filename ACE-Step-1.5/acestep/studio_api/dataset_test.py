@@ -102,6 +102,9 @@ class CurrentTests(Case):
         other = os.path.join(self.dir, "other.json")
         self.data.save(other, "x")
         self.assertEqual(self.data.current()["path"], other)
+        self.data.save(os.path.join(self.dir, "bare"), "x")  # the file written is bare.json
+        self.assertEqual(self.data.current()["path"], os.path.join(self.dir, "bare.json"))
+        self.data.save(other, "x")
         self.data.save("", "x")
         self.data.load(os.path.join(self.dir, "none.json"))
         self.assertEqual(self.data.current()["path"], other)
@@ -136,6 +139,31 @@ class EditTests(Case):
         self.data.save(self.path, "mine")
         self.assertEqual([s["custom_tag"] for s in self.saved()["samples"]], [""] * 2)
         self.assertEqual(self.saved()["metadata"]["custom_tag"], "")
+
+    def test_the_instrumental_box_left_as_it_was_keeps_the_words_typed_by_hand(self):
+        # "Save the dataset" sends the box each time: ticked, it wrote [Instrumental] over them, and the LoRA trained without them.
+        self.data.load(self.path)
+        self.data.settings("", "prepend", True, 0)
+        self.assertEqual(self.data.sample(1)["lyrics"], "[Instrumental]")  # just ticked: every song
+        self.edit(lyrics="my words", instrumental=False)
+        self.data.settings("", "prepend", True, 0)
+        self.data.save(self.path, "mine")
+        songs = self.saved()["samples"]
+        self.assertEqual((songs[1]["lyrics"], songs[1]["is_instrumental"], songs[1]["language"]), ("my words", False, "sv"))
+
+    def test_the_box_left_unticked_keeps_a_song_said_instrumental_by_hand(self):
+        path = self.write([a_song(self.dir, "one.mp3", raw_lyrics="from the text file")])
+        self.data.load(path)
+        self.edit(index=0, instrumental=True)
+        self.data.settings("", "prepend", False, 0)
+        self.assertEqual((self.data.sample(0)["lyrics"], self.data.sample(0)["instrumental"]), ("[Instrumental]", True))
+
+    def test_the_box_still_applies_to_the_songs_nobody_wrote_about(self):
+        # A file built before 3.10.5 marks them instrumental with the box unticked: their words could then not be transcribed.
+        path = self.write([a_song(self.dir, "one.mp3", labeled=False, is_instrumental=True, lyrics="[Instrumental]")])
+        self.data.load(path)
+        self.data.settings("", "prepend", False, 0)
+        self.assertFalse(self.data.sample(0)["instrumental"])
 
     def test_without_a_dataset_each_action_says_so(self):
         self.assertTrue(self.edit()["status"].startswith("❌"))
@@ -188,6 +216,49 @@ class EngineWorkTests(Case):
             self.assertEqual(out, ["✅ Preprocessed 1/1 samples"])
         self.assertEqual(seen, [(2, "/out", "lokr")])
         self.assertTrue(self.data.preprocess(self.dit, os.path.join(self.dir, "none.json"), "/out", "LoRA").startswith("❌ Dataset not found"))
+
+
+    def prepared(self, path):
+        """The captions the tensors are made from, and the status."""
+        seen = []
+
+        def work(builder, **kw):
+            seen.extend(s.caption for s in builder.samples)
+            return [], "✅ Preprocessed 1/1 samples"
+
+        with mock.patch("acestep.training.dataset_builder.DatasetBuilder.preprocess_to_tensors", work):
+            return seen, self.data.preprocess(self.dit, path, "/out", "LoRA")
+
+    def test_preprocessing_writes_first_what_was_not_saved(self):
+        # The file was read again over the labels and the edits in hand: they were lost without a word.
+        self.data.load(self.path)
+        self.data.edit(0, "by hand", "", "Caption", "la", 100, "C major", "4", "fr", False)
+        self.assertEqual(self.prepared(os.path.join(self.dir, ".", "set.json"))[0], ["by hand", "pop"])
+        self.assertEqual(self.saved()["samples"][0]["caption"], "by hand")
+        self.assertEqual(self.saved()["metadata"]["name"], "mine")
+        self.assertEqual(self.data.sample(0)["caption"], "by hand")
+
+    def test_preprocessing_with_nothing_unsaved_takes_the_file_as_it_is(self):
+        self.data.load(self.path)
+        self.write([a_song(self.dir, "one.mp3", caption="corrected in the file")])
+        self.assertEqual(self.prepared(self.path)[0], ["corrected in the file"])
+
+    def test_preprocessing_another_file_keeps_the_dataset_in_hand(self):
+        self.data.load(self.path)
+        self.data.edit(0, "by hand", "", "Caption", "la", 100, "C major", "4", "fr", False)
+        other = self.write([a_song(self.dir, "three.mp3", caption="other")], "other.json")
+        self.assertEqual(self.prepared(other)[0], ["other"])
+        self.assertEqual((self.data.current()["path"], self.data.sample(0)["caption"]), (self.path, "by hand"))
+        self.assertEqual(self.saved("other.json")["samples"][0]["caption"], "other")
+
+    def test_preprocessing_stops_when_the_changes_cannot_be_written(self):
+        self.data.load(self.path)
+        self.data.edit(0, "by hand", "", "Caption", "la", 100, "C major", "4", "fr", False)
+        with mock.patch("acestep.training.dataset_builder.DatasetBuilder.save_dataset", return_value="❌ Failed to save dataset: disk full"):
+            seen, status = self.prepared(self.path)
+        self.assertEqual(seen, [])
+        self.assertIn("disk full", status)
+        self.assertEqual(self.data.sample(0)["caption"], "by hand")
 
 
 class RouteTests(Case):

@@ -249,6 +249,28 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     if (picked.length > 0) setQueuedFiles(prev => [...prev, ...picked]);
   }, []);
 
+  // The dataset the engine holds for this tab: its file, and the "instrumental" box as last applied to it.
+  const heldRef = useRef({ path: '', allInstrumental: false });
+  const showDataset = useCallback((result: { sampleCount: number; sample?: TrainingSample; settings?: DatasetSettings; dataframe?: unknown }, path: string) => {
+    sampleRequestRef.current++;
+    setLoadingSample(false);
+    heldRef.current = { path, allInstrumental: Boolean(result.settings?.allInstrumental) };
+    setDatasetLoaded(true);
+    setSampleCount(result.sampleCount || 0);
+    setCurrentSampleIdx(0);
+    shownSampleIdxRef.current = 0;
+    if (result.sample) {
+      setCurrentSample(result.sample);
+      populateSampleFields(result.sample);
+    } else {
+      setCurrentSample(null);
+    }
+    if (result.settings) setDatasetSettings(sanitizeSettings(result.settings));
+    parseDataframe(result.dataframe);
+    setSavePath(path);
+    setPreprocessDatasetPath(path);
+  }, []);
+
   const handleUploadAndBuild = useCallback(async () => {
     if (!token || queuedFiles.length === 0) return;
     datasetAskedRef.current = true;
@@ -263,20 +285,9 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
         tagPosition: datasetSettings.tagPosition,
         allInstrumental: datasetSettings.allInstrumental,
       }, token);
-      setDatasetLoaded(true);
-      setSampleCount(result.sampleCount || 0);
-      setCurrentSampleIdx(0);
-      shownSampleIdxRef.current = 0;
-      if (result.sample) {
-        setCurrentSample(result.sample);
-        populateSampleFields(result.sample);
-      }
-      if (result.settings) setDatasetSettings(sanitizeSettings(result.settings));
-      if (result.dataframe) parseDataframe(result.dataframe);
       const dp = result.datasetPath || `./datasets/${uploadDatasetName || 'my_lora_dataset'}.json`;
       setDatasetPath(dp);
-      setSavePath(dp);
-      setPreprocessDatasetPath(dp);
+      showDataset(result, dp);
       setDatasetStatus(safeString(result.status));
       setQueuedFiles([]);
       markStep('upload');
@@ -286,7 +297,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     } finally {
       setUploading(false);
     }
-  }, [token, queuedFiles, uploadDatasetName, datasetSettings, markStep, t]);
+  }, [token, queuedFiles, uploadDatasetName, datasetSettings, showDataset, markStep, t]);
 
   const handleScanDirectory = useCallback(async () => {
     if (!token || !scanDir) return;
@@ -313,20 +324,9 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
         allInstrumental: datasetSettings.allInstrumental,
         sourceDir: result.audioDir,
       }, token);
-      setDatasetLoaded(true);
-      setSampleCount(built.sampleCount || 0);
-      setCurrentSampleIdx(0);
-      shownSampleIdxRef.current = 0;
-      if (built.sample) {
-        setCurrentSample(built.sample);
-        populateSampleFields(built.sample);
-      }
-      if (built.settings) setDatasetSettings(sanitizeSettings(built.settings));
-      if (built.dataframe) parseDataframe(built.dataframe);
       const dp = built.datasetPath || `./datasets/${datasetSettings.datasetName || 'my_lora_dataset'}.json`;
       setDatasetPath(dp);
-      setSavePath(dp);
-      setPreprocessDatasetPath(dp);
+      showDataset(built, dp);
       setScanStatus(safeString(built.status));
       markStep('upload');
     } catch (error) {
@@ -334,25 +334,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     } finally {
       setScanning(false);
     }
-  }, [token, scanDir, datasetSettings, markStep, t]);
-
-  const showDataset = useCallback((result: { sampleCount: number; sample?: TrainingSample; settings?: DatasetSettings; dataframe: unknown }, path: string) => {
-    sampleRequestRef.current++;
-    setDatasetLoaded(true);
-    setSampleCount(result.sampleCount || 0);
-    setCurrentSampleIdx(0);
-    shownSampleIdxRef.current = 0;
-    if (result.sample) {
-      setCurrentSample(result.sample);
-      populateSampleFields(result.sample);
-    } else {
-      setCurrentSample(null);
-    }
-    if (result.settings) setDatasetSettings(sanitizeSettings(result.settings));
-    parseDataframe(result.dataframe);
-    setSavePath(path);
-    setPreprocessDatasetPath(path);
-  }, []);
+  }, [token, scanDir, datasetSettings, showDataset, markStep, t]);
 
   // Leaving the tab (for Create, or for "Train the LoRA") unmounts it, while the engine keeps the dataset: it is shown again,
   // with the labels and edits not saved yet, unless another one was asked for before the answer.
@@ -444,42 +426,69 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     }
   }, [token, sampleCount, currentFieldsKey, t]);
 
+  /** Writes the fields on screen in the dataset the engine holds; returns its answer in words. */
+  const sendSample = useCallback(async (): Promise<string> => {
+    const result = await trainingApi.saveSample({
+      sampleIdx: currentSampleIdx,
+      caption: editCaption,
+      genre: editGenre,
+      promptOverride: editPromptOverride,
+      lyrics: editLyrics,
+      bpm: editBpm,
+      key: editKey,
+      timeSignature: editTimeSig,
+      language: editLanguage,
+      instrumental: editInstrumental,
+    }, token!);
+    const status = safeString(result.status);
+    if (status.startsWith('❌')) throw new Error(status);
+    if (result.dataframe) parseDataframe(result.dataframe);
+    savedFieldsRef.current = currentFieldsKey;
+    return status;
+  }, [token, currentSampleIdx, editCaption, editGenre, editPromptOverride, editLyrics, editBpm, editKey, editTimeSig, editLanguage, editInstrumental, currentFieldsKey]);
+
+  const fieldsPending = () => !loadingSample && savedFieldsRef.current !== '' && currentFieldsKey !== savedFieldsRef.current;
+
+  /**
+   * Gives the engine the settings on screen: it only learns them this way, and writes and trains with what it holds. The
+   * "instrumental" box, once changed, rewrites the words of the songs: the one shown is then read again.
+   */
+  const sendSettings = async (): Promise<void> => {
+    const { customTag, tagPosition, allInstrumental, genreRatio } = datasetSettings;
+    await trainingApi.updateSettings({ customTag, tagPosition, allInstrumental, genreRatio }, token!);
+    if (allInstrumental === heldRef.current.allInstrumental) return;
+    heldRef.current.allInstrumental = allInstrumental;
+    if (loadingSample || fieldsPending() || !sampleCount) return;
+    const request = ++sampleRequestRef.current;
+    const sample = await trainingApi.getSamplePreview(currentSampleIdx, token!);
+    if (!sample || request !== sampleRequestRef.current) return;
+    setCurrentSample(sample);
+    populateSampleFields(sample);
+  };
+
+  /** Everything on screen and not in the engine yet: the settings, then the fields of the song shown. */
+  const sendEdits = async (): Promise<void> => {
+    await sendSettings();
+    if (fieldsPending()) setEditSaveStatus(await sendSample());
+  };
+
   const handleSaveSample = useCallback(async () => {
     if (!token) return;
     setSaving(true);
     try {
-      const result = await trainingApi.saveSample({
-        sampleIdx: currentSampleIdx,
-        caption: editCaption,
-        genre: editGenre,
-        promptOverride: editPromptOverride,
-        lyrics: editLyrics,
-        bpm: editBpm,
-        key: editKey,
-        timeSignature: editTimeSig,
-        language: editLanguage,
-        instrumental: editInstrumental,
-      }, token);
-      if (result.dataframe) parseDataframe(result.dataframe);
-      savedFieldsRef.current = currentFieldsKey;
-      setEditSaveStatus(safeString(result.status));
+      setEditSaveStatus(await sendSample());
       markStep('edit');
     } catch (error) {
       setEditSaveStatus(`${t('error')}: ${error instanceof Error ? error.message : safeString(error)}`);
     } finally {
       setSaving(false);
     }
-  }, [token, currentSampleIdx, editCaption, editGenre, editPromptOverride, editLyrics, editBpm, editKey, editTimeSig, editLanguage, editInstrumental, currentFieldsKey, t, markStep]);
+  }, [token, sendSample, t, markStep]);
 
-  const handleUpdateSettings = useCallback(async () => {
+  const handleUpdateSettings = async () => {
     if (!token) return;
     try {
-      await trainingApi.updateSettings({
-        customTag: datasetSettings.customTag,
-        tagPosition: datasetSettings.tagPosition,
-        allInstrumental: datasetSettings.allInstrumental,
-        genreRatio: datasetSettings.genreRatio,
-      }, token);
+      await sendSettings();
       const tag = datasetSettings.customTag.trim() || t('settingsNoTag');
       // The summary line under "Scan the folder" still showed the tag read at load time.
       setScanStatus(prev => prev.replace(/(Custom Tag:[ \t]*)[^\r\n]*?(?=[ \t]*(?:\r?\n|✅|$))/, `$1${tag}`));
@@ -487,22 +496,15 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     } catch (error) {
       setSettingsStatus(`${t('error')}: ${error instanceof Error ? error.message : safeString(error)}`);
     }
-  }, [token, datasetSettings, t]);
+  };
 
-  const handleSaveDataset = useCallback(async () => {
+  const handleSaveDataset = async () => {
     if (!token) return;
     setSaving(true);
     setSaveStatus(t('savingDataset'));
     const safeName = datasetSettings.datasetName?.trim() || 'my_lora_dataset';
     try {
-      // The tag, its position and the "instrumental" box are what the file records, and the engine only learns them from "Apply": a
-      // position changed on screen after the last click on it was saved as the old one (the description was then replaced by the tag).
-      await trainingApi.updateSettings({
-        customTag: datasetSettings.customTag,
-        tagPosition: datasetSettings.tagPosition,
-        allInstrumental: datasetSettings.allInstrumental,
-        genreRatio: datasetSettings.genreRatio,
-      }, token);
+      await sendEdits();
       const result = await trainingApi.saveDataset({
         savePath: savePath || `./datasets/${safeName}.json`,
         datasetName: safeName,
@@ -512,7 +514,9 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
         genreRatio: datasetSettings.genreRatio,
       }, token);
       setSaveStatus(safeString(result.status));
+      if (safeString(result.status).startsWith('❌')) return; // nothing written: the file is still the one before
       const savedPath = result.path || savePath || `./datasets/${safeName}.json`;
+      heldRef.current.path = savedPath;
       setSavePath(savedPath);
       setPreprocessDatasetPath(savedPath);
       markStep('save');
@@ -521,31 +525,36 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     } finally {
       setSaving(false);
     }
-  }, [token, savePath, datasetSettings, t, markStep]);
+  };
 
   const handleLoadDatasetForPreprocess = useCallback(async () => {
     if (!token) return;
+    if (heldRef.current.path && preprocessDatasetPath === heldRef.current.path) { // in hand: read again, it would lose what is not saved
+      setPreprocessDatasetStatus(fillTemplate(t('datasetSamplesLoaded'), { count: sampleCount }));
+      return;
+    }
     setPreprocessDatasetLoading(true);
     setPreprocessDatasetStatus(t('loadingForPreprocess') || 'Chargement du jeu de données pour le prétraitement...');
     try {
       const result = await trainingApi.loadDataset(preprocessDatasetPath, token);
       setPreprocessDatasetStatus(safeString(result.status) || fillTemplate(t('datasetSamplesLoaded'), { count: result.sampleCount || 0 }));
-      if (result.sampleCount) setSampleCount(result.sampleCount);
-      if (result.dataframe) parseDataframe(result.dataframe);
+      if (result.sampleCount) showDataset(result, preprocessDatasetPath); // the engine holds this one now
     } catch (error) {
       setPreprocessDatasetStatus(fillTemplate(t('errorWith'), { message: error instanceof Error ? error.message : safeString(error) }));
     } finally {
       setPreprocessDatasetLoading(false);
     }
-  }, [token, preprocessDatasetPath, t]);
+  }, [token, preprocessDatasetPath, sampleCount, showDataset, t]);
 
-  const handlePreprocess = useCallback(async () => {
+  const handlePreprocess = async () => {
     if (!token) return;
+    const path = preprocessDatasetPath || savePath || datasetPath;
     setPreprocessing(true);
     setPreprocessStatus(t('preprocessing') || 'Prétraitement en cours...');
     try {
+      if (path === heldRef.current.path) await sendEdits(); // the engine then writes the file before it reads it
       const result = await trainingApi.preprocess({
-        datasetPath: preprocessDatasetPath || savePath || datasetPath,
+        datasetPath: path,
         outputDir: preprocessOutputDir,
       }, token);
       setPreprocessStatus(safeString(result.message || result.status));
@@ -555,7 +564,17 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     } finally {
       setPreprocessing(false);
     }
-  }, [token, preprocessDatasetPath, savePath, datasetPath, preprocessOutputDir, markStep, t]);
+  };
+
+  // Words typed for a song say that it is sung: with its box still ticked, the engine wrote [Instrumental] in their place.
+  const handleLyricsTyped = (text: string) => {
+    setEditLyrics(text);
+    if (!text.trim() || text.trim() === '[Instrumental]') return;
+    setEditInstrumental(false);
+    if (editLanguage === 'instrumental') setEditLanguage('unknown');
+  };
+
+  const shownHeaders = dataframeHeaders.filter((h) => h !== '#').slice(0, 5); // the table numbers its rows itself, from 1
 
   return (
     <>
@@ -630,7 +649,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
               <thead>
                 <tr>
                   <th className="text-left px-2 py-1 text-zinc-600 dark:text-zinc-400 font-medium sticky top-0 z-10 bg-zinc-100 dark:bg-zinc-900">#</th>
-                  {dataframeHeaders.slice(0, 6).map(h => (
+                  {shownHeaders.map(h => (
                     <th key={h} className="text-left px-2 py-1 text-zinc-600 dark:text-zinc-400 font-medium truncate max-w-[80px] sticky top-0 z-10 bg-zinc-100 dark:bg-zinc-900">{h}</th>
                   ))}
                 </tr>
@@ -639,7 +658,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
                 {dataframeRows.map((row, i) => (
                   <tr key={i} onClick={() => handleSampleNavigate(i)} className={`cursor-pointer transition-colors ${i === currentSampleIdx ? 'bg-pink-500/10 text-pink-600 dark:text-pink-300' : 'hover:bg-zinc-200 dark:hover:bg-white/5 text-zinc-700 dark:text-zinc-300'}`}>
                     <td className="px-2 py-0.5 text-zinc-500">{i + 1}</td>
-                    {dataframeHeaders.slice(0, 6).map(h => (
+                    {shownHeaders.map(h => (
                       <td key={h} className="px-2 py-0.5 truncate max-w-[80px]">
                         {typeof row[h] === 'object' && row[h] !== null
                           ? JSON.stringify(row[h])
@@ -777,7 +796,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
               </FieldRow>
               <div>
                 <label className="text-[11px] text-zinc-500 mb-0.5 block">{t('analysisLyrics')} ({t('editableUsedForTraining')})</label>
-                <textarea value={editLyrics} onChange={e => setEditLyrics(e.target.value)} rows={3} className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200 resize-none" />
+                <textarea value={editLyrics} onChange={e => handleLyricsTyped(e.target.value)} rows={3} className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200 resize-none" />
               </div>
               {editRawLyrics && (
                 <div>
@@ -813,7 +832,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
                   </select>
                 </div>
               </div>
-              <FieldRow label={t('allInstrumental')}>
+              <FieldRow label={t('instrumental')}>
                 <input type="checkbox" checked={editInstrumental} onChange={e => setEditInstrumental(e.target.checked)} className="w-4 h-4 accent-pink-500" />
               </FieldRow>
               <button onClick={handleSaveSample} disabled={saving || loadingSample} className="w-full py-1.5 bg-pink-500/20 hover:bg-pink-500/30 text-pink-600 dark:text-pink-400 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-50">

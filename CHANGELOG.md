@@ -8,6 +8,11 @@
 - Changing the model: an unknown name is refused at once. A name that was no text left the request without an answer, and the watch of the engine paused.
 - Liking a song that does not exist, or putting it in a playlist, is answered "not found" instead of a server error.
 - Vocal language on Auto: "pas trop de mots en anglais" and "je ne veux pas que ce soit en anglais" no longer give English.
+- **LoRA dataset: "Save the dataset" replaced the lyrics typed by hand with [Instrumental]** when "All instrumental" was ticked, and the LoRA trained without them. The box left as it was no longer touches the songs written about, nor a song said instrumental by hand. Lyrics typed for a song untick its own box, now named "Instrumental".
+- **LoRA dataset: "Preprocess" lost what was not saved**, labels of the AI included. It is now written to the file first, with the fields still on screen, which "Save the dataset" takes too. Preprocessing another file leaves the dataset in hand as it is.
+- **A site whose address contains "localhost" could read the Studio**, its sign-in token included, if visited while the Studio ran (`http://localhost.evil.com`). The address is now compared exactly, that of the local network accepted in LAN mode only, and a refused page gets 403.
+- LoRA dataset: a song with its text file is shown as sung from the start, as it was saved. A name such as "../../x" or "a/b" stays in the datasets folder, an empty one is "my_lora_dataset". The table numbers its songs once, from 1.
+- A part of an audio file that does not exist is answered 416 instead of a server error.
 
 ## 3.10.4 (31 December 2026)
 

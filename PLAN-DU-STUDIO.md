@@ -90,7 +90,7 @@ services, jamais l'inverse : un test le refuse (`services/layers.test.ts`), et u
 | Pistes séparées, MIDI, partition | `demucs.ts`, `midi.ts`, `sung-words.ts` | `stem-card.ts`, `kept-results.ts`, `kept-audio-results.ts`, `sung-words.ts` |
 | Écouter une chanson : analyse, Whisper, paroles minutées | `audio-analysis.ts` | `audio-analysis.ts`, `track-analysis.ts`, `whisper.ts`, `song-words.ts`, `words-file.ts`, `lyrics-align.ts`, `lyrics-structure.ts`, `word-timing.ts` |
 | Vidéos | `render-video.ts` | `simple-video.ts`, `video-words.ts` |
-| Accès et réglages | `auth.ts`, `settings.ts` | `local-only.ts`, `lan-pin.ts`, `main-csp.ts` |
+| Accès et réglages | `auth.ts`, `settings.ts` | `local-only.ts`, `allowed-origin.ts`, `lan-pin.ts`, `main-csp.ts` |
 
 `generate.ts`, `models.ts`, `writing.ts` (aide à l'écriture) et `machine.ts` (limites, état de la carte) répondent tous sous `/api/generate`.
 

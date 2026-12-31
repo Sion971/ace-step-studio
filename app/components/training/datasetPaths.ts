@@ -2,11 +2,7 @@
  * Chemins de fichier du jeu de donnees : le nom saisi decide du nom du fichier .json,
  * le dossier choisi par l'utilisateur est conserve.
  */
-const INVALID_FILE_CHARS = /[\\/:*?"<>|]+/g;
-
-export function safeDatasetFileName(name: string): string {
-  return name.trim().replace(INVALID_FILE_CHARS, '_').replace(/^\.+|[. ]+$/g, '');
-}
+import { safeDatasetFileName } from '../../shared/dataset-name';
 
 /** Chemin d'enregistrement pour `name` : meme dossier que `currentPath`, nouveau nom de fichier. */
 export function savePathForName(currentPath: string, name: string): string {

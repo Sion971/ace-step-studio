@@ -10,6 +10,7 @@ import {
 } from '../services/engine-dataset.js';
 import { parseDatasetSettings } from '../services/dataset-settings.js';
 import { engineDownMessage, engineErrorMessage } from '../services/engine-error.js';
+import { DEFAULT_DATASET, safeDatasetFileName } from '../../../shared/dataset-name.js';
 import { healDatasetAudioPaths } from '../services/dataset-paths.js';
 import { decodedName, keepDescriptions, keepSong } from '../services/training-files.js';
 import { noRoomFor, preparedBytes, trainingBytes } from '../services/disk-space.js';
@@ -50,12 +51,17 @@ function restartEngineAfterTraining(why: string): void {
   pipelineManager.start().catch((err) => console.warn('[Training] Engine restart failed:', err));
 }
 
+/** The name given to a dataset, as a file or a folder of the datasets folder and nothing else. */
+function datasetFileName(given: unknown, fallback = DEFAULT_DATASET): string {
+  return (typeof given === 'string' && safeDatasetFileName(given)) || fallback;
+}
+
 // --- Audio upload via multer disk storage ---
 const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.flac', '.ogg', '.opus'];
 
 const audioStorage = multer.diskStorage({
   destination: async (_req: Request, _file, cb) => {
-    const datasetName = (_req.body?.datasetName as string) || 'default';
+    const datasetName = datasetFileName(_req.body?.datasetName, 'default');
     const dest = path.join(config.datasets.uploadsDir, datasetName);
     try {
       await mkdir(dest, { recursive: true });
@@ -101,7 +107,7 @@ router.post('/upload-audio', authMiddleware, receiveSongs, async (req: Authentic
       return;
     }
 
-    const datasetName = (req.body?.datasetName as string) || 'default';
+    const datasetName = datasetFileName(req.body?.datasetName, 'default');
     const uploadDir = path.join(config.datasets.uploadsDir, datasetName);
 
     const kept: Array<{ filename: string; originalName: string; size: number; path: string }> = [];
@@ -126,12 +132,13 @@ router.post('/upload-audio', authMiddleware, receiveSongs, async (req: Authentic
 router.post('/build-dataset', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const {
-      datasetName = 'my_lora_dataset',
       customTag = '',
       tagPosition = 'prepend',
       allInstrumental = true,
       sourceDir,
     } = req.body;
+
+    const datasetName = datasetFileName(req.body.datasetName);
 
     // `sourceDir` (renvoyé par /scan-directory) permet de construire un dataset
     // depuis n'importe quel dossier, sans copier les fichiers dans uploads/.
@@ -172,7 +179,8 @@ router.post('/build-dataset', authMiddleware, async (req: AuthenticatedRequest, 
         } catch { /* ignore */ }
       }
 
-      const isInstrumental = allInstrumental || !rawLyrics;
+      // As in the engine (scan.py): a song with its text file is sung, the box is for the others.
+      const isInstrumental = !rawLyrics && Boolean(allInstrumental);
 
       return {
         id: randomUUID().slice(0, 8),
@@ -180,7 +188,7 @@ router.post('/build-dataset', authMiddleware, async (req: AuthenticatedRequest, 
         filename,
         caption: '',
         genre: '',
-        lyrics: isInstrumental ? '[Instrumental]' : rawLyrics,
+        lyrics: rawLyrics || '[Instrumental]',
         raw_lyrics: rawLyrics,
         formatted_lyrics: '',
         bpm: null as number | null,
@@ -332,7 +340,7 @@ router.post('/preprocess', authMiddleware, async (req: AuthenticatedRequest, res
 
     // Le pretraitement passe par le moteur deja demarre, comme l'etiquetage et la sauvegarde : pas de second python.exe
     // (Smart App Control pouvait le refuser : "spawn UNKNOWN"), pas de second modele en memoire sur une carte de 8 Go.
-    // Le moteur relit le fichier du dataset.
+    // Le moteur relit le fichier du dataset, apres y avoir ecrit ce qu'il en tenait sans l'avoir enregistre.
     const message = await preprocessDataset(datasetPath, resolvedOutput, req.body.mode === 'LoKr' ? 'LoKr' : 'LoRA');
     if (message.startsWith('\u274c')) {
       console.error('[Training] Preprocess failed:', message);
@@ -589,10 +597,11 @@ router.post('/update-settings', authMiddleware, async (req: AuthenticatedRequest
 router.post('/save-dataset', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { savePath, datasetName } = req.body;
-    const resolvedPath = (savePath ?? `./datasets/${datasetName ?? 'my_lora_dataset'}.json`).trim();
+    const asked = (typeof savePath === 'string' && savePath.trim()) || `./datasets/${datasetFileName(datasetName)}.json`;
+    const resolvedPath = /\.json$/i.test(asked) ? asked : `${asked}.json`; // as the engine writes it
 
     // Le moteur tient le dataset, avec les étiquettes qui n'existent qu'en mémoire : c'est lui qui écrit le fichier.
-    res.json({ status: await saveDataset(resolvedPath, datasetName ?? 'my_lora_dataset'), path: resolvedPath });
+    res.json({ status: await saveDataset(resolvedPath, datasetName ?? DEFAULT_DATASET), path: resolvedPath });
   } catch (error) {
     console.error('[Training] Save dataset error:', error);
     res.status(500).json({ error: trainingErrorMessage(error, 'Failed to save dataset') });

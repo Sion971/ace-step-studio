@@ -13,10 +13,16 @@ class MetadataMixin:
             sample.custom_tag = custom_tag
 
     def set_all_instrumental(self, is_instrumental: bool):
-        """Set instrumental flag for all samples."""
+        """Set instrumental flag for all samples.
+
+        It is sent with every save: when it has not changed, a sample someone wrote about keeps its words and its own flag.
+        """
+        changed = is_instrumental != self.metadata.all_instrumental
         self.metadata.all_instrumental = is_instrumental
 
         for sample in self.samples:
+            if sample.labeled and not changed:
+                continue
             if sample.has_raw_lyrics():
                 sample.is_instrumental = False
                 if not sample.lyrics or sample.lyrics == "[Instrumental]":

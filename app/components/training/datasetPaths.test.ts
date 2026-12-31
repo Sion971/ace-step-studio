@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { safeDatasetFileName, savePathForName } from './datasetPaths';
+import { savePathForName } from './datasetPaths';
+import { safeDatasetFileName } from '../../shared/dataset-name';
 
 describe('dataset paths', () => {
   it('keeps the folder and swaps the file name', () => {

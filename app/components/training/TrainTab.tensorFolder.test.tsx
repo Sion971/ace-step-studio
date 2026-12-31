@@ -14,6 +14,7 @@ vi.mock('../../services/api', async (importOriginal) => {
     ...original.trainingApi,
     trainingStatus: vi.fn(async () => idle),
     startTraining: vi.fn(async () => ({})),
+    updateSettings: vi.fn(async () => ({ success: true })),
     currentDataset: vi.fn(async () => ({ status: 'held', datasetPath: '/d/v2.json', sampleCount: 1, sample: { index: 0, caption: 'one' },
       settings: { datasetName: 'v2' }, dataframe: { headers: [], data: [] } })),
     loadTensors: (dir: string) => loadTensors(dir),

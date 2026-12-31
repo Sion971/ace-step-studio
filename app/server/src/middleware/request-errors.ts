@@ -7,10 +7,16 @@ const SAID: Record<string, string> = {
   'entity.too.large': 'This request is too large.',
 };
 
-export const requestErrors: ErrorRequestHandler = (error: Error & { status?: number; type?: string }, _req, res, next) => {
+const SAID_BY_STATUS: Record<number, string> = { 404: 'Not found.', 416: 'This part of the file does not exist.' };
+
+interface RequestError extends Error { status?: number; type?: string; expose?: boolean; headers?: Record<string, string> }
+
+export const requestErrors: ErrorRequestHandler = (error: RequestError, _req, res, next) => {
   if (res.headersSent) { next(error); return; }
-  if (error.type && error.status && error.status >= 400 && error.status < 500) {
-    res.status(error.status).json({ error: SAID[error.type] ?? 'Bad request' });
+  // `type`: Express reading the request; `expose`: Express sending a file.
+  if ((error.type || error.expose) && error.status && error.status >= 400 && error.status < 500) {
+    if (error.headers) res.set(error.headers); // Content-Range: the length of the file
+    res.status(error.status).json({ error: SAID[error.type ?? ''] ?? SAID_BY_STATUS[error.status] ?? 'Bad request' });
     return;
   }
   if (error instanceof URIError) { // "/songs/%"
