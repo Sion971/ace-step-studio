@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { bpmFromText, effectiveLanguage, lmLanguage, realLanguage, sampleToDraft } from './localDraft';
+import { fr } from '../i18n/fr';
+import { en } from '../i18n/en';
+import { ru } from '../i18n/ru';
+import { ja } from '../i18n/ja';
+import { bpmFromText, effectiveLanguage, languageToWrite, lmLanguage, realLanguage, sampleToDraft } from './localDraft';
 
 describe('sampleToDraft', () => {
   it('builds the same draft shape the OpenRouter pre-flight gives', () => {
@@ -21,6 +25,33 @@ describe('sampleToDraft', () => {
   it('keeps one of the two when only one came back', () => {
     expect(sampleToDraft({ lyrics: 'la la' })!.caption).toBe('');
     expect(sampleToDraft({ caption: 'rock' })!.lyrics).toBe('');
+  });
+});
+
+describe('languageToWrite: the lyrics written from a description, on Auto', () => {
+  const inPage = (page: string, dict: object) => (text: string, chosen = 'unknown') => languageToWrite(chosen, text, page, (key) => (dict as Record<string, string>)[key]);
+  const french = inPage('fr', fr);
+  const english = inPage('en', en);
+
+  it('is that of the page: left to itself, the small model sang "chant joyeux r&b" in Malay, then in Dutch', () => {
+    expect(french('chant joyeux r&b')).toBe('fr');
+    expect(inPage('ja', ja)('明るい歌')).toBe('ja');
+  });
+  it('unless the description asks for another one', () => {
+    expect(french('une chanson en espagnol, solaire')).toBe('es');
+    expect(french('zouk en créole')).toBe('ht');
+    expect(french('ballade en Chinois')).toBe('zh');
+    expect(english('a slow song in French')).toBe('fr');
+    expect(inPage('ru', ru)('песня на испанском языке')).toBe('es');
+    expect(inPage('ja', ja)('フランス語の歌')).toBe('fr');
+  });
+  it('a style is not a language', () => {
+    expect(french('guitare espagnole, French house, latin')).toBe('fr');
+    expect(english('groovy French house with Spanish guitar')).toBe('en');
+    expect(english('sung in Englishtown')).toBe('en');
+  });
+  it('what the user chose always wins', () => {
+    expect(french('une chanson en espagnol', 'it')).toBe('it');
   });
 });
 

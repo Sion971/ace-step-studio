@@ -33,12 +33,14 @@ export interface AiAssistOptions {
   setIsFormatCaption: Setter<boolean>;
   setLastOpenRouterModelId: Setter<string | null>;
   t: (key: TranslationKey) => string;
+  /** The language of lyrics written from nothing: the one chosen, or on Auto the page's. */
+  languageToWrite: string;
 }
 
 export function useAiAssist(options: AiAssistOptions) {
   const {
     useOpenRouter, token, style, lyrics, settings, lmModel, lmBackend, setStyle, setLyrics, setBpm, setDuration,
-    setKeyScale, setTimeSignature, setIsFormatCaption, setLastOpenRouterModelId, t,
+    setKeyScale, setTimeSignature, setIsFormatCaption, setLastOpenRouterModelId, t, languageToWrite,
   } = options;
   const { bpm, duration, keyScale, timeSignature, vocalLanguage, instrumental, thinking, lmTemperature, lmTopK, lmTopP } = settings;
   const [isFormattingStyle, setIsFormattingStyle] = useState(false);
@@ -109,7 +111,7 @@ export function useAiAssist(options: AiAssistOptions) {
       void orHook.runGenerate({
         topic: style,
         primary,
-        language: vocalLanguage || 'en',
+        language: languageToWrite,
         instrumental: target === 'style' ? instrumental : false,
         durationSec: duration > 0 ? duration : undefined,
         thinking,
@@ -123,7 +125,7 @@ export function useAiAssist(options: AiAssistOptions) {
       const sample = await generateApi.createSample({
         query: style,
         instrumental: target === 'style' ? instrumental : false,
-        vocalLanguage: vocalLanguage || 'en',
+        vocalLanguage: languageToWrite,
         lmTemperature,
         lmTopK: lmTopK > 0 ? lmTopK : undefined,
         lmTopP,

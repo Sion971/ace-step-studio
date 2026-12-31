@@ -65,6 +65,25 @@ describe('the task, the region and the audio codes reach the request', () => {
     expect(await generate(onGenerate)).toMatchObject({ taskType: 'cover', sourceAudioUrl: '/audio/s1.mp3' });
   });
 
+  it('Extract with a description left over: no song is written, the track stays what is asked for', async () => {
+    localStorage.setItem('ace-style', '');
+    localStorage.setItem('ace-songDescription', 'chant joyeux r&b');
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => new Response(JSON.stringify(
+      String(input).includes('model-status') ? { state: 'ready', connected: true, activeModel: 'acestep-v15-base', activeLmModel: 'acestep-5Hz-lm-1.7B' }
+        : String(input).includes('create-sample') ? { caption: 'smooth R&B', lyrics: 'la la' } : {}), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const onGenerate = await render({ pendingAudioSelection: { target: 'source', url: '/audio/s1.mp3', title: 'Old', mode: 'extract' } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      await loadParamsFile({ track_name: 'drums' });
+      const picker = container.querySelector<HTMLSelectElement>('[data-testid="track-picker"] select')!;
+      await act(async () => { picker.value = 'drums'; picker.dispatchEvent(new Event('change', { bubbles: true })); });
+      expect(container.textContent).toContain(en.hintDescriptionNoTrack);
+      expect(await generate(onGenerate)).toMatchObject({ taskType: 'extract', trackName: 'drums', style: '', lyrics: '' });
+      expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('create-sample'))).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a parameters file gives the task, the repaint region and the audio codes', async () => {
     const onGenerate = await render({ pendingAudioSelection: { target: 'source', url: '/audio/s1.mp3', title: 'Old', mode: 'cover' } });
     await loadParamsFile({ task_type: 'repaint', repainting_start: 12, repainting_end: 40, audio_codes: '<|audio_code_1|>' });

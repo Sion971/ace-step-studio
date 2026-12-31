@@ -93,6 +93,17 @@ describe('a description on a new install, OpenRouter on without a key', () => {
   });
 });
 
+it('on Auto, the local model is asked for the language of the page', async () => {
+  localStorage.setItem('language', 'fr');
+  saved = { vocalLanguage: 'unknown' };
+  await render();
+  const button = Array.from(container.querySelectorAll('button')).find((b) => /^(Créer|Create)/.test(b.textContent ?? '') && b.className.includes('h-12'))!;
+  await act(async () => { button.click(); });
+  await flush();
+  const asked = vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes('create-sample'))!;
+  expect(JSON.parse(String(asked[1]!.body))).toMatchObject({ vocalLanguage: 'fr' });
+});
+
 it('an engine that stopped for good is said, instead of a start without end', async () => {
   engine = { state: 'idle', connected: false, stopped: 'failed' };
   await render();

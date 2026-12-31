@@ -1136,6 +1136,7 @@ export const ko = {
     hintPreflightLyricsOnly: "OpenRouter가 이 설명으로 가사를 작성합니다. 입력한 스타일은 그대로 유지됩니다.",
     hintPreflightNoOr: "OpenRouter와 로컬 모델이 모두 준비되지 않아 설명이 가사로 확장되지 않습니다.",
     hintPreflightSkipped: "가사가 이미 작성되어 있어 설명이 확장되지 않습니다.",
+    hintDescriptionNoTrack: "여기서는 설명을 사용하지 않습니다. 선택한 트랙만 적용됩니다.",
     hintRepaintStrength: "0 = 원본에 최대한 가깝게, 1 = 구간을 자유롭게 다시 생성.",
     hintRetake: "생성 시드를 기준으로 조절된 변형을 더해 같은 곡을 다시 생성합니다.",
     micPermissionDenied: "마이크 접근이 거부되었습니다. 브라우저 설정에서 허용해 주세요.",

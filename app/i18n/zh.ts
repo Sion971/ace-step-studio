@@ -1136,6 +1136,7 @@ export const zh = {
     hintPreflightLyricsOnly: "OpenRouter 会根据这段描述写歌词，已填写的风格会保留。",
     hintPreflightNoOr: "OpenRouter 和本地模型都未就绪：描述不会被扩展为歌词。",
     hintPreflightSkipped: "已经写好歌词：描述不会被扩展。",
+    hintDescriptionNoTrack: "此处不使用描述：只有所选音轨有效。",
     hintRepaintStrength: "0 = 尽量贴近原曲，1 = 自由重新生成该区域。",
     hintRetake: "以生成种子为起点，加入可调的变化，重新生成同一首歌。",
     micPermissionDenied: "麦克风访问被拒绝——请在浏览器设置中允许。",

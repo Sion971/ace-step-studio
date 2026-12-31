@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Fixed
+- **Extract, Lego and Complete with a description left over from another song: a whole song was written first**, and its style replaced the track asked for. The description is no longer used there, and the page says so.
+- **Vocal language on Auto: the lyrics written from a description are in the language of the page.** Left to choose, the small language model sang "chant joyeux r&b" in Malay, then in Dutch. A description that asks for another language ("en espagnol", "in French") gets it.
 - **Simple view: the title, length, BPM, key and time signature were shown but not used.** What they show is now sent; on Auto, the model chooses.
 - **Simple view: "Cover this song" and "Reuse prompt" led nowhere**, the fields they fill being hidden. The Custom view now opens. And coming back to Create later no longer puts the reused song over what was typed since.
 - **An engine that stopped for good was said to be starting, without end.** The page now says "Engine stopped, see the terminal", and that it is paused during a training. A missing Python or engine folder counts too.

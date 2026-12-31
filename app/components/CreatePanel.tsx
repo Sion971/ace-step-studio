@@ -31,6 +31,7 @@ import type { SongDraft } from '../services/llm/types';
 import { aiCoverStorage } from '../services/cover/settings';
 import { formatTimeSignature } from '../services/timeSignature';
 import { cleanText } from '../utils/cleanText';
+import { languageToWrite } from '../services/localDraft';
 import { isDurationLockedBySource, type CoverMeta } from './coverPrefill';
 import { trackLabel } from './TrackPicker';
 import { engineAbsence } from '../services/engineStatus';
@@ -526,7 +527,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   } = useAiAssist({
     useOpenRouter: assistByOpenRouter, token, style, lyrics, settings, lmModel, lmBackend,
     setStyle, setLyrics, setBpm, setDuration, setKeyScale, setTimeSignature, setIsFormatCaption,
-    setLastOpenRouterModelId, t,
+    setLastOpenRouterModelId, t, languageToWrite: languageToWrite(vocalLanguage, style, language, t),
   });
 
 
@@ -586,12 +587,12 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // writes them); they stay as they are for the Custom view. The title and the quick settings are shown in both, so they count in both.
   const sentStyle = simpleView ? '' : style;
   const sentLyrics = simpleView ? '' : lyrics;
-  const preflightWillRun =
-    openRouterReady && Boolean(songDescription.trim()) && !cleanText(sentLyrics);
+  // Nor for a track task: with a description left over from another song, Extract had a whole song written, whose style replaced the track asked for.
+  const canExpand = Boolean(songDescription.trim()) && !cleanText(sentLyrics) && !isTrackTask(taskType);
+  const preflightWillRun = openRouterReady && canExpand;
   // Sans OpenRouter, le LM local du moteur (create_sample) developpe la
   // description a la place, a condition qu'il soit charge.
-  const localPreflightWillRun =
-    !openRouterReady && localLmReady && Boolean(songDescription.trim()) && !cleanText(sentLyrics);
+  const localPreflightWillRun = !openRouterReady && localLmReady && canExpand;
   const anyPreflightWillRun = preflightWillRun || localPreflightWillRun;
   // Ce que le pre-vol comblera reellement : un champ deja rempli par
   // l'utilisateur n'est jamais ecrase (voir la resolution des eff* plus bas).
@@ -683,7 +684,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     blocked: Boolean(descriptionCannotBeUsed || coverModeMissingSource || trackModeBlock),
     preflightWillRun, localPreflightWillRun, payloadValidWithoutDraft, token,
     bulkCount, setBulkCount, randomSeed, seed, title: title && titled(title), style: sentStyle, lyrics: sentLyrics, songDescription, selectedModel,
-    vocalLanguage, instrumental, duration, thinking, lmTemperature, lmTopK, lmTopP,
+    vocalLanguage: instrumental ? vocalLanguage : languageToWrite(vocalLanguage, songDescription, language, t), instrumental, duration, thinking, lmTemperature, lmTopK, lmTopP,
     setLastOpenRouterModelId, prepareRequest, onGenerate,
     incrementPendingClicks, decrementPendingClicks, createTempSongForClick, removeTempSongForClick,
     updateTempSongForClick, registerPreflightAbort, unregisterPreflightAbort, waitForJobsToDrain,
@@ -882,7 +883,9 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
               )}
               {Boolean(songDescription.trim()) && !anyPreflightWillRun && !descriptionCannotBeUsed && (
                 <p className="px-3 pb-2.5 text-[10px] text-zinc-400 dark:text-zinc-500">
-                  {cleanText(lyrics)
+                  {isTrackTask(taskType)
+                    ? t('hintDescriptionNoTrack')
+                    : cleanText(lyrics)
                     ? tf('hintPreflightSkipped', 'Des paroles sont déjà écrites : la description ne sera pas développée.')
                     : tf('hintPreflightNoOr', 'Ni OpenRouter ni le modèle local ne sont prêts : la description ne sera pas développée en paroles.')}
                 </p>

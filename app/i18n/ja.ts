@@ -1137,6 +1137,7 @@ export const ja = {
     hintPreflightLyricsOnly: "OpenRouter がこの説明から歌詞を書きます。入力したスタイルはそのまま使われます。",
     hintPreflightNoOr: "OpenRouter もローカルモデルも準備できていないため、説明は歌詞に展開されません。",
     hintPreflightSkipped: "歌詞がすでに入力されているため、説明は展開されません。",
+    hintDescriptionNoTrack: "ここでは説明は使われません。選んだトラックだけが対象です。",
     hintRepaintStrength: "0 = できるだけ元の音源に近づける、1 = 領域を自由に再生成する。",
     hintRetake: "生成シードを起点に、調整可能なバリエーションを加えて同じ曲を再生成します。",
     micPermissionDenied: "マイクへのアクセスが拒否されました。ブラウザの設定で許可してください。",

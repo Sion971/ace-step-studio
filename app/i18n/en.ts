@@ -1151,6 +1151,7 @@ export const en = {
     hintPreflightLyricsOnly: "OpenRouter will write the lyrics from this description. The style you entered is kept.",
     hintPreflightNoOr: "Neither OpenRouter nor the local model is ready: the description will not be expanded into lyrics.",
     hintPreflightSkipped: "Lyrics are already written: the description will not be expanded.",
+    hintDescriptionNoTrack: "The description is not used here: only the chosen track counts.",
     hintRepaintStrength: "0 = stay as close as possible to the source, 1 = regenerate the region freely.",
     hintRetake: "Regenerates the same song with a controlled variation, starting from the generation seed.",
     micPermissionDenied: "Microphone access denied — allow it in your browser settings.",

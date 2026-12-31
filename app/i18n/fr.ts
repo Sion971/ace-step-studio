@@ -1223,6 +1223,7 @@ export const fr = {
     hintPreflightLyricsOnly: "OpenRouter écrira les paroles à partir de cette description. Le style saisi est conservé.",
     hintPreflightNoOr: "Ni OpenRouter ni le modèle local ne sont prêts : la description ne sera pas développée en paroles.",
     hintPreflightSkipped: "Des paroles sont déjà écrites : la description ne sera pas développée.",
+    hintDescriptionNoTrack: "La description ne sert pas ici : seule la piste choisie compte.",
     hintRetake: "Régénère le même morceau avec une variation dosée, à partir de la graine de génération.",
     micPermissionDenied: "Accès au microphone refusé — autorise-le dans les réglages du navigateur.",
     micUnavailable: "Impossible d'accéder au microphone.",

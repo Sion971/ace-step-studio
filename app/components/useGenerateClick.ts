@@ -175,7 +175,7 @@ export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
     const isLocal = !preflightWillRun && localPreflightWillRun;
     if (preflightWillRun) {
       // 90 s: generous for a thinking model; OpenRouter sometimes hangs, and the card with it.
-      perClickDraft = await writeFirst('OR', 'stageOpenRouterConnecting', 90_000, (signal) => new OpenRouterProvider().generate(
+      const written = await writeFirst('OR', 'stageOpenRouterConnecting', 90_000, (signal) => new OpenRouterProvider().generate(
         {
           topic: songDescription,
           primary: 'lyrics',
@@ -192,6 +192,8 @@ export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
           },
         },
       ));
+      // The engine is told the language the lyrics were asked in, unless the draft names its own.
+      perClickDraft = written && { ...written, language: written.language || lmLanguage(vocalLanguage) };
     } else if (isLocal && token) {
       perClickDraft = await writeFirst('LM', 'stageLocalLm', 180_000, async () => sampleToDraft(await generateApi.createSample({
         query: songDescription,
