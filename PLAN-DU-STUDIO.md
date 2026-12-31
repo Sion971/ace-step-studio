@@ -76,7 +76,7 @@ services, jamais l'inverse : un test le refuse (`services/layers.test.ts`), et u
 
 | Sujet | Routes | Services |
 |---|---|---|
-| Faire une chanson | `generate.ts`, `writing.ts` | `acestep.ts`, `engine-generate.ts`, `track-tasks.ts`, `track-mix.ts`, `finished-songs.ts`, `generation-errors.ts`, `generation-log.ts`, `empty-style.ts`, `lyrics-duration.ts`, `sung-lyrics.ts`, `seed-info.ts`, `gradio-audio-ext.ts`, `workspace-file.ts` |
+| Faire une chanson | `generate.ts`, `writing.ts` | `acestep.ts`, `engine-generate.ts`, `track-tasks.ts`, `track-mix.ts`, `finished-songs.ts`, `generation-errors.ts`, `generation-log.ts`, `empty-style.ts`, `lyrics-duration.ts`, `sung-lyrics.ts`, `song-title.ts`, `seed-info.ts`, `gradio-audio-ext.ts`, `workspace-file.ts` |
 | Le moteur et la machine | `pipeline.ts`, `machine.ts` | `pipeline-manager.ts`, `engine-folder.ts`, `engine-door.ts`, `engine-task.ts`, `engine-service.ts`, `engine-port.ts`, `engine-available.ts`, `engine-error.ts`, `hardware-mode.ts`, `gpu-stats.ts`, `windows-block-hint.ts`, `quantization-switch.ts` |
 | Qui travaille, arrêt avec la page | `presence.ts` | `work.ts`, `studio-busy.ts`, `presence.ts`, `open-browser.ts` |
 | Modèles | `models.ts` | `installed-models.ts`, `model-download-run.ts`, `loaded-models.ts`, `model-switch.ts`, `model-folder.ts`, `model-downloads.ts`, `model-download-jobs.ts`, `download-tracker.ts`, `lm-startup.ts`, `vae-choice.ts` |

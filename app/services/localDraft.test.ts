@@ -50,6 +50,36 @@ describe('languageToWrite: the lyrics written from a description, on Auto', () =
     expect(english('groovy French house with Spanish guitar')).toBe('en');
     expect(english('sung in Englishtown')).toBe('en');
   });
+  it('keeps that of the page when two are asked for, or when the only one named is refused', () => {
+    expect(french('couplets en français, refrain en anglais')).toBe('fr');
+    expect(french('en espagnol et anglais')).toBe('fr');
+    expect(french('en espagnol/anglais')).toBe('fr');
+    expect(english('verses in French, chorus in Spanish')).toBe('en');
+    for (const no of ['pas en anglais', 'pas chanté en anglais', 'pas de paroles en anglais', 'surtout pas en anglais !', 'not in English', "don't sing in English"]) expect(french(no), no).toBe('fr');
+    expect(inPage('ru', ru)('не на английском')).toBe('ru');
+    expect(inPage('ja', ja)('英語ではない歌')).toBe('ja');
+  });
+  it('takes the one asked for when another is refused, and a "not" about something else', () => {
+    expect(french('en espagnol, pas en anglais')).toBe('es');
+    expect(french('pas trop rapide, en espagnol')).toBe('es');
+    expect(english('sad, not slow, in Spanish')).toBe('es');
+  });
+  it('reads the English forms on every page', () => {
+    expect(french('a sad song in Spanish')).toBe('es');
+    expect(inPage('ja', ja)('a sad song in Spanish')).toBe('es');
+    expect(inPage('ru', ru)('sung in the French language')).toBe('fr');
+  });
+  it('reads the other ways to say it', () => {
+    expect(french('en langue espagnole')).toBe('es');
+    expect(french('en langue grecque')).toBe('el');
+    expect(french('en espagnol/latino')).toBe('es');
+    expect(french('chante « en espagnol »')).toBe('es');
+    expect(french('chante "en espagnol"')).toBe('es');
+    expect(french('en mandarin')).toBe('zh');
+    expect(french('en coreen')).toBe('ko');
+    expect(english('in Mandarin')).toBe('zh');
+    expect(french('en créole haïtien')).toBe('ht');
+  });
   it('what the user chose always wins', () => {
     expect(french('une chanson en espagnol', 'it')).toBe('it');
   });

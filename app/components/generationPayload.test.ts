@@ -91,6 +91,9 @@ describe('titleWithTrack: the result of Extract, Lego and Complete is not taken 
     ['le soleil', 'extract', 'drums', '', 'le soleil (batterie)'],
     ['le soleil', 'complete', '', 'drums, bass', 'le soleil (batterie, basse)'],
     ['le soleil (batterie)', 'extract', 'drums', '', 'le soleil (batterie)'], // made again
+    ['le soleil (batterie)', 'extract', 'bass', '', 'le soleil (basse)'], // another track of a result
+    ['le soleil (batterie, basse) (guitar)', 'lego', 'bass', '', 'le soleil (basse)'],
+    ['le soleil (version 2)', 'extract', 'bass', '', 'le soleil (version 2) (basse)'],
     ['le soleil', 'cover', 'drums', '', 'le soleil'],
     ['', 'lego', 'drums', '', 'batterie'],
   ])('%s, %s', (title, task, track, classes, expected) => {

@@ -10,6 +10,9 @@ vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ isAuthenticated: true, token: 'tok', user: { id: 'u1', username: 'me' } }),
 }));
 
+// A song reused waits for the saved settings: none here, read at once (savedSettings.panel.test.tsx has some).
+vi.mock('../services/savedSettings', () => ({ loadSettings: async () => ({}), saveSettings: async () => {} }));
+
 import { CreatePanel } from './CreatePanel';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -56,7 +59,7 @@ describe('Reuse restores the settings a song was made with', () => {
         </I18nProvider>,
       );
     });
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     return onGenerate;
   };
   const buttons = () => Array.from(container.querySelectorAll('button'));

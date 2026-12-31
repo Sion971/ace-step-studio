@@ -10,7 +10,12 @@ vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ isAuthenticated: true, token: 'tok', user: { id: 'u1', username: 'me' } }),
 }));
 
+// A song brought to the panel waits for the saved settings: none here, read at once.
+vi.mock('../services/savedSettings', () => ({ loadSettings: async () => ({}), saveSettings: async () => {} }));
+
 import { CreatePanel } from './CreatePanel';
+
+const settingsRead = () => act(async () => { await new Promise(r => setTimeout(r, 0)); });
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,6 +53,7 @@ describe('Cover source loaded from the library or by drag', () => {
         </I18nProvider>,
       );
     });
+    await settingsRead();
     await act(async () => { await Promise.resolve(); });
     const areas = Array.from(container.querySelectorAll('textarea')).map(a => a.value);
     expect(areas.some(v => v.includes('Dans le vent du soir'))).toBe(true);
@@ -65,6 +71,7 @@ describe('Cover source loaded from the library or by drag', () => {
         </I18nProvider>,
       );
     });
+    await settingsRead();
     const values = () => Array.from(container.querySelectorAll('textarea')).map(a => a.value);
     expect(values().some(v => v.includes('Dans le vent du soir'))).toBe(true);
     await act(async () => { container.querySelector<HTMLButtonElement>('[data-clear-audio]')!.click(); });
@@ -82,6 +89,7 @@ describe('Cover source loaded from the library or by drag', () => {
         </I18nProvider>,
       );
     });
+    await settingsRead();
     const areas = Array.from(container.querySelectorAll('textarea')).map(a => a.value);
     expect(areas.some(v => v.includes('I will sing of the wonders'))).toBe(true);
   });
@@ -94,6 +102,7 @@ describe('Cover source loaded from the library or by drag', () => {
         </I18nProvider>,
       );
     });
+    await settingsRead();
     const buttons = () => Array.from(container.querySelectorAll('button'));
     // Cover mode, then "Add", "From the library", tab "Created", "Use".
     await act(async () => { buttons().find(b => b.title.startsWith(en.audioModeInspiration))!.click(); });
@@ -121,6 +130,7 @@ describe('Cover source loaded from the library or by drag', () => {
         </I18nProvider>,
       );
     });
+    await settingsRead();
     const lyricsShown = () => Array.from(container.querySelectorAll('textarea')).some(a => a.value.includes('Dans le vent du soir'));
     expect(lyricsShown()).toBe(false);
     const modeButton = Array.from(container.querySelectorAll('button')).find(b => b.title.startsWith(en.audioModeInspiration))!;
@@ -149,6 +159,7 @@ describe('Cover source loaded from the library or by drag', () => {
         </I18nProvider>,
       );
     });
+    await settingsRead();
     await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     expect(fetchMock).toHaveBeenCalledWith('/api/reference-tracks/reverse', expect.anything());
     const sources = Array.from(container.querySelectorAll('audio')).map(a => a.getAttribute('src'));
@@ -179,6 +190,7 @@ describe('Cover source loaded from the library or by drag', () => {
         </I18nProvider>,
       );
     });
+    await settingsRead();
     await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     expect(container.textContent).toContain(en.reverseFailed);
     expect(container.textContent).toContain('ffmpeg failed');
@@ -198,6 +210,7 @@ describe('Cover source loaded from the library or by drag', () => {
         </I18nProvider>,
       );
     });
+    await settingsRead();
     const buttons = () => Array.from(container.querySelectorAll('button'));
     await act(async () => { buttons().find(b => b.title.startsWith(en.audioModeInspiration))!.click(); });
     await act(async () => { buttons().find(b => b.textContent?.startsWith(en.audioModeReverse))!.click(); });
@@ -219,6 +232,7 @@ describe('Cover source loaded from the library or by drag', () => {
         </I18nProvider>,
       );
     });
+    await settingsRead();
     const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
     Object.defineProperty(input, 'files', { value: [new File(['x'], 'mon.wav', { type: 'audio/wav' })] });
     await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -245,6 +259,7 @@ describe('Cover source loaded from the library or by drag', () => {
         </I18nProvider>,
       );
     });
+    await settingsRead();
     await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     expect(bodies[0]).toEqual({ audioUrl: '/audio/s1.mp3', filename: 'Pas sur la route (×1.25)', factor: 1.25, keepPitch: true });
     const inputs = () => Array.from(container.querySelectorAll('input')).map(i => i.value);
@@ -286,6 +301,7 @@ describe('Cover source loaded from the library or by drag', () => {
         </I18nProvider>,
       );
     });
+    await settingsRead();
     // Loaded as it is (nothing cut yet), Create blocked until the part is cut.
     expect(bodies).toHaveLength(0);
     expect(container.textContent).toContain(en.cropFirst);
@@ -328,6 +344,7 @@ describe('Cover source loaded from the library or by drag', () => {
         </I18nProvider>,
       );
     });
+    await settingsRead();
     expect(Array.from(container.querySelectorAll('input')).some(i => i.value === 'Pas sur la route (extended)')).toBe(true);
     const areas = () => Array.from(container.querySelectorAll('textarea')).map(a => a.value);
     expect(areas().some(v => v.includes('Dans le vent du soir'))).toBe(true);
@@ -357,6 +374,7 @@ describe('Cover source loaded from the library or by drag', () => {
         </I18nProvider>,
       );
     });
+    await settingsRead();
     const areas = Array.from(container.querySelectorAll('textarea')).map(a => a.value);
     expect(areas.some(v => v.includes('Dans le vent du soir'))).toBe(true);
     expect(areas).toContain('piano ballad, french pop');

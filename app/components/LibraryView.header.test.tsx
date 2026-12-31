@@ -43,6 +43,13 @@ describe('the tabs of the library', () => {
     expect(bar.querySelector('h1')!.textContent!.trim().length).toBeGreaterThan(0);
   });
 
+  it('slide in their own row on a phone, instead of the page', () => {
+    render();
+    const tabs = [...container.querySelectorAll<HTMLElement>('[data-library-tabs] button')];
+    expect(tabs[0].parentElement!.className).toContain('overflow-x-auto');
+    for (const tab of tabs) expect(tab.className).toContain('flex-shrink-0');
+  });
+
   it('hold the six tabs, and come before the content', () => {
     render();
     const bar = container.querySelector<HTMLElement>('[data-library-tabs]')!;

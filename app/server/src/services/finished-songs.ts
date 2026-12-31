@@ -16,6 +16,7 @@ import { loaded, type LoadedModels } from './loaded-models.js';
 import { localAudioFile, removeEngineCopy } from './local-audio.js';
 import { paramsWithSeed } from './seed-info.js';
 import { getStorageProvider } from './storage/factory.js';
+import { cleanTitle } from './song-title.js';
 import { work } from './work.js';
 import { fileSongsInWorkspace } from './workspace-file.js';
 
@@ -24,7 +25,8 @@ const LOST = 'The Studio was stopped before this song was finished.';
 
 // Auto-generate a song title from lyrics or style when none is provided
 export function autoTitle(params: { title?: string; lyrics?: string; instrumental?: boolean; style?: string; songDescription?: string }): string {
-  if (params.title?.trim()) return params.title.trim();
+  const given = cleanTitle(params.title);
+  if (given) return given;
 
   // Trim to max 2 phrases, cut at sentence end, max 50 chars
   function trimTitle(raw: string): string {

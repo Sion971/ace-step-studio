@@ -116,6 +116,8 @@ function AppContent() {
   // useState local depuis cette prop fonctionne de facon fiable.
   const [libraryInitialTab, setLibraryInitialTab] = useState<'all' | 'workspaces' | 'playlists' | 'liked' | 'uploads' | 'trash'>('all');
   const [showLeftSidebar, setShowLeftSidebar] = useState(() => window.innerWidth >= 1024); // open, it covers a phone and leaves no room on a tablet
+  // A window made narrow: the menu, open until then beside the page, would cover it.
+  useEffect(() => { if (isMobile) setShowLeftSidebar(false); }, [isMobile]);
   const [pendingAudioSelection, setPendingAudioSelection] = useState<{ target: 'reference' | 'source'; url: string; title?: string; mode?: AudioModeId; meta?: CoverMeta } | null>(null);
 
   // Mobile UI Toggle

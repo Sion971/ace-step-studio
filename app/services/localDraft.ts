@@ -1,6 +1,6 @@
 import type { SongDraft } from './llm/types';
 import type { TranslationKey } from '../i18n/translations';
-import { VOCAL_LANGUAGE_KEYS } from '../components/VocalSettings';
+import { askedLanguages } from './askedLanguages';
 
 /** What the engine's local LM returns for a description (POST /api/generate/create-sample). */
 export interface LocalSample {
@@ -81,20 +81,12 @@ export function effectiveLanguage(userChoice: string, draftLanguage: string | un
 
 /**
  * The language to write the lyrics in, from a description or a style. What the user chose wins. On Auto, the one the text asks for ("en
- * espagnol", "in French"), else that of the page: left to choose, a small language model sang a French description in Malay.
+ * espagnol", "in French"), else that of the page: left to choose, a small language model sang a French description in Malay. With two
+ * asked for ("couplets en français, refrain en anglais"), that of the page too.
  * `nameOf`: the names of the languages in the language of the page.
  */
 export function languageToWrite(chosen: string, text: string, page: string, nameOf: (key: TranslationKey) => string): string {
   if (realLanguage(chosen)) return chosen;
-  const said = ` ${text.toLowerCase().replace(/[\s.,;:!?()]+/g, ' ')} `;
-  // Only as a language ("in French"): "French house" and "guitare espagnole" are styles. Latin is one too, nearly always.
-  const asks = (name: string): boolean => {
-    if (page === 'fr') return said.includes(` en ${name} `);
-    if (page === 'ru') return said.includes(` на ${name.slice(0, -2)}ом `);
-    if (page === 'en') return said.includes(` in ${name} `);
-    return said.includes(name);
-  };
-  if (said.includes(' en créole ') || said.includes(' in creole ')) return 'ht';
-  const found = VOCAL_LANGUAGE_KEYS.find(({ value, key }) => value !== 'unknown' && value !== 'la' && asks(nameOf(key).split(/ ?[(（]/)[0].toLowerCase()));
-  return found?.value ?? page;
+  const asked = askedLanguages(text, page, nameOf);
+  return asked.length === 1 ? asked[0] : page;
 }

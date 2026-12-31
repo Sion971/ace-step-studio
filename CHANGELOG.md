@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **"Reuse prompt" and "Cover" from the library lost the settings of the song.** The saved settings, read when Create opens, arrived after them and took their place.
+- **One failed read of the settings replaced them all with the defaults.** The server answered with the defaults as if they were the user's, and the page saved them. It now says that it failed, the page tries again, and saves only what was changed.
+- **A setting changed just before leaving Create was lost when coming back within a second.** It is now sent on leaving, and waited for.
+- Two Create tabs: the last one to save erased the settings of the other. Only what changes is sent.
+- **Vocal language on Auto, from the description:** with two languages asked for ("couplets en français, refrain en anglais") or one refused ("pas en anglais"), that of the page is kept. "in Spanish" is read on every page, and so are "en langue espagnole", "en espagnol/latino" and "en mandarin".
+- The vocal language follows that of the page even when it was changed with Create closed.
+- Titles: an empty one is refused, a longer one is cut at 200 characters. Extracting a track of a track no longer piles them up, "Le soleil (drums) (bass)".
+- The menu no longer covers a window made narrow, and the library no longer slides sideways on a phone.
+- `ws`, used by the tests only, updated for a security alert.
+
 ## 3.10.3 (30 December 2026)
 
 ### Fixed

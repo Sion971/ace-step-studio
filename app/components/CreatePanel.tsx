@@ -9,9 +9,9 @@ import { emptyStyleUse } from '../utils/emptyStyle';
 import { VoiceRecorder } from './VoiceRecorder';
 import { ModelMenu } from './ModelMenu';
 import { getModelDisplayName, isTurboModel, isPureBaseModel, MODEL_INFO } from '../utils/modelNames';
-import { withoutModelSettings } from '../utils/modelSettings';
-import { settingsForServer, settingsFromFile, settingsFromServer, settingsFromSong, splitModelSettings, type GenerationSettings, type SettingValues } from '../utils/generationSettings';
+import { settingsFromFile, settingsFromSong, splitModelSettings, type GenerationSettings, type SettingValues } from '../utils/generationSettings';
 import { useGenerationSettings } from './useGenerationSettings';
+import { useSavedSettings } from './useSavedSettings';
 import { getModelPrefs, rememberModelPref } from '../utils/modelPrefs';
 import { defaultGuidance, isTrackAudioMode, BASE_GUIDANCE, TRACK_TASK_GUIDANCE } from '../utils/guidanceDefaults';
 import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
@@ -21,7 +21,7 @@ import { hasSongInput } from '../shared/generation-params';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import type { TranslationKey } from '../i18n/translations';
-import { generateApi, settingsApi } from '../services/api';
+import { generateApi } from '../services/api';
 import { fillTemplate } from '../utils/fillTemplate';
 import { roomForLyrics } from '../utils/lyricsFit';
 import { EditableSlider } from './EditableSlider';
@@ -171,7 +171,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   }, []);
 
   // The generation settings: one state object (useGenerationSettings), read and set under their usual names.
-  const { settings, setters, apply: applySettingValues } = useGenerationSettings({ vocalLanguage: language });
+  const { settings, setters, apply: applySettingValues, quietly, givenRef } = useGenerationSettings({ vocalLanguage: language });
   const {
     instrumental, vocalLanguage, vocalGender, bpm, keyScale, timeSignature, duration, batchSize, bulkCount, thinking,
     enhance, getLrc, lmTemperature, lmTopK, lmTopP, useAdg, cfgIntervalStart, cfgIntervalEnd, customTimesteps,
@@ -194,8 +194,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   useEffect(() => {
     const before = pageLanguageRef.current;
     pageLanguageRef.current = language;
-    if (before !== language) setVocalLanguage((chosen) => (chosen === before ? language : chosen));
-  }, [language, setVocalLanguage]);
+    if (before !== language) quietly(() => setVocalLanguage((chosen) => (chosen === before ? language : chosen)));
+  }, [language, setVocalLanguage, quietly]);
 
   // Advanced Settings
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -237,8 +237,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // LoRA — l'état complet vit dans <LoraPanel />, seul loraLoaded remonte ici
   // (paramètres de génération + désactivation de thinking/useAdg).
   const [loraLoaded, setLoraLoaded] = useState(false);
-  const settingsLoadedRef = useRef(false);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   /** Sets each setting given in one update, and what follows from it: the retake switch from its variance; a guidance
    *  given by hand (a song, a file) is no longer the Studio's automatic one. */
@@ -248,34 +246,11 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     if (values.guidanceScale !== undefined) guidanceAutoRef.current = false;
   };
 
-  // Auto-save, a second after the last change. The JSON text is the dependency: the object is new at each render.
-  const serverSettingsJson = JSON.stringify(settingsForServer(settings));
-  React.useEffect(() => {
-    if (!token || !settingsLoadedRef.current) return;
-    clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(() => {
-      settingsApi.save(JSON.parse(serverSettingsJson), token).catch(() => {});
-    }, 1000);
-  }, [token, serverSettingsJson]);
-
   // Save input fields to localStorage
   React.useEffect(() => { localStorage.setItem('ace-songDescription', songDescription); }, [songDescription]);
   React.useEffect(() => { localStorage.setItem('ace-lyrics', lyrics); }, [lyrics]);
   React.useEffect(() => { localStorage.setItem('ace-style', style); }, [style]);
   React.useEffect(() => { localStorage.setItem('ace-title', title); }, [title]);
-
-  // Load settings on mount (once)
-  const settingsLoadedOnceRef = useRef(false);
-  React.useEffect(() => {
-    if (!token || settingsLoadedOnceRef.current) return;
-    settingsLoadedOnceRef.current = true;
-    settingsApi.get(token).then(raw => {
-      // Shift, DCW (and on a Turbo the sampler) come from the model, not from the last session: see withoutModelSettings.
-      applySettings(settingsFromServer(withoutModelSettings(raw, selectedModel)));
-      settingsLoadedRef.current = true;
-    }).catch(() => { settingsLoadedRef.current = true; });
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- once, at the first sign-in; applySettings is redefined on each render, selectedModel is read as it is then
-  }, [token]);
 
   // The engine: the model shown, its state, the models it offers, the longest song (useEngineModel.ts). Its poll shows
   // the model the engine runs, with that model's settings: through selectModel, set below with the settings.
@@ -285,6 +260,10 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     setFetchedModels, activeMaxDuration,
   } = useEngineModel({ lm, selectModel: (model, options) => selectModelRef.current(model, options), isGenerating });
   
+
+  // Kept on the server, read back at the opening of the tab (useSavedSettings.ts). A song reused or covered waits for that read: it is
+  // applied over what was saved, or the saved settings, arriving after it, replaced its own.
+  const settingsRead = useSavedSettings({ token, language, selectedModel, settings, givenRef, apply: (values) => quietly(() => applySettings(values)) });
 
   // Fallback model list when backend is unavailable
   // Model metadata
@@ -309,8 +288,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // The audio field (reference / source, mode menu, library, uploads, what a cover takes from its source): useAudioSource.ts.
   const audioSource = useAudioSource({
     sayFailure: (error) => { const key = failureKey(error); return key && t(key); },
-    token, createdSongs, importedSongs, onReferenceTracksChanged, onImportCreated, pendingAudioSelection, onAudioSelectionApplied,
-    setAudioCoverStrength, setCoverNoiseStrength, offerAnalysis, analysisAuto,
+    token, createdSongs, importedSongs, onReferenceTracksChanged, onImportCreated,
+    pendingAudioSelection: settingsRead ? pendingAudioSelection : null, onAudioSelectionApplied, setAudioCoverStrength, setCoverNoiseStrength, offerAnalysis, analysisAuto,
     signInMessages: { upload: t('signInToUpload'), process: t('signInFirst') },
     reversedSuffix: t('reversedSuffix'),
     speedLabel: (factor: number) => `×${factor.toLocaleString(language)}`,
@@ -388,12 +367,12 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   /** Shows `model` as the selected one; its settings come with it unless `keepSettings` (Reuse of a song). */
   const selectModel = (model: string, options?: { keepSettings?: boolean }) => {
     setSelectedModel(model);
-    if (!options?.keepSettings) applyModelDefaults(model);
+    if (!options?.keepSettings) quietly(() => applyModelDefaults(model));
   };
   // The engine's poll and refreshModels call it through this ref (useEngineModel).
   selectModelRef.current = selectModel;
   // The model shown at start gets its settings once (later choices go through selectModel).
-  useEffect(() => { applyModelDefaults(selectedModel); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { quietly(() => applyModelDefaults(selectedModel)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Entering Lego / Extract / Complete on a base model: guidance 5 (instead of 7), unless the user already changed it.
   // Leaving them: back to 7, only if 5 is still the value the Studio put there. Updaters keep this safe next to the model effect.
@@ -471,7 +450,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
 
   // Reuse Effect - must be after all state declarations
   useEffect(() => {
-    if (initialData) {
+    if (initialData && settingsRead) {
       const s = initialData.song;
       const p = s.generationParams || {};
       setLyrics(s.lyrics || p.lyrics || '');
@@ -493,7 +472,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       onInitialDataApplied?.();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a song reused: applied once when it arrives, with the panel as it is then
-  }, [initialData]);
+  }, [initialData, settingsRead]);
 
 
 

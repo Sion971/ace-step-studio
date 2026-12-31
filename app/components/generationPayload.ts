@@ -5,6 +5,7 @@
 //   2. buildGenerationPayload: the request of one job, which leaves out what the current task must not receive
 //      (cover strength on Repaint, DCW off a Turbo, flow-edit without a source…).
 // Tested in generationPayload.test.ts; the click itself (counter, temporary cards, pre-flight queue) stays in the panel.
+import { TRACK_NAMES } from './TrackPicker';
 import type { GenerationParams } from '../types';
 import type { SongDraft } from '../services/llm/types';
 import type { GenerationSettings } from '../utils/generationSettings';
@@ -106,8 +107,13 @@ export function songFields(
 export function titleWithTrack(title: string, taskType: string, trackName: string, completeTrackClasses: string, label: (name: string) => string): string {
   if (!isTrackTask(taskType)) return title;
   const tracks = (taskType === 'complete' ? completeTrackClasses.split(',') : [trackName]).map((name) => name.trim()).filter(Boolean).map(label).join(', ');
-  const base = title.trim();
-  if (!tracks || base.endsWith(`(${tracks})`)) return title;
+  const isTrack = new Set<string>(TRACK_NAMES.flatMap((name) => [name, label(name)]));
+  // The source may be such a result itself: its track is left out, or they pile up, "Le soleil (drums) (bass)".
+  let base = title.trim();
+  for (let end = / *\(([^()]*)\)$/.exec(base); end && end[1].split(',').every((name) => isTrack.has(name.trim())); end = / *\(([^()]*)\)$/.exec(base)) {
+    base = base.slice(0, end.index);
+  }
+  if (!tracks) return title;
   return base ? `${base} (${tracks})` : tracks;
 }
 

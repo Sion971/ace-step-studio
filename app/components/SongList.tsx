@@ -785,6 +785,7 @@ const SongItem: React.FC<SongItemProps> = ({
                                 ref={titleInputRef}
                                 type="text"
                                 value={editedTitle}
+                                maxLength={200}
                                 onChange={(e) => setEditedTitle(e.target.value)}
                                 onBlur={handleSaveTitle}
                                 onKeyDown={handleTitleKeyDown}

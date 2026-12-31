@@ -25,6 +25,11 @@ const DEFAULTS: Record<string, unknown> = {
   mp3SampleRate: 48000,
 };
 
+/** What is stored; nothing when it cannot be read. */
+function parse(stored: string | null | undefined): Record<string, unknown> {
+  try { return stored ? JSON.parse(stored) : {}; } catch { return {}; }
+}
+
 const router = Router();
 
 router.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
@@ -33,31 +38,24 @@ router.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response)
       'SELECT settings FROM users WHERE id = ?',
       [req.user!.id]
     );
-    const stored = result.rows[0]?.settings;
-    const parsed = stored ? JSON.parse(stored) : {};
-    res.json({ ...DEFAULTS, ...parsed });
+    res.json({ ...DEFAULTS, ...parse(result.rows[0]?.settings) });
   } catch (error) {
+    // Not the defaults: they would pass for the user's settings, and be saved over them.
     console.error('Get settings error:', error);
-    res.json(DEFAULTS);
+    res.status(500).json({ error: 'Failed to read the settings' });
   }
 });
 
 router.put('/', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    // Merge with existing
-    const result = await pool.query(
-      'SELECT settings FROM users WHERE id = ?',
-      [req.user!.id]
-    );
-    const stored = result.rows[0]?.settings;
-    const current = stored ? JSON.parse(stored) : {};
-    const updated = { ...current, ...req.body };
-
+    // Merged by the database, in one step: of two tabs that save together, the second would otherwise put back what it had read.
+    const patch = JSON.stringify(req.body ?? {});
     await pool.query(
-      `UPDATE users SET settings = ?, updated_at = datetime('now') WHERE id = ?`,
-      [JSON.stringify(updated), req.user!.id]
+      `UPDATE users SET settings = json_patch(CASE WHEN json_valid(settings) THEN settings ELSE '{}' END, ?), updated_at = datetime('now') WHERE id = ?`,
+      [patch, req.user!.id]
     );
-    res.json({ ...DEFAULTS, ...updated });
+    const result = await pool.query('SELECT settings FROM users WHERE id = ?', [req.user!.id]);
+    res.json({ ...DEFAULTS, ...parse(result.rows[0]?.settings) });
   } catch (error) {
     console.error('Save settings error:', error);
     res.status(500).json({ error: 'Failed to save settings' });

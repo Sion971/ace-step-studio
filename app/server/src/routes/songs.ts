@@ -1,3 +1,4 @@
+import { cleanTitle } from '../services/song-title.js';
 import { Router, Response } from 'express';
 import multer from 'multer';
 import { pool } from '../db/pool.js';
@@ -338,6 +339,11 @@ router.post('/', authMiddleware, async (req: AuthenticatedRequest, res: Response
       tags,
       isPublic,
     } = req.body;
+    const songTitle = cleanTitle(title);
+    if (!songTitle) {
+      res.status(400).json({ error: 'A title is required' });
+      return;
+    }
 
     const result = await pool.query(
       `INSERT INTO songs (user_id, title, lyrics, style, caption, cover_url, audio_url,
@@ -346,7 +352,7 @@ router.post('/', authMiddleware, async (req: AuthenticatedRequest, res: Response
        RETURNING *`,
       [
         req.user!.id,
-        title,
+        songTitle,
         lyrics,
         style,
         caption,
@@ -380,6 +386,14 @@ router.patch('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Resp
     if (check.rows[0].user_id !== req.user!.id) {
       res.status(403).json({ error: 'Access denied' });
       return;
+    }
+
+    if (req.body.title !== undefined) {
+      req.body.title = cleanTitle(req.body.title);
+      if (!req.body.title) {
+        res.status(400).json({ error: 'A title is required' });
+        return;
+      }
     }
 
     const updates: string[] = [];
