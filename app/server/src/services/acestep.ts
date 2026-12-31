@@ -216,10 +216,11 @@ async function buildGenerationRequest(params: GenerationParams): Promise<Record<
     use_cot_language: useCot ? (params.useCotLanguage ?? true) : false,
     constrained_decoding_debug: params.constrainedDecodingDebug ?? false,
     allow_lm_batch: params.allowLmBatch ?? true,
-    auto_score: params.getScores ?? false,
+    // Nothing in the Studio reads a score: the engine asks for the two all the same.
+    auto_score: false,
     // No lyric timing without words to sing (an instrumental): the engine would run an alignment pass for nothing.
     auto_lrc: (params.getLrc ?? false) && hasSungLyrics(lyrics),
-    score_scale: params.scoreScale ?? 0.5,
+    score_scale: 0.5,
     lm_batch_chunk_size: params.lmBatchChunkSize ?? 8,
     track_name: params.trackName || null,
     complete_track_classes: params.completeTrackClasses || [],

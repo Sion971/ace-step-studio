@@ -22,7 +22,7 @@ function sampleValues(): SettingValues {
     const kind = GENERATION_SETTINGS[key].kind;
     const closed = valuesOf(key);
     out[key] = closed ? closed.find((v) => v !== DEFAULT_GENERATION_SETTINGS[key])
-      : kind === 'boolean' ? i % 2 === 0 : kind === 'number' ? 100 + i : `value-${key}`;
+      : kind === 'boolean' ? i % 2 === 0 : kind === 'number' ? 100 + i : key === 'timeSignature' ? '3' : `value-${key}`;
   });
   return out;
 }
@@ -110,6 +110,18 @@ describe('generation settings: one table, every road', () => {
     expect(settingsFromServer({ mp3SampleRate: '44100' })).toEqual({ mp3SampleRate: 44100 });
   });
 
+  it('writes the time signature as the menu does, and forgets the hidden one an earlier version saved', () => {
+    expect(settingsFromSong({ timeSignature: '3/4' })).toEqual({ timeSignature: '3' });
+    expect(settingsFromSong({ timeSignature: '6/4' })).toEqual({ timeSignature: '6' }); // a 6/8 as it was sent
+    expect(settingsFromFile({ time_signature: '6/8' })).toEqual({ timeSignature: '6' });
+    expect(settingsFromFile({ time_signature: 4 })).toEqual({ timeSignature: '4' });
+    expect(settingsFromFile({ time_signature: '7/8' })).toEqual({});
+    // Shown as "Auto" and sent with every song: nobody chose it.
+    expect(settingsFromServer({ timeSignature: '3/4' })).toEqual({});
+    expect(settingsFromServer({ timeSignature: '3' })).toEqual({ timeSignature: '3' });
+    expect(settingsFromServer({ timeSignature: '' })).toEqual({ timeSignature: '' });
+  });
+
   it('gives every setting at least one road, but the session\'s fades and the retake switch', () => {
     // The fades belong to the session; the retake switch follows the variance (applySettings in CreatePanel).
     const noRoad = ['fadeInDuration', 'fadeOutDuration', 'retakeEnabled'];
@@ -122,14 +134,14 @@ describe('generation settings: one table, every road', () => {
   it('Reuse remakes the song with its guidance schedule, CoT options and track, not with the session\'s fades', () => {
     const restored = settingsFromSong({
       cfgIntervalStart: 0.1, cfgIntervalEnd: 0.9, customTimesteps: '0.9,0.5,0', useCotMetas: false, useCotCaption: false,
-      useCotLanguage: false, autogen: true, constrainedDecodingDebug: true, allowLmBatch: false, getScores: true,
-      scoreScale: 0.7, lmBatchChunkSize: 4, isFormatCaption: true, trackName: 'drums', completeTrackClasses: ['bass', 'keys'],
+      useCotLanguage: false, autogen: true, constrainedDecodingDebug: true, allowLmBatch: false,
+      lmBatchChunkSize: 4, isFormatCaption: true, trackName: 'drums', completeTrackClasses: ['bass', 'keys'],
       mixWithSource: true, mixStemLevel: 60, fadeInDuration: 2, fadeOutDuration: 3, retakeEnabled: true,
     });
     expect(restored).toEqual({
       cfgIntervalStart: 0.1, cfgIntervalEnd: 0.9, customTimesteps: '0.9,0.5,0', useCotMetas: false, useCotCaption: false,
-      useCotLanguage: false, autogen: true, constrainedDecodingDebug: true, allowLmBatch: false, getScores: true,
-      scoreScale: 0.7, lmBatchChunkSize: 4, isFormatCaption: true, trackName: 'drums', completeTrackClasses: 'bass, keys',
+      useCotLanguage: false, autogen: true, constrainedDecodingDebug: true, allowLmBatch: false,
+      lmBatchChunkSize: 4, isFormatCaption: true, trackName: 'drums', completeTrackClasses: 'bass, keys',
       mixWithSource: true, mixStemLevel: 60,
     });
     // The classes are sent as a list (generationPayload.ts); only a list of strings is joined back.

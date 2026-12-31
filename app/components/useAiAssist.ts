@@ -9,6 +9,7 @@ import type { SongDraft } from '../services/llm/types';
 import { useOpenRouterGeneration } from '../services/llm/useOpenRouterGeneration';
 import { llmStorage } from '../services/llm/storage';
 import { generateApi } from '../services/api';
+import { timeSignatureChoice } from '../services/timeSignature';
 import type { TranslationKey } from '../i18n/translations';
 import { cleanText } from '../utils/cleanText';
 import type { GenerationSettings } from '../utils/generationSettings';
@@ -43,6 +44,12 @@ export function useAiAssist(options: AiAssistOptions) {
     setKeyScale, setTimeSignature, setIsFormatCaption, setLastOpenRouterModelId, t, languageToWrite,
   } = options;
   const { bpm, duration, keyScale, timeSignature, vocalLanguage, instrumental, thinking, lmTemperature, lmTopK, lmTopP } = settings;
+  /** Only where it is on auto. "3/4" and "6/8" are kept as the menu's "3" and "6": it showed "Auto" for them, sent all the same. */
+  const fillTimeSignature = (found: unknown, chosen: string) => {
+    const value = timeSignatureChoice(found);
+    if (value && !chosen) setTimeSignature(value);
+  };
+
   const [isFormattingStyle, setIsFormattingStyle] = useState(false);
   const [isFormattingLyrics, setIsFormattingLyrics] = useState(false);
 
@@ -85,10 +92,7 @@ export function useAiAssist(options: AiAssistOptions) {
       if (partial.bpm && settingsRef.current.bpm === 0) setBpm(partial.bpm);
       if (partial.durationSec && settingsRef.current.duration <= 0) setDuration(partial.durationSec);
       if (partial.keyScale && !settingsRef.current.keyScale) setKeyScale(partial.keyScale);
-      if (partial.timeSignature && !settingsRef.current.timeSignature) {
-        const ts = String(partial.timeSignature);
-        setTimeSignature(ts.includes('/') ? ts : `${ts}/4`);
-      }
+      fillTimeSignature(partial.timeSignature, settingsRef.current.timeSignature);
     },
     onFinal: (_draft: SongDraft) => {
       setLastOpenRouterModelId(llmStorage.getOpenRouter().model);
@@ -139,10 +143,7 @@ export function useAiAssist(options: AiAssistOptions) {
       if (sample.bpm && sample.bpm > 0 && bpm === 0) setBpm(sample.bpm);
       if (sample.duration && sample.duration > 0 && duration <= 0) setDuration(sample.duration);
       if (sample.keyScale && !keyScale) setKeyScale(sample.keyScale);
-      if (sample.timeSignature && !timeSignature) {
-        const ts = String(sample.timeSignature);
-        setTimeSignature(ts.includes('/') ? ts : `${ts}/4`);
-      }
+      fillTimeSignature(sample.timeSignature, timeSignature);
     } catch (e) { console.error('Generate failed:', e); }
     finally {
       if (target === 'lyrics') setIsGeneratingLyrics(false);
@@ -195,15 +196,13 @@ export function useAiAssist(options: AiAssistOptions) {
           topP: lmTopP,
           lmModel: lmModel || 'acestep-5Hz-lm-0.6B',
           lmBackend: lmBackend || 'pt',
+          vocalLanguage: vocalLanguage || undefined,
         }, token);
         if (result.lyrics) setLyrics(result.lyrics);
         if (result.bpm && result.bpm > 0 && bpm === 0) setBpm(result.bpm);
         if (result.duration && result.duration > 0 && duration <= 0) setDuration(result.duration);
         if (result.key_scale && !keyScale) setKeyScale(result.key_scale);
-        if (result.time_signature && !timeSignature) {
-          const ts = String(result.time_signature);
-          setTimeSignature(ts.includes('/') ? ts : `${ts}/4`);
-        }
+        fillTimeSignature(result.time_signature, timeSignature);
       } else {
         // Format existing content via /format endpoint
         const result = await generateApi.formatInput({
@@ -218,7 +217,7 @@ export function useAiAssist(options: AiAssistOptions) {
           topP: lmTopP,
           lmModel: lmModel || 'acestep-5Hz-lm-0.6B',
           lmBackend: lmBackend || 'pt',
-          vocalLanguage: vocalLanguage || 'en',
+          vocalLanguage: vocalLanguage || undefined,
         }, token);
 
         if (result.caption || result.lyrics || result.bpm || result.duration) {
@@ -227,10 +226,7 @@ export function useAiAssist(options: AiAssistOptions) {
           if (result.bpm && result.bpm > 0 && bpm === 0) setBpm(result.bpm);
           if (result.duration && result.duration > 0 && duration <= 0) setDuration(result.duration);
           if (result.key_scale && !keyScale) setKeyScale(result.key_scale);
-          if (result.time_signature && !timeSignature) {
-            const ts = String(result.time_signature);
-            setTimeSignature(ts.includes('/') ? ts : `${ts}/4`);
-          }
+          fillTimeSignature(result.time_signature, timeSignature);
           if (target === 'style') setIsFormatCaption(true);
         } else {
           console.error('Format failed:', result.error || result.status_message);

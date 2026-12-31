@@ -198,9 +198,11 @@ class EngineWorkTests(Case):
         self.assertEqual(self.data.sample(1)["caption"], "heard")
 
     def test_labelling_keeps_the_words_written_by_hand_unless_asked_to_transcribe(self):
-        heard = {"caption": "heard", "genres": "", "lyrics": "what it heard", "vocal_language": "ms", "bpm": 90}
+        heard = {"caption": "heard", "genres": "", "lyrics": "what it heard", "language": "ms", "bpm": 90,
+                 "timesignature": "4"}
         self.llm.understand_audio_from_codes = lambda **kw: (heard, "ok")
-        path = self.write([a_song(self.dir, "one.mp3", lyrics="my words", raw_lyrics="of the text file", language="fr"),
+        path = self.write([a_song(self.dir, "one.mp3", lyrics="my words", raw_lyrics="of the text file", language="fr",
+                                  timesignature="3"),
                            a_song(self.dir, "two.mp3", lyrics="[Instrumental]", labeled=False)])
         with mock.patch("acestep.training.dataset_builder_modules.label_single.get_audio_codes", return_value="codes"):
             self.data.load(path)
@@ -208,6 +210,7 @@ class EngineWorkTests(Case):
             first, second = self.data.sample(0), self.data.sample(1)
             self.assertEqual((first["caption"], first["lyrics"], first["language"]), ("heard", "my words", "fr"))
             self.assertEqual((second["lyrics"], second["language"]), ("what it heard", "ms"))
+            self.assertEqual((first["time_signature"], second["time_signature"]), ("3", "4"))
             self.data.label(self.dit, self.llm, True, False, True, False)
             self.assertEqual(self.data.sample(0)["lyrics"], "what it heard")
 

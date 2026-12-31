@@ -355,8 +355,13 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
     return () => { cancelled = true; };
   }, [token]);
 
+  /** A start is sent: a double click sent two. The ref, for the second click comes before the button is drawn disabled. */
+  const isStartingRef = useRef(false);
+  const [isStarting, setIsStarting] = useState(false);
   const handleStart = useCallback(async () => {
-    if (!token) return;
+    if (!token || isStartingRef.current) return;
+    isStartingRef.current = true;
+    setIsStarting(true);
     setActionError('');
     try {
       await trainingApi.startTraining({
@@ -374,6 +379,9 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
         : code === 'benchmark_running' ? t('benchmarkRunningBusy')
         : code === 'resume_checkpoint' ? t('trainResumeCheckpoint')
         : diskFullText(error, t) ?? (error instanceof Error ? error.message : t('trainStartFailed')));
+    } finally {
+      isStartingRef.current = false;
+      setIsStarting(false);
     }
   }, [token, params, t]);
 
@@ -747,7 +755,8 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
           <button
             type="button"
             onClick={handleStart}
-            className="flex-1 py-2.5 bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2"
+            disabled={isStarting}
+            className="disabled:opacity-60 flex-1 py-2.5 bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2"
           >
             <Play size={16} />
             {status?.state === 'paused' && params.resumeCheckpoint.trim()

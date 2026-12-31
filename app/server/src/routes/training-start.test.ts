@@ -73,6 +73,20 @@ describe('POST /api/training/start', () => {
     rmSync(dir, { recursive: true });
   });
 
+  it('a second start sent while the first one stops the engine is refused, and stops nothing', async () => {
+    let engineStopped!: () => void;
+    pipeline.stopForTraining.mockImplementationOnce(() => new Promise<void>((resolve) => { engineStopped = resolve; }));
+    const first = start();
+    await vi.waitFor(() => expect(pipeline.stopForTraining).toHaveBeenCalledTimes(1));
+    const second = await start();
+    expect([second.status, ((await second.json()) as any).code]).toEqual([409, 'training_running']);
+    engineStopped();
+    expect((await first).status).toBe(200);
+    expect(pipeline.stopForTraining).toHaveBeenCalledTimes(1);
+    expect(runner.start).toHaveBeenCalledTimes(1);
+    expect((await start()).status).toBe(200); // and the next one is free to start
+  });
+
   it('waits for a separation that holds the card, frees the one of the AI cover, then starts', async () => {
     const stems = work.begin('stems', { card: true });
     const answer = start();

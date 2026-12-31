@@ -623,12 +623,15 @@ router.post('/load-tensors', authMiddleware, async (req: AuthenticatedRequest, r
 // ═══════════════════════════════════════════════════════════════════════════
 // POST /api/training/start — lance l'entraînement
 // ═══════════════════════════════════════════════════════════════════════════
+/** A start is under way: it stops the engine first, which takes seconds. A second one sent meanwhile would stop it again. */
+let isStarting = false;
 router.post('/start', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+  if (isStarting || trainingRunner.isRunning()) {
+    res.status(409).json({ error: 'A training run is already in progress', code: 'training_running' });
+    return;
+  }
+  isStarting = true;
   try {
-    if (trainingRunner.isRunning()) {
-      res.status(409).json({ error: 'A training run is already in progress' });
-      return;
-    }
     // A training stops the engine: the songs a running benchmark has still to play would fail one after the other.
     if (benchmarkRunner.isRunning()) {
       res.status(409).json({ error: 'A benchmark is running (Tools tab): stop it or let it end before training.', code: 'benchmark_running' });
@@ -707,6 +710,8 @@ router.post('/start', authMiddleware, async (req: AuthenticatedRequest, res: Res
     res.status(500).json({
       error: trainingErrorMessage(error, 'Failed to start training'),
     });
+  } finally {
+    isStarting = false;
   }
 });
 

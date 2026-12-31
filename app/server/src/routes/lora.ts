@@ -154,8 +154,10 @@ router.post('/toggle-quantization', authMiddleware, refuseDuringSong, async (req
     // training starts again with its launch model, while the Studio still shows the one chosen since.
     const status = await reloadEngine({ ...(loaded.dit ? { config_path: loaded.dit } : {}), quantization: enabled });
     noteQuantizationSwitch(enabled);
+    // Asked for is not done: without its library (torchao) the engine loads the model unquantized.
+    const isQuantized = enabled && (await readEngineSettings().catch(() => ({ quantization: true }))).quantization;
 
-    res.json({ message: status, quantization_enabled: enabled, lora_auto_unloaded: loraAutoUnloaded });
+    res.json({ message: status, quantization_enabled: isQuantized, lora_auto_unloaded: loraAutoUnloaded });
   } catch (error) {
     console.error('[LoRA] Toggle quantization error:', error);
     res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to toggle quantization' });

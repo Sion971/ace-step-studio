@@ -33,6 +33,7 @@ class LabelSingleMixin:
         language = sample.language if written and sample.language not in ("", "unknown", "instrumental") else ""
         has_csv_bpm = sample.bpm is not None
         has_csv_key = bool(sample.keyscale)
+        has_time_signature = bool(sample.timesignature)
 
         try:
             if progress_callback:
@@ -67,7 +68,8 @@ class LabelSingleMixin:
                         sample.bpm = audio_tempo.bpm_of(sample.audio_path, result.bpm)
                     if not has_csv_key:
                         sample.keyscale = result.keyscale or ""
-                    sample.timesignature = result.timesignature or ""
+                    if not has_time_signature:
+                        sample.timesignature = result.timesignature or ""
                 sample.language = language or result.language or "unknown"
                 sample.formatted_lyrics = result.lyrics or ""
                 sample.lyrics = sample.formatted_lyrics or written or sample.raw_lyrics
@@ -92,9 +94,10 @@ class LabelSingleMixin:
                         sample.bpm = audio_tempo.bpm_of(sample.audio_path, parse_int(metadata.get("bpm")))
                     if not has_csv_key:
                         sample.keyscale = metadata.get("keyscale", "")
-                    sample.timesignature = metadata.get("timesignature", "")
+                    if not has_time_signature:
+                        sample.timesignature = metadata.get("timesignature", "")
 
-                sample.language = metadata.get("vocal_language", "unknown")
+                sample.language = metadata.get("language") or "unknown"
 
                 llm_lyrics = metadata.get("lyrics", "")
 

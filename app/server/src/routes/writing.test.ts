@@ -47,6 +47,9 @@ it('improves a style and lyrics, keeping what the engine does not give', async (
   expect((await post('format', { caption: 'soul', lyrics: 'la', bpm: 80, keyScale: 'C major' })).body)
     .toMatchObject({ caption: 'warm soul', lyrics: 'la', bpm: 80, key_scale: 'C major', vocal_language: 'unknown' });
   expect(asked[0].route).toBe('/format_input');
+  expect(asked[0].body.param_obj).toEqual({ bpm: 80, key: 'C major' }); // they were prepared and not sent
+  await post('format', { caption: 'soul', duration: 120, timeSignature: '3', vocalLanguage: 'fr' });
+  expect(asked[1].body.param_obj).toEqual({ duration: 120, time_signature: '3', language: 'fr' });
   expect((await post('format', {})).status).toBe(400);
 });
 

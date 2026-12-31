@@ -118,8 +118,6 @@ export interface GenerationParams {
   fadeInDuration?: number;
   fadeOutDuration?: number;
   autogen?: boolean;
-  getScores?: boolean;
-  scoreScale?: number;
   getLrc?: boolean;
   /** `ai`: the server makes a cover from `prompt` once the audio is done (GPU only). */
   cover?: { ai: boolean; seedMode?: 'song' | 'random'; prompt?: string };
@@ -139,7 +137,7 @@ export const GENERATION_FIELDS: Record<keyof GenerationParams, true> = {
   trackName: true, completeTrackClasses: true, mixWithSource: true, mixStemLevel: true, dcwEnabled: true, dcwMode: true, dcwScaler: true,
   dcwHighScaler: true, dcwWavelet: true, retakeSeed: true, retakeVariance: true, flowEditMorph: true, flowEditSourceCaption: true,
   flowEditSourceLyrics: true, flowEditNMin: true, flowEditNMax: true, flowEditNAvg: true, audioFormat: true, mp3Bitrate: true, mp3SampleRate: true,
-  enableNormalization: true, normalizationDb: true, fadeInDuration: true, fadeOutDuration: true, autogen: true, getScores: true, scoreScale: true,
+  enableNormalization: true, normalizationDb: true, fadeInDuration: true, fadeOutDuration: true, autogen: true,
   getLrc: true, cover: true,
 };
 

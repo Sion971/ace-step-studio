@@ -8,7 +8,7 @@ import { GuidanceSettings } from './GuidanceSettings';
 
 const base = {
   cfgIntervalStart: 0, onCfgIntervalStartChange: vi.fn(), cfgIntervalEnd: 1, onCfgIntervalEndChange: vi.fn(),
-  customTimesteps: '', onCustomTimestepsChange: vi.fn(), scoreScale: 0.5, onScoreScaleChange: vi.fn(),
+  customTimesteps: '', onCustomTimestepsChange: vi.fn(),
   lmBatchChunkSize: 8, onLmBatchChunkSizeChange: vi.fn(), useAdg: false, onUseAdgChange: vi.fn(),
   t: (k: string) => k, tf: (_k: string, f: string) => f,
 };

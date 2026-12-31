@@ -41,7 +41,7 @@ describe('useAiAssist (local language model)', () => {
     expect(h.options.setBpm).not.toHaveBeenCalled(); // 84 was chosen by the user
     expect(h.options.setDuration).toHaveBeenCalledWith(150);
     expect(h.options.setKeyScale).toHaveBeenCalledWith('A minor');
-    expect(h.options.setTimeSignature).toHaveBeenCalledWith('4/4');
+    expect(h.options.setTimeSignature).toHaveBeenCalledWith('4'); // the value of the menu, not "4/4"
     expect(createSample.mock.calls[0][0]).toMatchObject({ query: 'calm gospel, Rhodes', instrumental: false });
     h.unmount();
   });
@@ -63,6 +63,24 @@ describe('useAiAssist (local language model)', () => {
     await act(async () => { resolve({ caption: 'new style' }); await run; });
     expect(h.api().isGenStyleActive).toBe(false);
     expect(h.options.setStyle).toHaveBeenCalledWith('new style');
+    h.unmount();
+  });
+
+  it.each(['style', 'lyrics'] as const)('Format %s: keeps the time signature as the menu writes it, and sends the settings chosen', async (target) => {
+    formatInput.mockResolvedValue({ caption: 'c', lyrics: 'l', time_signature: '6' });
+    const h = setup({ settings: { ...DEFAULT_GENERATION_SETTINGS, bpm: 84, vocalLanguage: 'fr' } });
+    await act(async () => { await h.api().handleFormat(target); });
+    expect(vi.mocked(h.options.setTimeSignature).mock.calls).toEqual([['6']]); // was "6/4"
+    expect(formatInput.mock.calls[0][0]).toMatchObject({ bpm: 84, vocalLanguage: 'fr' });
+    h.unmount();
+  });
+
+  it('a time signature the menu does not have leaves it on auto, and no language chosen sends none', async () => {
+    formatInput.mockResolvedValue({ caption: 'c', time_signature: '5/4' });
+    const h = setup({ settings: { ...DEFAULT_GENERATION_SETTINGS, vocalLanguage: '' } });
+    await act(async () => { await h.api().handleFormat('style'); });
+    expect(h.options.setTimeSignature).not.toHaveBeenCalled();
+    expect(formatInput.mock.calls[0][0].vocalLanguage).toBeUndefined(); // was "en"
     h.unmount();
   });
 

@@ -113,12 +113,13 @@ router.post('/format', authMiddleware, blockWhileTraining, async (req: Authentic
       return;
     }
 
-    // Build param_obj for the REST API
+    // What the user chose holds the language model; the rest is left to it.
     const paramObj: Record<string, unknown> = {};
     if (bpm && bpm > 0) paramObj.bpm = bpm;
     if (duration && duration > 0) paramObj.duration = duration;
     if (keyScale) paramObj.key = keyScale;
     if (timeSignature) paramObj.time_signature = timeSignature;
+    if (vocalLanguage) paramObj.language = vocalLanguage;
 
     // Call FastAPI /format_input (upstream replaced Gradio /format_caption + /format_lyrics
     // with a single endpoint that returns caption + lyrics + metadata in one call).
@@ -130,6 +131,7 @@ router.post('/format', authMiddleware, blockWhileTraining, async (req: Authentic
         body: JSON.stringify({
           prompt: caption || '',
           lyrics: lyrics || '',
+          param_obj: paramObj,
           temperature: temperature ?? 0.85,
         }),
       });

@@ -209,6 +209,11 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
     }
   }, [token, onLoadedChange, t]);
 
+  const isBusyRef = useRef(isLoading);
+  isBusyRef.current = isLoading;
+  const loraLoadedRef = useRef(loraLoaded);
+  loraLoadedRef.current = loraLoaded;
+
   /* -- Reprend l'etat reel du moteur au montage : la page Creer est demontee quand on change d'onglet (Bibliotheque, Entrainement...), -- */
   /* -- son etat local repart de zero alors que le LoRA reste charge dans le moteur ; sans cela « Charger » renvoyait 422 « already in use ». -- */
   useEffect(() => {
@@ -216,7 +221,12 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
     let cancelled = false;
     generateApi.getLoraStatus(token)
       .then((result) => {
-        if (cancelled || !result.loaded) return;
+        if (cancelled) return;
+        if (!result.loaded) {
+          // Said too: the page holds back what a LoRA switched off until it knows. Not over a LoRA loaded meanwhile.
+          if (!loraLoadedRef.current && !isBusyRef.current) onLoadedChange(false);
+          return;
+        }
         onLoadedChange(true);
         if (result.path) setLoraPath(result.path);
         if (typeof result.scale === 'number') setLoraScale(result.scale);
@@ -229,8 +239,6 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
   }, [token]);
 
   /* -- The engine came back while this page was open: a LoRA it no longer has is not shown as loaded -- */
-  const isBusyRef = useRef(isLoading);
-  isBusyRef.current = isLoading;
   const wasUpRef = useRef(isEngineUp);
   useEffect(() => {
     const isBack = isEngineUp && !wasUpRef.current;

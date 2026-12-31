@@ -1111,6 +1111,8 @@ class MetadataConstrainedLogitsProcessor(LogitsProcessor):
                 text_lower = text.lower()
                 if text_lower.strip():  # Has non-whitespace content
                     normalized_text = text_lower.rstrip()
+                elif "\n" in text and token_id != self.newline_token:
+                    continue  # would break the line inside a field
                 else:  # Pure whitespace token
                     normalized_text = " "  # Normalize to single space
                 self._token_to_text[token_id] = normalized_text
@@ -1194,7 +1196,12 @@ class MetadataConstrainedLogitsProcessor(LogitsProcessor):
         
         # Use the full accumulated value (don't split by comma - treat as single entry)
         accumulated = self.accumulated_value.lower()
-        current_genre_prefix = accumulated.strip()
+        # A space already written counts (any run of them as one): forgotten, it was offered again, without end.
+        current_genre_prefix = " ".join(accumulated.split())
+        if current_genre_prefix and accumulated[-1].isspace():
+            spaced = current_genre_prefix + " "
+            if self._get_genres_trie_node(spaced) is not None or self._get_trie_node_from_trie(self.caption_genres_trie, spaced) is not None:
+                current_genre_prefix = spaced
         
         # Determine which trie to use: caption-matched (priority) or full vocab (fallback)
         use_caption_trie = False
@@ -1252,8 +1259,8 @@ class MetadataConstrainedLogitsProcessor(LogitsProcessor):
             decoded_normalized = self._token_to_text.get(token_id, "")
             
             if not decoded_normalized or not decoded_normalized.strip():
-                # Token decodes to empty or only whitespace - allow if space/comma is a valid next char
-                if ' ' in valid_next_chars or ',' in valid_next_chars:
+                # Only whitespace: where a genre has a space
+                if ' ' in valid_next_chars:
                     allowed.add(token_id)
                 continue
             

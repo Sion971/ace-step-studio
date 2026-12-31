@@ -211,6 +211,16 @@ class ReloadTests(KeepsGpuConfig):
         self.assertEqual(str(e.exception), "Error initializing model: boom")
         self.assertEqual(engine.current(), before)
 
+    def test_the_quantization_the_engine_turned_off_itself_is_said_off(self):
+        """Without torchao the DiT loads unquantized: the LoRA panel said "active" and refused to load a LoRA."""
+        engine = self.engine()
+        self.dit.quantization = None
+        self.assertFalse(engine.current()["quantization"])
+        self.assertFalse(engine.reload({"config_path": MODELS[0]})["settings"]["quantization"])
+        self.assertIsNotNone(self.dit.calls[-1]["quantization"])  # still asked for: the next model may take it
+        self.dit.quantization = "int8_weight_only"
+        self.assertTrue(engine.current()["quantization"])
+
     def test_an_unknown_or_mistyped_setting_is_refused_by_name(self):
         engine = self.engine()
         for bad in ({"quantisation": True}, {"quantization": "no"}, {"config_path": ""}, {"config_path": None}):

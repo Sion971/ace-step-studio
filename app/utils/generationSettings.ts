@@ -19,6 +19,8 @@
  * a side effect (random seed off, model defaults skipped, audio mode realigned).
  */
 
+import { timeSignatureChoice } from '../services/timeSignature';
+
 export type SettingKind = 'boolean' | 'number' | 'string';
 
 export interface SettingSpec {
@@ -30,6 +32,8 @@ export interface SettingSpec {
   model?: true;
   /** A closed setting: the only values it takes, those its menu offers. Anything else restored is left out. */
   values?: readonly (string | number)[];
+  /** The value as the panel holds it; empty for a text it has no choice for, which is then left out. */
+  tidy?: (text: string) => string;
   /** Held as comma-separated text but sent as a list (a song stores the list): a list of strings is joined back. */
   list?: true;
 }
@@ -40,7 +44,7 @@ export const GENERATION_SETTINGS = {
   vocalGender: { kind: 'string', server: true, song: 'ifSet', values: ['male', 'female', ''] },
   bpm: { kind: 'number', server: true, song: 'ifSet', file: 'bpm' },
   keyScale: { kind: 'string', server: true, song: 'ifSet', file: 'key_scale' },
-  timeSignature: { kind: 'string', server: true, song: 'ifSet', file: 'time_signature' },
+  timeSignature: { kind: 'string', server: true, song: 'ifSet', file: 'time_signature', tidy: timeSignatureChoice },
   duration: { kind: 'number', server: true, song: 'ifSet', file: 'duration' },
   batchSize: { kind: 'number', server: true },
   bulkCount: { kind: 'number', server: true },
@@ -98,8 +102,6 @@ export const GENERATION_SETTINGS = {
   autogen: { kind: 'boolean', song: 'always' },
   constrainedDecodingDebug: { kind: 'boolean', song: 'always', file: 'constrained_decoding_debug' },
   allowLmBatch: { kind: 'boolean', song: 'always', file: 'allow_lm_batch' },
-  getScores: { kind: 'boolean', song: 'always' },
-  scoreScale: { kind: 'number', song: 'always' },
   lmBatchChunkSize: { kind: 'number', song: 'always', file: 'lm_batch_chunk_size' },
   isFormatCaption: { kind: 'boolean', song: 'always' },
   trackName: { kind: 'string', song: 'always' },
@@ -170,8 +172,6 @@ export interface GenerationSettings {
   autogen: boolean;
   constrainedDecodingDebug: boolean;
   allowLmBatch: boolean;
-  getScores: boolean;
-  scoreScale: number;
   lmBatchChunkSize: number;
   isFormatCaption: boolean;
   trackName: string;
@@ -255,8 +255,6 @@ export const DEFAULT_GENERATION_SETTINGS: GenerationSettings = {
   autogen: false,
   constrainedDecodingDebug: false,
   allowLmBatch: true,
-  getScores: false,
-  scoreScale: 0.5,
   lmBatchChunkSize: 8,
   isFormatCaption: false,
   trackName: '',
@@ -277,7 +275,7 @@ const spec = (key: SettingKey): SettingSpec => GENERATION_SETTINGS[key];
  *  values (the setting is then left as it is). A number may come as a numeric string and a string as a number (a
  *  file may hold `"retake_seed": -1`), but a boolean is never a number (`true` is not 1) and an object never a string
  *  (a list only for a `list` setting). */
-function read({ kind, values, list }: SettingSpec, raw: unknown): unknown {
+function read({ kind, values, list, tidy }: SettingSpec, raw: unknown): unknown {
   let value: unknown;
   if (kind === 'boolean') value = typeof raw === 'boolean' ? raw : undefined;
   else if (kind === 'number') {
@@ -287,6 +285,7 @@ function read({ kind, values, list }: SettingSpec, raw: unknown): unknown {
     value = typeof raw === 'string' ? raw : typeof raw === 'number' && Number.isFinite(raw) ? String(raw)
       : list && Array.isArray(raw) && raw.every((item) => typeof item === 'string') ? raw.join(', ') : undefined;
   }
+  if (tidy && typeof value === 'string' && value) value = tidy(value) || undefined;
   if (value !== undefined && values && !values.includes(value as string | number)) return undefined;
   return value;
 }
@@ -314,6 +313,8 @@ export function settingsFromServer(saved: Record<string, unknown>): Partial<Sett
   const out: Partial<SettingValues> = {};
   for (const key of KEYS) {
     if (spec(key).server !== true) continue;
+    // "3/4": put there by "Enhance", never by the menu, which showed "Auto" while every song was sent it.
+    if (key === 'timeSignature' && String(saved[key]).includes('/')) continue;
     const value = read(spec(key), saved[key]);
     if (value !== undefined) out[key] = value;
   }

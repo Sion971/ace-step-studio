@@ -80,7 +80,15 @@ class EngineService:
         self._lm_sure = True  # the language model loaded is the one of the settings
 
     def current(self) -> Dict[str, Any]:
-        """A copy of the settings in use."""
+        """A copy of the settings in use, with the quantization the DiT really has."""
+        return self._as_loaded(self._asked())
+
+    def _as_loaded(self, settings: Dict[str, Any]) -> Dict[str, Any]:
+        """The engine turns the quantization off by itself (no torchao, small card): init_service_orchestrator.py."""
+        return {**settings, "quantization": settings["quantization"] and getattr(self._dit, "quantization", "") is not None}
+
+    def _asked(self) -> Dict[str, Any]:
+        """A copy of the settings asked for: what the next reload starts from."""
         with self._guard:
             if self._settings is None:
                 self._settings = startup_settings(self._dit, self._llm, self._init_params)
@@ -111,7 +119,7 @@ class EngineService:
         """Load the models again with ``changes``, everything else as it runs. ServiceError when the DiT did not load."""
         self.check(changes)
         with tasks.engine_lock:
-            before = self.current()
+            before = self._asked()
             wanted = {**before, **changes}
             keeps_lm = self._keeps_lm(before, wanted)
             if not keeps_lm:
@@ -129,4 +137,4 @@ class EngineService:
             elif wanted["init_llm"]:
                 self._lm_sure = "✅ 5Hz LM" in status
             status = f"{status}\n{card_limits(self._llm, get_global_gpu_config())[2]}"
-        return {"status": status, "settings": dict(wanted)}
+        return {"status": status, "settings": self._as_loaded(wanted)}

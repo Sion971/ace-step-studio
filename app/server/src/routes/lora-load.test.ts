@@ -110,6 +110,11 @@ describe('POST /api/lora/load: what the engine answered', () => {
     expect(reloadEngine).toHaveBeenCalledWith({ config_path: loaded.dit, quantization: false });
   });
 
+  it('says what the engine really did: no quantization without its library, whatever was asked', async () => {
+    readEngineSettings.mockResolvedValueOnce({ quantization: false });
+    expect(await (await toggleQuantization(true)).json()).toMatchObject({ quantization_enabled: false });
+  });
+
   it('reports a quantization change the engine refused (it was taken for done)', async () => {
     reloadEngine.mockRejectedValueOnce(new Error('Error initializing model: boom'));
     const refused = await toggleQuantization(true);

@@ -176,8 +176,8 @@ describe('Reuse reads back what the request sent', () => {
     // Values different from the defaults, in a track task so the track fields are sent.
     const changed = {
       cfgIntervalStart: 0.1, cfgIntervalEnd: 0.9, customTimesteps: '0.9,0.5,0', useCotMetas: false, useCotCaption: false,
-      useCotLanguage: false, autogen: true, constrainedDecodingDebug: true, allowLmBatch: false, getScores: true,
-      scoreScale: 0.7, lmBatchChunkSize: 4, isFormatCaption: true, trackName: 'drums', completeTrackClasses: 'bass, keys',
+      useCotLanguage: false, autogen: true, constrainedDecodingDebug: true, allowLmBatch: false,
+      lmBatchChunkSize: 4, isFormatCaption: true, trackName: 'drums', completeTrackClasses: 'bass, keys',
       mixWithSource: true, mixStemLevel: 60,
     };
     const lego = build({ ...changed, taskType: 'lego', audioMode: 'lego' });

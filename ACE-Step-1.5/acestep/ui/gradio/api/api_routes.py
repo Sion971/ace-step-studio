@@ -424,6 +424,34 @@ async def query_result(request: Request, authorization: Optional[str] = Header(N
     return _wrap_response(results)
 
 
+def _chosen_metadata(given: Any) -> Optional[Dict[str, Any]]:
+    """The settings of ``param_obj`` (an object, or its JSON) that hold ``format_sample``; None when all are on auto."""
+    if isinstance(given, str):
+        try:
+            given = json.loads(given)
+        except ValueError:
+            return None
+    if not isinstance(given, dict):
+        return None
+    chosen: Dict[str, Any] = {}
+    for name in ("bpm", "duration"):
+        try:
+            number = int(float(given.get(name) or 0))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if number > 0:
+            chosen[name] = number
+    # "3/4" and "6/8" are written 3 and 6 for the language model.
+    beats = str(given.get("time_signature") or "").split("/")[0].strip()
+    texts = {
+        "keyscale": given.get("key") or given.get("key_scale"),
+        "timesignature": beats if beats.isdigit() else "",
+        "language": given.get("language"),
+    }
+    chosen.update({name: str(text) for name, text in texts.items() if text and text not in ("unknown", "N/A")})
+    return chosen or None
+
+
 @router.post("/format_input")
 async def format_input(request: Request, authorization: Optional[str] = Header(None)):
     """Format and enhance lyrics/caption via LLM"""
@@ -452,6 +480,7 @@ async def format_input(request: Request, authorization: Optional[str] = Header(N
             llm_handler=llm_handler,
             caption=caption,
             lyrics=lyrics,
+            user_metadata=_chosen_metadata(body.get("param_obj")),
             temperature=temperature,
             use_constrained_decoding=True,
         )

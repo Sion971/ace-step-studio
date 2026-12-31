@@ -176,7 +176,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const {
     instrumental, vocalLanguage, vocalGender, bpm, keyScale, timeSignature, duration, batchSize, bulkCount, thinking,
     enhance, getLrc, lmTemperature, lmTopK, lmTopP, useAdg, cfgIntervalStart, cfgIntervalEnd, customTimesteps,
-    useCotMetas, useCotCaption, useCotLanguage, autogen, constrainedDecodingDebug, allowLmBatch, getScores, scoreScale,
+    useCotMetas, useCotCaption, useCotLanguage, autogen, constrainedDecodingDebug, allowLmBatch,
     lmBatchChunkSize, isFormatCaption, trackName, completeTrackClasses, mixWithSource, mixStemLevel, fadeInDuration,
     fadeOutDuration, retakeEnabled,
   } = settings;
@@ -185,7 +185,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     setBulkCount, setGuidanceScale, setThinking, setEnhance, setGetLrc, setInferenceSteps, setShift, setUseAdg,
     setSamplerMode, setSchedulerType, setDcwEnabled, setAudioCoverStrength, setCoverNoiseStrength, setCfgIntervalStart,
     setCfgIntervalEnd, setCustomTimesteps, setUseCotMetas, setUseCotCaption, setUseCotLanguage, setAutogen,
-    setConstrainedDecodingDebug, setAllowLmBatch, setGetScores, setScoreScale, setLmBatchChunkSize, setIsFormatCaption,
+    setConstrainedDecodingDebug, setAllowLmBatch, setLmBatchChunkSize, setIsFormatCaption,
     setTrackName, setCompleteTrackClasses, setMixWithSource, setMixStemLevel, setFadeInDuration, setFadeOutDuration,
     setRetakeEnabled,
   } = setters;
@@ -237,8 +237,9 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
 
   // LoRA — l'état complet vit dans <LoraPanel />, seul loraLoaded remonte ici
   // (paramètres de génération + désactivation de thinking/useAdg).
-  const [loraLoaded, setLoraLoaded] = useState(false);
-  const noteModelForLora = useOffWithLora({ loraLoaded, thinking, useAdg, setThinking, setUseAdg });
+  // Null until LoraPanel has asked the engine.
+  const [loraState, setLoraLoaded] = useState<boolean | null>(null);
+  const loraLoaded = loraState === true;
 
   /** Sets each setting given in one update, and what follows from it: the retake switch from its variance; a guidance
    *  given by hand (a song, a file) is no longer the Studio's automatic one. */
@@ -266,6 +267,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // Kept on the server, read back at the opening of the tab (useSavedSettings.ts). A song reused or covered waits for that read: it is
   // applied over what was saved, or the saved settings, arriving after it, replaced its own.
   const settingsRead = useSavedSettings({ token, language, selectedModel, settings, givenRef, apply: (values) => quietly(() => applySettings(values)) });
+  const noteModelForLora = useOffWithLora({ loraLoaded: settingsRead ? loraState : null, thinking, useAdg, setThinking, setUseAdg });
 
   // Fallback model list when backend is unavailable
   // Model metadata
@@ -672,7 +674,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // callback plutôt que dix props onChange individuelles.
   const cotDebugValues: CotDebugTogglesValues = {
     useAdg, allowLmBatch, useCotMetas, useCotCaption, useCotLanguage,
-    autogen, constrainedDecodingDebug, isFormatCaption, getScores, getLrc,
+    autogen, constrainedDecodingDebug, isFormatCaption, getLrc,
   };
   const cotDebugSetters: Record<keyof CotDebugTogglesValues, () => void> = {
     useAdg: () => setUseAdg(!useAdg),
@@ -683,7 +685,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     autogen: () => setAutogen(!autogen),
     constrainedDecodingDebug: () => setConstrainedDecodingDebug(!constrainedDecodingDebug),
     isFormatCaption: () => setIsFormatCaption(!isFormatCaption),
-    getScores: () => setGetScores(!getScores),
     getLrc: () => setGetLrc(!getLrc),
   };
   const handleCotDebugToggle = (key: keyof CotDebugTogglesValues) => cotDebugSetters[key]();
@@ -1120,7 +1121,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
             cfgIntervalStart, onCfgIntervalStartChange: setCfgIntervalStart,
             cfgIntervalEnd, onCfgIntervalEndChange: setCfgIntervalEnd,
             customTimesteps, onCustomTimestepsChange: setCustomTimesteps,
-            scoreScale, onScoreScaleChange: setScoreScale,
             lmBatchChunkSize, onLmBatchChunkSizeChange: setLmBatchChunkSize,
           }}
           fades={{ fadeIn: fadeInDuration, fadeOut: fadeOutDuration, onFadeInChange: setFadeInDuration, onFadeOutChange: setFadeOutDuration }}

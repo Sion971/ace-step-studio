@@ -29,6 +29,14 @@
 - After a crash of the engine, the page follows the model it starts with (it kept the one from before, and its number of steps), and no longer shows a LoRA the engine lost.
 - **Three schedulers did not do what they say (all models but Turbo). A song made with one of them sounds different now, with the same seed:** Logit-Normal was the Linear one, or nearly; Beta put its steps in the middle instead of both ends; Sway put them at the end of the song's making instead of its start. Linear, Karras, Cosine and Laplace are unchanged.
 - An unknown DCW wavelet, sent through the API, is refused with the names that exist.
+- "Enhance" and "Generate from scratch" write the time signature as the "Time" menu does. They kept "3/4" where the menu has "3": it showed "Auto" while every later song was sent the hidden value, and a 6/8 became "6/4". One saved that way is forgotten.
+- "Enhance" with the engine's language model keeps to the tempo, length, key, time signature and vocal language chosen. They were prepared, then not sent.
+- Auto-labelling keeps the language it recognised (it was read under another name, and lost), and a time signature typed by hand stays, as the tempo and the key did.
+- The language model no longer writes spaces without end after a genre such as "old": the answer took minutes and came without key nor lyrics.
+- The options "Get Scores" and "Score Scale" are gone: the score was computed and shown nowhere.
+- The LoRA panel says the quantization is off when the engine loaded the model without it (`torchao` missing), and no longer refuses a LoRA for it.
+- "Thinking" comes back when a LoRA is taken off after the page was reloaded, or went while it was closed.
+- A double click on "Start training" starts one training. The second one stopped the engine again and ended on an error.
 
 ## 3.10.4 (31 December 2026)
 

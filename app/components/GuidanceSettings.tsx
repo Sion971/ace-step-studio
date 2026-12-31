@@ -9,8 +9,6 @@ interface GuidanceSettingsProps {
   onCfgIntervalEndChange: (value: number) => void;
   customTimesteps: string;
   onCustomTimestepsChange: (value: string) => void;
-  scoreScale: number;
-  onScoreScaleChange: (value: number) => void;
   lmBatchChunkSize: number;
   onLmBatchChunkSizeChange: (value: number) => void;
   /** Lu par les préréglages (le préréglage « ADG » l'active) et par le
@@ -27,9 +25,9 @@ interface GuidanceSettingsProps {
 
 /**
  * Réglages de guidage CFG : préréglages rapides, intervalle CFG, timesteps
- * personnalisés, échelle de score, taille de lot LM.
+ * personnalisés, taille de lot LM.
  *
- * Les préréglages pilotent cinq états à la fois, dont `useAdg` qui n'est
+ * Les préréglages pilotent quatre états à la fois, dont `useAdg` qui n'est
  * pas propre à ce composant (sa case à cocher vit dans CotDebugToggles) —
  * d'où le besoin de la recevoir en prop plutôt que de la garder locale.
  *
@@ -42,8 +40,6 @@ export const GuidanceSettings: React.FC<GuidanceSettingsProps> = ({
   onCfgIntervalEndChange,
   customTimesteps,
   onCustomTimestepsChange,
-  scoreScale,
-  onScoreScaleChange,
   lmBatchChunkSize,
   onLmBatchChunkSizeChange,
   useAdg,
@@ -56,12 +52,12 @@ export const GuidanceSettings: React.FC<GuidanceSettingsProps> = ({
   if (turbo) return null;
 
   const presets = [
-    { label: t('presetDefault'), cfg: [0, 1], ts: '', score: 0.5, adg: false, desc: t('presetDefaultDesc') },
-    { label: t('presetCleanVocals'), cfg: [0, 0.5], ts: '', score: 0.5, adg: false, desc: t('presetCleanVocalsDesc') },
-    { label: t('presetCreative'), cfg: [0.2, 0.8], ts: '', score: 0.5, adg: false, desc: t('presetCreativeDesc') },
-    { label: t('presetCover'), cfg: [0, 0.95], ts: '', score: 0.5, adg: false, desc: t('presetCoverDesc') },
-    { label: t('presetStrict'), cfg: [0, 0.75], ts: '', score: 0.7, adg: false, desc: t('presetStrictDesc') },
-    { label: 'ADG', cfg: [0, 1], ts: '', score: 0.5, adg: true, desc: t('presetAdgDesc') },
+    { label: t('presetDefault'), cfg: [0, 1], ts: '', adg: false, desc: t('presetDefaultDesc') },
+    { label: t('presetCleanVocals'), cfg: [0, 0.5], ts: '', adg: false, desc: t('presetCleanVocalsDesc') },
+    { label: t('presetCreative'), cfg: [0.2, 0.8], ts: '', adg: false, desc: t('presetCreativeDesc') },
+    { label: t('presetCover'), cfg: [0, 0.95], ts: '', adg: false, desc: t('presetCoverDesc') },
+    { label: t('presetStrict'), cfg: [0, 0.75], ts: '', adg: false, desc: t('presetStrictDesc') },
+    { label: 'ADG', cfg: [0, 1], ts: '', adg: true, desc: t('presetAdgDesc') },
   ];
 
   return (
@@ -92,7 +88,6 @@ export const GuidanceSettings: React.FC<GuidanceSettingsProps> = ({
                 onCfgIntervalStartChange(p.cfg[0]);
                 onCfgIntervalEndChange(p.cfg[1]);
                 onCustomTimestepsChange(p.ts);
-                onScoreScaleChange(p.score);
                 onUseAdgChange(p.adg);
               }}
               className={`px-2 py-1 rounded-md text-[10px] font-medium text-center transition-all border ${
@@ -144,31 +139,17 @@ export const GuidanceSettings: React.FC<GuidanceSettingsProps> = ({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400" title={tf('hintScoreScale', 'Scales score-based guidance (advanced).')}>{t('scoreScale')}</label>
-          <input aria-label={t('scoreScale')}
-            type="number"
-            step="0.01"
-            min="0.01"
-            max="1"
-            value={scoreScale}
-            onChange={(e) => onScoreScaleChange(Number(e.target.value))}
-            className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400" title={tf('hintLmBatchChunkSize', 'Bigger chunks can be faster but use more memory.')}>{t('lmBatchChunkSize')}</label>
-          <input aria-label={t('lmBatchChunkSize')}
-            type="number"
-            min="1"
-            max="32"
-            step="1"
-            value={lmBatchChunkSize}
-            onChange={(e) => onLmBatchChunkSizeChange(Number(e.target.value))}
-            className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
-          />
-        </div>
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400" title={tf('hintLmBatchChunkSize', 'Bigger chunks can be faster but use more memory.')}>{t('lmBatchChunkSize')}</label>
+        <input aria-label={t('lmBatchChunkSize')}
+          type="number"
+          min="1"
+          max="32"
+          step="1"
+          value={lmBatchChunkSize}
+          onChange={(e) => onLmBatchChunkSizeChange(Number(e.target.value))}
+          className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none"
+        />
       </div>
       </div>
       )}

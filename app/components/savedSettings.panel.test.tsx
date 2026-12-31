@@ -36,6 +36,7 @@ describe('the saved settings of the Create tab', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       // Not a real Response: reading its body takes real time, which the fake clock does not wait for (failed on a slow machine).
       const json = (body: unknown, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body });
+      if (String(url).includes('/api/lora/status')) return json({ loaded: false });
       if (!String(url).includes('/api/settings')) return json({});
       if ((init?.method ?? 'GET') === silent) return new Promise(() => {});
       if (init?.method === 'PUT') {
@@ -84,6 +85,16 @@ describe('the saved settings of the Create tab', () => {
     await wait(50);
     return onGenerate.mock.calls[0][0];
   };
+  it('thinking, switched off by a LoRA that went while the page was closed, comes back over the saved "off"', async () => {
+    stored = { thinking: false };
+    localStorage.setItem('ace-off-with-lora', JSON.stringify({ thinking: true, useAdg: false }));
+    await open({ initialData: undefined }, 200);
+    await wait(1500);
+    expect(stored.thinking).toBe(true);
+    expect(localStorage.getItem('ace-off-with-lora')).toBeNull();
+    await close();
+  });
+
   const song = {
     id: 's1', userId: 'u1', title: 'Le soleil', audioUrl: '/audio/s1.mp3', style: 'zouk', lyrics: '[Verse]\nla la', coverUrl: '', duration: '2:30',
     generationParams: { vocalLanguage: 'es', bpm: 92, keyScale: 'A minor', dcwMode: 'double', lmTopP: 0.5 }, createdAt: new Date(), tags: [],
