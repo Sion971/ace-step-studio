@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.10.3 (30 December 2026)
 
 ### Fixed
 - **Extract no longer sends the Style box either.** The engine must read the track asked for and nothing else: with a description it tends to play the whole song again. The page says what is sent.
