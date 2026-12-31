@@ -9,7 +9,7 @@ import { config } from '../config/index.js';
 import { getAudioDuration } from './audio-duration.js';
 import { estimateDurationFromLyrics } from './lyrics-duration.js';
 import { describeGenerationArgs } from './generation-log.js';
-import { buildTrackInstruction, isTrackTask, isVoicelessExtract, validateTrackTask } from './track-tasks.js';
+import { buildTrackInstruction, isTrackTask, isVoicelessTrack, validateTrackTask } from './track-tasks.js';
 import { captionFor } from './empty-style.js';
 import { hasSungLyrics } from './sung-lyrics.js';
 import { clampLevel, mixSkipReason, mixStemWithSource, shouldMix } from './track-mix.js';
@@ -120,7 +120,7 @@ async function buildGenerationRequest(params: GenerationParams): Promise<Record<
   const caption = captionFor(params);
   const prompt = params.customMode || params.taskType === 'extract' ? caption : (params.songDescription || caption);
   // Checked here too: a song made again, a settings file or the API can still bring lyrics.
-  const isSilent = isVoicelessExtract(params.taskType, params.trackName);
+  const isSilent = isVoicelessTrack(params.taskType, params.trackName, params.completeTrackClasses);
   const lyrics = params.instrumental || isSilent ? '' : (params.lyrics || '');
   const isThinking = params.thinking ?? false;
   const isEnhance = params.enhance ?? false;

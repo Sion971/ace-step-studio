@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- **Lego and Complete no longer send the lyrics for a track without a voice**, as Extract already did: the engine sang them over the drums. The page says so.
 - **"Reuse prompt" and "Cover" from the library lost the settings of the song.** The saved settings, read when Create opens, arrived after them and took their place.
 - **One failed read of the settings replaced them all with the defaults.** The server answered with the defaults as if they were the user's, and the page saved them. It now says that it failed, the page tries again, and saves only what was changed.
 - **A setting changed just before leaving Create was lost when coming back within a second.** It is now sent on leaving, and waited for.

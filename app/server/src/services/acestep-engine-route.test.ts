@@ -97,16 +97,16 @@ describe('a generation through the engine route', () => {
     expect(existsSync(batch)).toBe(false);
   });
 
-  it('never sends a text with the extraction of a track without a voice, whatever asked for it', async () => {
+  it('never sends lyrics with a track without a voice, whatever asked for it', async () => {
     mkdirSync(AUDIO_DIR, { recursive: true });
     const srcName = `engine-route-extract-${Date.now()}.mp3`;
     writeFileSync(path.join(AUDIO_DIR, srcName), 'source');
     cleanup.push(path.join(AUDIO_DIR, srcName));
     reply = new Error('stop here');
-    const send = async (trackName: string, instrumental: boolean) => {
+    const send = async (trackName: string, instrumental: boolean, task: Record<string, unknown> = {}) => {
       const { jobId } = await generateMusicViaAPI({
         taskType: 'extract', trackName, instrumental, customMode: true, style: 'pop, male vocals', lyrics: '[verse]\nla la', vocalLanguage: 'fr',
-        ditModel: 'acestep-v15-xl-base', sourceAudioUrl: `/audio/${srcName}`,
+        ditModel: 'acestep-v15-xl-base', sourceAudioUrl: `/audio/${srcName}`, ...task,
       } as any);
       await finished(jobId);
       const { captions, lyrics, vocal_language } = sent.at(-1)!;
@@ -115,6 +115,12 @@ describe('a generation through the engine route', () => {
     expect(await send('drums', false)).toEqual(['drums', '', 'unknown']);
     expect(await send('drums', true)).toEqual(['drums', '', 'unknown']);
     expect(await send('vocals', false)).toEqual(['vocals', '[verse]\nla la', 'fr']);
+    // Lego and Complete: the same, but the style describes the track to play.
+    const style = 'soft brushes';
+    expect(await send('drums', false, { taskType: 'lego', style })).toEqual([style, '', 'unknown']);
+    expect(await send('vocals', false, { taskType: 'lego', style })).toEqual([style, '[verse]\nla la', 'fr']);
+    expect(await send('', false, { taskType: 'complete', style, completeTrackClasses: ['drums', 'bass'] })).toEqual([style, '', 'unknown']);
+    expect(await send('', false, { taskType: 'complete', style, completeTrackClasses: ['drums', 'vocals'] })).toEqual([style, '[verse]\nla la', 'fr']);
   });
 
   it('fails with the engine\'s words', async () => {

@@ -68,9 +68,9 @@ export const validateTrackTask = (p: TrackTaskInput): string | null => {
   return null;
 };
 
-/** Extract of a track without a voice: no lyrics may reach the engine, it sings them over the track. */
-export const isVoicelessExtract = (taskType?: string, trackName?: string): boolean =>
-  taskType === 'extract' && !/vocals/i.test(trackName || '');
+/** A track task without a voice (drums, bass…): no lyrics may reach the engine, it sings them over the track. */
+export const isVoicelessTrack = (taskType?: string, trackName?: string, trackClasses?: string[]): boolean =>
+  isTrackTask(taskType) && !/vocals/i.test(taskType === 'complete' ? (trackClasses || []).join() : trackName || '');
 
 /** Description de repli quand Style est vide : la piste demandée. */
 export const trackCaptionFallback = (taskType?: string, trackName?: string, trackClasses?: string[]): string => {

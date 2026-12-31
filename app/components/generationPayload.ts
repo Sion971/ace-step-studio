@@ -59,9 +59,9 @@ export function songFields(
   const effStyle = isExtract ? '' : style.trim() || d?.caption || latest.style || style;
   const tracks = taskType === 'complete' ? settings.completeTrackClasses : settings.trackName;
   const hasNoVoice = isTrackTask(taskType) && !/vocals/i.test(tracks);
-  // Extracting a track without a voice: no lyrics. With them the engine sang them over the drums (listening test of 30 December 2026, same seed).
-  const isSilent = hasNoVoice && isExtract;
-  const effLyrics = isSilent ? '' : cleanText(lyrics) || d?.lyrics || latest.lyrics || lyrics;
+  // A track without a voice: no lyrics. With them the engine sang them over the drums, in Extract as in Lego (listening tests of 30 December
+  // 2026, same seed with and without).
+  const effLyrics = hasNoVoice ? '' : cleanText(lyrics) || d?.lyrics || latest.lyrics || lyrics;
   const effTitle = title.trim() || d?.title || latest.title || title;
   // Meme correctif que effStyle/effLyrics/effTitle (ci-dessus) : la
   // valeur saisie par l'utilisateur doit gagner, pas le brouillon du
@@ -81,7 +81,7 @@ export function songFields(
   // through to the keyword-based default in buildCoverPrompt.
   const effCoverPrompt = d?.coverPrompt || '';
   // Langue : le choix de l'utilisateur, sinon (Auto) celle dans laquelle le LM local a ecrit les paroles.
-  const effLanguage = isSilent ? 'unknown' : effectiveLanguage(vocalLanguage, d?.language);
+  const effLanguage = hasNoVoice ? 'unknown' : effectiveLanguage(vocalLanguage, d?.language);
 
   // Genre de la voix : une voix principale de l'autre genre nommee dans le style est basculee, et la ligne
   // « Male/Female vocals » n'est ajoutee que si le style ne nomme pas deja ce genre (voir utils/vocalGender.ts).
@@ -92,7 +92,7 @@ export function songFields(
   // contenu du champ paroles est interprété. On force donc le marqueur qu'il
   // reconnaît, et on neutralise l'indice de genre vocal, qui pousserait le
   // modèle vers du chant.
-  const finalLyrics = instrumental && !isSilent ? '[Instrumental]' : effLyrics;
+  const finalLyrics = instrumental && !hasNoVoice ? '[Instrumental]' : effLyrics;
   const finalStyle = instrumental ? effStyle : styleWithGender;
   return {
     effStyle, effLyrics, effTitle, effBpm, effKeyScale, effTimeSig, effDuration, effCoverPrompt, effLanguage,

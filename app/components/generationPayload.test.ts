@@ -52,15 +52,18 @@ describe('songFields: what the song is made of', () => {
     expect(sung.finalStyle).toMatch(/female/i);
   });
 
-  it('leaves the lyrics out of the extraction of a track without a voice: the engine sang them over the drums', () => {
-    const lyricsFor = (taskType: string, trackName: string) => {
-      const f = songFields(typed, { ...DEFAULT_GENERATION_SETTINGS, vocalLanguage: 'fr', trackName }, null, EMPTY_LATEST, taskType);
+  it('leaves the lyrics out of a track without a voice, in Extract, Lego and Complete: the engine sang them over the drums', () => {
+    const lyricsFor = (taskType: string, trackName: string, completeTrackClasses = '') => {
+      const f = songFields(typed, { ...DEFAULT_GENERATION_SETTINGS, vocalLanguage: 'fr', trackName, completeTrackClasses }, null, EMPTY_LATEST, taskType);
       return [f.effLyrics, f.finalLyrics, f.effLanguage];
     };
     expect(lyricsFor('extract', 'drums')).toEqual(['', '', 'unknown']);
+    expect(lyricsFor('lego', 'drums')).toEqual(['', '', 'unknown']);
+    expect(lyricsFor('complete', '', 'drums, bass')).toEqual(['', '', 'unknown']);
+    expect(lyricsFor('complete', 'drums', 'drums, vocals')).toEqual([typed.lyrics, typed.lyrics, 'fr']);
     // The switch of the Lyrics box on "instrumental": no marker either.
     expect(songFields(typed, { ...DEFAULT_GENERATION_SETTINGS, trackName: 'drums', instrumental: true }, DRAFT, EMPTY_LATEST, 'extract').finalLyrics).toBe('');
-    for (const [task, track] of [['extract', 'vocals'], ['extract', 'backing_vocals'], ['lego', 'drums'], ['cover', 'drums']]) {
+    for (const [task, track] of [['extract', 'vocals'], ['extract', 'backing_vocals'], ['lego', 'backing_vocals'], ['cover', 'drums']]) {
       expect(lyricsFor(task, track), `${task} ${track}`).toEqual([typed.lyrics, typed.lyrics, 'fr']);
     }
   });
