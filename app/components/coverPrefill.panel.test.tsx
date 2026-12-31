@@ -16,6 +16,8 @@ vi.mock('../services/savedSettings', () => ({ loadSettings: async () => ({}), sa
 import { CreatePanel } from './CreatePanel';
 
 const settingsRead = () => act(async () => { await new Promise(r => setTimeout(r, 0)); });
+/** The answers of the server are read, on a slow machine too. */
+const answers = () => act(async () => { await new Promise(r => setTimeout(r, 80)); });
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -160,7 +162,7 @@ describe('Cover source loaded from the library or by drag', () => {
       );
     });
     await settingsRead();
-    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    await answers();
     expect(fetchMock).toHaveBeenCalledWith('/api/reference-tracks/reverse', expect.anything());
     const sources = Array.from(container.querySelectorAll('audio')).map(a => a.getAttribute('src'));
     expect(sources).toContain('/audio/ref/r1.flac');
@@ -191,7 +193,7 @@ describe('Cover source loaded from the library or by drag', () => {
       );
     });
     await settingsRead();
-    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    await answers();
     expect(container.textContent).toContain(en.reverseFailed);
     expect(container.textContent).toContain('ffmpeg failed');
     expect(Array.from(container.querySelectorAll('audio')).map(a => a.getAttribute('src'))).not.toContain('/audio/s1.mp3');
@@ -214,7 +216,7 @@ describe('Cover source loaded from the library or by drag', () => {
     const buttons = () => Array.from(container.querySelectorAll('button'));
     await act(async () => { buttons().find(b => b.title.startsWith(en.audioModeInspiration))!.click(); });
     await act(async () => { buttons().find(b => b.textContent?.startsWith(en.audioModeReverse))!.click(); });
-    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    await answers();
     const call = fetchMock.mock.calls.find(c => c[0] === '/api/reference-tracks/reverse')!;
     expect(JSON.parse(String((call[1] as RequestInit).body)).audioUrl).toBe('/audio/s1.mp3');
     expect(Array.from(container.querySelectorAll('audio')).map(a => a.getAttribute('src'))).toContain('/audio/ref/r1.flac');
@@ -236,7 +238,7 @@ describe('Cover source loaded from the library or by drag', () => {
     const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
     Object.defineProperty(input, 'files', { value: [new File(['x'], 'mon.wav', { type: 'audio/wav' })] });
     await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
-    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    await answers();
     expect(onImportCreated).toHaveBeenCalledWith('u9');
   });
 
@@ -260,7 +262,7 @@ describe('Cover source loaded from the library or by drag', () => {
       );
     });
     await settingsRead();
-    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    await answers();
     expect(bodies[0]).toEqual({ audioUrl: '/audio/s1.mp3', filename: 'Pas sur la route (×1.25)', factor: 1.25, keepPitch: true });
     const inputs = () => Array.from(container.querySelectorAll('input')).map(i => i.value);
     const selects = () => Array.from(container.querySelectorAll('select')).map(s => s.value);
@@ -272,14 +274,14 @@ describe('Cover source loaded from the library or by drag', () => {
 
     const factorButton = (label: string) => Array.from(container.querySelectorAll('[data-speed-options] button')).find(b => b.textContent === label) as HTMLButtonElement;
     await act(async () => { factorButton('×0.9').click(); });
-    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    await answers();
     expect(bodies[1]).toEqual({ audioUrl: '/audio/s1.mp3', filename: 'Pas sur la route (×0.9)', factor: 0.9, keepPitch: true });
     expect(inputs()).toContain('Pas sur la route (×0.9)');
 
     // Pitch following the speed: the key is no longer the original's, it goes back to Auto.
     const keep = container.querySelector<HTMLInputElement>('[data-speed-options] input[type="checkbox"]')!;
     await act(async () => { keep.click(); });
-    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    await answers();
     expect(bodies[2]).toMatchObject({ audioUrl: '/audio/s1.mp3', factor: 0.9, keepPitch: false });
     expect(selects()).not.toContain('D minor');
   });
@@ -317,7 +319,7 @@ describe('Cover source loaded from the library or by drag', () => {
     await act(async () => { setValue.call(endInput, '75'); endInput.dispatchEvent(new Event('input', { bubbles: true })); });
     expect(cropButton()!.disabled).toBe(false);
     await act(async () => { cropButton()!.click(); });
-    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    await answers();
 
     expect(bodies[0]).toEqual({ audioUrl: '/audio/s1.mp3', filename: 'Pas sur la route (0:30–1:15)', start: 30, end: 75 });
     expect(Array.from(container.querySelectorAll('audio')).map(a => a.getAttribute('src'))).toContain('/audio/ref/c1.flac');

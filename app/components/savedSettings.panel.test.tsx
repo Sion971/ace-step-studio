@@ -32,7 +32,8 @@ describe('the saved settings of the Create tab', () => {
     stored = {}; failReads = 0; failWrites = 0; writes = [];
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+      // Not a real Response: reading its body takes real time, which the fake clock does not wait for (failed on a slow machine).
+      const json = (body: unknown, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body });
       if (!String(url).includes('/api/settings')) return json({});
       if (init?.method === 'PUT') {
         const body = JSON.parse(String(init.body));
