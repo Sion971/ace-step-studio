@@ -3,7 +3,7 @@
 import unittest
 
 from acestep.training_v2.ui import TrainingUpdate
-from acestep.training_v2.ui.progress import TrainingStats, _process_structured
+from acestep.training_v2.ui.progress import TrainingStats, _process_structured, _process_tuple
 from acestep.training_v2.ui.summary import _loss_trajectory
 
 
@@ -43,6 +43,15 @@ class ProcessStructuredTest(unittest.TestCase):
         _process_structured(TrainingUpdate(1, 1.2, "s", kind="step", epoch=1, max_epochs=3), stats)
         _process_structured(TrainingUpdate(2, 0.8, "s", kind="step", epoch=1, max_epochs=3), stats)
         self.assertEqual(_loss_trajectory(stats), (1.2, 0.8, "Loss"))
+
+    def test_a_failure_told_in_an_update_is_kept(self):
+        stats = TrainingStats()
+        _process_structured(TrainingUpdate(0, 0.0, "[FAIL] Training failed: x", kind="fail"), stats)
+        self.assertEqual(stats.failure, "[FAIL] Training failed: x")
+        for msg, failure in (("❌ No valid samples", "❌ No valid samples"), ("⚠️ slow", "")):
+            stats = TrainingStats()
+            _process_tuple(0, 0.0, msg, stats)
+            self.assertEqual(stats.failure, failure)
 
 
 if __name__ == "__main__":

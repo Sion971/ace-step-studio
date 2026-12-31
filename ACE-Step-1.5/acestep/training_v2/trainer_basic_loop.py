@@ -162,8 +162,7 @@ def run_basic_training_loop(
             if resumed is not None:
                 start_epoch, global_step = resumed
         except Exception as exc:
-            logger.exception("Failed to load checkpoint")
-            yield TrainingUpdate(0, 0.0, f"[WARN] Checkpoint load failed: {exc} -- starting fresh", kind="warn")
+            raise RuntimeError(f"cannot resume from {cfg.resume_from}: {exc}") from exc
 
     accumulation_step = 0
     accumulated_loss = 0.0

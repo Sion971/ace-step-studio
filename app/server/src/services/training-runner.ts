@@ -128,11 +128,14 @@ const RE_CHECKPOINT_AT = /\[OK\]\s*Checkpoint saved at epoch\s+\d+:\s*(.+?)\s*$/
 /** `[PAUSED] Training paused after epoch 4/20. Resume from: lora_output/checkpoints/epoch_4_loss_0.5000` */
 const RE_PAUSED = /\[PAUSED\][^\n]*Resume from:\s*(.+?)\s*$/i;
 
-/** `[OK] Training complete! LoRA saved to lora_output/final` */
-const RE_FINAL = /Training complete!\s*LoRA saved to\s+(\S+)/i;
+/** `[OK] Training complete! LoRA saved to lora_output/final` ("LoKR" for a LoKr) */
+const RE_FINAL = /Training complete!\s*Lo(?:RA|KR) saved to\s+(.+?)\s*$/i;
 
 /** `[OK] Adapter verified: 22,020,096 params, ...` */
 const RE_VERIFIED = /Adapter verified:\s*([\d,]+)\s*params/i;
+
+/** The reason as train.py tells it: `[FAIL] Training failed: ...`, `[Side-Step] Model loading Error: ...` */
+const RE_REASON = /^\[(?:FAIL|Side-Step)\]\s*(?:Training failed:\s*|[^:]* Error:\s*)?(.+?)\s*$/;
 
 /** Erreurs fatales */
 const RE_FAILED = /(?:Training failed|CUDA out of memory|OutOfMemoryError)/i;
@@ -172,6 +175,8 @@ class TrainingRunner {
   private pauseRequested = false;
   private isStopping = false;
   private isInTraceback = false;
+  /** train.py told its reason: nothing written after it is a better one. */
+  private hasReason = false;
   private killTimer: ReturnType<typeof setTimeout> | null = null;
   /** After Stop, how long the run gets to end by itself. */
   killAfterMs = 8000;
@@ -239,6 +244,7 @@ class TrainingRunner {
     this.pauseRequested = false;
     this.isStopping = false;
     this.isInTraceback = false;
+    this.hasReason = false;
     this.pausedAt = null;
     this.startedAt = Date.now();
   }
@@ -375,7 +381,7 @@ class TrainingRunner {
           : 'Entraînement terminé';
       } else {
         this.state = 'error';
-        this.message = `Entraînement échoué (code ${code})`;
+        this.message = this.lastError ? 'Entraînement échoué' : `Entraînement échoué (code ${code})`;
         if (!this.lastError) this.lastError = this.tailLog(1200);
       }
       this.notifyFinished();
@@ -448,6 +454,14 @@ class TrainingRunner {
       this.trainableParams = Number(mVerified[1].replace(/,/g, '')) || null;
       return;
     }
+
+    const mReason = RE_REASON.exec(line);
+    if (mReason) {
+      this.lastError = mReason[1];
+      this.hasReason = true;
+      return;
+    }
+    if (this.hasReason) return;
 
     if (RE_TRACEBACK.test(line)) {
       this.isInTraceback = true;

@@ -898,12 +898,9 @@ class LoRATrainer:
                                 weights_only=True,
                             )
 
-                        # Get the decoder (might be wrapped by Fabric)
-                        decoder = self.module.model.decoder
-                        if hasattr(decoder, "_forward_module"):
-                            decoder = decoder._forward_module
+                        from acestep.training_v2.trainer_helpers import load_lora_state
 
-                        decoder.load_state_dict(state_dict, strict=False)
+                        load_lora_state(self.module.model.decoder, state_dict)
 
                         start_epoch = checkpoint_info["epoch"]
                         global_step = checkpoint_info["global_step"]

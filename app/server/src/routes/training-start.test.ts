@@ -3,7 +3,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { statfsSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, statfsSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import path from 'path';
 import express from 'express';
 
 vi.mock('fs', async (orig) => { const fs = await orig<typeof import('fs')>(); return { ...fs, statfsSync: vi.fn(fs.statfsSync) }; });
@@ -32,7 +34,7 @@ beforeAll(async () => {
 });
 afterAll(() => { server.close(); });
 afterEach(() => { vi.clearAllMocks(); });
-const start = () => fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+const start = (params: object = {}) => fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) });
 
 describe('POST /api/training/start', () => {
   it.each(['song', 'engine'] as const)('is refused while the engine works (%s), which goes on', async (name) => {
@@ -53,6 +55,22 @@ describe('POST /api/training/start', () => {
     expect(pipeline.stopForTraining).not.toHaveBeenCalled();
     expect(cover.shutdown).not.toHaveBeenCalled();
     expect(runner.start).not.toHaveBeenCalled();
+  });
+
+  it('is refused when the checkpoint to resume from is not one of this kind, and the engine goes on', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'resume-'));
+    const lora = path.join(dir, 'epoch_4');
+    mkdirSync(lora);
+    writeFileSync(path.join(lora, 'adapter_model.safetensors'), 'x');
+    for (const params of [{ resumeCheckpoint: path.join(dir, 'none') }, { resumeCheckpoint: dir }, { resumeCheckpoint: lora, adapterType: 'lokr' }]) {
+      const res = await start(params);
+      expect([res.status, ((await res.json()) as any).code]).toEqual([400, 'resume_checkpoint']);
+    }
+    expect(pipeline.stopForTraining).not.toHaveBeenCalled();
+    expect(runner.start).not.toHaveBeenCalled();
+    expect((await start({ resumeCheckpoint: lora })).status).toBe(200);
+    expect((await start({ resumeCheckpoint: path.join(lora, 'adapter_model.safetensors') })).status).toBe(200); // a file of it
+    rmSync(dir, { recursive: true });
   });
 
   it('waits for a separation that holds the card, frees the one of the AI cover, then starts', async () => {

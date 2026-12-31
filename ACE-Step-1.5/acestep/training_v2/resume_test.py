@@ -1,0 +1,154 @@
+"""A run resumed from a checkpoint goes on from its weights, or does not start: it never begins again from nothing in silence."""
+import contextlib
+import io
+import os
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+try:
+    import torch
+    from peft import LoraConfig, get_peft_model
+except ImportError:
+    torch = None
+
+
+@unittest.skipIf(torch is None, "torch and peft are needed")
+class ResumeTests(unittest.TestCase):
+    def setUp(self):
+        from acestep.training import path_safety
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(path_safety.set_safe_root, path_safety.get_safe_root())
+        path_safety.set_safe_root(folder.name)
+        self.dir = os.path.join(folder.name, "epoch_4")
+
+    def trainer(self, rank=2, adapter_type="lora"):
+        decoder = get_peft_model(torch.nn.Sequential(torch.nn.Linear(4, 4)), LoraConfig(target_modules=["0"], r=rank))
+        module = SimpleNamespace(model=SimpleNamespace(decoder=SimpleNamespace(_forward_module=decoder)), lycoris_net=None,
+                                 device=torch.device("cpu"))
+        optimizer = torch.optim.AdamW([p for p in decoder.parameters() if p.requires_grad])
+        scheduler = torch.optim.lr_scheduler.ConstantLR(optimizer)
+        return SimpleNamespace(module=module, adapter_type=adapter_type), decoder, optimizer, scheduler
+
+    def weights(self, decoder):
+        return {name: p.detach().clone() for name, p in decoder.named_parameters() if "lora_" in name}
+
+    def resume(self, trainer, optimizer, scheduler, path=None):
+        from acestep.training_v2.trainer_helpers import resume_checkpoint
+        gen = resume_checkpoint(trainer, path or self.dir, optimizer, scheduler)
+        while True:
+            try:
+                next(gen)
+            except StopIteration as end:
+                return end.value
+
+    def saved(self):
+        from acestep.training_v2.trainer_helpers import save_checkpoint
+        trainer, decoder, optimizer, scheduler = self.trainer()
+        with torch.no_grad():
+            for p in decoder.parameters():
+                if p.requires_grad:
+                    p.add_(1.0)
+        save_checkpoint(trainer, optimizer, scheduler, 4, 40, self.dir)
+        return self.weights(decoder)
+
+    def test_a_lora_takes_back_its_weights(self):
+        # The names in the file have no adapter in them ("lora_A.weight"), those of the model do: strict=False loaded none.
+        before = self.saved()
+        trainer, decoder, optimizer, scheduler = self.trainer()
+        self.assertEqual(self.resume(trainer, optimizer, scheduler), (4, 40))
+        after = self.weights(decoder)
+        self.assertTrue(before)
+        for name, value in before.items():
+            self.assertTrue(torch.equal(value, after[name]), name)
+
+    def test_a_checkpoint_of_another_size_or_kind_is_refused(self):
+        self.saved()
+        trainer, _, optimizer, scheduler = self.trainer(rank=4)
+        with self.assertRaises(Exception):
+            self.resume(trainer, optimizer, scheduler)
+        trainer, _, optimizer, scheduler = self.trainer(adapter_type="lokr")
+        with self.assertRaisesRegex(ValueError, "LoKr"):
+            self.resume(trainer, optimizer, scheduler)
+
+    def test_a_folder_without_weights_is_refused(self):
+        os.makedirs(self.dir)
+        trainer, _, optimizer, scheduler = self.trainer()
+        with self.assertRaisesRegex(ValueError, "no LoRA weights"):
+            self.resume(trainer, optimizer, scheduler)
+
+    def test_a_path_that_is_not_there_stops_the_run(self):
+        from acestep.training_v2.cli.validation import validate_paths
+        os.makedirs(os.path.join(self.dir, "m"))
+        args = SimpleNamespace(checkpoint_dir=self.dir, model_variant="m", dataset_dir=self.dir, resume_from=os.path.join(self.dir, "none"))
+        self.assertFalse(validate_paths(args))
+        args.resume_from = None
+        self.assertTrue(validate_paths(args))
+
+
+@unittest.skipIf(torch is None, "torch and peft are needed")
+class WholeRunTests(unittest.TestCase):
+    """``train.py fixed`` on a model of two small blocks, on the processor."""
+
+    def setUp(self):
+        from acestep.models.base.modeling_acestep_v15_base import AceStepConditionGenerationModel
+        from acestep.models.common.configuration_acestep_v15 import AceStepConfig
+        from acestep.training import path_safety
+        from acestep.training_v2 import make_test_fixtures, ui
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = os.path.realpath(folder.name)
+        self.addCleanup(path_safety.set_safe_root, path_safety.get_safe_root())
+        path_safety.set_safe_root(self.dir)
+        self.addCleanup(ui.set_plain_mode, ui.plain_mode)
+        config = AceStepConfig(
+            hidden_size=32, intermediate_size=64, num_hidden_layers=2, num_attention_heads=4, num_key_value_heads=2, head_dim=8,
+            num_lyric_encoder_hidden_layers=1, num_timbre_encoder_hidden_layers=1, num_attention_pooler_hidden_layers=1,
+            num_audio_decoder_hidden_layers=1, fsq_dim=32, text_hidden_dim=32, vocab_size=100)
+        AceStepConditionGenerationModel(config).save_pretrained(os.path.join(self.dir, "ck", "acestep-v15-base"))
+        with mock.patch.object(make_test_fixtures, "_ENCODER_DIM", 32):
+            make_test_fixtures.generate_fixtures(os.path.join(self.dir, "tensors"), 2, 32, 8)
+
+    def run_fixed(self, *more):
+        from acestep.training_v2.cli.common import build_root_parser
+        from acestep.training_v2.cli.train_fixed import run_fixed
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = run_fixed(build_root_parser().parse_args([
+                "--yes", "--plain", "fixed", "--checkpoint-dir", os.path.join(self.dir, "ck"), "--model-variant", "base",
+                "--dataset-dir", os.path.join(self.dir, "tensors"), "--output-dir", os.path.join(self.dir, "out"), "--batch-size", "1",
+                "--gradient-accumulation", "1", "--save-every", "1", "--optimizer-type", "adamw", "--precision", "fp32",
+                "--warmup-steps", "0", "--num-workers", "0", "--log-every", "1", "--device", "cpu", "--alpha", "8", *more]))
+        return code, out.getvalue()
+
+    def final(self):
+        from safetensors.torch import load_file
+        return load_file(os.path.join(self.dir, "out", "final", "adapter_model.safetensors"))
+
+    def test_a_run_resumed_goes_on_from_its_weights(self):
+        code, out = self.run_fixed("--rank", "4", "--lr", "0.01", "--epochs", "2")
+        self.assertEqual(code, 0, out)
+        before = self.final()
+        folder = os.path.join(self.dir, "out", "checkpoints")
+        last = os.path.join(folder, next(f for f in os.listdir(folder) if f.startswith("epoch_2")))
+        code, out = self.run_fixed("--rank", "4", "--lr", "0.01", "--epochs", "2", "--resume-from", last)  # nothing left to do
+        self.assertEqual(code, 0, out)
+        after = self.final()
+        self.assertTrue(all(torch.equal(before[k], after[k]) for k in before))
+        code, out = self.run_fixed("--adapter-type", "lokr", "--epochs", "2", "--resume-from", last)
+        self.assertEqual(code, 1)
+        self.assertIn("cannot resume from", out)
+
+    def test_a_run_that_fails_does_not_end_as_a_success(self):
+        for more, reason in ((("--rank", "0"), "positive integer"), (("--rank", "4", "--lr", "1e30"), "diverged")):
+            code, out = self.run_fixed("--epochs", "4", *more)
+            self.assertEqual(code, 1, out[-500:])
+            self.assertIn("[FAIL] Training failed", out)
+            self.assertIn(reason, out)
+            self.assertFalse(os.path.exists(os.path.join(self.dir, "out", "final")))
+
+
+if __name__ == "__main__":
+    unittest.main()

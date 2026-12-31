@@ -93,9 +93,14 @@ class CurrentTests(Case):
         self.data.settings("new_tag", "append", False, 40)
         out = self.data.current()
         self.assertEqual((out["path"], out["count"], out["sample"]["caption"]), (self.path, 2, "TEST5C"))
+        self.assertTrue(out["unsaved"])
+        self.data.save(self.path, "mine")
+        self.assertFalse(self.data.current()["unsaved"])
+        self.data.edit(0, "TEST5C", "", "Caption", "la", 100, "C major", "4", "fr", False)
+        self.data.load(self.path)
+        self.assertFalse(self.data.current()["unsaved"])
         self.assertEqual((out["settings"]["custom_tag"], out["settings"]["genre_ratio"]), ("new_tag", 40))
         self.assertEqual(out["table"]["data"][0][5], 100)
-        self.assertNotIn("TEST5C", json.dumps(self.saved()))
 
     def test_its_path_follows_a_save_not_a_refused_one(self):
         self.data.load(self.path)
@@ -191,6 +196,20 @@ class EngineWorkTests(Case):
         self.assertEqual(out["status"], "✅ Labeled 1")
         self.assertEqual(out["table"]["data"][1][4], "✅")
         self.assertEqual(self.data.sample(1)["caption"], "heard")
+
+    def test_labelling_keeps_the_words_written_by_hand_unless_asked_to_transcribe(self):
+        heard = {"caption": "heard", "genres": "", "lyrics": "what it heard", "vocal_language": "ms", "bpm": 90}
+        self.llm.understand_audio_from_codes = lambda **kw: (heard, "ok")
+        path = self.write([a_song(self.dir, "one.mp3", lyrics="my words", raw_lyrics="of the text file", language="fr"),
+                           a_song(self.dir, "two.mp3", lyrics="[Instrumental]", labeled=False)])
+        with mock.patch("acestep.training.dataset_builder_modules.label_single.get_audio_codes", return_value="codes"):
+            self.data.load(path)
+            self.data.label(self.dit, self.llm, True, False, False, False)
+            first, second = self.data.sample(0), self.data.sample(1)
+            self.assertEqual((first["caption"], first["lyrics"], first["language"]), ("heard", "my words", "fr"))
+            self.assertEqual((second["lyrics"], second["language"]), ("what it heard", "ms"))
+            self.data.label(self.dit, self.llm, True, False, True, False)
+            self.assertEqual(self.data.sample(0)["lyrics"], "what it heard")
 
     def test_labelling_without_a_language_model_says_so_and_keeps_the_table(self):
         self.data.load(self.path)

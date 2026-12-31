@@ -98,9 +98,9 @@ describe('loading a dataset', () => {
   });
 
   it('gives back the dataset the engine holds, for a tab that comes back', async () => {
-    answers = { dataset: { ...loaded, path: datasetFile } };
+    answers = { dataset: { ...loaded, path: datasetFile, unsaved: true } };
     const r = await fetch(`${base}/current-dataset`);
-    expect(await r.json()).toMatchObject({ datasetPath: datasetFile, sampleCount: 1, sample: shown, settings: { customTag: 'tag' }, dataframe: table });
+    expect(await r.json()).toMatchObject({ datasetPath: datasetFile, unsaved: true, sampleCount: 1, sample: shown, settings: { customTag: 'tag' }, dataframe: table });
   });
 
   it('builds a dataset and loads it', async () => {
@@ -159,6 +159,14 @@ describe('the name of a dataset', () => {
     const sent = await (await fetch(`${base}/upload-audio`, { method: 'POST', body: form })).json() as { uploadDir: string };
     expect(sent.uploadDir).toBe(path.join(config.datasets.uploadsDir, '_.._out'));
     expect((await post('build-dataset', { datasetName: '../../out' })).body.sampleCount).toBe(1);
+  });
+
+  it('a very long one is cut to what a file name can hold', async () => {
+    for (const letter of ['a', 'é', '愛']) {
+      const r = await post('build-dataset', { datasetName: letter.repeat(300), sourceDir: songs });
+      expect(r.status).toBe(200);
+      expect(Buffer.byteLength(path.basename(String(r.body.datasetPath)))).toBeLessThanOrEqual(205);
+    }
   });
 
   it('a name that is no text is not one', async () => {

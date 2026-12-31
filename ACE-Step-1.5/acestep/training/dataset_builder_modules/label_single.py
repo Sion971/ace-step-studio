@@ -28,6 +28,9 @@ class LabelSingleMixin:
         sample = self.samples[sample_idx]
 
         has_preloaded_lyrics = sample.has_raw_lyrics() and not sample.is_instrumental
+        # Written or corrected by hand, or by an earlier labelling: only "transcribe" replaces them.
+        written = sample.lyrics if sample.labeled and sample.lyrics.strip() not in ("", "[Instrumental]") else ""
+        language = sample.language
         has_csv_bpm = sample.bpm is not None
         has_csv_key = bool(sample.keyscale)
 
@@ -104,6 +107,10 @@ class LabelSingleMixin:
                     sample.formatted_lyrics = llm_lyrics
                     sample.lyrics = llm_lyrics
                     status_suffix = "(lyrics transcribed by LM)"
+                elif written:
+                    if language not in ("", "unknown", "instrumental"):
+                        sample.language = language
+                    status_suffix = "(lyrics kept)"
                 elif has_preloaded_lyrics:
                     sample.lyrics = sample.raw_lyrics
                     sample.formatted_lyrics = ""

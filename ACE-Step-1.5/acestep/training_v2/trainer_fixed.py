@@ -167,7 +167,10 @@ class FixedLoRATrainer:
 
         except Exception as exc:
             logger.exception("Training failed")
-            yield TrainingUpdate(0, 0.0, f"[FAIL] Training failed: {exc}", kind="fail")
+            reason = str(exc) or type(exc).__name__
+            if "non-finite" in reason:  # clip_gradients: a NaN or an infinity
+                reason = "it diverged (the loss is no longer a number); try a lower learning rate"
+            yield TrainingUpdate(0, 0.0, f"[FAIL] Training failed: {reason}", kind="fail")
         finally:
             self.is_training = False
 
@@ -435,11 +438,7 @@ class FixedLoRATrainer:
                 if resumed is not None:
                     start_epoch, global_step = resumed
             except Exception as exc:
-                logger.exception("Failed to load checkpoint")
-                if is_main:
-                    yield TrainingUpdate(0, 0.0, f"[WARN] Checkpoint load failed: {exc} -- starting fresh", kind="warn")
-                start_epoch = 0
-                global_step = 0
+                raise RuntimeError(f"cannot resume from {cfg.resume_from}: {exc}") from exc
 
         # -- Training loop --------------------------------------------------
         accumulation_step = 0

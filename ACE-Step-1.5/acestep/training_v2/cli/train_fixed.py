@@ -145,6 +145,9 @@ def run_fixed(args: argparse.Namespace) -> int:
                 device=train_cfg.device,
             )
 
+            if stats.failure:  # already said, with its reason
+                return 1
+
             # -- Summary ------------------------------------------------------
             show_summary(
                 stats=stats,

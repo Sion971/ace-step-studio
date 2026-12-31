@@ -353,50 +353,6 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  const handleLoadDataset = useCallback(async () => {
-    if (!token || !datasetPath) return;
-    datasetAskedRef.current = true;
-    setDatasetLoading(true);
-    setDatasetStatus(t('loadingDataset'));
-    try {
-      const result = await trainingApi.loadDataset(datasetPath, token);
-      showDataset(result, datasetPath);
-      setDatasetStatus(safeString(result.status));
-      markStep('upload');
-    } catch (error) {
-      setDatasetStatus(`${t('error')}: ${error instanceof Error ? error.message : safeString(error)}`);
-    } finally {
-      setDatasetLoading(false);
-    }
-  }, [token, datasetPath, showDataset, t, markStep]);
-
-  const handleAutoLabel = useCallback(async () => {
-    if (!token) return;
-    setAutoLabeling(true);
-    setAutoLabelStatus(t('autoLabeling'));
-    try {
-      const result = await trainingApi.autoLabel({ skipMetas, formatLyrics, transcribeLyrics, onlyUnlabeled }, token);
-      if (result.dataframe) parseDataframe(result.dataframe);
-      
-      const statusMsg = safeString(result.status) || safeString(result.hint) || t('autoLabelCompleted');
-      setAutoLabelStatus(statusMsg);
-
-      if (sampleCount > 0) {
-        const request = ++sampleRequestRef.current;
-        const sample = await trainingApi.getSamplePreview(currentSampleIdx, token);
-        if (sample && request === sampleRequestRef.current) {
-          setCurrentSample(sample);
-          populateSampleFields(sample);
-        }
-      }
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : safeString(error);
-      setAutoLabelStatus(msg.includes('501') ? t('autoLabelNeedsModel') : msg);
-    } finally {
-      setAutoLabeling(false);
-    }
-  }, [token, skipMetas, formatLyrics, transcribeLyrics, onlyUnlabeled, sampleCount, currentSampleIdx, t]);
-
   const currentFieldsKey = fieldsKey({ caption: editCaption, genre: editGenre, promptOverride: editPromptOverride, lyrics: editLyrics, bpm: editBpm, key: editKey, timeSig: editTimeSig, language: editLanguage, instrumental: editInstrumental });
   const handleSampleNavigate = useCallback(async (idx: number) => {
     if (!token || idx < 0 || idx >= sampleCount) return;
@@ -472,6 +428,57 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     if (fieldsPending()) setEditSaveStatus(await sendSample());
   };
 
+  /** Another dataset takes the place of the one in hand: asks first when something of it is not in its file. */
+  const mayDropEdits = async (): Promise<boolean> => {
+    const isUnsaved = fieldsPending() || await trainingApi.currentDataset(token!).then((held) => Boolean(held?.unsaved), () => false);
+    return !isUnsaved || window.confirm(t('datasetUnsavedConfirm'));
+  };
+
+  const handleLoadDataset = async () => {
+    if (!token || !datasetPath || !(await mayDropEdits())) return;
+    datasetAskedRef.current = true;
+    setDatasetLoading(true);
+    setDatasetStatus(t('loadingDataset'));
+    try {
+      const result = await trainingApi.loadDataset(datasetPath, token);
+      showDataset(result, datasetPath);
+      setDatasetStatus(safeString(result.status));
+      markStep('upload');
+    } catch (error) {
+      setDatasetStatus(`${t('error')}: ${error instanceof Error ? error.message : safeString(error)}`);
+    } finally {
+      setDatasetLoading(false);
+    }
+  };
+
+  const handleAutoLabel = async () => {
+    if (!token) return;
+    setAutoLabeling(true);
+    setAutoLabelStatus(t('autoLabeling'));
+    try {
+      await sendEdits(); // typed and not saved, it was lost, and the box just changed was not the one the engine used
+      const result = await trainingApi.autoLabel({ skipMetas, formatLyrics, transcribeLyrics, onlyUnlabeled }, token);
+      if (result.dataframe) parseDataframe(result.dataframe);
+      
+      const statusMsg = safeString(result.status) || safeString(result.hint) || t('autoLabelCompleted');
+      setAutoLabelStatus(statusMsg);
+
+      if (sampleCount > 0) {
+        const request = ++sampleRequestRef.current;
+        const sample = await trainingApi.getSamplePreview(currentSampleIdx, token);
+        if (sample && request === sampleRequestRef.current) {
+          setCurrentSample(sample);
+          populateSampleFields(sample);
+        }
+      }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : safeString(error);
+      setAutoLabelStatus(msg.includes('501') ? t('autoLabelNeedsModel') : msg);
+    } finally {
+      setAutoLabeling(false);
+    }
+  };
+
   const handleSaveSample = useCallback(async () => {
     if (!token) return;
     setSaving(true);
@@ -527,12 +534,13 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     }
   };
 
-  const handleLoadDatasetForPreprocess = useCallback(async () => {
+  const handleLoadDatasetForPreprocess = async () => {
     if (!token) return;
     if (heldRef.current.path && preprocessDatasetPath === heldRef.current.path) { // in hand: read again, it would lose what is not saved
       setPreprocessDatasetStatus(fillTemplate(t('datasetSamplesLoaded'), { count: sampleCount }));
       return;
     }
+    if (!(await mayDropEdits())) return;
     setPreprocessDatasetLoading(true);
     setPreprocessDatasetStatus(t('loadingForPreprocess') || 'Chargement du jeu de données pour le prétraitement...');
     try {
@@ -544,7 +552,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     } finally {
       setPreprocessDatasetLoading(false);
     }
-  }, [token, preprocessDatasetPath, sampleCount, showDataset, t]);
+  };
 
   const handlePreprocess = async () => {
     if (!token) return;

@@ -51,8 +51,8 @@ export const loadDataset = async (path: string) => shownDataset(await callEngine
 
 /** The dataset the engine holds, its changes not saved included. No sample counted: there is none. */
 export async function currentDataset() {
-  const held = await callEngine<EngineLoad & { path: string }>('/v1/studio/dataset');
-  return { ...shownDataset(held), datasetPath: held.path };
+  const held = await callEngine<EngineLoad & { path: string; unsaved?: boolean }>('/v1/studio/dataset');
+  return { ...shownDataset(held), datasetPath: held.path, unsaved: held.unsaved === true };
 }
 
 function shownDataset({ status, table, count, sample, settings }: EngineLoad) {

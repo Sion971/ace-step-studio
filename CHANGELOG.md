@@ -13,6 +13,11 @@
 - **A site whose address contains "localhost" could read the Studio**, its sign-in token included, if visited while the Studio ran (`http://localhost.evil.com`). The address is now compared exactly, that of the local network accepted in LAN mode only, and a refused page gets 403.
 - LoRA dataset: a song with its text file is shown as sung from the start, as it was saved. A name such as "../../x" or "a/b" stays in the datasets folder, an empty one is "my_lora_dataset". The table numbers its songs once, from 1.
 - A part of an audio file that does not exist is answered 416 instead of a server error.
+- **Resuming a LoRA training (after a pause, or from a checkpoint) started again from an empty LoRA**, at the epoch where it had stopped and saying "Resumed": PEFT does not name the weights in the file as in the model, and none was put back. They now are, and a checkpoint that cannot be taken back stops the run. LoKr was not touched by this. **A LoRA paused then resumed before this version only learned from its last resume: train it again.**
+- **A failed training was announced "completed"**: no CUDA card, rank 0, divergence, out of memory. It is now "failed", with its reason in red. "Export" says when it copies the LoRA of an earlier training, the last one having made none.
+- "Resume from": a folder that does not exist, or a checkpoint of the other type (LoRA, LoKr), is refused before the engine is stopped. The training started again from nothing.
+- **"Auto-label all" lost the text typed and not saved, and did not know the settings on screen.** They are sent first. Lyrics written by hand are also kept, unless "Transcribe lyrics" is ticked.
+- "Load" asks before it drops the changes not saved of the dataset in hand. The folder of a finished LoKr is shown. A very long dataset name is cut at 200 bytes.
 
 ## 3.10.4 (31 December 2026)
 

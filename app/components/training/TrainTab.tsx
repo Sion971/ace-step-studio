@@ -372,6 +372,7 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
       const code = (error as { code?: string })?.code;
       setActionError(code === 'engine_working' ? t('trainEngineWorking')
         : code === 'benchmark_running' ? t('benchmarkRunningBusy')
+        : code === 'resume_checkpoint' ? t('trainResumeCheckpoint')
         : diskFullText(error, t) ?? (error instanceof Error ? error.message : t('trainStartFailed')));
     }
   }, [token, params, t]);
@@ -814,6 +815,10 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
                   {status.epoch}/{status.totalEpochs || '?'}
                 </span>
               </div>
+
+              {status.state === 'error' && status.lastError && (
+                <p role="alert" className="text-xs text-red-500 dark:text-red-400 break-words whitespace-pre-wrap max-h-40 overflow-y-auto">{status.lastError}</p>
+              )}
 
               <div className="h-1.5 bg-zinc-200 dark:bg-white/10 rounded-full overflow-hidden">
                 <div

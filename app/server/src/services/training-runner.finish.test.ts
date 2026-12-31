@@ -39,6 +39,23 @@ describe('training runner onFinish', () => {
     expect(runner.getStatus().lastError).toBe('ValueError: no tensors in ./datasets');
   });
 
+  it('gives the reason train.py tells, whatever else is written around it', async () => {
+    const runner = await run(`console.log('[FAIL] Training failed: CUDA out of memory. Tried to allocate 2 GiB');
+      console.error('Traceback (most recent call last):\\n  File "x"\\nSomeError: later'); process.exitCode = 1;`);
+    expect(runner.getStatus()).toMatchObject({ state: 'error', lastError: 'CUDA out of memory. Tried to allocate 2 GiB', message: 'Entraînement échoué' });
+    await run(`console.error('[Side-Step] Dataset and model do not match Error: ValueError: wrong tensors'); process.exitCode = 1;`);
+    expect(runner.getStatus().lastError).toBe('ValueError: wrong tensors');
+    await run(`console.error('[FAIL] Checkpoint to resume from not found: nowhere'); process.exitCode = 1;`);
+    expect(runner.getStatus().lastError).toBe('Checkpoint to resume from not found: nowhere');
+  });
+
+  it('gives the folder of the result, of a LoRA and of a LoKr', async () => {
+    for (const kind of ['LoRA', 'LoKR']) {
+      const runner = await run(`console.log('[OK] Training complete! ${kind} saved to my output/final\\n     For inference, set your LoRA path to: my output/final');`);
+      expect(runner.getStatus()).toMatchObject({ state: 'completed', outputPath: 'my output/final' });
+    }
+  });
+
   it.skipIf(process.platform === 'win32')('stopped, it is running until it has ended, by force if it must', async () => {
     writeFileSync(path.join(dir, 'train.py'), "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); console.log('up');");
     const { trainingRunner } = await import('./training-runner.js');

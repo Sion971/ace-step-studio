@@ -77,7 +77,7 @@ class StudioDataset:
             return {
                 "status": "", "path": self._path, "count": len(samples), "sample": self.sample(0),
                 "table": _table(builder.get_samples_dataframe_data() if samples else []),
-                "settings": _settings_of(builder) if samples else None,
+                "settings": _settings_of(builder) if samples else None, "unsaved": self._unsaved,
             }
 
     def sample(self, index: int) -> Dict[str, Any]:

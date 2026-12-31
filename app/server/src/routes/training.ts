@@ -14,7 +14,7 @@ import { DEFAULT_DATASET, safeDatasetFileName } from '../../../shared/dataset-na
 import { healDatasetAudioPaths } from '../services/dataset-paths.js';
 import { decodedName, keepDescriptions, keepSong } from '../services/training-files.js';
 import { noRoomFor, preparedBytes, trainingBytes } from '../services/disk-space.js';
-import { exportLora, LoraExportError } from '../services/lora-export.js';
+import { exportLora, isCheckpointOf, LoraExportError } from '../services/lora-export.js';
 import { recordTrainingStart } from '../services/training-info.js';
 import { config } from '../config/index.js';
 import { resolvePythonPath } from '../services/acestep.js';
@@ -646,6 +646,11 @@ router.post('/start', authMiddleware, async (req: AuthenticatedRequest, res: Res
     // Before anything is stopped for it.
     const params = req.body as TrainingParams;
     const aceStepDir = engineFolder();
+    const resume = params.resumeCheckpoint;
+    if (resume && !isCheckpointOf(path.resolve(aceStepDir, resume), params.adapterType === 'lokr' ? 'lokr' : 'lora')) {
+      res.status(400).json({ error: `Nothing to resume from in ${resume}: no ${params.adapterType === 'lokr' ? 'LoKr' : 'LoRA'} checkpoint there.`, code: 'resume_checkpoint' });
+      return;
+    }
     const noRoom = noRoomFor(
       trainingBytes(params, path.resolve(aceStepDir, params.checkpointDir ?? './checkpoints')), path.resolve(aceStepDir, params.outputDir ?? './lora_output'),
     );
@@ -768,7 +773,8 @@ router.post('/export', authMiddleware, async (req: AuthenticatedRequest, res: Re
     });
 
     res.json({
-      status: `LoRA exported to ${result.destination}`
+      status: (result.earlier ? 'WARNING: the last training made no final LoRA, this one is of an earlier training. ' : '')
+        + `LoRA exported to ${result.destination}`
         + (!result.inMenuFolder
           ? '. It is NOT in the LoRA menu, which lists ACE-Step-1.5/lora_output only: export again with a plain name (no slash) to list it.'
           : result.listed ? '. It is now in the LoRA menu with its trigger word and training details.' : '. It is in the LoRA menu.'),

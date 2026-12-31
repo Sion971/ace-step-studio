@@ -16,11 +16,14 @@ const { calls, said } = vi.hoisted(() => {
 });
 let sampleStatus = '✅ Updated';
 let saveStatus = 'saved';
+let refused = false;
+let unsaved = false;
 vi.mock('../../services/api', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../services/api')>();
   return { ...original, trainingApi: {
     ...original.trainingApi,
-    currentDataset: async () => held,
+    currentDataset: async () => ({ ...held, unsaved }),
+    autoLabel: said('label', () => { if (refused) throw new Error('refused'); return { status: 'labelled' }; }),
     loadDataset: said('load', () => ({ ...held, sample: { ...held.sample, caption: 'of the other file' } })),
     updateSettings: said('settings', () => ({ success: true })),
     saveSample: said('sample', () => ({ status: sampleStatus })),
@@ -39,6 +42,8 @@ describe('dataset tab: what is not saved yet', () => {
   let root: Root;
   beforeEach(async () => {
     sampleStatus = '✅ Updated';
+    refused = false;
+    unsaved = false;
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -126,6 +131,38 @@ describe('dataset tab: what is not saved yet', () => {
     await click('load');
     expect(names()).toEqual(['load']);
     expect(caption().value).toBe('of the other file');
+  });
+
+  it('Auto-label sends what is on screen first, and a refusal leaves it there', async () => {
+    refused = true;
+    await type(caption(), 'slow gospel');
+    await act(async () => { boxes()[0].click(); });
+    await click('autoLabelAll');
+    expect(names()).toEqual(['settings', 'sample', 'label']);
+    expect(calls[0][1]).toMatchObject({ allInstrumental: false });
+    expect(calls[1][1]).toMatchObject({ caption: 'slow gospel' });
+    expect(caption().value).toBe('slow gospel');
+    expect(container.textContent).toContain('refused');
+  });
+
+  it('loading a dataset asks before it drops what is not saved', async () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    await click('loadDataset'); // everything is saved
+    expect([names(), confirm.mock.calls]).toEqual([['load'], []]);
+    calls.length = 0;
+    await type(caption(), 'slow gospel'); // on screen only
+    await click('loadDataset');
+    expect([names(), confirm.mock.calls]).toEqual([[], [['datasetUnsavedConfirm']]]);
+    await type(caption(), 'of the other file');
+    unsaved = true; // in the engine: a label, a song saved apart
+    await type(preprocessPath(), '/d/other.json');
+    await click('load');
+    expect(names()).toEqual([]);
+    confirm.mockReturnValue(true);
+    await click('load');
+    expect(names()).toEqual(['load']);
+    vi.unstubAllGlobals();
   });
 
   it('numbers the songs once, from 1', () => {

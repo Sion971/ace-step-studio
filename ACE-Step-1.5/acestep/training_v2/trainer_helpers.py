@@ -301,13 +301,31 @@ def verify_saved_adapter(output_dir: str) -> None:
         logger.warning("[WARN] Could not verify adapter: %s", exc)
 
 
+def load_lora_state(decoder: nn.Module, state_dict: dict) -> None:
+    """Put saved LoRA weights back in the decoder; raises when they are not its own.
+
+    PEFT saves "...lora_A.weight" and names it "...lora_A.default.weight" in the model: ``load_state_dict(strict=False)``
+    matched none of them, without a word, and the run went on from an empty LoRA.
+    """
+    from peft import set_peft_model_state_dict
+
+    while hasattr(decoder, "_forward_module"):
+        decoder = decoder._forward_module
+    unknown = set_peft_model_state_dict(decoder, state_dict).unexpected_keys
+    if unknown or not state_dict:
+        raise ValueError(f"its weights are not those of this LoRA ({len(unknown)} of {len(state_dict)} unknown)")
+
+
 def resume_checkpoint(
     trainer: Any,
     resume_path: str,
     optimizer: Any,
     scheduler: Any,
 ) -> Generator[TrainingUpdate, None, Optional[Tuple[int, int]]]:
-    """Resume from a checkpoint directory. Returns (start_epoch, global_step) or None."""
+    """Resume from a checkpoint directory. Returns (start_epoch, global_step), or None for weights without a training state.
+
+    Raises when the weights cannot be taken back: starting again from nothing would look like a resumed run.
+    """
     module = trainer.module
     assert module is not None
     ckpt_dir = Path(resume_path)
@@ -334,7 +352,8 @@ def resume_checkpoint(
                 "-- loading as LoKR anyway",
                 trainer.adapter_type,
             )
-        load_lokr_weights(module.lycoris_net, str(lokr_weights_path))
+        if load_lokr_weights(module.lycoris_net, str(lokr_weights_path)):  # the names missing or unknown
+            raise ValueError("its weights are not those of this LoKr")
         if state_path.exists():
             state = torch.load(
                 str(state_path), map_location=module.device, weights_only=False
@@ -357,19 +376,8 @@ def resume_checkpoint(
         )
         return None
 
-    # Warn if LoKR was expected but checkpoint is LoRA-format
     if trainer.adapter_type == "lokr":
-        if not lokr_weights_path.exists():
-            logger.warning(
-                "[WARN] adapter_type is 'lokr' but no lokr_weights.safetensors "
-                "found in %s -- falling back to LoRA resume format",
-                resume_path,
-            )
-        elif module.lycoris_net is None:
-            logger.warning(
-                "[WARN] adapter_type is 'lokr' and lokr_weights.safetensors exists "
-                "but lycoris_net is None -- cannot load LoKR checkpoint",
-            )
+        raise ValueError("there are no LoKr weights in it (is it the checkpoint of a LoRA?)")
 
     # LoRA resume (original logic)
     ckpt_info = load_training_checkpoint(
@@ -392,10 +400,7 @@ def resume_checkpoint(
                 if aw_path.endswith(".safetensors")
                 else torch.load(aw_path, map_location=module.device, weights_only=True)
             )
-            decoder = module.model.decoder
-            if hasattr(decoder, "_forward_module"):
-                decoder = decoder._forward_module
-            decoder.load_state_dict(state_dict, strict=False)
+            load_lora_state(module.model.decoder, state_dict)
 
             start_epoch = ckpt_info["epoch"]
             g_step = ckpt_info["global_step"]
@@ -406,11 +411,5 @@ def resume_checkpoint(
                 parts.append("scheduler OK")
             yield TrainingUpdate(0, 0.0, ", ".join(parts), kind="info")
             return (start_epoch, g_step)
-        yield TrainingUpdate(
-            0, 0.0, f"[WARN] Adapter weights not found in {adapter_path}", kind="warn"
-        )
-        return None
-    yield TrainingUpdate(
-        0, 0.0, f"[WARN] No valid checkpoint in {ckpt_dir}", kind="warn"
-    )
-    return None
+        raise ValueError("there are no LoRA weights in it (is it the checkpoint of a LoKr?)")
+    raise ValueError("not a checkpoint folder inside the ACE-Step folder")

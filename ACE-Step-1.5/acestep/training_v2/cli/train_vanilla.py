@@ -230,6 +230,9 @@ def run_vanilla(args: argparse.Namespace) -> int:
                 device=gpu.device,
             )
 
+            if stats.failure:  # already said, with its reason
+                return 1
+
             # -- Summary ------------------------------------------------------
             show_summary(
                 stats=stats,

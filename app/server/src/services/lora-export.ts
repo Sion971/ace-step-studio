@@ -83,6 +83,13 @@ function refuseTakenPlace(destination: string, loraDirs: string[], run: string |
   }
 }
 
+/** Can a run of this kind go on from `given` (a checkpoint folder, or a file of it)? */
+export function isCheckpointOf(given: string, adapterType: 'lora' | 'lokr'): boolean {
+  const files = adapterType === 'lokr' ? [LOKR_FILE] : [PEFT_FILE, 'adapter_model.bin', `adapter/${PEFT_FILE}`, 'adapter/adapter_model.bin'];
+  const dir = statSync(given, { throwIfNoEntry: false })?.isFile() ? path.dirname(given) : given;
+  return files.some((file) => existsSync(path.join(dir, file)));
+}
+
 export interface LoraExportOptions {
   /** The ACE-Step folder: relative paths are resolved against it and nothing outside it is touched. */
   baseDir: string;
@@ -98,6 +105,8 @@ export interface LoraExportResult {
   inMenuFolder: boolean;
   /** True when the training details were recorded, so the LoRA menu shows its trigger word and base model. */
   listed: boolean;
+  /** True when the last training of the folder made no final LoRA (failed, stopped, paused): the copy is of an earlier one. */
+  earlier: boolean;
 }
 
 const PEFT_FILE = 'adapter_model.safetensors';
@@ -162,5 +171,5 @@ export async function exportLora(opts: LoraExportOptions): Promise<LoraExportRes
     await rm(partial, { recursive: true, force: true });
     throw error;
   }
-  return { source, destination, inMenuFolder: path.dirname(destination) === menuDir, listed: info !== null };
+  return { source, destination, inMenuFolder: path.dirname(destination) === menuDir, listed: info !== null, earlier: recorded !== null && info === null };
 }

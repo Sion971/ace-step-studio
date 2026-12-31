@@ -148,6 +148,15 @@ describe('LoRA export by file copy', () => {
     expect(existsSync(path.join(out.destination, 'lora_hub.json'))).toBe(false);
   });
 
+  it('says that the copy is of an earlier training when the last one made no final LoRA', async () => {
+    put('lora_output/final/adapter_model.safetensors');
+    expect((await exportLora({ baseDir: base, exportPath: 'one' })).earlier).toBe(false); // nothing recorded
+    record();
+    expect((await exportLora({ baseDir: base, exportPath: 'two' })).earlier).toBe(false);
+    record({ startedAt: new Date(Date.now() + 60_000).toISOString() });
+    expect((await exportLora({ baseDir: base, exportPath: 'three' })).earlier).toBe(true);
+  });
+
   it('names the export after the dataset and the adapter when no path is given, never reusing a name', async () => {
     put('lora_output/final/lokr_weights.safetensors', 'w');
     record({ adapterType: 'lokr' });

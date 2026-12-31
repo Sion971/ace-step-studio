@@ -54,7 +54,8 @@ def validate_paths(args: argparse.Namespace) -> bool:
     # Resume path
     resume = getattr(args, "resume_from", None)
     if resume is not None and not Path(resume).exists():
-        print(f"[WARN] Resume path not found (will train from scratch): {resume}", file=sys.stderr)
+        print(f"[FAIL] Checkpoint to resume from not found: {resume}", file=sys.stderr)
+        return False
 
     return True
 

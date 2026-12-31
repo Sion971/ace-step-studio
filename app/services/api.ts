@@ -871,6 +871,7 @@ export const trainingApi = {
 
   /** The dataset the engine holds, its changes not saved included (sampleCount 0: none). */
   currentDataset: (token: string): Promise<{
+    unsaved?: boolean;
     dataframe: unknown;
     sampleCount: number;
     sample: TrainingSample;
