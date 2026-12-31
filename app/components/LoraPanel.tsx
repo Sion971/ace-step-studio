@@ -34,6 +34,8 @@ interface LoraPanelProps {
   onLoadedChange: (loaded: boolean) => void;
   /** Une génération est en cours : l'intensité est verrouillée (elle ne serait prise qu'à mi-morceau). */
   isGenerating?: boolean;
+  /** The engine answers. When it comes back (a crash), it may have lost its LoRA. */
+  isEngineUp?: boolean;
 }
 
 /** The chosen path when the list has it, else the first LoRA of the list; unchanged while the list is empty. */
@@ -52,6 +54,7 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
   loraLoaded,
   onLoadedChange,
   isGenerating = false,
+  isEngineUp = true,
 }) => {
   /* -- État local --------------------------------------------------------- */
   const [showPanel, setShowPanel] = useState(false);
@@ -224,6 +227,19 @@ export const LoraPanel: React.FC<LoraPanelProps> = ({
     // Une seule fois par montage (et par connexion) : onLoadedChange vient du parent et change a chaque rendu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
+
+  /* -- The engine came back while this page was open: a LoRA it no longer has is not shown as loaded -- */
+  const isBusyRef = useRef(isLoading);
+  isBusyRef.current = isLoading;
+  const wasUpRef = useRef(isEngineUp);
+  useEffect(() => {
+    const isBack = isEngineUp && !wasUpRef.current;
+    wasUpRef.current = isEngineUp;
+    if (!isBack || !token || !loraLoaded) return;
+    generateApi.getLoraStatus(token)
+      .then((result) => { if (!result.loaded && !isBusyRef.current) onLoadedChange(false); })
+      .catch(() => undefined);
+  }, [isEngineUp, token, loraLoaded, onLoadedChange]);
 
   /* -- Verifie l'etat reel de la quantification a l'ouverture du panneau --- */
   useEffect(() => {

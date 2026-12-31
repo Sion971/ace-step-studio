@@ -11,6 +11,7 @@ import { generateUUID } from '../db/sqlite.js';
 import { cleanupJob, downloadAudioToBuffer, getJobStatus, type GenerationResult } from './acestep.js';
 import { getAudioDuration } from './audio-duration.js';
 import { consumeCoverState, getCoverState, startCoverGen, type CoverGate, type CoverReady } from './cover-jobs.js';
+import { isSongFile } from './gradio-audio-ext.js';
 import { fetchCoverImage, tagMp3Buffer, updateMp3Cover } from './id3-tagger.js';
 import { loaded, type LoadedModels } from './loaded-models.js';
 import { localAudioFile, removeEngineCopy } from './local-audio.js';
@@ -141,7 +142,7 @@ const markFailed = (jobId: string, error: string) => pool.query(
 /** Puts every audio of the result into the library, then marks the job as done. */
 async function keepSongs(job: JobRow, result: GenerationResult, models: LoadedModels): Promise<void> {
   const { params } = job;
-  const audioUrls = result.audioUrls.filter((url) => /\.(mp3|flac|wav)$/i.test(url));
+  const audioUrls = result.audioUrls.filter(isSongFile);
   const stored: string[] = [];
   const songIds: string[] = [];
   for (let i = 0; i < audioUrls.length; i++) {
@@ -313,7 +314,7 @@ export async function recoverLeftSongs(): Promise<number> {
 async function leftResult(files: string[]): Promise<GenerationResult | null> {
   const isMix = (f: string) => f.includes('_mix_');
   const seconds = new Map<string, number>();
-  for (const f of files.filter((name) => /\.(mp3|flac|wav)$/i.test(name)).sort()) {
+  for (const f of files.filter(isSongFile).sort()) {
     const file = localAudioFile(`/audio/${f}`, config.storage.audioDir);
     const length = file ? await getAudioDuration(file) : 0;
     if (length > 0) seconds.set(f, length);

@@ -116,6 +116,13 @@ describe('a finished song', () => {
     expect(readFileSync(path.join(audioDir, url.replace('/audio/', '')))).toEqual(Buffer.alloc(3000, 1)); // no MP3 tags before it
   }, 20000);
 
+  it.each(['opus', 'aac'])('made in %s is kept too: it was said to be done, and was nowhere', async (format) => {
+    answers[0] = made(`made.${format}`);
+    const id = await create(`in ${format}`, { audioFormat: format });
+    await until(() => row(id).status !== 'queued' && row(id).status !== 'running' && row(id).status !== 'pending');
+    expect(songsNamed(`in ${format}`).map((s) => path.extname(s.audio_url))).toEqual([`.${format}`]);
+  }, 20000);
+
   it('says how long it took to make, not how long it waited', async () => {
     const first = await create('first');
     const second = await create('second');

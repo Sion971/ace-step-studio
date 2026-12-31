@@ -4,6 +4,7 @@ import path from 'path';
 import { config } from '../config/index.js';
 import { DownloadTracker, StdoutRouter, type DownloadEvent, type DownloadSnapshot } from './download-tracker.js';
 import { startupLmModel } from './lm-startup.js';
+import { launchModels, type LoadedModels } from './loaded-models.js';
 import { isCpuMode, isStreamMode } from './hardware-mode.js';
 import { ENGINE_KEY } from './engine-door.js';
 import { readVaeChoice } from './vae-choice.js';
@@ -148,13 +149,13 @@ class PipelineManager {
   pauseHealthCheck() { this.isSwitchingModel = true; }
   resumeHealthCheck() { this.isSwitchingModel = false; }
 
-  /** Spawn Python pipeline and wait for readiness. */
-  async start(): Promise<void> {
+  /** Spawn Python pipeline and wait for readiness. `models`: the launch ones, unless it comes back from a training. */
+  async start(models: LoadedModels & { isQuantizationOff?: boolean } = launchModels()): Promise<void> {
     if (this.state === 'ready' || this.state === 'starting' || this.state === 'loading_model') return;
     this.clearRestartTimer();
     this.isStoppedForTraining = false;
 
-    const { pythonPath, aceStepDir, defaultModel, port, startupTimeout } = config.pipeline;
+    const { pythonPath, aceStepDir, port, startupTimeout } = config.pipeline;
 
     const missing = !existsSync(pythonPath) ? `Python not found: ${pythonPath}` : !existsSync(aceStepDir) ? `ACE-Step directory not found: ${aceStepDir}` : null;
     if (missing) {
@@ -182,9 +183,7 @@ class PipelineManager {
     this.tracker.reset();
     this.router = new StdoutRouter();
 
-    const initLlm = process.env.INIT_LLM !== 'false';
-    const lmModel = startupLmModel();
-    const lmBackend = process.env.LM_BACKEND || 'pt';
+    const initLlm = models.lm !== '';
     // Quantification INT8 auto-activee par ACE-Step-1.5 lui-meme sur les
     // GPU <20 Go — mais incompatible avec le chargement de LoRA
     // (conflit PEFT/TorchAO documente en amont). Aucun moyen d'ajuster
@@ -193,7 +192,7 @@ class PipelineManager {
     // cette variable d'environnement, au meme niveau que LM_BACKEND/
     // INIT_LLM ci-dessus. Vide par defaut : preserve la detection
     // automatique existante pour qui n'a pas besoin de LoRA.
-    const quantization = process.env.ACESTEP_QUANTIZATION || '';
+    const quantization = models.isQuantizationOff ? 'none' : process.env.ACESTEP_QUANTIZATION || '';
     // Ne sert qu'à la page (ENGINE_PAGE=true). Gradio ne sert que les fichiers
     // de son répertoire de travail. Sans ce chemin, y construire un dataset depuis un dossier personnel échoue avec
     // InvalidPathError. GRADIO_ALLOWED_PATHS est inopérant ici : le pipeline
@@ -207,11 +206,11 @@ class PipelineManager {
     const args = [
       '-u',
       '-m', 'acestep.acestep_v15_pipeline',
-      '--config_path', defaultModel,
+      '--config_path', models.dit,
       '--port', String(port),
       '--init_service', 'true',
       '--init_llm', String(initLlm),
-      ...(initLlm ? ['--lm_model_path', lmModel, '--backend', lmBackend] : []),
+      ...(initLlm ? ['--lm_model_path', models.lm, '--backend', models.lmBackend] : []),
       '--enable-api',
       // The JSON routes alone: the Studio uses nothing of the Gradio page. ENGINE_PAGE=true builds it too, on the same port.
       ...(process.env.ENGINE_PAGE === 'true' ? [] : ['--no-page']),

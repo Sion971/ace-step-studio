@@ -87,6 +87,27 @@ describe('LoraPanel after a change of tab', () => {
     expect((document.body.querySelector('input[type="range"]') as HTMLInputElement).value).toBe('0.7');
   });
 
+  it('no longer shows it once the engine came back without it', async () => {
+    let setUp: (up: boolean) => void = () => {};
+    const Page: React.FC = () => {
+      const { t } = useI18n();
+      const [loaded, setLoaded] = useState(false);
+      const [isUp, set] = useState(true);
+      setUp = set;
+      return <LoraPanel token="tok" t={t as unknown as (k: string) => string} selectedModel="m" loraLoaded={loaded} onLoadedChange={setLoaded} isEngineUp={isUp} />;
+    };
+    await act(async () => { root.render(<I18nProvider><Page /></I18nProvider>); });
+    await act(async () => { button('LoRA')?.click(); });
+    await settle(20);
+    for (const stillThere of [true, false]) { // a pause of the engine, then a crash
+      await act(async () => { setUp(false); });
+      status = { ...status, loaded: stillThere };
+      await act(async () => { setUp(true); });
+      await settle(20);
+      expect(button('Unload') !== undefined).toBe(stillThere);
+    }
+  });
+
   it('loads with the strength shown', async () => {
     await mountFresh(); // 0.7
     status = { ...status, loaded: false };

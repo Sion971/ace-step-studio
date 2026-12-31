@@ -52,6 +52,16 @@ class RequestTests(unittest.TestCase):
         self.assertIn("shift", str(e.exception))
         self.assertIn("shfit", str(e.exception))
 
+    def test_an_unknown_wavelet_is_refused_when_it_would_be_used(self):
+        try:
+            import pywt  # noqa: F401
+        except ImportError:
+            self.skipTest("PyWavelets is needed")
+        with self.assertRaisesRegex(gen.RequestError, "unknown wavelet: nope"):
+            gen.normalize_request(dict(STUDIO_REQUEST, dcw_enabled=True, dcw_wavelet="nope"))
+        gen.normalize_request(dict(STUDIO_REQUEST, dcw_enabled=True, dcw_wavelet="sym8"))
+        gen.normalize_request(dict(STUDIO_REQUEST, dcw_enabled=False, dcw_wavelet="nope"))
+
     def test_a_source_file_that_does_not_exist_is_refused(self):
         with self.assertRaises(gen.RequestError) as e:
             gen.normalize_request(dict(STUDIO_REQUEST, src_audio="/no/such/file.mp3"))

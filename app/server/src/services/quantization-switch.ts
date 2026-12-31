@@ -12,6 +12,8 @@ export function noteQuantizationSwitch(enabled: boolean): void {
   switchedOff = !enabled;
 }
 
+export const isQuantizationSwitchedOff = (): boolean => switchedOff;
+
 /** What a change to this model says of the quantization: on again when it cannot do without, else nothing. */
 export function quantizationForModel(model: string): { quantization?: true } {
   return switchedOff && loraNeedsStreamMode(model) ? { quantization: true } : {};

@@ -110,7 +110,7 @@ export interface GenerationParams {
   flowEditNAvg?: number;
 
   // What comes out
-  audioFormat?: 'mp3' | 'flac';
+  audioFormat?: 'mp3' | 'flac' | 'wav' | 'opus' | 'aac';
   mp3Bitrate?: string;
   mp3SampleRate?: number;
   enableNormalization?: boolean;

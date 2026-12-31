@@ -11,6 +11,7 @@ import { ModelMenu } from './ModelMenu';
 import { getModelDisplayName, isTurboModel, isPureBaseModel, MODEL_INFO } from '../utils/modelNames';
 import { settingsFromFile, settingsFromSong, splitModelSettings, type GenerationSettings, type SettingValues } from '../utils/generationSettings';
 import { useGenerationSettings } from './useGenerationSettings';
+import { useOffWithLora } from './useOffWithLora';
 import { useSavedSettings } from './useSavedSettings';
 import { getModelPrefs, rememberModelPref } from '../utils/modelPrefs';
 import { defaultGuidance, isTrackAudioMode, BASE_GUIDANCE, TRACK_TASK_GUIDANCE } from '../utils/guidanceDefaults';
@@ -237,6 +238,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // LoRA — l'état complet vit dans <LoraPanel />, seul loraLoaded remonte ici
   // (paramètres de génération + désactivation de thinking/useAdg).
   const [loraLoaded, setLoraLoaded] = useState(false);
+  const noteModelForLora = useOffWithLora({ loraLoaded, thinking, useAdg, setThinking, setUseAdg });
 
   /** Sets each setting given in one update, and what follows from it: the retake switch from its variance; a guidance
    *  given by hand (a song, a file) is no longer the Studio's automatic one. */
@@ -328,6 +330,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     // cette valeur explicite ne laissait jamais ce repli s'appliquer.
     // Aligne desormais sur turbo, comme les autres reglages ci-dessous.
     setDcwEnabled(turbo);
+    noteModelForLora(turbo);
     // Steps & guidance
     if (turbo) {
       setInferenceSteps(8);
@@ -388,14 +391,6 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
       setGuidanceScale((prev) => (prev === TRACK_TASK_GUIDANCE ? BASE_GUIDANCE : prev));
     }
   }, [audioMode, selectedModel, setGuidanceScale]);
-
-  // Auto-disable thinking and ADG when LoRA is loaded
-  useEffect(() => {
-    if (loraLoaded) {
-      setThinking(false); // nothing to do when already off
-      setUseAdg(false);
-    }
-  }, [loraLoaded, setThinking, setUseAdg]);
 
   // Load generation parameters from JSON file
   const handleLoadParamsFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1106,6 +1101,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
             loraLoaded={loraLoaded}
             onLoadedChange={setLoraLoaded}
             isGenerating={isGenerating}
+            isEngineUp={modelLoadingState.connected === true}
           />
 
         {!simpleView && (<>

@@ -9,6 +9,7 @@ handle the numerical integration step.
 """
 
 import math
+from statistics import NormalDist
 from typing import Optional, List
 
 import torch
@@ -17,6 +18,11 @@ import torch
 # ---------------------------------------------------------------------------
 # Timestep schedule generators (schedulers)
 # ---------------------------------------------------------------------------
+
+def _descending(values: List[float], device: torch.device, dtype: torch.dtype) -> torch.Tensor:
+    """The steps, worked out in full precision, from exactly 1.0 to exactly 0.0."""
+    return torch.tensor([1.0, *values[1:-1], 0.0], device=device, dtype=dtype)
+
 
 def schedule_linear(n_steps: int, device: torch.device, dtype: torch.dtype) -> torch.Tensor:
     """Uniform linear schedule from 1.0 to 0.0."""
@@ -41,7 +47,7 @@ def schedule_karras(n_steps: int, device: torch.device, dtype: torch.dtype,
 
 
 def schedule_cosine(n_steps: int, device: torch.device, dtype: torch.dtype) -> torch.Tensor:
-    """Cosine schedule: smooth transition with more steps in the middle."""
+    """Cosine schedule: smooth transition with more steps at both ends."""
     ramp = torch.linspace(0, 1, n_steps + 1, device=device, dtype=dtype)
     t = 0.5 * (1.0 + torch.cos(ramp * math.pi))
     t[0] = 1.0
@@ -51,21 +57,16 @@ def schedule_cosine(n_steps: int, device: torch.device, dtype: torch.dtype) -> t
 
 def schedule_beta(n_steps: int, device: torch.device, dtype: torch.dtype,
                   alpha: float = 0.6, beta: float = 0.6) -> torch.Tensor:
-    """Beta-distribution schedule: configurable concentration at endpoints.
+    """Beta-distribution schedule: the quantiles of Beta(alpha, beta), as in "Beta Sampling is All You Need".
 
     alpha < 1, beta < 1 → more steps near both ends (U-shaped)
     alpha > 1, beta > 1 → more steps in the middle
-    alpha < 1, beta > 1 → more steps near t=1 (start)
-    alpha > 1, beta < 1 → more steps near t=0 (end/detail)
+    alpha < 1, beta > 1 → more steps near t=0 (end/detail)
+    alpha > 1, beta < 1 → more steps near t=1 (start)
     """
-    ramp = torch.linspace(0, 1, n_steps + 1, device=device, dtype=dtype)
-    # Approximate beta CDF via the regularized incomplete beta function
-    # Use simple power-law approximation for efficiency
-    t = 1.0 - torch.pow(ramp, alpha) / (torch.pow(ramp, alpha) + torch.pow(1.0 - ramp, beta))
-    # Handle NaN at endpoints
-    t[0] = 1.0
-    t[-1] = 0.0
-    return t
+    from scipy.special import betaincinv
+
+    return _descending([float(betaincinv(alpha, beta, 1.0 - i / n_steps)) for i in range(n_steps + 1)], device, dtype)
 
 
 def apply_shift(t: torch.Tensor, shift: float) -> torch.Tensor:
@@ -80,16 +81,13 @@ def schedule_sway(n_steps: int, device: torch.device, dtype: torch.dtype,
     """Sway Sampling schedule (from F5-TTS, ACL 2025).
 
     Concentrates steps in the early high-curvature phase:
-      t' = t + sway * (cos(π/2 * t) - 1 + t)
-    With sway=-1 (default), more steps near t=1 (noise end).
+      u' = u + sway * (cos(π/2 * u) - 1 + u)
+    With sway=-1 (default), more steps near the noise. F5-TTS counts u from the noise (0) to the clean signal (1), the
+    other way round from t here.
     """
-    ramp = torch.linspace(0, 1, n_steps + 1, device=device, dtype=dtype)
-    t = 1.0 - ramp  # 1.0 → 0.0
-    t = t + sway * (torch.cos(math.pi / 2.0 * t) - 1.0 + t)
-    t = t.clamp(0.0, 1.0)
-    t[0] = 1.0
-    t[-1] = 0.0
-    return t
+    ramp = [i / n_steps for i in range(n_steps + 1)]
+    swayed = [u + sway * (math.cos(math.pi / 2.0 * u) - 1.0 + u) for u in ramp]
+    return _descending([min(1.0, max(0.0, 1.0 - u)) for u in swayed], device, dtype)
 
 
 def schedule_logit_normal(n_steps: int, device: torch.device, dtype: torch.dtype,
@@ -99,15 +97,10 @@ def schedule_logit_normal(n_steps: int, device: torch.device, dtype: torch.dtype
     Concentrates steps around t≈0.5 (mid-noise), where model error is highest.
     t = sigmoid(N(μ, σ²)) mapped to quantiles.
     """
-    # Use quantiles of the logit-normal distribution
-    ramp = torch.linspace(0.001, 0.999, n_steps + 1, device=device, dtype=dtype)
-    # Inverse sigmoid = logit, then apply normal CDF shift
-    logit_vals = torch.log(ramp / (1.0 - ramp))
-    t = 1.0 - torch.sigmoid(logit_vals * sigma + mu)
-    t = t.clamp(0.0, 1.0)
-    t[0] = 1.0
-    t[-1] = 0.0
-    return t
+    normal = NormalDist(mu, sigma)
+    # The two ends are 1 and 0, whatever stands for them here.
+    middle = [1.0 / (1.0 + math.exp(-normal.inv_cdf(1.0 - i / n_steps))) for i in range(1, n_steps)]
+    return _descending([1.0, *middle, 0.0], device, dtype)
 
 
 def schedule_laplace(n_steps: int, device: torch.device, dtype: torch.dtype,

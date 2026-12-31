@@ -1,6 +1,7 @@
 import { engineFolder } from '../services/engine-folder.js';
 import { trainingRunner, TrainingParams } from '../services/training-runner.js';
 import { pipelineManager } from '../services/pipeline-manager.js';
+import { bringEngineBack } from '../services/engine-return.js';
 
 import { Router, Request, Response } from 'express';
 import { receiveUpload } from '../middleware/receive-upload.js';
@@ -48,7 +49,7 @@ function trainingErrorMessage(error: unknown, fallback: string): string {
 function restartEngineAfterTraining(why: string): void {
   if (trainingRunner.isRunning()) return; // another run was started in the meantime
   console.log(`[Training] Restarting the engine (${why})`);
-  pipelineManager.start().catch((err) => console.warn('[Training] Engine restart failed:', err));
+  bringEngineBack().catch((err) => console.warn('[Training] Engine restart failed:', err));
 }
 
 /** The name given to a dataset, as a file or a folder of the datasets folder and nothing else. */
@@ -752,7 +753,7 @@ router.post('/restart-pipeline', authMiddleware, async (_req: AuthenticatedReque
       res.status(409).json({ error: 'A training run is in progress — stop it before restarting the pipeline' });
       return;
     }
-    await pipelineManager.start();
+    await bringEngineBack();
     res.json({ status: 'Pipeline relancé', pipeline: pipelineManager.getStatus() });
   } catch (error) {
     console.error('[Training] Restart pipeline error:', error);

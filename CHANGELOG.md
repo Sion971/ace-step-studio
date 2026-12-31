@@ -24,6 +24,11 @@
 - "Auto-label all" with "Format lyrics" takes the lyrics corrected by hand, no longer the text file.
 - Resuming a training with no epoch left to do is refused: it was announced finished. With another rank, the reason is now told: the rank must be the same.
 - Songs asked for in Opus or AAC through the API were made, then thrown away.
+- **After a training, the engine comes back as it was**: the same model, language model and LoRA, at its strength. It started with the launch model, and the LoRA was shown as loaded while the songs came out without it. The songs asked for meanwhile wait for the LoRA.
+- **After a LoRA is taken off, ADG and thinking come back**, when it was the LoRA that switched them off: with the same seed, the song was not the one made before the LoRA.
+- After a crash of the engine, the page follows the model it starts with (it kept the one from before, and its number of steps), and no longer shows a LoRA the engine lost.
+- **Three schedulers did not do what they say (all models but Turbo). A song made with one of them sounds different now, with the same seed:** Logit-Normal was the Linear one, or nearly; Beta put its steps in the middle instead of both ends; Sway put them at the end of the song's making instead of its start. Linear, Karras, Cosine and Laplace are unchanged.
+- An unknown DCW wavelet, sent through the API, is refused with the names that exist.
 
 ## 3.10.4 (31 December 2026)
 

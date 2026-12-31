@@ -37,6 +37,8 @@ router.get('/model-status', async (_req, res: Response) => {
       // Sync model info from Gradio on every poll
       if (data.dit_model) loaded.dit = data.dit_model;
       else if (data.dit_model === null && !['loading', 'unloading'].includes(modelLoadingStatus.state)) loaded.dit = '';
+      // Back from a crash: the page follows the engine on "ready" only, and kept showing the model from before.
+      if (data.dit_model && modelLoadingStatus.state === 'idle') modelLoadingStatus = { state: 'ready', model: data.dit_model };
       if (data.lm_model) loaded.lm = data.lm_model;
       if (data.lm_backend) loaded.lmBackend = data.lm_backend;
       // VRAM optimization flags

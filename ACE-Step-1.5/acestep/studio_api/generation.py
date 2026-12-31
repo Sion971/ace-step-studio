@@ -43,6 +43,16 @@ class GenerationError(RuntimeError):
     """The engine ran and produced no song; the message is its status."""
 
 
+def _check_wavelet(name: Any) -> None:
+    """Unknown, it broke the song in its middle, with the words of PyWavelets."""
+    try:
+        import pywt
+    except ImportError:  # DCW then does nothing
+        return
+    if name not in pywt.wavelist(kind="discrete"):
+        raise RequestError(f"dcw_wavelet: unknown wavelet: {name}. Use for example haar, db2, db4, sym4, sym8 or coif2.")
+
+
 def normalize_request(body: Dict[str, Any]) -> Dict[str, Any]:
     """The request as the page handed it to the engine: every field, the retake seed as text, existing files only."""
     missing = [f for f in FIELDS if f not in body]
@@ -61,6 +71,8 @@ def normalize_request(body: Dict[str, Any]) -> Dict[str, Any]:
             request[field] = None
         elif not isinstance(value, str) or not os.path.isfile(value):
             raise RequestError(f"{field}: no such file: {value}")
+    if request["dcw_enabled"]:
+        _check_wavelet(request["dcw_wavelet"])
     # The page's retake seed is a Textbox: it handed the engine text whatever the Studio sent.
     if request["retake_seed"] is not None:
         request["retake_seed"] = str(request["retake_seed"])
