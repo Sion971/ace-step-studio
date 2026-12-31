@@ -52,11 +52,14 @@ export function songFields(
 ): SongFields {
   const { style, lyrics, title } = typed;
   const { bpm, keyScale, timeSignature, duration, vocalLanguage, vocalGender, instrumental } = settings;
-  const effStyle = style.trim() || d?.caption || latest.style || style;
+  // Extract: the engine must read the track asked for and nothing else. With a description it tends to play the whole song again
+  // (acestep/inference.py says so of those of the language model); the server names the track instead.
+  const isExtract = taskType === 'extract';
+  const effStyle = isExtract ? '' : style.trim() || d?.caption || latest.style || style;
   const tracks = taskType === 'complete' ? settings.completeTrackClasses : settings.trackName;
   const hasNoVoice = isTrackTask(taskType) && !/vocals/i.test(tracks);
   // Extracting a track without a voice: no lyrics. With them the engine sang them over the drums (listening test of 30 December 2026, same seed).
-  const isSilent = hasNoVoice && taskType === 'extract';
+  const isSilent = hasNoVoice && isExtract;
   const effLyrics = isSilent ? '' : cleanText(lyrics) || d?.lyrics || latest.lyrics || lyrics;
   const effTitle = title.trim() || d?.title || latest.title || title;
   // Meme correctif que effStyle/effLyrics/effTitle (ci-dessus) : la
@@ -82,13 +85,13 @@ export function songFields(
   // Genre de la voix : une voix principale de l'autre genre nommee dans le style est basculee, et la ligne
   // « Male/Female vocals » n'est ajoutee que si le style ne nomme pas deja ce genre (voir utils/vocalGender.ts).
   // Une tache par piste sans voix (batterie, basse…) n'en recoit pas : « Male vocals » y remplacait la description de la piste.
-  const styleWithGender = styleWithVocalGender(effStyle, hasNoVoice ? '' : vocalGender);
+  const styleWithGender = styleWithVocalGender(effStyle, hasNoVoice || isExtract ? '' : vocalGender);
 
   // Le moteur ignore le drapeau `instrumental` de la charge utile : seul le
   // contenu du champ paroles est interprété. On force donc le marqueur qu'il
   // reconnaît, et on neutralise l'indice de genre vocal, qui pousserait le
   // modèle vers du chant.
-  const finalLyrics = instrumental ? '[Instrumental]' : effLyrics;
+  const finalLyrics = instrumental && !isSilent ? '[Instrumental]' : effLyrics;
   const finalStyle = instrumental ? effStyle : styleWithGender;
   return {
     effStyle, effLyrics, effTitle, effBpm, effKeyScale, effTimeSig, effDuration, effCoverPrompt, effLanguage,

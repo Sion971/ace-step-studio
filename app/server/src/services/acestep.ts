@@ -9,7 +9,7 @@ import { config } from '../config/index.js';
 import { getAudioDuration } from './audio-duration.js';
 import { estimateDurationFromLyrics } from './lyrics-duration.js';
 import { describeGenerationArgs } from './generation-log.js';
-import { buildTrackInstruction, isTrackTask, validateTrackTask } from './track-tasks.js';
+import { buildTrackInstruction, isTrackTask, isVoicelessExtract, validateTrackTask } from './track-tasks.js';
 import { captionFor } from './empty-style.js';
 import { hasSungLyrics } from './sung-lyrics.js';
 import { clampLevel, mixSkipReason, mixStemWithSource, shouldMix } from './track-mix.js';
@@ -118,8 +118,10 @@ export async function prepareAudioPath(audioUrl: string | undefined): Promise<st
  */
 async function buildGenerationRequest(params: GenerationParams): Promise<Record<string, unknown>> {
   const caption = captionFor(params);
-  const prompt = params.customMode ? caption : (params.songDescription || caption);
-  const lyrics = params.instrumental ? '' : (params.lyrics || '');
+  const prompt = params.customMode || params.taskType === 'extract' ? caption : (params.songDescription || caption);
+  // Checked here too: a song made again, a settings file or the API can still bring lyrics.
+  const isSilent = isVoicelessExtract(params.taskType, params.trackName);
+  const lyrics = params.instrumental || isSilent ? '' : (params.lyrics || '');
   const isThinking = params.thinking ?? false;
   const isEnhance = params.enhance ?? false;
 
@@ -154,7 +156,7 @@ async function buildGenerationRequest(params: GenerationParams): Promise<Record<
     bpm: params.bpm && params.bpm > 0 ? params.bpm : 0,
     key_scale: params.keyScale || '',
     time_signature: params.timeSignature || '',
-    vocal_language: params.vocalLanguage || 'en',
+    vocal_language: isSilent ? 'unknown' : params.vocalLanguage || 'en',
     inference_steps: Math.min(params.inferenceSteps ?? 8, isTurbo ? 20 : 200),
     guidance_scale: params.guidanceScale ?? 7.0,
     random_seed_checkbox: params.randomSeed !== false,

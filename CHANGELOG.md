@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Fixed
+- **Extract no longer sends the Style box either.** The engine must read the track asked for and nothing else: with a description it tends to play the whole song again. The page says what is sent.
+- **Extract of a track without a voice never sends lyrics**, also with the switch of the Lyrics box on instrumental (a marker was kept with the song), and the server refuses them too when a song made again, a settings file or the API brings some.
 - **Extract of a track without a voice (drums, bass, guitar…): the lyrics are no longer sent.** The engine sang them over the drums. The page also says that Extract plays the track again, and where to find the separation of the original.
 - **Extract, Lego and Complete with a description left over from another song: a whole song was written first**, and its style replaced the track asked for. The description is no longer used there, and the page says so.
 - **Vocal language on Auto: the lyrics written from a description are in the language of the page.** Left to choose, the small language model sang "chant joyeux r&b" in Malay, then in Dutch. A description that asks for another language ("en espagnol", "in French") gets it.

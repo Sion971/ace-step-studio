@@ -58,9 +58,19 @@ describe('songFields: what the song is made of', () => {
       return [f.effLyrics, f.finalLyrics, f.effLanguage];
     };
     expect(lyricsFor('extract', 'drums')).toEqual(['', '', 'unknown']);
+    // The switch of the Lyrics box on "instrumental": no marker either.
+    expect(songFields(typed, { ...DEFAULT_GENERATION_SETTINGS, trackName: 'drums', instrumental: true }, DRAFT, EMPTY_LATEST, 'extract').finalLyrics).toBe('');
     for (const [task, track] of [['extract', 'vocals'], ['extract', 'backing_vocals'], ['lego', 'drums'], ['cover', 'drums']]) {
       expect(lyricsFor(task, track), `${task} ${track}`).toEqual([typed.lyrics, typed.lyrics, 'fr']);
     }
+  });
+
+  it('sends no style with Extract, typed, drafted or as a vocal gender: the track asked for is all the engine must read', () => {
+    for (const trackName of ['drums', 'vocals']) for (const instrumental of [false, true]) {
+      const f = songFields(typed, { ...DEFAULT_GENERATION_SETTINGS, vocalGender: 'male', trackName, instrumental }, DRAFT, { ...EMPTY_LATEST, style: 'streamed' }, 'extract');
+      expect([f.effStyle, f.finalStyle], `${trackName} ${instrumental}`).toEqual(['', '']);
+    }
+    expect(songFields(typed, { ...DEFAULT_GENERATION_SETTINGS, trackName: 'drums' }, null, EMPTY_LATEST, 'lego').finalStyle).toBe(typed.style);
   });
 
   it('leaves the vocal gender out of a track without a voice: the drums are not "Male vocals"', () => {

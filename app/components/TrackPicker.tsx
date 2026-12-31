@@ -127,7 +127,8 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
       )}
       {mode === 'extract' && <p className="text-[10px] text-zinc-500 dark:text-zinc-400">{tf('trackExtractRemade', 'The engine plays the track again, it does not cut it out of the audio. For the clean drums, bass or voice of the original: "Extract Stems" in the menu of the song.')}</p>}
       {mode === 'lego' && regionTooShort && <p className="text-[10px] text-amber-500">{tf('trackRegionShort', 'The region is shorter than 3 s: the engine needs at least 3 s to work with.')}</p>}
-      {styleEmpty && <p className="text-[10px] text-amber-500">{tf('trackStyleEmpty', 'Describe the track in Style (in English, e.g. "clean funky electric guitar, rhythmic chord stabs"): otherwise only its name is sent.')}</p>}
+      {mode === 'extract' && <p className="text-[10px] text-zinc-500 dark:text-zinc-400">{tf('trackExtractNoText', 'Style is not sent, and the lyrics only for a voice track.')}</p>}
+      {styleEmpty && mode !== 'extract' && <p className="text-[10px] text-amber-500">{tf('trackStyleEmpty', 'Describe the track in Style (in English, e.g. "clean funky electric guitar, rhythmic chord stabs"): otherwise only its name is sent.')}</p>}
       {!modelIsBase && <p className="text-[10px] text-amber-500">{tf('trackNeedsBase', 'This mode needs a pure base model (for example XL Base), not a turbo or SFT one.')}</p>}
       {!hasAudio && <p className="text-[10px] text-amber-500">{tf('trackNeedsAudio', 'Load a source audio first: without it this task cannot start.')}</p>}
       {mode === 'complete' && selected.length === 0 && <p className="text-[10px] text-zinc-600 dark:text-zinc-400">{tf('trackNeedsChoice', 'Choose at least one track.')}</p>}

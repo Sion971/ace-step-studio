@@ -1363,6 +1363,7 @@ export const ja = {
     trackBackingVocals: "コーラス",
     trackVocals: "ボーカル",
     trackExtractRemade: "エンジンはトラックを演奏し直すもので、音声から切り出すわけではありません。元の曲のきれいなドラム、ベース、ボーカルは、曲のメニューの「ステムを抽出」をお使いください。",
+    trackExtractNoText: "スタイルは送信されず、歌詞はボーカルのトラックの場合だけ送信されます。",
     audioModeExtendDesc: "曲が終わるところから続けます",
     extendedSuffix: "延長",
     extendAdd: "追加",

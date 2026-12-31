@@ -25,9 +25,9 @@ export const lmWritesCaption = (p: EmptyStyleParams): boolean =>
   && !!(p.thinking || p.enhance)
   && (p.useCotCaption ?? true);
 
-/** The description sent to the engine. */
+/** The description sent to the engine. Extract: only the track asked for, a description of the song makes the engine play it whole. */
 export const captionFor = (p: EmptyStyleParams): string =>
-  p.style
+  (p.taskType !== 'extract' && p.style)
   || trackCaptionFallback(p.taskType, p.trackName, p.completeTrackClasses);
 
 /** The Style box is empty and nothing else would describe the music: the favorite style should fill it. */

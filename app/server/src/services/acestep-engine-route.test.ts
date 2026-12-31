@@ -97,6 +97,26 @@ describe('a generation through the engine route', () => {
     expect(existsSync(batch)).toBe(false);
   });
 
+  it('never sends a text with the extraction of a track without a voice, whatever asked for it', async () => {
+    mkdirSync(AUDIO_DIR, { recursive: true });
+    const srcName = `engine-route-extract-${Date.now()}.mp3`;
+    writeFileSync(path.join(AUDIO_DIR, srcName), 'source');
+    cleanup.push(path.join(AUDIO_DIR, srcName));
+    reply = new Error('stop here');
+    const send = async (trackName: string, instrumental: boolean) => {
+      const { jobId } = await generateMusicViaAPI({
+        taskType: 'extract', trackName, instrumental, customMode: true, style: 'pop, male vocals', lyrics: '[verse]\nla la', vocalLanguage: 'fr',
+        ditModel: 'acestep-v15-xl-base', sourceAudioUrl: `/audio/${srcName}`,
+      } as any);
+      await finished(jobId);
+      const { captions, lyrics, vocal_language } = sent.at(-1)!;
+      return [captions, lyrics, vocal_language];
+    };
+    expect(await send('drums', false)).toEqual(['drums', '', 'unknown']);
+    expect(await send('drums', true)).toEqual(['drums', '', 'unknown']);
+    expect(await send('vocals', false)).toEqual(['vocals', '[verse]\nla la', 'fr']);
+  });
+
   it('fails with the engine\'s words', async () => {
     reply = new Error('The engine refused the generation: missing: shift');
     const { jobId } = await generateMusicViaAPI({ taskType: 'text2music', style: 'pop', lyrics: '', duration: 30 } as any);

@@ -1362,6 +1362,7 @@ export const ko = {
     trackBackingVocals: "코러스",
     trackVocals: "보컬",
     trackExtractRemade: "엔진은 트랙을 오디오에서 잘라내지 않고 다시 연주합니다. 원곡의 깨끗한 드럼, 베이스, 보컬은 곡 메뉴의 \"스템 추출\"를 사용하세요.",
+    trackExtractNoText: "스타일은 전송되지 않으며, 가사는 보컬 트랙일 때만 전송됩니다.",
     audioModeExtendDesc: "곡이 끝나는 곳에서 이어 갑니다",
     extendedSuffix: "연장",
     extendAdd: "추가",
