@@ -9,6 +9,7 @@ import torch
 from loguru import logger
 
 from acestep import gpu_config
+from acestep.core.generation.handler.lora.registry_state import forget_model
 
 _ROCM_DTYPE_MAP = {
     "float32": torch.float32,
@@ -142,6 +143,7 @@ class InitServiceOrchestratorMixin:
                 vae_variant=resolved_vae_variant,
             )
             if precheck_failure is not None:
+                forget_model(self)
                 self.model = None
                 self.vae = None
                 self.text_encoder = None
@@ -154,6 +156,7 @@ class InitServiceOrchestratorMixin:
             config_path = os.path.basename(config_path.rstrip("/\\")) if config_path else config_path
             self._sync_model_code_if_needed(config_path, checkpoint_path)
 
+            forget_model(self)
             # Free old components before loading new ones to prevent RAM leak
             from acestep.models.common.memory_utils import unpin_module_memory, PINNED_MEMORY_ENABLED
             for attr in ("model", "vae", "text_encoder"):
@@ -228,6 +231,7 @@ class InitServiceOrchestratorMixin:
 
             return status_msg, True
         except Exception as exc:
+            forget_model(self)
             self.model = None
             self.vae = None
             self.text_encoder = None

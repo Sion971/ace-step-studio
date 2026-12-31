@@ -307,13 +307,25 @@ def load_lora_state(decoder: nn.Module, state_dict: dict) -> None:
     PEFT saves "...lora_A.weight" and names it "...lora_A.default.weight" in the model: ``load_state_dict(strict=False)``
     matched none of them, without a word, and the run went on from an empty LoRA.
     """
-    from peft import set_peft_model_state_dict
+    from peft import get_peft_model_state_dict, set_peft_model_state_dict
 
     while hasattr(decoder, "_forward_module"):
         decoder = decoder._forward_module
-    unknown = set_peft_model_state_dict(decoder, state_dict).unexpected_keys
-    if unknown or not state_dict:
-        raise ValueError(f"its weights are not those of this LoRA ({len(unknown)} of {len(state_dict)} unknown)")
+    own = get_peft_model_state_dict(decoder, save_embedding_layers=False)
+    if set(own) != set(state_dict):
+        raise ValueError(f"its weights are not those of this LoRA ({len(set(own) & set(state_dict))} of {len(own)} found): "
+                         "the attention type and the model must be the same")
+    for name, value in state_dict.items():
+        if value.shape != own[name].shape:
+            was, now = (min(t.shape) for t in (value, own[name]))
+            raise ValueError(f"it was made with rank {was}, and rank {now} is asked: the rank must be the same")
+    set_peft_model_state_dict(decoder, state_dict)
+
+
+def check_epochs_left(start_epoch: int, max_epochs: int) -> None:
+    """A run with no epoch left to do would end as a finished training, having learned nothing."""
+    if start_epoch >= max_epochs:
+        raise ValueError(f"it is at epoch {start_epoch} and {max_epochs} are asked: nothing left to train, ask for more epochs")
 
 
 def resume_checkpoint(
@@ -352,8 +364,12 @@ def resume_checkpoint(
                 "-- loading as LoKR anyway",
                 trainer.adapter_type,
             )
-        if load_lokr_weights(module.lycoris_net, str(lokr_weights_path)):  # the names missing or unknown
-            raise ValueError("its weights are not those of this LoKr")
+        try:
+            mismatch = load_lokr_weights(module.lycoris_net, str(lokr_weights_path))  # the names missing or unknown
+        except RuntimeError as exc:  # other shapes
+            raise ValueError("it was made with another rank or other LoKr settings: they must be the same") from exc
+        if mismatch:
+            raise ValueError("its weights are not those of this LoKr: the attention type and the model must be the same")
         if state_path.exists():
             state = torch.load(
                 str(state_path), map_location=module.device, weights_only=False

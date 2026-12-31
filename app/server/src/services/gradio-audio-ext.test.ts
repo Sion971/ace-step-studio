@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { gradioAudioExtension } from './gradio-audio-ext.js';
+import { gradioAudioExtension, isSongFile } from './gradio-audio-ext.js';
 
 describe('gradioAudioExtension', () => {
   it('keeps the format the engine really wrote', () => {
@@ -22,4 +22,9 @@ describe('gradioAudioExtension', () => {
   it('ignores a query string', () => {
     expect(gradioAudioExtension('/file=/tmp/key.wav?download=1', 'mp3')).toBe('.wav');
   });
+});
+
+it('takes every format the engine writes for a song, Opus and AAC included (made, then thrown away)', () => {
+  for (const ext of ['mp3', 'flac', 'wav', 'opus', 'aac', 'OGG']) expect(isSongFile(`/out/key.${ext}`), ext).toBe(true);
+  for (const name of ['/out/key.json', '/out/key.lrc', '/out/mp3', '']) expect(isSongFile(name), name).toBe(false);
 });

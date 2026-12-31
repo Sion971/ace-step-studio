@@ -42,6 +42,7 @@ from acestep.training_v2.fixed_lora_module import (
     _select_fabric_precision,
 )
 from acestep.training_v2.trainer_helpers import (
+    check_epochs_left,
     configure_memory_features,
     offload_non_decoder,
     resume_checkpoint,
@@ -167,7 +168,7 @@ class FixedLoRATrainer:
 
         except Exception as exc:
             logger.exception("Training failed")
-            reason = str(exc) or type(exc).__name__
+            reason = " ".join(str(exc).split())[:600] or type(exc).__name__  # one line: the Studio shows the line that says [FAIL]
             if "non-finite" in reason:  # clip_gradients: a NaN or an infinity
                 reason = "it diverged (the loss is no longer a number); try a lower learning rate"
             yield TrainingUpdate(0, 0.0, f"[FAIL] Training failed: {reason}", kind="fail")
@@ -437,6 +438,7 @@ class FixedLoRATrainer:
                 )
                 if resumed is not None:
                     start_epoch, global_step = resumed
+                check_epochs_left(start_epoch, cfg.max_epochs)
             except Exception as exc:
                 raise RuntimeError(f"cannot resume from {cfg.resume_from}: {exc}") from exc
 

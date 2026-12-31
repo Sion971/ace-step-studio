@@ -30,7 +30,7 @@ class LabelSingleMixin:
         has_preloaded_lyrics = sample.has_raw_lyrics() and not sample.is_instrumental
         # Written or corrected by hand, or by an earlier labelling: only "transcribe" replaces them.
         written = sample.lyrics if sample.labeled and sample.lyrics.strip() not in ("", "[Instrumental]") else ""
-        language = sample.language
+        language = sample.language if written and sample.language not in ("", "unknown", "instrumental") else ""
         has_csv_bpm = sample.bpm is not None
         has_csv_key = bool(sample.keyscale)
 
@@ -52,7 +52,7 @@ class LabelSingleMixin:
                 result = format_sample(
                     llm_handler=llm_handler,
                     caption="",
-                    lyrics=sample.raw_lyrics,
+                    lyrics=written or sample.raw_lyrics,
                     user_metadata=None,
                     temperature=0.85,
                     use_constrained_decoding=True,
@@ -68,9 +68,9 @@ class LabelSingleMixin:
                     if not has_csv_key:
                         sample.keyscale = result.keyscale or ""
                     sample.timesignature = result.timesignature or ""
-                sample.language = result.language or "unknown"
+                sample.language = language or result.language or "unknown"
                 sample.formatted_lyrics = result.lyrics or ""
-                sample.lyrics = sample.formatted_lyrics if sample.formatted_lyrics else sample.raw_lyrics
+                sample.lyrics = sample.formatted_lyrics or written or sample.raw_lyrics
 
                 status_suffix = "(lyrics formatted by LM)"
 
@@ -108,8 +108,7 @@ class LabelSingleMixin:
                     sample.lyrics = llm_lyrics
                     status_suffix = "(lyrics transcribed by LM)"
                 elif written:
-                    if language not in ("", "unknown", "instrumental"):
-                        sample.language = language
+                    sample.language = language or sample.language
                     status_suffix = "(lyrics kept)"
                 elif has_preloaded_lyrics:
                     sample.lyrics = sample.raw_lyrics

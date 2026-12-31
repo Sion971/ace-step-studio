@@ -56,6 +56,30 @@ def ensure_lora_registry(self) -> None:
     sync_lora_state_from_service(self)
 
 
+def forget_adapters(self) -> None:
+    """No adapter: after an unload, or when another model takes the place of the one that wore them."""
+    self.lora_loaded = False
+    self.use_lora = False
+    self.lora_scale = 1.0
+    self._adapter_type = None
+    self._active_loras = {}
+    self._lora_active_adapter = None
+    self._lora_adapter_registry = {}
+    self._lora_scale_state = {}
+    service = getattr(self, "_lora_service", None)
+    if service is not None:
+        service.registry = {}
+        service.scale_state = {}
+        service.active_adapter = None
+        service.last_scale_report = {}
+
+
+def forget_model(self) -> None:
+    """The model goes: its adapters too, and the copy of its weights, which the next one would have been given."""
+    forget_adapters(self)
+    self._base_decoder = None
+
+
 def debug_lora_registry_snapshot(self, max_targets_per_adapter: int = 20) -> dict[str, Any]:
     """Return debugger-friendly snapshot of LoRA adapter registry."""
     self._ensure_lora_registry()

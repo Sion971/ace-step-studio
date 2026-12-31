@@ -18,6 +18,12 @@
 - "Resume from": a folder that does not exist, or a checkpoint of the other type (LoRA, LoKr), is refused before the engine is stopped. The training started again from nothing.
 - **"Auto-label all" lost the text typed and not saved, and did not know the settings on screen.** They are sent first. Lyrics written by hand are also kept, unless "Transcribe lyrics" is ticked.
 - "Load" asks before it drops the changes not saved of the dataset in hand. The folder of a finished LoKr is shown. A very long dataset name is cut at 200 bytes.
+- **A LoRA taken off was still heard**, and a LoKr was then refused: its layers stayed in the model. This was so with the whole model on the card or in RAM, not in the block by block modes ("flux" and small card), which add the LoRA another way.
+- **A model could be given the weights of another one**: with a LoRA used on Turbo, then Base chosen, a LoRA loaded and taken off put Turbo's weights in Base. The copy kept for the removal now goes with its model.
+- **After a change of model with a LoRA loaded, the same LoRA was refused ("Adapter name already in use")**; after a change of VAE it was said to be back and was not.
+- "Auto-label all" with "Format lyrics" takes the lyrics corrected by hand, no longer the text file.
+- Resuming a training with no epoch left to do is refused: it was announced finished. With another rank, the reason is now told: the rank must be the same.
+- Songs asked for in Opus or AAC through the API were made, then thrown away.
 
 ## 3.10.4 (31 December 2026)
 

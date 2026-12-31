@@ -23,7 +23,7 @@ import { JOB_FAILURE } from '../../../shared/job-failures.js';
 import type { GenerationParams } from '../../../shared/generation-params.js';
 import { isTurboModel } from '../../../shared/models.js';
 import { engineFetch } from './engine-door.js';
-import { gradioAudioExtension } from './gradio-audio-ext.js';
+import { gradioAudioExtension, isSongFile } from './gradio-audio-ext.js';
 import { runEngineGeneration } from './engine-generate.js';
 import { engineFolder } from './engine-folder.js';
 import { getLoraState } from './lora-state.js';
@@ -526,7 +526,7 @@ async function processGenerationViaEngine(
   const genStatus = result.status;
   const genSeed = result.seed;
   const lrcData = (result.lrcs || []).filter((lrc) => /\[\d{2}:\d{2}/.test(lrc));
-  const audioPaths = (result.audio_paths || []).filter((p) => isAudioFile(p));
+  const audioPaths = (result.audio_paths || []).filter(isSongFile);
   if (audioPaths.length === 0) {
     throw new Error(`The engine returned no audio files. Status: ${genStatus || 'unknown'}. Details: ${genDetails || 'none'}`);
   }
@@ -600,10 +600,6 @@ async function processGenerationViaEngine(
     status: 'succeeded',
   };
   job.rawResponse = { genDetails, genStatus };
-}
-
-function isAudioFile(name: string): boolean {
-  return /\.(mp3|flac|wav|ogg|m4a)$/i.test(name);
 }
 
 export interface StageTimes { lmSeconds?: number; ditSeconds?: number; vaeSeconds?: number }

@@ -9,6 +9,7 @@ from loguru import logger
 from acestep.constants import DEBUG_MODEL_LOADING
 from acestep.debug_utils import debug_log
 from acestep.core.generation.handler.lora import stream_adapter
+from acestep.core.generation.handler.lora.registry_state import forget_adapters
 from acestep.training.configs import LoKRConfig
 
 LOKR_WEIGHTS_FILENAME = "lokr_weights.safetensors"
@@ -400,6 +401,9 @@ def remove_lora(self, adapter_name: str) -> str:
     if stream_adapter.streaming():
         return stream_adapter.remove(self, adapter_name)
 
+    if getattr(self, "_adapter_type", None) == "lokr":  # one at a time, and not PEFT's
+        return unload_lora(self)
+
     try:
         from peft import PeftModel
     except ImportError:
@@ -421,57 +425,14 @@ def remove_lora(self, adapter_name: str) -> str:
         self._rebuild_lora_registry()
         return f"✅ Adapter '{adapter_name}' removed (was not in PEFT)."
 
+    if len(_active_loras) == 1:
+        return unload_lora(self)
+
     try:
         decoder.delete_adapter(adapter_name)
         _active_loras.pop(adapter_name, None)
         remaining = list(_active_loras.keys())
-
-        if not remaining:
-            # No adapters left: restore base decoder
-            if self._base_decoder is None:
-                self.lora_loaded = False
-                self.use_lora = False
-                self._adapter_type = None
-                self._active_loras.clear()
-                self._ensure_lora_registry()
-                self._lora_service.registry = {}
-                self._lora_service.scale_state = {}
-                self._lora_service.active_adapter = None
-                self._lora_service.last_scale_report = {}
-                self._lora_adapter_registry = {}
-                self._lora_active_adapter = None
-                self._lora_scale_state = {}
-                return "✅ Last adapter removed; base decoder still wrapped (no backup). Restart or load a new LoRA."
-            mem_before = None
-            if hasattr(self, "_memory_allocated"):
-                mem_before = self._memory_allocated() / (1024**3)
-                logger.info(f"VRAM before LoRA unload: {mem_before:.2f}GB")
-            self.model.decoder = decoder.get_base_model()
-            load_result = self.model.decoder.load_state_dict(self._base_decoder, strict=False)
-            if load_result.missing_keys:
-                logger.warning(f"Missing keys when restoring decoder: {load_result.missing_keys[:5]}")
-            if load_result.unexpected_keys:
-                logger.warning(f"Unexpected keys when restoring decoder: {load_result.unexpected_keys[:5]}")
-            self.model.decoder = self.model.decoder.to(self.device).to(self.dtype)
-            self.model.decoder.eval()
-            self.lora_loaded = False
-            self.use_lora = False
-            self._adapter_type = None
-            self._active_loras = {}
-            self._ensure_lora_registry()
-            self._lora_service.registry = {}
-            self._lora_service.scale_state = {}
-            self._lora_service.active_adapter = None
-            self._lora_service.last_scale_report = {}
-            self._lora_adapter_registry = {}
-            self._lora_active_adapter = None
-            self._lora_scale_state = {}
-            if mem_before is not None and hasattr(self, "_memory_allocated"):
-                mem_after = self._memory_allocated() / (1024**3)
-                logger.info(f"VRAM after LoRA unload: {mem_after:.2f}GB (freed: {mem_before - mem_after:.2f}GB)")
-            logger.info("LoRA unloaded, base decoder restored")
-            return "✅ LoRA unloaded, using base model"
-        # Else: set another adapter active and rebuild registry
+        # Set another adapter active and rebuild registry
         next_active = remaining[0]
         if hasattr(decoder, "set_adapter"):
             try:
@@ -500,9 +461,6 @@ def unload_lora(self) -> str:
     if stream_adapter.streaming():
         return stream_adapter.unload(self)
 
-    if self._base_decoder is None:
-        return "❌ Base decoder backup not found. Cannot restore."
-
     try:
         mem_before = None
         if hasattr(self, "_memory_allocated"):
@@ -526,15 +484,11 @@ def unload_lora(self) -> str:
             PeftModel = None  # type: ignore[assignment]
 
         if PeftModel is not None and isinstance(self.model.decoder, PeftModel):
-            logger.info("Extracting base model from PEFT wrapper")
-            self.model.decoder = self.model.decoder.get_base_model()
-            load_result = self.model.decoder.load_state_dict(self._base_decoder, strict=False)
-            if load_result.missing_keys:
-                logger.warning(f"Missing keys when restoring decoder: {load_result.missing_keys[:5]}")
-            if load_result.unexpected_keys:
-                logger.warning(f"Unexpected keys when restoring decoder: {load_result.unexpected_keys[:5]}")
-        else:
-            logger.info("Restoring base decoder from state_dict backup")
+            # Not get_base_model(): it leaves the LoRA layers in the model, and the LoRA was still heard.
+            logger.info("Taking the LoRA layers off the decoder")
+            self.model.decoder = self.model.decoder.unload()
+
+        if self._base_decoder is not None:
             load_result = self.model.decoder.load_state_dict(self._base_decoder, strict=False)
             if load_result.missing_keys:
                 logger.warning(f"Missing keys when restoring decoder: {load_result.missing_keys[:5]}")
@@ -544,21 +498,8 @@ def unload_lora(self) -> str:
         self.model.decoder = self.model.decoder.to(self.device).to(self.dtype)
         self.model.decoder.eval()
 
-        self.lora_loaded = False
-        self.use_lora = False
-        self._adapter_type = None
-        self.lora_scale = 1.0
-        _active_loras = getattr(self, "_active_loras", None)
-        if _active_loras is not None:
-            _active_loras.clear()
+        forget_adapters(self)
         self._ensure_lora_registry()
-        self._lora_service.registry = {}
-        self._lora_service.scale_state = {}
-        self._lora_service.active_adapter = None
-        self._lora_service.last_scale_report = {}
-        self._lora_adapter_registry = {}
-        self._lora_active_adapter = None
-        self._lora_scale_state = {}
 
         if mem_before is not None and hasattr(self, "_memory_allocated"):
             mem_after = self._memory_allocated() / (1024**3)

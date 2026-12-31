@@ -211,6 +211,22 @@ class EngineWorkTests(Case):
             self.data.label(self.dit, self.llm, True, False, True, False)
             self.assertEqual(self.data.sample(0)["lyrics"], "what it heard")
 
+    def test_formatting_takes_the_corrected_lyrics_not_the_text_file(self):
+        seen = []
+
+        def format_sample(lyrics, **kw):
+            seen.append(lyrics)
+            return SimpleNamespace(success=True, caption="c", lyrics=f"[Verse]\n{lyrics}", bpm=90, keyscale="", timesignature="", language="ms")
+
+        path = self.write([a_song(self.dir, "one.mp3", lyrics="my words", raw_lyrics="of the text file", language="fr"),
+                           a_song(self.dir, "two.mp3", lyrics="[Instrumental]", raw_lyrics="of the text file", labeled=False)])
+        with mock.patch("acestep.training.dataset_builder_modules.label_single.get_audio_codes", return_value="codes"), \
+             mock.patch("acestep.inference.format_sample", format_sample):
+            self.data.load(path)
+            self.data.label(self.dit, self.llm, True, True, False, False)
+        self.assertEqual(seen, ["my words", "of the text file"])
+        self.assertEqual((self.data.sample(0)["lyrics"], self.data.sample(0)["language"]), ("[Verse]\nmy words", "fr"))
+
     def test_labelling_without_a_language_model_says_so_and_keeps_the_table(self):
         self.data.load(self.path)
         out = self.data.label(self.dit, SimpleNamespace(llm_initialized=False), False, False, False, False)

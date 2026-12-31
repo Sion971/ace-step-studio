@@ -20,7 +20,7 @@ import torch
 
 from acestep.training_v2.optim import build_optimizer, build_scheduler
 from acestep.training_v2.tensorboard_utils import TrainingLogger
-from acestep.training_v2.trainer_helpers import configure_memory_features, save_checkpoint, save_final
+from acestep.training_v2.trainer_helpers import check_epochs_left, configure_memory_features, save_checkpoint, save_final
 from acestep.training_v2.pause_request import paused_message, should_pause
 from acestep.training_v2.ui import TrainingUpdate
 
@@ -161,6 +161,7 @@ def run_basic_training_loop(
             resumed = yield from resume_checkpoint(trainer, cfg.resume_from, optimizer, scheduler)
             if resumed is not None:
                 start_epoch, global_step = resumed
+            check_epochs_left(start_epoch, cfg.max_epochs)
         except Exception as exc:
             raise RuntimeError(f"cannot resume from {cfg.resume_from}: {exc}") from exc
 

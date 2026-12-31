@@ -67,7 +67,7 @@ class ResumeTests(unittest.TestCase):
     def test_a_checkpoint_of_another_size_or_kind_is_refused(self):
         self.saved()
         trainer, _, optimizer, scheduler = self.trainer(rank=4)
-        with self.assertRaises(Exception):
+        with self.assertRaisesRegex(ValueError, "rank 2.*rank 4.*same"):
             self.resume(trainer, optimizer, scheduler)
         trainer, _, optimizer, scheduler = self.trainer(adapter_type="lokr")
         with self.assertRaisesRegex(ValueError, "LoKr"):
@@ -133,10 +133,17 @@ class WholeRunTests(unittest.TestCase):
         before = self.final()
         folder = os.path.join(self.dir, "out", "checkpoints")
         last = os.path.join(folder, next(f for f in os.listdir(folder) if f.startswith("epoch_2")))
-        code, out = self.run_fixed("--rank", "4", "--lr", "0.01", "--epochs", "2", "--resume-from", last)  # nothing left to do
+        code, out = self.run_fixed("--rank", "4", "--lr", "0.01", "--epochs", "3", "--resume-from", last)
         self.assertEqual(code, 0, out)
         after = self.final()
-        self.assertTrue(all(torch.equal(before[k], after[k]) for k in before))
+        # One epoch away from them: another start is ten times further.
+        self.assertLess(max((before[k] - after[k]).abs().max().item() for k in before), 0.05)
+        for epochs in ("1", "2"):
+            code, out = self.run_fixed("--rank", "4", "--epochs", epochs, "--resume-from", last)
+            self.assertEqual(code, 1)
+            self.assertRegex(out, r"\[FAIL\] Training failed: .*epoch 2.*nothing left to train")
+        code, out = self.run_fixed("--rank", "8", "--epochs", "4", "--resume-from", last)
+        self.assertRegex(out, r"\[FAIL\] Training failed: .*rank 4.*rank 8.*same")
         code, out = self.run_fixed("--adapter-type", "lokr", "--epochs", "2", "--resume-from", last)
         self.assertEqual(code, 1)
         self.assertIn("cannot resume from", out)
