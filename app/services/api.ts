@@ -591,11 +591,12 @@ export const playlistsApi = {
 
 // Settings API
 export const settingsApi = {
-  get: (token: string): Promise<Record<string, unknown>> =>
-    api('/api/settings', { token }),
+  get: (token: string, signal?: AbortSignal): Promise<Record<string, unknown>> =>
+    api('/api/settings', { token, signal }),
 
-  save: (settings: Record<string, unknown>, token: string): Promise<Record<string, unknown>> =>
-    api('/api/settings', { method: 'PUT', body: settings, token }),
+  /** Goes on when the page is closed meanwhile, unless it is too big for that (the browsers stop at 64 KB). */
+  save: (settings: Record<string, unknown>, token: string, signal?: AbortSignal): Promise<Record<string, unknown>> =>
+    api('/api/settings', { method: 'PUT', body: settings, token, signal, keepalive: new Blob([JSON.stringify(settings)]).size < 60_000 }),
 };
 
 // Search API

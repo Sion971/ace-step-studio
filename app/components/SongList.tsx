@@ -279,6 +279,7 @@ export const SongList: React.FC<SongListProps> = ({
                             <input
                                 type="text"
                                 value={workspaceNameDraft}
+                                maxLength={200}
                                 autoFocus
                                 onChange={(e) => setWorkspaceNameDraft(e.target.value)}
                                 onBlur={() => {

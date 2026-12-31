@@ -49,8 +49,20 @@ describe('StudioInstrumentPanel', () => {
     const button = Array.from(host!.querySelectorAll('button')).find((b) => b.textContent?.includes('Generate and add as a track'))!;
     await act(async () => { button.click(); });
     await flush();
-    expect(onGenerate.mock.calls[0][0]).toMatchObject({ trackName: 'keyboard', guidance: 5, model: 'acestep-v15-xl-base' });
+    expect(onGenerate.mock.calls[0][0]).toMatchObject({ trackName: 'keyboard', trackTitle: 'Keyboards', guidance: 5, model: 'acestep-v15-xl-base' });
     expect(onResult).toHaveBeenCalledWith(song, 'keyboard', ['/audio/stem.flac'], undefined);
+  });
+
+  it('says that a voice is sung without words', async () => {
+    await mount([{ name: 'acestep-v15-xl-base', is_active: true }]);
+    const choose = async (value: string) => {
+      const select = Array.from(host!.querySelectorAll('select')).find((s) => Array.from(s.options).some((o) => o.value === 'vocals'))!;
+      await act(async () => { select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); });
+    };
+    expect(host!.textContent).not.toContain('sung without words');
+    for (const voice of ['vocals', 'backing_vocals']) { await choose(voice); expect(host!.textContent).toContain('sung without words'); }
+    await choose('bass');
+    expect(host!.textContent).not.toContain('sung without words');
   });
 
   it('fills the tempo and key from the song and sends them, with the seed when one is typed', async () => {

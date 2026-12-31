@@ -1,6 +1,6 @@
 // The settings of the Create tab, read from the server when the tab opens and saved a second after each change.
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
-import { loadSettings, saveSettings } from '../services/savedSettings';
+import { loadSettings, saveSettings, saveSettingsNow } from '../services/savedSettings';
 import { settingsForServer, settingsFromServer, type GenerationSettings, type SettingValues } from '../utils/generationSettings';
 import { withoutModelSettings } from '../utils/modelSettings';
 
@@ -29,15 +29,16 @@ export function useSavedSettings({ token, language, selectedModel, settings, giv
   currentRef.current = { values: { ...settingsForServer(settings), pageLanguage: language }, language, selectedModel, apply };
 
   /** Sends what differs from the server. While it could not be read, only what was given here: the rest would be mere defaults. */
-  const sendChanges = useCallback((to: string) => {
+  const sendChanges = useCallback((to: string, isLeaving = false) => {
     const { values } = currentRef.current;
     const known = knownRef.current;
     const given = givenRef.current as Set<string>;
     const isChanged = (key: string) => (known ? !Object.is(known[key], values[key]) : given.has(key === 'pageLanguage' ? 'vocalLanguage' : key));
     const changed = Object.fromEntries(Object.entries(values).filter(([key]) => isChanged(key)));
-    if (Object.keys(changed).length === 0) return;
     if (known) knownRef.current = { ...known, ...changed };
-    void saveSettings(changed, to);
+    // Leaving: also what was sent and not confirmed.
+    if (isLeaving) saveSettingsNow(changed, to);
+    else if (Object.keys(changed).length > 0) void saveSettings(changed, to);
   }, [givenRef]);
 
   useEffect(() => {
@@ -72,6 +73,14 @@ export function useSavedSettings({ token, language, selectedModel, settings, giv
       knownRef.current = null;
     };
   }, [token, givenRef, sendChanges]);
+
+  // The page is reloaded or closed: nothing is unmounted then.
+  useEffect(() => {
+    if (!token) return;
+    const onLeave = () => sendChanges(token, true);
+    window.addEventListener('pagehide', onLeave);
+    return () => window.removeEventListener('pagehide', onLeave);
+  }, [token, sendChanges]);
 
   // The JSON text is the dependency: the object is new at each render.
   const valuesJson = JSON.stringify(currentRef.current.values);

@@ -85,6 +85,7 @@ export const zh = {
     studioInstrumentUseSelection: "使用选区或所选片段",
     studioInstrumentUseSelectionShort: "选区",
     studioInstrumentRegionNote: "仅生成该片段；新音轨放在片段起点。",
+    studioInstrumentVoiceNote: "此处的人声没有歌词。如需歌词，请在“创作”中使用 Lego 模式。",
     studioInstrumentNoSelection: "编辑器中没有选择：请在波形上拖动，或点击一个片段。",
     studioInstrumentLoadingModel: "正在加载 Base 模型…",
 

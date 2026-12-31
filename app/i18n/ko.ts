@@ -85,6 +85,7 @@ export const ko = {
     studioInstrumentUseSelection: "선택 영역 또는 선택한 클립 사용",
     studioInstrumentUseSelectionShort: "선택 영역",
     studioInstrumentRegionNote: "이 부분만 생성되며 새 트랙은 그 시작 위치에 놓입니다.",
+    studioInstrumentVoiceNote: '여기서는 가사 없이 노래합니다. 가사를 넣으려면 \"생성\"의 Lego 모드를 사용하세요.',
     studioInstrumentNoSelection: "편집기에서 선택된 항목이 없습니다. 파형을 드래그하거나 클립을 클릭하세요.",
     studioInstrumentLoadingModel: "Base 모델 불러오는 중…",
 

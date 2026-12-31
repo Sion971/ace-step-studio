@@ -29,22 +29,27 @@ function namesFrom(nameOf: NameOf, forms: (name: string) => string[], others: Re
 // « en langue espagnole »: the feminine of each name goes with it.
 const feminine = (name: string) => (name === 'grec' ? 'grecque' : /[cç]$/.test(name) ? `${name.slice(0, -1)}que` : /en$/.test(name) ? `${name}ne` : `${name}e`);
 
+// A refusal is about the words sung ("pas en anglais", "sans paroles en anglais"): "sans retour en espagnol" asks for Spanish.
+const SUNG_FR = '(?:chant\\w*|chanson|chansons|paroles?|textes?|mots?|voix|couplets?|refrains?|ecri\\w*)';
+const SUNG_EN = '(?:sing|sung|singing|songs?|lyrics?|words?|texts?|vocals?|voices?|verses?|chorus|writ\\w*)';
+const SUNG_RU = '(?:петь|пой|пойте|по[её]т\\S*|песн\\S*|пени\\S*|слов\\S*|текст\\S*|голос\\S*|вокал\\S*|писать|пиши\\S*)';
+
 const ENGLISH = (): Reader => ({
   before: ' in (?:the )?',
-  refused: /(?: not| no| never| without| don t)(?: any| only)?(?: [a-z]+)?$/,
+  refused: new RegExp(`(?: not| no| never| nothing| without| don t| dont)(?: any| only| a| the| be)?(?: ${SUNG_EN})?$`),
   names: namesFrom((key) => en[key], (name) => [name], OTHER_NAMES.en),
 });
 
 function readerOf(page: string, nameOf: NameOf): Reader | null {
   if (page === 'fr') return {
     before: ' en (?:langue )?',
-    refused: /(?: pas| non| sans| jamais| ni)(?: de| d)?(?: [a-z]+)?$/,
+    refused: new RegExp(`(?: pas| non| sans| jamais| rien| ni| aucune?)(?: de| d| une?| des| les?| la)?(?: ${SUNG_FR})?$`),
     names: namesFrom(nameOf, (name) => [noAccent(name), feminine(noAccent(name))], OTHER_NAMES.fr),
   };
   if (page === 'ru') return {
-    before: ' на ',
-    refused: /(?: не| без)(?: [а-яё]+)?$/,
-    names: namesFrom(nameOf, (name) => [name.endsWith('ий') ? `${name.slice(0, -2)}ом` : name], OTHER_NAMES.ru),
+    before: ' на (?:языке )?',
+    refused: new RegExp(`(?: не| без| ничего не)(?: ${SUNG_RU})?$`),
+    names: namesFrom(nameOf, (name) => [name.replace(/ий(?= |$)/g, 'ом'), ...(name.endsWith('т') ? [`${name}е`] : [])], OTHER_NAMES.ru),
   };
   return null;
 }

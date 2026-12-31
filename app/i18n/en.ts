@@ -85,6 +85,7 @@ export const en = {
     studioInstrumentUseSelection: "Use the selected range, or the selected clip",
     studioInstrumentUseSelectionShort: "Selection",
     studioInstrumentRegionNote: "Only this part is generated; the new track is placed at its start.",
+    studioInstrumentVoiceNote: "The voice is sung without words here. To give it lyrics: Create, Lego mode.",
     studioInstrumentNoSelection: "Nothing is selected in the editor: drag over the waveform, or click a clip.",
     studioInstrumentLoadingModel: "Loading the Base model…",
 

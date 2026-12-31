@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Wand2 } from 'lucide-react';
 import type { Song } from '../types';
-import { TRACK_NAMES, TRACK_LABELS } from './TrackPicker';
+import { TRACK_NAMES, TRACK_LABELS, trackLabel } from './TrackPicker';
 import { isPureBaseModel } from '../utils/modelNames';
 import { durationToSeconds } from './studioBridge';
 import { modelsApi } from '../services/modelsApi';
@@ -9,6 +9,8 @@ import { modelsApi } from '../services/modelsApi';
 export interface StudioInstrumentRequest {
   song: Song;
   trackName: string;
+  /** Its name as shown, for the title of the song. */
+  trackTitle?: string;
   style: string;
   model: string;
   guidance: number;
@@ -120,7 +122,7 @@ export const StudioInstrumentPanel: React.FC<Props> = ({ sources, tf, onGenerate
     setProgress(undefined);
     setPhase(undefined);
     try {
-      const urls = await onGenerate({ song: source, trackName, style: style.trim(), model, guidance, region, bpm: Number(bpm) > 0 ? Number(bpm) : undefined, keyScale: keyScale.trim() || undefined, seed: seed.trim() !== '' && Number.isFinite(Number(seed)) ? Math.max(0, Math.floor(Number(seed))) : undefined, onProgress: (p, stage) => { setProgress(p); setPhase(stage); } });
+      const urls = await onGenerate({ song: source, trackName, trackTitle: trackLabel(trackName, tf), style: style.trim(), model, guidance, region, bpm: Number(bpm) > 0 ? Number(bpm) : undefined, keyScale: keyScale.trim() || undefined, seed: seed.trim() !== '' && Number.isFinite(Number(seed)) ? Math.max(0, Math.floor(Number(seed))) : undefined, onProgress: (p, stage) => { setProgress(p); setPhase(stage); } });
       if (urls.length === 0) throw new Error('no audio');
       await onResult(source, trackName, urls, region);
     } catch (e) {
@@ -154,6 +156,11 @@ export const StudioInstrumentPanel: React.FC<Props> = ({ sources, tf, onGenerate
           <select className={field} value={trackName} onChange={(e) => setTrackName(e.target.value)} disabled={busy}>
             {TRACK_NAMES.map((n) => <option key={n} value={n}>{tf(TRACK_LABELS[n][0], TRACK_LABELS[n][1])}</option>)}
           </select>
+          {trackName.includes('vocals') && (
+            <p className="mt-1 text-[10px] leading-snug text-zinc-500 dark:text-zinc-400">
+              {tf('studioInstrumentVoiceNote', 'The voice is sung without words here. To give it lyrics: Create, Lego mode.')}
+            </p>
+          )}
           <label className={label}>{tf('studioInstrumentStyle', 'Style of the instrument')}</label>
           <input
             type="text"

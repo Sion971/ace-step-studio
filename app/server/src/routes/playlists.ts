@@ -1,3 +1,4 @@
+import { cleanTitle } from '../services/song-title.js';
 import { Router, Response } from 'express';
 import { pool } from '../db/pool.js';
 import { SONG_COLUMNS } from '../db/song-columns.js';
@@ -20,7 +21,8 @@ async function resolveAccessibleAudioUrl(audioUrl: string | null, isPublic: bool
 // Create playlist
 router.post('/', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const { name, description, isPublic, coverUrl, kind } = req.body;
+        const { description, isPublic, coverUrl, kind } = req.body;
+        const name = cleanTitle(req.body.name);
 
         if (!name) {
             res.status(400).json({ error: 'Name is required' });
@@ -317,7 +319,9 @@ router.patch('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Resp
         if (playlistCheck.rows.length === 0) return res.status(404).json({ error: 'Playlist not found' });
         if (playlistCheck.rows[0].user_id !== req.user!.id) return res.status(403).json({ error: 'Access denied' });
 
-        const { name, description, isPublic, coverUrl } = req.body;
+        const { description, isPublic, coverUrl } = req.body;
+        const name = req.body.name === undefined ? undefined : cleanTitle(req.body.name);
+        if (name === null) return res.status(400).json({ error: 'Name is required' });
         const updates: string[] = [];
         const values: unknown[] = [];
         let paramCount = 1;

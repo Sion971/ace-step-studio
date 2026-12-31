@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The settings route and the titles of songs, on a real database.
+// The settings route, the titles of songs and the names of playlists, on a real database.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,6 +29,7 @@ beforeAll(async () => {
   const app = express();
   app.use(express.json());
   app.use('/api/songs', (await import('./songs.js')).default);
+  app.use('/api/playlists', (await import('./playlists.js')).default);
   app.use('/api/settings', (await import('./settings.js')).default);
   server = http.createServer(app);
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -81,5 +82,16 @@ describe('the title of a song', () => {
     expect((await call('POST', '/api/songs', { title: 'b'.repeat(5000), audioUrl: '/audio/b.mp3' })).body.song.title).toHaveLength(200);
     const { autoTitle } = await import('../services/finished-songs.js');
     expect(autoTitle({ title: 'c'.repeat(5000) })).toHaveLength(200);
+  });
+});
+
+describe('the name of a playlist or a workspace', () => {
+  it('cannot be empty, is trimmed, and cut at 200 characters', async () => {
+    for (const name of ['', '   ', undefined, 5]) expect((await call('POST', '/api/playlists', { name })).status, String(name)).toBe(400);
+    const { playlist } = (await call('POST', '/api/playlists', { name: ` ${'n'.repeat(3000)}` })).body;
+    expect(playlist.name).toHaveLength(200);
+    for (const name of ['', '  ', null]) expect((await call('PATCH', `/api/playlists/${playlist.id}`, { name })).status, String(name)).toBe(400);
+    expect((await call('PATCH', `/api/playlists/${playlist.id}`, { name: ' Zouk ' })).body.playlist.name).toBe('Zouk');
+    expect((await call('PATCH', `/api/playlists/${playlist.id}`, { description: 'x' })).body.playlist.name).toBe('Zouk');
   });
 });

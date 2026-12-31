@@ -4,6 +4,7 @@ import { fr } from '../i18n/fr';
 import { en } from '../i18n/en';
 import { ru } from '../i18n/ru';
 import { ja } from '../i18n/ja';
+import { VOCAL_LANGUAGE_KEYS } from '../components/VocalSettings';
 import { bpmFromText, effectiveLanguage, languageToWrite, lmLanguage, realLanguage, sampleToDraft } from './localDraft';
 
 describe('sampleToDraft', () => {
@@ -63,6 +64,27 @@ describe('languageToWrite: the lyrics written from a description, on Auto', () =
     expect(french('en espagnol, pas en anglais')).toBe('es');
     expect(french('pas trop rapide, en espagnol')).toBe('es');
     expect(english('sad, not slow, in Spanish')).toBe('es');
+  });
+  it('takes a "sans", a "pas" or a "rien" for a refusal only when it is about the words sung', () => {
+    expect(french('amour sans retour en espagnol')).toBe('es');
+    expect(french('ballade pas triste en espagnol')).toBe('es');
+    expect(english('love without return in Spanish')).toBe('es');
+    for (const no of ['ne rien écrire en anglais', 'sans paroles en anglais', 'pas une chanson en anglais', 'no lyrics in English', 'nothing sung in English']) expect(french(no), no).toBe('fr');
+    expect(english('no singing in French')).toBe('en');
+  });
+  it('knows every language of the menu, on the French, English and Russian pages', () => {
+    const inRussian = inPage('ru', ru);
+    for (const { value, key } of VOCAL_LANGUAGE_KEYS) {
+      if (value === 'unknown' || value === 'la') continue;
+      const nameIn = (dict: object) => (dict as Record<string, string>)[key].split(/ ?[(]/)[0].toLowerCase();
+      expect(french(`une chanson en ${nameIn(fr)}`), nameIn(fr)).toBe(value);
+      expect(french(`a song in ${nameIn(en)}`), nameIn(en)).toBe(value);
+      expect(inRussian(`песня на языке ${nameIn(ru)}`.replace(/ий(?= |$)/g, 'ом')), nameIn(ru)).toBe(value);
+    }
+    expect(inRussian('песня на иврите')).toBe('he');
+    expect(inRussian('песня на санскрите')).toBe('sa');
+    expect(inRussian('не петь на английском')).toBe('ru');
+    expect(inRussian('любовь без ответа на испанском')).toBe('es');
   });
   it('reads the English forms on every page', () => {
     expect(french('a sad song in Spanish')).toBe('es');

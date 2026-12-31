@@ -85,6 +85,7 @@ export const ru = {
     studioInstrumentUseSelection: "Взять выделение или выбранный клип",
     studioInstrumentUseSelectionShort: "Выделение",
     studioInstrumentRegionNote: "Генерируется только эта часть; новая дорожка ставится в её начало.",
+    studioInstrumentVoiceNote: "Здесь голос поёт без слов. Чтобы задать текст: «Создать», режим Lego.",
     studioInstrumentNoSelection: "В редакторе ничего не выбрано: выделите участок волны или щёлкните по клипу.",
     studioInstrumentLoadingModel: "Загрузка модели Base…",
 

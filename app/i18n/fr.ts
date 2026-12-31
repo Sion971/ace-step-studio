@@ -85,6 +85,7 @@ export const fr = {
     studioInstrumentUseSelection: "Reprendre la plage sélectionnée, ou le clip sélectionné",
     studioInstrumentUseSelectionShort: "Sélection",
     studioInstrumentRegionNote: "Seule cette partie est générée ; la nouvelle piste est placée à son début.",
+    studioInstrumentVoiceNote: "Ici, la voix est chantée sans paroles. Pour lui en donner : Créer, mode Lego.",
     studioInstrumentNoSelection: "Rien n'est sélectionné dans l'éditeur : faites glisser la souris sur l'onde, ou cliquez sur un clip.",
     studioInstrumentLoadingModel: "Chargement du modèle Base…",
 

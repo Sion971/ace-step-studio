@@ -85,6 +85,7 @@ export const ja = {
   studioInstrumentUseSelection: "選択範囲、またはクリップを使う",
   studioInstrumentUseSelectionShort: "選択範囲",
   studioInstrumentRegionNote: "この部分だけ生成し、新しいトラックはその先頭に配置します。",
+  studioInstrumentVoiceNote: "ここでは歌詞なしで歌います。歌詞を付けるには、「作成」の Lego モードを使ってください。",
   studioInstrumentNoSelection: "エディターで何も選択されていません。波形をドラッグするか、クリップをクリックしてください。",
   studioInstrumentLoadingModel: "Baseモデルを読み込み中…",
 

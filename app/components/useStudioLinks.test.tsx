@@ -53,6 +53,16 @@ describe('generateStudioInstrument', () => {
     await expect(done).resolves.toEqual(['/audio/new.flac']);
   });
 
+  it('names the song like the track of the editor, not by the name the engine uses', async () => {
+    const done = links.generateStudioInstrument({ ...REQ, trackTitle: 'Batterie' });
+    await tick();
+    const asked = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find(([url]) => url === '/api/generate')!;
+    expect(JSON.parse(asked[1].body)).toMatchObject({ title: 'Song - Batterie', trackName: 'drums' });
+    reply = { status: 'succeeded', progress: 100, result: { audioUrls: ['/audio/new.flac'] } };
+    await tick();
+    await done;
+  });
+
   it('is given up after many failed polls in a row', async () => {
     const done = links.generateStudioInstrument(REQ);
     const caught = done.catch(e => e);

@@ -86,7 +86,7 @@ export function useStudioLinks({ token, refreshSongsList, setCurrentView }: Stud
       repaintingStart: req.region ? req.region.start : 0,
       repaintingEnd: req.region ? req.region.end : -1,
       mixWithSource: false,
-      title: `${song.title} - ${req.trackName}`,
+      title: `${song.title} - ${req.trackTitle || req.trackName}`,
       style: req.style,
       lyrics: '[Instrumental]',
       prompt: '[Instrumental]',

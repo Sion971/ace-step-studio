@@ -20,10 +20,10 @@ export class RequestError extends Error {
   }
 }
 
-export interface RequestOptions { method?: string; body?: unknown; token?: string | null; signal?: AbortSignal }
+export interface RequestOptions { method?: string; body?: unknown; token?: string | null; signal?: AbortSignal; /** Goes on when the page is closed (64 KB at most). */ keepalive?: boolean }
 
 /** The answer as it comes: for a file, or for its headers. */
-export async function send(route: string, { method = 'GET', body, token, signal }: RequestOptions = {}): Promise<Response> {
+export async function send(route: string, { method = 'GET', body, token, signal, keepalive }: RequestOptions = {}): Promise<Response> {
   const response = await fetch(route, {
     method,
     // A form: the browser writes the type, with the boundary of its parts.
@@ -31,6 +31,7 @@ export async function send(route: string, { method = 'GET', body, token, signal 
     body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
     credentials: 'include',
     signal,
+    ...(keepalive ? { keepalive } : {}),
   });
   if (!response.ok) throw new RequestError(response.status, await response.json().catch(() => null));
   return response;

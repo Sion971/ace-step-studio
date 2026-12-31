@@ -23,18 +23,21 @@ describe('the saved settings of the Create tab', () => {
   let stored: Record<string, unknown>;
   let failReads: number;
   let failWrites: number;
+  /** Requests of this kind get no answer at all. */
+  let silent: 'PUT' | 'GET' | null;
   let writes: Record<string, unknown>[];
 
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem('ace-create-view', 'custom');
     forgetUnsentSettings();
-    stored = {}; failReads = 0; failWrites = 0; writes = [];
+    stored = {}; failReads = 0; failWrites = 0; silent = null; writes = [];
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       // Not a real Response: reading its body takes real time, which the fake clock does not wait for (failed on a slow machine).
       const json = (body: unknown, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body });
       if (!String(url).includes('/api/settings')) return json({});
+      if ((init?.method ?? 'GET') === silent) return new Promise(() => {});
       if (init?.method === 'PUT') {
         const body = JSON.parse(String(init.body));
         await new Promise((r) => setTimeout(r, 20));
@@ -51,8 +54,9 @@ describe('the saved settings of the Create tab', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
   });
-  afterEach(() => {
+  afterEach(async () => {
     act(() => root.unmount());
+    await vi.advanceTimersByTimeAsync(100); // the closing tab sends its settings: answered here, not in the next test
     container.remove();
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -131,6 +135,27 @@ describe('the saved settings of the Create tab', () => {
     expect(stored.vocalLanguage).toBe('es');
   });
 
+  it('a setting changed just before the page is reloaded is sent at once, by a request that outlives the page', async () => {
+    stored = { vocalLanguage: 'it' };
+    await open();
+    await wait(2000);
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock.mockClear();
+    await choose(language(), 'es');
+    window.dispatchEvent(new Event('pagehide'));
+    // Before anything else runs: the page is going away.
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/settings');
+    expect(init).toMatchObject({ method: 'PUT', keepalive: true });
+    expect(JSON.parse(init.body)).toMatchObject({ vocalLanguage: 'es' });
+    fetchMock.mockClear();
+    window.dispatchEvent(new Event('pagehide')); // nothing new: the change is only sent again while it is not confirmed
+    await wait(3000);
+    fetchMock.mockClear();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('a write that fails is made again later', async () => {
     stored = { vocalLanguage: 'it' };
     await open();
@@ -142,6 +167,26 @@ describe('the saved settings of the Create tab', () => {
     expect(language().value).toBe('es');
     await wait(3000);
     expect(stored.vocalLanguage).toBe('es');
+  });
+
+  it('a write without an answer holds nothing back: the next opening goes on, with the change', async () => {
+    stored = { vocalLanguage: 'it', bpm: 140 };
+    await open();
+    await choose(language(), 'es');
+    silent = 'PUT';
+    await close();
+    await open({ pendingAudioSelection: { target: 'source', url: '/audio/s1.mp3', title: 'Le soleil', mode: 'cover', meta: { title: 'Le soleil', style: 'zouk', lyrics: 'la la', bpm: 92 } } }, 5000);
+    expect(language().value).toBe('es');
+    expect((await sent()).bpm).toBe(92);
+    silent = null;
+    await wait(10_000);
+    expect(stored).toMatchObject({ vocalLanguage: 'es' });
+  });
+
+  it('a read without an answer does not keep a reused song waiting', async () => {
+    silent = 'GET';
+    await open({ initialData: { song, timestamp: 1 } }, 5000);
+    expect(await sent()).toMatchObject({ vocalLanguage: 'es', bpm: 92 });
   });
 
   it('only what changed is sent: another tab keeps its own changes', async () => {
