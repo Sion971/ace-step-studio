@@ -344,7 +344,7 @@ router.post('/preprocess', authMiddleware, async (req: AuthenticatedRequest, res
     // Le pretraitement passe par le moteur deja demarre, comme l'etiquetage et la sauvegarde : pas de second python.exe
     // (Smart App Control pouvait le refuser : "spawn UNKNOWN"), pas de second modele en memoire sur une carte de 8 Go.
     // Le moteur relit le fichier du dataset, apres y avoir ecrit ce qu'il en tenait sans l'avoir enregistre.
-    const { status: message, left_out: leftOut = [], cut = [], undescribed = [] } = await preprocessDataset(datasetPath, resolvedOutput, req.body.mode === 'LoKr' ? 'LoKr' : 'LoRA');
+    const { status: message, left_out: leftOut = [], cut = [], undescribed = [], no_language: noLanguage = [] } = await preprocessDataset(datasetPath, resolvedOutput, req.body.mode === 'LoKr' ? 'LoKr' : 'LoRA');
     if (message.startsWith('\u274c')) {
       console.error('[Training] Preprocess failed:', message);
       res.status(500).json({ error: `Preprocessing failed: ${message}` });
@@ -357,7 +357,7 @@ router.post('/preprocess', authMiddleware, async (req: AuthenticatedRequest, res
       res.status(500).json({ error: `Preprocessing failed: ${message}. The cause is in the server console.` });
       return;
     }
-    res.json({ status: 'Preprocessing complete', message, leftOut, cut, undescribed, outputDir: resolvedOutput });
+    res.json({ status: 'Preprocessing complete', message, leftOut, cut, undescribed, noLanguage, outputDir: resolvedOutput });
   } catch (error) {
     console.error('[Training] Preprocess error:', error);
     res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Preprocessing failed') });

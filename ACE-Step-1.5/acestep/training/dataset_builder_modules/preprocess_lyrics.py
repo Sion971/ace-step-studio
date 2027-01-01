@@ -1,3 +1,5 @@
+import re
+
 import torch
 
 from acestep.constants import LYRIC_PROMPT, VALID_LANGUAGES
@@ -8,11 +10,21 @@ MAX_LYRIC_TOKENS = 2048
 MIN_LYRIC_TOKENS = 512
 
 
+def language_code(language) -> str:
+    """The language as the model knows it ("fr"), or "unknown"."""
+    code = str(language or "").strip().lower().split("-")[0]
+    return code if code in VALID_LANGUAGES else "unknown"
+
+
+def has_words(lyrics) -> bool:
+    """Is there something to sing? Section tags alone ("[Instrumental]", "[Solo]") are not words."""
+    return bool(re.search(r"\w", re.sub(r"\[[^\]]*\]", "", lyrics or "")))
+
+
 def lyrics_text(lyrics, language) -> str:
     """The lyrics as the model reads them when a song is made, their language first. They were learned without it."""
-    code = str(language or "").strip().lower().split("-")[0]
     words = lyrics if (lyrics or "").strip() else "[Instrumental]"
-    return LYRIC_PROMPT.format(code if code in VALID_LANGUAGES else "unknown", words)
+    return LYRIC_PROMPT.format(language_code(language), words)
 
 
 def encode_lyrics(text_encoder, text_tokenizer, lyrics: str, device, dtype):

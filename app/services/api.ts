@@ -873,6 +873,8 @@ export const trainingApi = {
     cut?: string[];
     /** Neither a description nor a trigger word. */
     undescribed?: string[];
+    /** Lyrics learned in an "unknown" language. */
+    noLanguage?: string[];
     output_files?: number;
   }> => api('/api/training/preprocess', { method: 'POST', body: params, token }),
 

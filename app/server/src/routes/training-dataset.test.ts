@@ -217,10 +217,10 @@ describe('editing, labelling and saving', () => {
 
 describe('the tensors', () => {
   it('preprocesses the file as a task', async () => {
-    answers = task('dataset/preprocess', { status: '✅ Preprocessed 1/1 samples', left_out: ['two.mp3'], cut: ['one.mp3'], undescribed: ['four.mp3'] });
+    answers = task('dataset/preprocess', { status: '✅ Preprocessed 1/1 samples', left_out: ['two.mp3'], cut: ['one.mp3'], undescribed: ['four.mp3'], no_language: ['five.mp3'] });
     const out = path.join(root, 'tensors');
     const r = await post('preprocess', { datasetPath: datasetFile, outputDir: out, mode: 'LoKr' });
-    expect(r.body).toEqual({ status: 'Preprocessing complete', message: '✅ Preprocessed 1/1 samples', leftOut: ['two.mp3'], cut: ['one.mp3'], undescribed: ['four.mp3'], outputDir: out });
+    expect(r.body).toEqual({ status: 'Preprocessing complete', message: '✅ Preprocessed 1/1 samples', leftOut: ['two.mp3'], cut: ['one.mp3'], undescribed: ['four.mp3'], noLanguage: ['five.mp3'], outputDir: out });
     expect(seen[0].body).toEqual({ path: datasetFile, output_dir: out, mode: 'LoKr' });
   });
 

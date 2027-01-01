@@ -12,15 +12,16 @@
 - **LoRA dataset: a song whose tempo was not known was saved, and learned, at 120.** The field now stays empty ("auto"). Songs already saved keep their 120: empty the field of those it is wrong for.
 - **LoRA dataset: with a genre ratio, a song without a genre was learned without its description.** When one of the two is empty, the other is used.
 - **LoRA dataset: the lyrics were learned without their language**, while a song is always made with it ("# Languages / fr / # Lyric"). They are now learned as they are read later. **Check the language of each song, then preprocess and train again.**
-- **An instrumental was asked for with empty lyrics**, when the engine expects `[Instrumental]`. It now gets it, and no singing language.
+- **An instrumental was asked for with empty lyrics**, when the engine expects `[Instrumental]`. It now gets it, and no singing language. Made again with the same seed, an earlier instrumental sounds different.
 - LoRA dataset: the language list had nine languages, and a song in another one showed "Instrumental". It now has those of the Create tab.
 - LoRA dataset written by hand or by another tool: an empty (`null`) description or genre no longer stops "Preprocess".
-- "Preprocess" names the songs without a description.
+- "Preprocess" names the songs without a description, and those whose lyrics have no language: a song added with its lyrics starts on "Unknown", and was learned so without a word.
 - Whisper listens to a song once: the words heard to time the lyrics serve the karaoke video and the score.
 - Two Ctrl+C in a row no longer close the Studio before the engine has ended.
 - **"Cover + lyrics" video: lines of lyrics were written over each other** when two began less than 0.8 s apart. A line now goes when the next one comes, and lines put at the same instant follow each other.
 - **The "Cover + lyrics" video had no sound when `AUDIO_DIR` is set**: it looked for the song in the usual folder.
 - Windows: an antivirus reading a checkpoint just written does not stop the training. The Studio tries again for ten seconds, then says that another program holds the files, not that the disk is full.
+- Export of a LoRA: a name too long for the disk is refused in plain words.
 - After a pause, the log says "Training Paused" and no longer names the final weights, which were those of an earlier training.
 - Two audio files imported, cropped or recorded in the same millisecond, from two tabs or two devices, no longer share one file.
 

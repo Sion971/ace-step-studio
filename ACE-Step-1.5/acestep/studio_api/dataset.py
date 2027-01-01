@@ -50,6 +50,7 @@ def tensors_info(path: str) -> str:
 
 def _told(status: str, builder=None) -> Dict[str, Any]:
     """The answer of ``StudioDataset.preprocess``."""
+    from acestep.training.dataset_builder_modules.preprocess_lyrics import has_words, language_code
     from acestep.training.dataset_builder_modules.preprocess_utils import MAX_TRAINING_SECONDS
 
     samples = builder.samples if builder else []
@@ -59,6 +60,7 @@ def _told(status: str, builder=None) -> Dict[str, Any]:
         "left_out": [s.filename for s in samples if not s.labeled],
         "cut": [s.filename for s in used if s.duration and s.duration > MAX_TRAINING_SECONDS + 1],
         "undescribed": [s.filename for s in used if not s.get_training_prompt(builder.metadata.tag_position).strip()],
+        "no_language": [s.filename for s in used if has_words(s.lyrics) and language_code(s.language) == "unknown"],
     }
 
 
@@ -146,7 +148,8 @@ class StudioDataset:
 
     def preprocess(self, dit_handler, path: str, output_dir: str, mode: str) -> Dict[str, Any]:
         """Make the training tensors of a dataset file; returns the status, and the songs to tell about: ``left_out`` (neither
-        labelled nor edited), ``cut`` (longer than the training takes) and ``undescribed`` (nothing says what they sound like).
+        labelled nor edited), ``cut`` (longer than the training takes), ``undescribed`` (nothing says what they sound like) and
+        ``no_language`` (words learned in an "unknown" language).
 
         What the dataset in hand has not saved is written first when it is that file. Another file leaves it in hand.
         """

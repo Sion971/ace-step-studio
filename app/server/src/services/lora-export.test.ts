@@ -34,6 +34,17 @@ describe('LoRA export by file copy', () => {
     expect(existsSync(path.join(out.destination, 'lora_hub.json'))).toBe(false);
   });
 
+  it('refuses a name the disk cannot hold in words the user can act on', async () => {
+    put('lora_output/final/adapter_model.safetensors', 'weights');
+    for (const exportPath of ['a'.repeat(248), 'é'.repeat(124), `./${'a'.repeat(300)}/mine`]) {
+      const refused = exportLora({ baseDir: base, exportPath });
+      await expect(refused).rejects.toBeInstanceOf(LoraExportError);
+      await expect(refused).rejects.toThrow(/too long/);
+    }
+    const out = await exportLora({ baseDir: base, exportPath: 'a'.repeat(247) });
+    expect(existsSync(path.join(out.destination, 'adapter_model.safetensors'))).toBe(true);
+  });
+
   it('falls back to the newest checkpoint, compared as numbers, when final is missing or empty', async () => {
     mkdirSync(path.join(base, 'lora_output/final'), { recursive: true });
     put('lora_output/checkpoints/epoch_9/a.safetensors', 'nine');

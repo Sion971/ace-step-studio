@@ -35,6 +35,15 @@ function hasFiles(dir: string): boolean {
   }
 }
 
+// A disk holds 255 bytes per name, and the copy is called ".export-<name>" until it is whole.
+const MAX_NAME_BYTES = 255 - '.export-'.length;
+
+function refuseLongName(baseDir: string, destination: string): void {
+  if (path.relative(baseDir, destination).split(path.sep).some((name) => Buffer.byteLength(name) > MAX_NAME_BYTES)) {
+    throw new LoraExportError(`The export name is too long: ${MAX_NAME_BYTES} characters at most (an accented letter counts for two)`);
+  }
+}
+
 /** The folder holding the trained adapter: `final`, else the newest `checkpoints/epoch_N`. */
 export function findTrainedLora(loraDir: string): string {
   const finalDir = path.join(loraDir, 'final');
@@ -153,6 +162,7 @@ export async function exportLora(opts: LoraExportOptions): Promise<LoraExportRes
   if (isInside(destination, source) || isInside(source, destination)) {
     throw new LoraExportError('The export path would overwrite the trained LoRA itself; choose another folder');
   }
+  refuseLongName(baseDir, destination);
   refuseTakenPlace(destination, [menuDir, loraDir], info?.startedAt ?? null);
 
   await mkdir(path.dirname(destination), { recursive: true });

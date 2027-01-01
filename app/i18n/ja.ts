@@ -906,6 +906,7 @@ export const ja = {
   preprocessLeftOut: "トレーニングから除外：{{count}}曲（{{names}}）。ラベル付けも編集もされていない曲です。ラベルを付けるか、開いて保存してから、もう一度前処理してください。",
   preprocessCut: "4分で切り取られた曲：{{count}}曲（{{names}}）。トレーニングで使うのは1曲につき4分までです。4:00以降の歌詞を削除するか、曲を2つのファイルに分けてください。",
   preprocessUndescribed: "説明のない曲：{{count}}曲（{{names}}）。どのような曲かがトレーニングに伝わりません。説明を入力するか、データセットに「カスタム活性化タグ」を設定してから、もう一度前処理してください。",
+  preprocessNoLanguage: "歌詞の言語が未設定：{{count}}曲（{{names}}）。曲の生成時には言語が指定されますが、これらは「unknown」として学習されます。言語を選んでから、もう一度前処理してください。",
   preprocess: '前処理',
   preprocessedDataset: '前処理済みデータセット',
   loraSettings: 'LoRA設定',
