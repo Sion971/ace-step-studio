@@ -72,3 +72,12 @@ it('voice messages (.ogg, .opus) are imported; a kind the Studio does not read i
   expect(kept().map((f) => path.extname(f)).sort()).toEqual(['.OPUS', '.ogg', '.opus']);
   expect(await send('score.pdf', 'application/pdf')).toMatchObject({ status: 415, body: { code: 'audio_kind' } });
 });
+
+it('two files imported, or cropped, in the same millisecond are two files', async () => {
+  Object.assign(file, { sound: true, seconds: 10 });
+  vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+  const crop = () => fetch(`${base}/crop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ audioUrl: '/audio/song.mp3', start: 1, end: 5 }) });
+  await Promise.all([send('a.flac', 'audio/flac'), send('b.flac', 'audio/flac'), crop(), crop()]);
+  vi.mocked(Date.now).mockRestore();
+  expect([rows(), kept().length]).toEqual([4, 4]);
+});

@@ -587,7 +587,7 @@ class FixedLoRATrainer:
                     yield TrainingUpdate(
                         step=global_step, loss=avg_epoch_loss,
                         msg=paused_message(epoch + 1, cfg.max_epochs, ckpt_dir),
-                        kind="complete", epoch=epoch + 1, max_epochs=cfg.max_epochs,
+                        kind="paused", epoch=epoch + 1, max_epochs=cfg.max_epochs,
                     )
                 return
 

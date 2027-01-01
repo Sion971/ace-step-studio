@@ -59,6 +59,13 @@ it('so is the last checkpoint of a run that failed, or that ended with the Studi
   });
 });
 
+it('a checkpoint is noted once it is whole, not when its weights are written', async () => {
+  const at = checkpoint(4);
+  checkpoint(8);
+  await run(`${saved(4)} console.log('[INFO] LoRA adapter saved to out/checkpoints/epoch_8'); ${FAIL}`);
+  expect(await resumeFrom()).toBe(at);
+});
+
 it('a run resumed that fails at once can be resumed from the same place, then from its own checkpoints', async () => {
   const at = checkpoint(4);
   await run(FAIL, { resumeCheckpoint: at });

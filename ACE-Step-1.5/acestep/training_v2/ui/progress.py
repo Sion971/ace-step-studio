@@ -88,6 +88,8 @@ class TrainingStats:
     _step_times: list = field(default_factory=list)
     failure: str = ""
     """Why the run failed, as the trainer said it; empty when it did not. It says so in an update, not with an exception."""
+    paused: bool = False
+    """Stopped on request before its last epoch."""
     checkpoints: List[Dict[str, object]] = field(default_factory=list)
     """Saved checkpoints: ``[{"epoch": int, "loss": float, "path": str}, ...]``."""
 
@@ -433,6 +435,8 @@ def _process_structured(update: TrainingUpdate, stats: TrainingStats) -> None:
     """Extract stats from a TrainingUpdate."""
     if update.kind == "fail":
         stats.failure = update.msg
+    if update.kind == "paused":
+        stats.paused = True
     stats.current_step = update.step
     stats.last_loss = update.loss
     if update.kind == "epoch" and update.loss > 0:

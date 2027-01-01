@@ -1,3 +1,4 @@
+import { generateUUID } from '../db/sqlite.js';
 import { cleanTitle } from '../services/song-title.js';
 import { Router, Response } from 'express';
 import multer from 'multer';
@@ -308,7 +309,7 @@ router.post('/upload-audio', authMiddleware, receiveAudio, async (req: Authentic
         return;
       }
     }
-    const key = `song-uploads/${userId}/${Date.now()}${ext}`;
+    const key = `song-uploads/${userId}/${Date.now()}-${generateUUID()}${ext}`;
 
     const storage = getStorageProvider();
     await storage.upload(key, data, mime);

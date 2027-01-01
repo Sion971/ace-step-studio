@@ -3,6 +3,7 @@ import { Router, Response } from 'express';
 import multer from 'multer';
 import path from 'path';
 import { promises as fs } from 'fs';
+import { randomUUID } from 'crypto';
 import { pool } from '../db/pool.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { receiveUpload } from '../middleware/receive-upload.js';
@@ -108,8 +109,7 @@ router.post('/', authMiddleware, receiveAudio, async (req: AuthenticatedRequest,
     // Multer decodes originalname as latin1; re-decode as UTF-8 for Cyrillic support
     const originalFilename = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
     const ext = path.extname(originalFilename) || '.mp3';
-    const timestamp = Date.now();
-    const key = `reference-tracks/${userId}/${timestamp}${ext}`;
+    const key = `reference-tracks/${userId}/${Date.now()}-${randomUUID()}${ext}`;
 
     const storage = getStorageProvider();
     await storage.upload(key, req.file.buffer, req.file.mimetype);
@@ -174,7 +174,7 @@ async function importProcessedCopy(
     const userId = req.user!.id;
     const asked = typeof req.body?.filename === 'string' ? req.body.filename.trim().slice(0, 200) : '';
     const filename = `${(asked || path.basename(file)).replace(/\.[^/.]+$/, '')}.flac`;
-    const key = `reference-tracks/${userId}/${Date.now()}.flac`;
+    const key = `reference-tracks/${userId}/${Date.now()}-${randomUUID()}.flac`;
     const storage = getStorageProvider();
     await storage.upload(key, processed, 'audio/flac');
     const seconds = await getAudioDuration(path.join(AUDIO_DIR, key));

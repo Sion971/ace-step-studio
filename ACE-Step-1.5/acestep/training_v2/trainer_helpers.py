@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import random
+import shutil
 from pathlib import Path
 from typing import Any, Generator, Optional, Tuple
 
@@ -20,6 +21,7 @@ import torch.nn as nn
 
 from acestep.training.lora_checkpoint import (
     load_training_checkpoint,
+    readable,
     save_lora_weights,
 )
 from acestep.training.lokr_utils import (
@@ -201,7 +203,35 @@ def save_checkpoint(
     are saved flat in *ckpt_dir* (same layout as ``save_final``), so
     users can point inference tools directly at any checkpoint.
     ``training_state.pt`` is saved alongside for resume support.
+
+    *ckpt_dir* appears once everything is written: on a full disk, the weights were there without their state, and the run
+    resumed from them began again at epoch 0.
     """
+    folder = Path(ckpt_dir)
+    for left in folder.parent.glob(f"{_UNFINISHED}*"):  # by a run killed while it saved
+        shutil.rmtree(left, ignore_errors=True)
+    unfinished = folder.with_name(_UNFINISHED + folder.name)
+    try:
+        _write_checkpoint(trainer, optimizer, scheduler, epoch, global_step, str(unfinished))
+        for file in unfinished.rglob("*"):
+            if file.is_file():
+                with open(file, "rb+") as written:
+                    os.fsync(written.fileno())
+        if folder.exists():
+            shutil.rmtree(folder)
+        unfinished.rename(folder)
+    except Exception as exc:
+        shutil.rmtree(unfinished, ignore_errors=True)
+        raise RuntimeError(f"the checkpoint of epoch {epoch} was not saved, is the disk full? ({exc})") from exc
+
+    logger.info("Training checkpoint saved to %s (epoch %d, step %d)", ckpt_dir, epoch, global_step)
+
+
+_UNFINISHED = ".unfinished-"
+
+
+def _write_checkpoint(trainer: Any, optimizer: Any, scheduler: Any, epoch: int, global_step: int, ckpt_dir: str) -> None:
+    """The files of ``save_checkpoint``."""
     save_adapter_flat(trainer, ckpt_dir)
 
     # Save optimizer / scheduler / progress for resume
@@ -228,13 +258,6 @@ def save_checkpoint(
         _save_safetensors(meta_tensors, sf_path)
     except Exception as exc:
         logger.debug("Could not write training_state.safetensors: %s", exc)
-
-    logger.info(
-        "Training checkpoint saved to %s (epoch %d, step %d)",
-        ckpt_dir,
-        epoch,
-        global_step,
-    )
 
 
 def save_final(trainer: Any, output_dir: str) -> None:
@@ -426,17 +449,19 @@ def _resume_state(
                 trainer.adapter_type,
             )
         try:
+            with readable(lokr_weights_path):
+                was = _lokr_settings(str(lokr_weights_path))
             mismatch = load_lokr_weights(module.lycoris_net, str(lokr_weights_path))  # the names missing or unknown
         except RuntimeError as exc:  # other shapes
             raise ValueError("it was made with another rank or other LoKr settings: they must be the same") from exc
         if mismatch:
             raise ValueError("its weights are not those of this LoKr: the attention type and the model must be the same")
-        was = _lokr_settings(str(lokr_weights_path))
         check_same_alpha(was.get("linear_alpha"), module.adapter_config.linear_alpha)
         if state_path.exists():
-            state = torch.load(
-                str(state_path), map_location=module.device, weights_only=False
-            )
+            with readable(state_path):
+                state = torch.load(
+                    str(state_path), map_location=module.device, weights_only=False
+                )
             epoch = state.get("epoch", 0)
             step = state.get("global_step", 0)
             if "optimizer_state_dict" in state:
@@ -472,11 +497,12 @@ def _resume_state(
         if os.path.exists(aw_path):
             from safetensors.torch import load_file
 
-            state_dict = (
-                load_file(aw_path)
-                if aw_path.endswith(".safetensors")
-                else torch.load(aw_path, map_location=module.device, weights_only=True)
-            )
+            with readable(aw_path):
+                state_dict = (
+                    load_file(aw_path)
+                    if aw_path.endswith(".safetensors")
+                    else torch.load(aw_path, map_location=module.device, weights_only=True)
+                )
             load_lora_state(module.model.decoder, state_dict)
             config_path = os.path.join(adapter_path, "adapter_config.json")
             if os.path.exists(config_path):

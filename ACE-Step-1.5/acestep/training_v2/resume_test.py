@@ -89,6 +89,45 @@ class ResumeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no LoRA weights"):
             self.resume(trainer, optimizer)
 
+    def test_a_checkpoint_that_cannot_be_written_whole_is_not_there(self):
+        # A full disk: the weights were written, the state was not, and the folder looked like any checkpoint.
+        from acestep.training_v2.trainer_helpers import save_checkpoint
+        before = self.saved()
+        trainer, _, optimizer, scheduler = self.trainer()
+        last = os.path.join(os.path.dirname(self.dir), "epoch_5")
+
+        def full(_state, path):
+            with open(path, "wb") as f:
+                f.write(b"PK")
+            raise RuntimeError("PytorchStreamWriter failed writing file data/3: file write failed")
+
+        for folder in (last, self.dir):  # a new one, and one already there
+            with mock.patch("torch.save", full), self.assertRaisesRegex(RuntimeError, "checkpoint.*not saved.*disk full.*file write failed"):
+                save_checkpoint(trainer, optimizer, scheduler, 5, 50, folder)
+        self.assertEqual(os.listdir(os.path.dirname(self.dir)), ["epoch_4"])
+        trainer, decoder, optimizer, _ = self.trainer()
+        self.assertEqual(self.resume(trainer, optimizer), (4, 40))
+        for name, value in self.weights(decoder).items():
+            self.assertTrue(torch.equal(value, before[name]), name)
+
+    def test_a_checkpoint_saved_again_replaces_the_former_one(self):
+        self.saved()
+        open(os.path.join(self.dir, "old"), "w").close()
+        self.saved()
+        self.assertEqual(os.listdir(os.path.dirname(self.dir)), ["epoch_4"])
+        self.assertNotIn("old", os.listdir(self.dir))
+
+    def test_a_damaged_checkpoint_is_refused(self):
+        # It said "[OK] Resumed from epoch 0" and trained the weights of epoch 4 all over again.
+        for name in ("training_state.pt", "adapter_model.safetensors"):
+            for size in (0, 100):
+                with self.subTest(name=name, size=size):
+                    self.saved()
+                    os.truncate(os.path.join(self.dir, name), size)
+                    trainer, _, optimizer, _ = self.trainer()
+                    with self.assertRaisesRegex(ValueError, f"{name} cannot be read.*earlier checkpoint"):
+                        self.resume(trainer, optimizer)
+
     def test_a_path_that_is_not_there_stops_the_run(self):
         from acestep.training_v2.cli.validation import validate_paths
         os.makedirs(os.path.join(self.dir, "m"))
@@ -204,6 +243,31 @@ class WholeRunTests(unittest.TestCase):
                     self.assertEqual(len(set(runs[:3])), 3, runs)
                     self.assertEqual(runs[2], runs[3])  # the seed still decides
                     shutil.rmtree(os.path.join(self.dir, "out"))
+
+    def test_a_damaged_checkpoint_stops_the_run(self):
+        for adapter, weights in ((("--rank", "4"), "adapter_model.safetensors"), (("--adapter-type", "lokr"), "lokr_weights.safetensors")):
+            for name in ("training_state.pt", weights):
+                with self.subTest(name=name, adapter=adapter):
+                    code, out = self.run_fixed(*adapter, "--epochs", "1")
+                    self.assertEqual(code, 0, out)
+                    os.truncate(os.path.join(self.checkpoint(1), name), 100)
+                    code, out = self.run_fixed(*adapter, "--epochs", "2", "--resume-from", self.checkpoint(1))
+                    self.assertEqual(code, 1)
+                    self.assertRegex(out, rf"\[FAIL\] Training failed: cannot resume from .*{name} cannot be read")
+                    shutil.rmtree(os.path.join(self.dir, "out"))
+
+    def test_a_pause_is_not_told_as_the_end(self):
+        code, out = self.run_fixed("--rank", "4", "--epochs", "1")
+        self.assertIn("Training Complete", out)
+        self.assertIn("Final weights", out)
+        pause = os.path.join(self.dir, "pause")
+        open(pause, "w").close()
+        with mock.patch.dict(os.environ, {"ACESTEP_TRAINING_PAUSE_FILE": pause}):
+            code, out = self.run_fixed("--rank", "4", "--epochs", "3")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Training Paused", out)
+        self.assertNotIn("Training Complete", out)
+        self.assertNotIn("Final weights", out)  # those of the run before
 
     def test_another_alpha_is_refused(self):
         """It multiplies what is already learned: from 8 to 32, a LoRA four times as strong."""

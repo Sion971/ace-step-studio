@@ -151,7 +151,7 @@ def _show_rich(
 
     final_dir = Path(output_dir) / "final"
     paths.add_row("Output dir", str(output_dir))
-    if final_dir.exists():
+    if final_dir.exists() and not stats.paused:  # else those of an earlier run
         paths.add_row(
             "Final weights",
             f"{final_dir}  [dim]({_dir_size_str(str(final_dir))})[/]",
@@ -162,12 +162,17 @@ def _show_rich(
     # -- Next steps -----------------------------------------------------------
     hints = Text()
     hints.append("\n  Next steps:\n", style="bold")
-    hints.append("  1. Use the adapter:  ", style="dim")
-    hints.append(f"load from {final_dir}\n")
+    if stats.paused:
+        hints.append("  1. Go on:  ", style="dim")
+        hints.append(f"--resume-from {stats.checkpoints[-1]['path'] if stats.checkpoints else output_dir}\n")
+    else:
+        hints.append("  1. Use the adapter:  ", style="dim")
+        hints.append(f"load from {final_dir}\n")
     if log_dir:
         hints.append("  2. View metrics:  ", style="dim")
         hints.append(f"tensorboard --logdir {log_dir}\n")
-    hints.append("  3. Generate music with the adapter via the Gradio UI\n", style="dim")
+    if not stats.paused:
+        hints.append("  3. Generate music with the adapter via the Gradio UI\n", style="dim")
 
     # -- Assemble panel -------------------------------------------------------
     parts = [table, Text("")]
@@ -178,7 +183,7 @@ def _show_rich(
     console.print(
         Panel(
             Group(*parts),
-            title="[bold green]Training Complete[/]",
+            title=f"[bold green]Training {'Paused' if stats.paused else 'Complete'}[/]",
             border_style="green",
             padding=(0, 1),
         )
@@ -232,7 +237,7 @@ def _show_plain(
 ) -> None:
     """Plain-text fallback summary."""
     print("\n" + "=" * 60, file=sys.stderr)
-    print("  Training Complete", file=sys.stderr)
+    print(f"  Training {'Paused' if stats.paused else 'Complete'}", file=sys.stderr)
     print("=" * 60, file=sys.stderr)
     print(f"  Total time .......... {stats.elapsed_str}", file=sys.stderr)
     print(f"  Epochs .............. {stats.current_epoch} / {stats.max_epochs}", file=sys.stderr)
@@ -255,7 +260,7 @@ def _show_plain(
 
     print(f"\n  Output dir .......... {output_dir}", file=sys.stderr)
     final_dir = Path(output_dir) / "final"
-    if final_dir.exists():
+    if final_dir.exists() and not stats.paused:  # else those of an earlier run
         print(f"  Final weights ....... {final_dir}  ({_dir_size_str(str(final_dir))})", file=sys.stderr)
     if log_dir:
         print(f"  TensorBoard ......... {log_dir}", file=sys.stderr)

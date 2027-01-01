@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **A disk full while a checkpoint was saved left a damaged one to resume from** (LoRA): its weights were kept, and the training began again at epoch 0, saying "[OK]". A checkpoint now appears once it is whole, and the former one stays the place to resume. A damaged file is refused with the reason.
+- After a pause, the log says "Training Paused" and no longer names the final weights, which were those of an earlier training.
+- Two audio files imported, cropped or recorded in the same millisecond, from two tabs or two devices, no longer share one file.
+
 ## 3.10.6 (1 January 2027)
 
 ### Fixed

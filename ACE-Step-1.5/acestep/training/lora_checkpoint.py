@@ -5,7 +5,8 @@ Provides functions for saving and loading LoRA checkpoints.
 """
 
 import os
-from typing import Optional, Dict, Any
+from contextlib import contextmanager
+from typing import Optional, Dict, Any, Iterator
 from loguru import logger
 
 import torch
@@ -148,6 +149,18 @@ def save_training_checkpoint(
     return output_dir
 
 
+@contextmanager
+def readable(path: Any) -> Iterator[None]:
+    """Reading a file of a checkpoint: a damaged one (a disk full while it was written) is refused, not skipped."""
+    try:
+        yield
+    except (MemoryError, torch.cuda.OutOfMemoryError):  # the file is not the cause
+        raise
+    except Exception as exc:
+        reason = str(exc).split("\n")[0] or type(exc).__name__
+        raise ValueError(f"{os.path.basename(path)} cannot be read ({reason}): resume from an earlier checkpoint") from exc
+
+
 def load_training_checkpoint(
     checkpoint_dir: str,
     optimizer=None,
@@ -171,6 +184,8 @@ def load_training_checkpoint(
         - adapter_path: Path to adapter weights
         - loaded_optimizer: Whether optimizer state was loaded (True when optimizer param provided and state loaded)
         - loaded_scheduler: Whether scheduler state was loaded (True when scheduler param provided and state loaded)
+
+    Raises ValueError when training_state.pt cannot be read: the run would begin again at epoch 0 with trained weights.
     """
     result = {
         "epoch": 0,
@@ -194,53 +209,51 @@ def load_training_checkpoint(
 
     state_path = os.path.join(safe_dir, "training_state.pt")
     if os.path.isfile(state_path):
-        try:
+        with readable(state_path):
             training_state = torch.load(
                 state_path, map_location=device, weights_only=True
             )
 
-            if "epoch" in training_state:
-                try:
-                    result["epoch"] = int(training_state["epoch"])
-                except (ValueError, TypeError) as e:
-                    logger.warning(
-                        f"Failed to parse 'epoch' from training_state.pt: {e}, using default 0"
-                    )
-            if "global_step" in training_state:
-                try:
-                    result["global_step"] = int(training_state["global_step"])
-                except (ValueError, TypeError) as e:
-                    logger.warning(
-                        f"Failed to parse 'global_step' from training_state.pt: {e}, using default 0"
-                    )
+        if "epoch" in training_state:
+            try:
+                result["epoch"] = int(training_state["epoch"])
+            except (ValueError, TypeError) as e:
+                logger.warning(
+                    f"Failed to parse 'epoch' from training_state.pt: {e}, using default 0"
+                )
+        if "global_step" in training_state:
+            try:
+                result["global_step"] = int(training_state["global_step"])
+            except (ValueError, TypeError) as e:
+                logger.warning(
+                    f"Failed to parse 'global_step' from training_state.pt: {e}, using default 0"
+                )
 
-            if optimizer is not None and "optimizer_state_dict" in training_state:
-                try:
-                    optimizer_state = training_state["optimizer_state_dict"]
-                    if device is not None:
-                        for state in optimizer_state.get("state", {}).values():
-                            for k, v in state.items():
-                                if isinstance(v, torch.Tensor):
-                                    state[k] = v.to(device)
-                    optimizer.load_state_dict(optimizer_state)
-                    result["loaded_optimizer"] = True
-                    logger.info("Loaded optimizer state from checkpoint")
-                except (RuntimeError, ValueError, KeyError) as e:
-                    logger.warning(f"Failed to load optimizer state: {e}")
+        if optimizer is not None and "optimizer_state_dict" in training_state:
+            try:
+                optimizer_state = training_state["optimizer_state_dict"]
+                if device is not None:
+                    for state in optimizer_state.get("state", {}).values():
+                        for k, v in state.items():
+                            if isinstance(v, torch.Tensor):
+                                state[k] = v.to(device)
+                optimizer.load_state_dict(optimizer_state)
+                result["loaded_optimizer"] = True
+                logger.info("Loaded optimizer state from checkpoint")
+            except (RuntimeError, ValueError, KeyError) as e:
+                logger.warning(f"Failed to load optimizer state: {e}")
 
-            if scheduler is not None and "scheduler_state_dict" in training_state:
-                try:
-                    scheduler.load_state_dict(training_state["scheduler_state_dict"])
-                    result["loaded_scheduler"] = True
-                    logger.info("Loaded scheduler state from checkpoint")
-                except (RuntimeError, ValueError, KeyError) as e:
-                    logger.warning(f"Failed to load scheduler state: {e}")
+        if scheduler is not None and "scheduler_state_dict" in training_state:
+            try:
+                scheduler.load_state_dict(training_state["scheduler_state_dict"])
+                result["loaded_scheduler"] = True
+                logger.info("Loaded scheduler state from checkpoint")
+            except (RuntimeError, ValueError, KeyError) as e:
+                logger.warning(f"Failed to load scheduler state: {e}")
 
-            logger.info(
-                f"Loaded checkpoint metadata from epoch {result['epoch']}, step {result['global_step']}"
-            )
-        except (OSError, RuntimeError, ValueError) as e:
-            logger.warning(f"Failed to load training_state.pt: {e}")
+        logger.info(
+            f"Loaded checkpoint metadata from epoch {result['epoch']}, step {result['global_step']}"
+        )
     else:
         import re
 

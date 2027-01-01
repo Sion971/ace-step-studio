@@ -40,3 +40,10 @@ it.each(['/songs/upload-audio', '/generate/upload-audio'])('%s', async (route) =
   for (const [name, type] of [['a.opus', 'application/octet-stream'], ['blob', 'audio/webm;codecs=opus'], ['a.mp3', 'audio/mpeg']]) expect((await send(route, name, type)).status, name).toBeLessThan(300);
   expect(await send(route, 'a.pdf', 'application/pdf')).toMatchObject({ status: 415, body: { code: 'audio_kind' } });
 });
+
+it('two files sent in the same millisecond are two files', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+  const urls = await Promise.all([1, 2, 3].map(async () => ((await send('/songs/upload-audio', 'a.mp3', 'audio/mpeg')).body as { audioUrl: string }).audioUrl));
+  vi.mocked(Date.now).mockRestore();
+  expect(new Set(urls).size).toBe(3);
+});

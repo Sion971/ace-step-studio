@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { writeFile, mkdir, copyFile, readFile } from 'fs/promises';
 import { parseSeeds } from './seed-info.js';
 import { existsSync } from 'fs';
@@ -99,7 +100,7 @@ export async function prepareAudioPath(audioUrl: string | undefined): Promise<st
     try {
       const response = await fetch(audioUrl);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const dir = path.resolve(ACESTEP_DIR, '..', 'temp', 'studio-api', `ref-${Date.now()}`);
+      const dir = path.resolve(ACESTEP_DIR, '..', 'temp', 'studio-api', `ref-${randomUUID()}`);
       await mkdir(dir, { recursive: true });
       const dest = path.join(dir, path.basename(new URL(audioUrl).pathname) || 'audio');
       await writeFile(dest, Buffer.from(await response.arrayBuffer()));

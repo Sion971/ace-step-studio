@@ -122,10 +122,8 @@ export interface TrainingStatus {
 /** `[OK] Epoch 1/20 in 2.9s, Loss: 0.9480` */
 const RE_EPOCH = /\[OK\]\s*Epoch\s+(\d+)\s*\/\s*(\d+)\s+in\s+([\d.]+)s,\s*Loss:\s*([\d.]+)/i;
 
-/** `[OK] LoRA adapter saved to lora_output/checkpoints/epoch_10_loss_0.5288` (LoRA only; `/` or `\` on Windows) */
-const RE_CHECKPOINT = /LoRA adapter saved to\s+(\S*checkpoints[\\/]\S+)/i;
-
-/** `[OK] Checkpoint saved at epoch 10: lora_output/checkpoints/epoch_10_loss_0.5288` (LoRA and LoKr) */
+/** `[OK] Checkpoint saved at epoch 10: lora_output/checkpoints/epoch_10_loss_0.5288` (LoRA and LoKr): told once it is whole,
+ *  unlike "LoRA adapter saved to ...". */
 const RE_CHECKPOINT_AT = /\[OK\]\s*Checkpoint saved at epoch\s+\d+:\s*(.+?)\s*$/i;
 
 /** `[PAUSED] Training paused after epoch 4/20. Resume from: lora_output/checkpoints/epoch_4_loss_0.5000` */
@@ -451,13 +449,6 @@ class TrainingRunner {
     const mCkptAt = RE_CHECKPOINT_AT.exec(line);
     if (mCkptAt) {
       this.saveCheckpoint(mCkptAt[1]);
-      return;
-    }
-
-    // Checkpoint intermédiaire — informatif, ne remplace pas outputPath
-    const mCkpt = RE_CHECKPOINT.exec(line);
-    if (mCkpt) {
-      this.saveCheckpoint(mCkpt[1]);
       return;
     }
 
