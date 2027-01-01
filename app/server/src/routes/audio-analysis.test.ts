@@ -10,7 +10,7 @@ vi.mock('../services/engine-service.js', () => ({ analyzeWithEngine: analyze }))
 const transcribe = vi.fn(async () => null as { text: string; language: string } | null);
 vi.mock('../services/whisper.js', () => ({ transcribeWithWhisperDetailed: (...a: unknown[]) => (transcribe as any)(...a) }));
 vi.mock('fs', async (orig) => ({ ...(await orig() as object), promises: { ...((await orig() as any).promises), readFile: async () => Buffer.from('x') } }));
-vi.mock('../services/acestep.js', () => ({ resolveAudioPath: (u: string) => u, prepareAudioPath: async () => '/tmp/a.mp3', hasUnfinishedGeneration: () => hasUnfinishedGeneration() }));
+vi.mock('../services/acestep.js', () => ({ resolveAudioPath: (u: string) => u, prepareAudioPath: async (u: string) => (u.includes('gone') ? null : '/tmp/a.mp3'), hasUnfinishedGeneration: () => hasUnfinishedGeneration() }));
 const findTrackIdByUrl = vi.fn(async () => null as string | null);
 const saveTrackAnalysis = vi.fn(async () => undefined);
 vi.mock('../services/track-analysis.js', () => ({ findTrackIdByUrl: (...a: unknown[]) => (findTrackIdByUrl as any)(...a), saveTrackAnalysis: (...a: unknown[]) => (saveTrackAnalysis as any)(...a) }));
@@ -48,6 +48,11 @@ describe('POST /api/audio-analysis', () => {
     const r = await post({ audioUrl: '/audio/a.mp3' });
     running.mockRestore();
     expect(r.status).toBe(409);
+    expect(analyze).not.toHaveBeenCalled();
+  });
+
+  it('says that the file is not there: 404', async () => {
+    expect((await post({ audioUrl: '/audio/gone.mp3' })).status).toBe(404);
     expect(analyze).not.toHaveBeenCalled();
   });
 

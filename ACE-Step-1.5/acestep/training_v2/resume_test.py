@@ -2,6 +2,7 @@
 import contextlib
 import io
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -37,9 +38,9 @@ class ResumeTests(unittest.TestCase):
     def weights(self, decoder):
         return {name: p.detach().clone() for name, p in decoder.named_parameters() if "lora_" in name}
 
-    def resume(self, trainer, optimizer, scheduler, path=None):
+    def resume(self, trainer, optimizer, path=None):
         from acestep.training_v2.trainer_helpers import resume_checkpoint
-        gen = resume_checkpoint(trainer, path or self.dir, optimizer, scheduler)
+        gen = resume_checkpoint(trainer, path or self.dir, optimizer)
         while True:
             try:
                 next(gen)
@@ -59,8 +60,8 @@ class ResumeTests(unittest.TestCase):
     def test_a_lora_takes_back_its_weights(self):
         # The names in the file have no adapter in them ("lora_A.weight"), those of the model do: strict=False loaded none.
         before = self.saved()
-        trainer, decoder, optimizer, scheduler = self.trainer()
-        self.assertEqual(self.resume(trainer, optimizer, scheduler), (4, 40))
+        trainer, decoder, optimizer, _ = self.trainer()
+        self.assertEqual(self.resume(trainer, optimizer), (4, 40))
         after = self.weights(decoder)
         self.assertTrue(before)
         for name, value in before.items():
@@ -68,18 +69,18 @@ class ResumeTests(unittest.TestCase):
 
     def test_a_checkpoint_of_another_size_or_kind_is_refused(self):
         self.saved()
-        trainer, _, optimizer, scheduler = self.trainer(rank=4)
+        trainer, _, optimizer, _ = self.trainer(rank=4)
         with self.assertRaisesRegex(ValueError, "rank 2.*rank 4.*same"):
-            self.resume(trainer, optimizer, scheduler)
-        trainer, _, optimizer, scheduler = self.trainer(adapter_type="lokr")
+            self.resume(trainer, optimizer)
+        trainer, _, optimizer, _ = self.trainer(adapter_type="lokr")
         with self.assertRaisesRegex(ValueError, "LoKr"):
-            self.resume(trainer, optimizer, scheduler)
+            self.resume(trainer, optimizer)
 
     def test_a_folder_without_weights_is_refused(self):
         os.makedirs(self.dir)
-        trainer, _, optimizer, scheduler = self.trainer()
+        trainer, _, optimizer, _ = self.trainer()
         with self.assertRaisesRegex(ValueError, "no LoRA weights"):
-            self.resume(trainer, optimizer, scheduler)
+            self.resume(trainer, optimizer)
 
     def test_a_path_that_is_not_there_stops_the_run(self):
         from acestep.training_v2.cli.validation import validate_paths
@@ -149,6 +150,25 @@ class WholeRunTests(unittest.TestCase):
         code, out = self.run_fixed("--adapter-type", "lokr", "--epochs", "2", "--resume-from", last)
         self.assertEqual(code, 1)
         self.assertIn("cannot resume from", out)
+
+    def test_more_epochs_follow_the_curve_of_the_whole_run(self):
+        """The curve of the first run came back with the checkpoint: cosine rose again, linear stayed at its end."""
+        folder = os.path.join(self.dir, "out", "checkpoints")
+        for adapter in (("--rank", "4"), ("--adapter-type", "lokr")):
+            for kind, lowest, highest in (("cosine", 0.0045, 0.0055), ("linear", 0.0045, 0.0060), ("constant", 0.01, 0.01)):
+                with self.subTest(adapter=adapter, kind=kind):
+                    run = (*adapter, "--scheduler-type", kind)
+                    code, out = self.run_fixed(*run, "--lr", "0.01", "--epochs", "5")
+                    self.assertEqual(code, 0, out)
+                    last = os.path.join(folder, next(f for f in os.listdir(folder) if f.startswith("epoch_5")))
+                    code, out = self.run_fixed(*run, "--lr", "0.01", "--epochs", "10", "--resume-from", last)
+                    self.assertEqual(code, 0, out)
+                    rate = float(re.search(r"Learning rate: (\S+) at step 10 of 20", out).group(1))
+                    self.assertTrue(lowest <= rate <= highest, rate)
+                    # Another rate asked is the one used.
+                    code, out = self.run_fixed(*run, "--lr", "0.001", "--epochs", "10", "--resume-from", last)
+                    self.assertAlmostEqual(float(re.search(r"Learning rate: (\S+) at", out).group(1)), rate / 10, places=5)
+                    shutil.rmtree(os.path.join(self.dir, "out"))
 
     def test_prodigy_trains_and_resumes_as_prodigy(self):
         folder = os.path.join(self.dir, "out", "checkpoints")

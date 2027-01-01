@@ -39,6 +39,7 @@ const loaded = {
 
 const seen: Array<{ route: string; body: unknown }> = [];
 let answers: Record<string, unknown> = {};
+let refused = '';
 let engine: Server;
 let app: Server;
 let base = '';
@@ -59,6 +60,7 @@ beforeAll(async () => {
     req.on('end', () => {
       const name = req.url!.replace('/v1/studio/', '');
       seen.push({ route: name, body: raw ? JSON.parse(raw) : undefined });
+      if (refused) { res.writeHead(422, { 'Content-Type': 'application/json' }).end(JSON.stringify({ detail: refused })); return; }
       const known = name in answers;
       res.writeHead(known ? 200 : 500, { 'Content-Type': 'application/json' }).end(JSON.stringify(known ? answers[name] : { detail: 'engine trouble' }));
     });
@@ -325,5 +327,29 @@ describe('building a dataset of the same name again', () => {
     expect((await post('build-dataset', { datasetName: 'again', sourceDir: songs })).status).toBe(200);
     expect(readFileSync(`${file}.bak`, 'utf8')).toBe('{ "samples": [ cut');
     expect(existsSync(file)).toBe(true);
+  });
+});
+
+describe('a wrong request is told so, and does not reach the engine', () => {
+  const ask = async (route: string, body?: object) => (await fetch(`${base}/${route}`, body && {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })).status;
+
+  it.each([
+    ['audio?path[]=a&path[]=b'], ['audio?file[x]=a'], ['lora-checkpoints?dir[]=a'],
+    ['save-sample', { sampleIdx: 'x' }], ['save-sample', { sampleIdx: -1 }], ['save-sample', { sampleIdx: 0, caption: {} }],
+    ['save-dataset', { datasetName: { a: 1 } }], ['save-dataset', { savePath: 5 }], ['load-tensors', { tensorDir: [] }],
+    ['export', { loraOutputDir: 5 }], ['export', { exportPath: {} }],
+  ])('%s %j', async (route, body?: object) => {
+    expect(await ask(route, body)).toBe(400);
+    expect(seen).toEqual([]);
+  });
+
+  it('a request the engine refuses is a 400 too; a trouble of the engine stays a 500', async () => {
+    refused = 'bpm: must be a number';
+    const r = await fetch(`${base}/save-sample`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sampleIdx: 0, bpm: 'fast' }) });
+    expect([r.status, ((await r.json()) as { error: string }).error]).toEqual([400, refused]);
+    refused = '';
+    expect(await ask('save-sample', { sampleIdx: 0 })).toBe(500);
   });
 });

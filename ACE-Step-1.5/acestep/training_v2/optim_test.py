@@ -6,7 +6,7 @@ from unittest import mock
 
 import torch
 
-from acestep.training_v2.optim import build_optimizer, build_scheduler, missing_library, saved_optimizer, schedule_info
+from acestep.training_v2.optim import build_optimizer, build_scheduler, missing_library, saved_optimizer, schedule_info, skip_steps
 
 
 def _params():
@@ -37,6 +37,39 @@ class OptimizerTests(unittest.TestCase):
             self.assertEqual(saved_optimizer(optimizer.state_dict()), name)
         for state in ({"state1": 0, "state2": 0}, {"__bnb_optimizer_quant_state__": {"state1": 0}}):
             self.assertEqual(saved_optimizer({"param_groups": [{}], "state": {0: {"step": 1, **state}}}), "adamw8bit")
+
+    def test_without_warmup_the_training_has_its_whole_rate(self):
+        """A warmup of 0 left the first tenth of the rate for the whole run."""
+        for kind in ("cosine", "cosine_restarts", "linear", "constant"):
+            optimizer = build_optimizer(_params(), "adamw", lr=0.01, device_type="cpu")
+            scheduler = build_scheduler(optimizer, kind, total_steps=100, warmup_steps=0, lr=0.01)
+            self.assertAlmostEqual(optimizer.param_groups[0]["lr"], 0.01)
+            optimizer.step()
+            scheduler.step()
+            self.assertGreater(optimizer.param_groups[0]["lr"], 0.0098, kind)
+
+    def test_a_schedule_moved_to_a_step_is_the_one_a_whole_run_has_there(self):
+        for kind in ("cosine", "cosine_restarts", "linear", "constant"):
+            with self.subTest(kind=kind):
+                def fresh():
+                    optimizer = build_optimizer(_params(), "adamw", lr=0.01, device_type="cpu")
+                    return optimizer, build_scheduler(optimizer, kind, total_steps=100, warmup_steps=10, lr=0.01)
+                optimizer, scheduler = fresh()
+                whole = []
+                for _ in range(100):
+                    optimizer.step()
+                    scheduler.step()
+                    whole.append(scheduler.get_last_lr()[0])
+                for step in (4, 10, 50, 99):
+                    optimizer, scheduler = fresh()
+                    skip_steps(scheduler, step)
+                    rates = [optimizer.param_groups[0]["lr"]]
+                    while len(rates) <= 100 - step:
+                        optimizer.step()
+                        scheduler.step()
+                        rates.append(optimizer.param_groups[0]["lr"])
+                    for mine, theirs in zip(rates, whole[step - 1:]):
+                        self.assertAlmostEqual(mine, theirs, places=9)
 
     def test_the_warmup_told_is_the_one_applied(self):
         self.assertIn("Warmup: 6 steps (100 asked: at most a tenth of the 60 steps)", schedule_info("adamw", "cosine", 60, 100))

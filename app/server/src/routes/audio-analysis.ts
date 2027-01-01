@@ -7,7 +7,7 @@ import { analyzeWithEngine } from '../services/engine-service.js';
 import { promises as fsp } from 'fs';
 import path from 'path';
 import { getAudioDuration } from '../services/audio-duration.js';
-import { analyzeAudio, compactWords, expandWords, withSongLyrics, withWhisperLyrics } from '../services/audio-analysis.js';
+import { analyzeAudio, AudioNotFound, compactWords, expandWords, withSongLyrics, withWhisperLyrics } from '../services/audio-analysis.js';
 import { hasSungLines, songVocalLanguage } from '../services/song-fields.js';
 import { transcribeWithWhisperDetailed, transcribeWordsWithWhisper } from '../services/whisper.js';
 import { findTrackIdByUrl, loadTrackAnalysis, saveTrackAnalysis, withCorrectedLyrics } from '../services/track-analysis.js';
@@ -74,7 +74,7 @@ router.post('/', authMiddleware, blockWhileTraining, async (req: AuthenticatedRe
     res.json({ analysis, saved });
   } catch (error) {
     console.error('[Analysis] failed:', error);
-    res.status(500).json({ error: error instanceof Error ? error.message : 'Analysis failed' });
+    res.status(error instanceof AudioNotFound ? 404 : 500).json({ error: error instanceof Error ? error.message : 'Analysis failed' });
   } finally {
     busy = false;
   }

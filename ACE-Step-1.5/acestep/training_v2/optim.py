@@ -21,6 +21,7 @@ Supported schedulers:
 from __future__ import annotations
 
 import logging
+import warnings
 from typing import Any, Dict, Iterable, Optional
 
 import torch
@@ -79,6 +80,14 @@ def schedule_info(optimizer_type: str, scheduler_type: str, total_steps: int, wa
     text = f"Scheduler: {used}" + (f" ({scheduler_type} asked: prodigy finds its rate by itself)" if used != scheduler_type else "")
     text += f". Warmup: {warmup} steps"
     return text + (f" ({warmup_steps} asked: at most a tenth of the {total_steps} steps)" if warmup != warmup_steps else "")
+
+
+def skip_steps(scheduler: Any, steps: int) -> None:
+    """Move a new schedule to where a run of its length has it after ``steps`` steps."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # "scheduler.step() before optimizer.step()"
+        for _ in range(steps):
+            scheduler.step()
 
 
 # ---------------------------------------------------------------------------
@@ -174,13 +183,6 @@ def build_scheduler(
     scheduler_type = _schedule_for(optimizer_type, scheduler_type)
     warmup_steps = warmup_length(warmup_steps, total_steps)
 
-    warmup_sched = LinearLR(
-        optimizer,
-        start_factor=0.1,
-        end_factor=1.0,
-        total_iters=warmup_steps,
-    )
-
     remaining = max(1, total_steps - warmup_steps)
 
     if scheduler_type in ("constant", "constant_with_warmup"):
@@ -209,4 +211,12 @@ def build_scheduler(
             eta_min=lr * 0.01,
         )
 
+    if warmup_steps <= 0:  # SequentialLR never leaves a first schedule of no step: the rate stayed at its tenth
+        return main_sched
+    warmup_sched = LinearLR(
+        optimizer,
+        start_factor=0.1,
+        end_factor=1.0,
+        total_iters=warmup_steps,
+    )
     return SequentialLR(optimizer, [warmup_sched, main_sched], milestones=[warmup_steps])

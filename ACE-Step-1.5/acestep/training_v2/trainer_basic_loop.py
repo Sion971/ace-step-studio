@@ -161,11 +161,12 @@ def run_basic_training_loop(
     if cfg.resume_from and Path(cfg.resume_from).exists():
         try:
             yield TrainingUpdate(0, 0.0, f"[INFO] Loading checkpoint from {cfg.resume_from}", kind="info")
-            from acestep.training_v2.trainer_helpers import resume_checkpoint
-            resumed = yield from resume_checkpoint(trainer, cfg.resume_from, optimizer, scheduler)
+            from acestep.training_v2.trainer_helpers import resume_checkpoint, resume_schedule
+            resumed = yield from resume_checkpoint(trainer, cfg.resume_from, optimizer)
             if resumed is not None:
                 start_epoch, global_step = resumed
             check_epochs_left(start_epoch, cfg.max_epochs)
+            yield resume_schedule(scheduler, start_epoch, steps_per_epoch, cfg.max_epochs)
         except Exception as exc:
             raise RuntimeError(f"cannot resume from {cfg.resume_from}: {exc}") from exc
 

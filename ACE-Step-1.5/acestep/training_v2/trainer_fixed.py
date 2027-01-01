@@ -46,6 +46,7 @@ from acestep.training_v2.trainer_helpers import (
     configure_memory_features,
     offload_non_decoder,
     resume_checkpoint,
+    resume_schedule,
     save_adapter_flat,
     save_checkpoint,
     save_final,
@@ -211,9 +212,9 @@ class FixedLoRATrainer:
         verify_saved_adapter(output_dir)
 
     def _resume_checkpoint(
-        self, resume_path: str, optimizer: Any, scheduler: Any,
+        self, resume_path: str, optimizer: Any,
     ) -> Generator[TrainingUpdate, None, Optional[Tuple[int, int]]]:
-        return (yield from resume_checkpoint(self, resume_path, optimizer, scheduler))
+        return (yield from resume_checkpoint(self, resume_path, optimizer))
 
     # ------------------------------------------------------------------
     # Fabric training loop
@@ -433,12 +434,13 @@ class FixedLoRATrainer:
             try:
                 if is_main:
                     yield TrainingUpdate(0, 0.0, f"[INFO] Loading checkpoint from {cfg.resume_from}", kind="info")
-                resumed = yield from self._resume_checkpoint(
-                    cfg.resume_from, optimizer, scheduler,
-                )
+                resumed = yield from self._resume_checkpoint(cfg.resume_from, optimizer)
                 if resumed is not None:
                     start_epoch, global_step = resumed
                 check_epochs_left(start_epoch, cfg.max_epochs)
+                placed = resume_schedule(scheduler, start_epoch, steps_per_epoch, cfg.max_epochs)
+                if is_main:
+                    yield placed
             except Exception as exc:
                 raise RuntimeError(f"cannot resume from {cfg.resume_from}: {exc}") from exc
 

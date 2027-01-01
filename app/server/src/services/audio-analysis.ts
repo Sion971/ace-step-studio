@@ -71,9 +71,12 @@ export interface AnalysisDeps {
   measure?: (path: string) => Promise<number>;
 }
 
+/** The audio asked about is not there. */
+export class AudioNotFound extends Error {}
+
 export async function analyzeAudio(audioUrl: string, deps: AnalysisDeps): Promise<AudioAnalysis> {
   const file = await deps.preparePath(audioUrl);
-  if (!file) throw new Error('Audio file not found');
+  if (!file) throw new AudioNotFound('Audio file not found');
   const analysis = parseAnalysis(await deps.analyze(file));
   // The language model only estimates the length: 4:11 for a file of 4:35.
   return { ...analysis, duration: (await deps.measure?.(file)) || analysis.duration };

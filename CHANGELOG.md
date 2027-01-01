@@ -7,6 +7,10 @@
 - Choosing Prodigy sets the learning rate to 1, and the former rate comes back with another optimizer.
 - Resuming a training with another optimizer than that of the checkpoint is refused with the reason.
 - LoRA training: "Shift" is gone, and "Dropout" is shown for a LoRA only: they changed nothing.
+- **Resuming a training with more epochs spoiled the learning rate**: the curve of the first run came back with the checkpoint. Cosine rose again to its peak, and linear stayed near zero. The curve is now the one of the whole training, at the step where it resumes. **A LoRA extended with cosine, cosine_restarts or linear before this version is worth training again.**
+- **A training with 0 warmup steps kept a tenth of its learning rate from start to end.**
+- Another learning rate chosen when resuming is used. The former one was kept without a word. The log gives the rate the training resumes at.
+- Seven addresses of the server answer 400 instead of 500 to a request that makes no sense, and the audio analysis answers 404 for a missing file.
 - The warmup is a tenth of the training at most: the page says so, and the log gives the number of steps used.
 - Top-K and Top-P are used when the engine's language model writes or improves lyrics. They stopped at the server.
 

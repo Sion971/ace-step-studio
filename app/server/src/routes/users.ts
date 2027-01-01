@@ -4,6 +4,7 @@ import path from 'path';
 import { pool } from '../db/pool.js';
 import { SONG_COLUMNS } from '../db/song-columns.js';
 import { authMiddleware, optionalAuthMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
+import { refuseIfNotText } from '../middleware/text-fields.js';
 import { getStorageProvider } from '../services/storage/factory.js';
 
 const router = Router();
@@ -226,6 +227,11 @@ router.post('/me/banner', authMiddleware, upload.single('banner'), async (req: A
 router.patch('/me', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
     try {
         const { username, bio, avatarUrl, bannerUrl } = req.body;
+        if (refuseIfNotText(res, { username, bio, avatarUrl, bannerUrl })) return;
+        if (username !== undefined && !username?.trim()) {
+            res.status(400).json({ error: 'Username is required' });
+            return;
+        }
 
         const updates: string[] = [];
         const values: unknown[] = [];

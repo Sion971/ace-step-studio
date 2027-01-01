@@ -24,7 +24,7 @@ from acestep.training.lokr_utils import (
     save_lokr_weights,
     load_lokr_weights,
 )
-from acestep.training_v2.optim import saved_optimizer
+from acestep.training_v2.optim import saved_optimizer, skip_steps
 from acestep.training_v2.ui import TrainingUpdate
 
 logger = logging.getLogger(__name__)
@@ -340,12 +340,36 @@ def resume_checkpoint(
     trainer: Any,
     resume_path: str,
     optimizer: Any,
-    scheduler: Any,
 ) -> Generator[TrainingUpdate, None, Optional[Tuple[int, int]]]:
     """Resume from a checkpoint directory. Returns (start_epoch, global_step), or None for weights without a training state.
 
     Raises when the weights cannot be taken back: starting again from nothing would look like a resumed run.
+    The optimizer takes back its state, but not its rate: see ``resume_schedule``.
     """
+    own = getattr(optimizer, "optimizer", optimizer)  # Fabric's wrapper keeps the groups from before the load
+    asked = [{name: group[name] for name in ("lr", "initial_lr") if name in group} for group in own.param_groups]
+    resumed = yield from _resume_state(trainer, resume_path, optimizer)
+    for group, rates in zip(own.param_groups, asked):
+        group.update(rates)
+    return resumed
+
+
+def resume_schedule(scheduler: Any, start_epoch: int, steps_per_epoch: int, max_epochs: int) -> TrainingUpdate:
+    """Put the new schedule at the epoch resumed. The checkpoint's own was made for the rate and the number of epochs of its run:
+    with more epochs, cosine rose again and linear stayed at its end."""
+    step = start_epoch * steps_per_epoch
+    skip_steps(scheduler, step)
+    return TrainingUpdate(
+        0, 0.0, f"[INFO] Learning rate: {scheduler.get_last_lr()[0]:.4g} at step {step} of {max_epochs * steps_per_epoch}", kind="info",
+    )
+
+
+def _resume_state(
+    trainer: Any,
+    resume_path: str,
+    optimizer: Any,
+) -> Generator[TrainingUpdate, None, Optional[Tuple[int, int]]]:
+    """The weights, the optimizer's state and the progress of ``resume_checkpoint``."""
     module = trainer.module
     assert module is not None
     ckpt_dir = Path(resume_path)
@@ -387,8 +411,6 @@ def resume_checkpoint(
             if "optimizer_state_dict" in state:
                 check_same_optimizer(state["optimizer_state_dict"], optimizer)
                 optimizer.load_state_dict(state["optimizer_state_dict"])
-            if "scheduler_state_dict" in state:
-                scheduler.load_state_dict(state["scheduler_state_dict"])
             yield TrainingUpdate(
                 0,
                 0.0,
@@ -408,7 +430,6 @@ def resume_checkpoint(
     ckpt_info = load_training_checkpoint(
         str(ckpt_dir),
         optimizer=optimizer,
-        scheduler=scheduler,
         device=module.device,
     )
     if ckpt_info["adapter_path"]:
@@ -433,8 +454,6 @@ def resume_checkpoint(
             parts = [f"[OK] Resumed from epoch {start_epoch}, step {g_step}"]
             if ckpt_info["loaded_optimizer"]:
                 parts.append("optimizer OK")
-            if ckpt_info["loaded_scheduler"]:
-                parts.append("scheduler OK")
             yield TrainingUpdate(0, 0.0, ", ".join(parts), kind="info")
             return (start_epoch, g_step)
         raise ValueError("there are no LoRA weights in it (is it the checkpoint of a LoKr?)")

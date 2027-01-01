@@ -1,5 +1,11 @@
 // services/engine-error.ts: what the interface shows when a call to the engine fails.
 
+/** The engine refused what it was sent (4xx): the request is wrong, nothing is broken. */
+export class EngineRefusal extends Error {}
+
+/** The status to answer an error of the engine with. */
+export const engineErrorStatus = (error: unknown): number => (error instanceof EngineRefusal ? 400 : 500);
+
 /** The message of an error (an Error, or an object with a message), cut when it is very long. */
 export function engineErrorMessage(error: unknown, fallback: string): string {
   let message: string | undefined;

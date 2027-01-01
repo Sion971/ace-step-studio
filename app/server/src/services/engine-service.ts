@@ -7,6 +7,7 @@
  */
 import { config } from '../config/index.js';
 import { engineFetch } from './engine-door.js';
+import { EngineRefusal } from './engine-error.js';
 import { engineDetail, runEngineTask } from './engine-task.js';
 import { withKeptVae } from './vae-choice.js';
 
@@ -46,7 +47,7 @@ export async function callEngine<T>(route: string, body?: object): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(await engineDetail(response));
+  if (!response.ok) throw new (response.status < 500 ? EngineRefusal : Error)(await engineDetail(response));
   return await response.json() as T;
 }
 

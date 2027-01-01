@@ -5,12 +5,13 @@ import { bringEngineBack } from '../services/engine-return.js';
 
 import { Router, Request, Response } from 'express';
 import { receiveUpload } from '../middleware/receive-upload.js';
+import { refuseIfNotText } from '../middleware/text-fields.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import {
   applyDatasetSettings, currentDataset, datasetSample, describeTensors, editDatasetSample, labelDataset, loadDataset, preprocessDataset, saveDataset,
 } from '../services/engine-dataset.js';
 import { parseDatasetSettings } from '../services/dataset-settings.js';
-import { engineDownMessage, engineErrorMessage } from '../services/engine-error.js';
+import { engineDownMessage, engineErrorMessage, engineErrorStatus } from '../services/engine-error.js';
 import { DEFAULT_DATASET, safeDatasetFileName } from '../../../shared/dataset-name.js';
 import { healDatasetAudioPaths } from '../services/dataset-paths.js';
 import { decodedName, keepDescriptions, keepSong } from '../services/training-files.js';
@@ -125,7 +126,7 @@ router.post('/upload-audio', authMiddleware, receiveSongs, async (req: Authentic
     });
   } catch (error) {
     console.error('[Training] Upload audio error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Upload failed') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Upload failed') });
   }
 });
 
@@ -259,7 +260,7 @@ router.post('/build-dataset', authMiddleware, async (req: AuthenticatedRequest, 
     }
   } catch (error) {
     console.error('[Training] Build dataset error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to build dataset') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Failed to build dataset') });
   }
 });
 
@@ -275,6 +276,7 @@ router.get('/audio', (req, _res, next) => {
   try {
     let filePath: string;
     const aceStepDir = engineFolder();
+    if (refuseIfNotText(res, { path: req.query.path, file: req.query.file })) return;
 
     if (req.query.path) {
       filePath = req.query.path as string;
@@ -307,7 +309,7 @@ router.get('/audio', (req, _res, next) => {
     res.sendFile(resolved);
   } catch (error) {
     console.error('[Training] Audio proxy error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to serve audio') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Failed to serve audio') });
   }
 });
 
@@ -358,7 +360,7 @@ router.post('/preprocess', authMiddleware, async (req: AuthenticatedRequest, res
     res.json({ status: 'Preprocessing complete', message, outputDir: resolvedOutput });
   } catch (error) {
     console.error('[Training] Preprocess error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Preprocessing failed') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Preprocessing failed') });
   }
 });
 
@@ -424,7 +426,7 @@ router.post('/scan-directory', authMiddleware, async (req: AuthenticatedRequest,
     });
   } catch (error) {
     console.error('[Training] Scan directory error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to scan directory') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Failed to scan directory') });
   }
 });
 
@@ -443,13 +445,14 @@ router.post('/auto-label', authMiddleware, async (req: AuthenticatedRequest, res
     res.json({ dataframe: table, status });
   } catch (error) {
     console.error('[Training] Auto-label error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Auto-label failed') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Auto-label failed') });
   }
 });
 
 // GET /api/training/lora-checkpoints — List LoRA training checkpoints in output dir
 router.get('/lora-checkpoints', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (refuseIfNotText(res, { dir: req.query.dir })) return;
     const outputDir = (req.query.dir as string) || './lora_output';
     const aceStepDir = engineFolder();
     const resolvedDir = path.isAbsolute(outputDir)
@@ -482,7 +485,7 @@ router.get('/lora-checkpoints', authMiddleware, async (req: AuthenticatedRequest
     res.json({ checkpoints, outputDir: resolvedDir });
   } catch (error) {
     console.error('[Training] List LoRA checkpoints error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to list checkpoints') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Failed to list checkpoints') });
   }
 });
 
@@ -527,7 +530,7 @@ router.post('/load-dataset', authMiddleware, async (req: AuthenticatedRequest, r
     res.json(await loadDataset(datasetPath));
   } catch (error) {
     console.error('[Training] Load dataset error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to load dataset') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Failed to load dataset') });
   }
 });
 
@@ -537,7 +540,7 @@ router.get('/current-dataset', authMiddleware, async (_req: AuthenticatedRequest
     res.json(await currentDataset());
   } catch (error) {
     // No console error: the tab asks each time it opens, the engine being stopped or not.
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to read the current dataset') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Failed to read the current dataset') });
   }
 });
 
@@ -548,7 +551,7 @@ router.get('/sample-preview', authMiddleware, async (req: AuthenticatedRequest, 
     res.json(await datasetSample(idx));
   } catch (error) {
     console.error('[Training] Sample preview error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to get sample preview') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Failed to get sample preview') });
   }
 });
 
@@ -556,6 +559,11 @@ router.get('/sample-preview', authMiddleware, async (req: AuthenticatedRequest, 
 router.post('/save-sample', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { sampleIdx, caption, genre, promptOverride, lyrics, bpm, key, timeSignature, language, instrumental } = req.body;
+    if (refuseIfNotText(res, { caption, genre, promptOverride, lyrics, key, timeSignature, language })) return;
+    if (sampleIdx != null && (!Number.isInteger(sampleIdx) || sampleIdx < 0)) {
+      res.status(400).json({ error: 'sampleIdx must be the number of a sample' });
+      return;
+    }
 
     const { table, status } = await editDatasetSample(sampleIdx ?? 0, {
       caption: caption ?? '',
@@ -571,7 +579,7 @@ router.post('/save-sample', authMiddleware, async (req: AuthenticatedRequest, re
     res.json({ dataframe: table, status });
   } catch (error) {
     console.error('[Training] Save sample error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to save sample edit') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Failed to save sample edit') });
   }
 });
 
@@ -590,7 +598,7 @@ router.post('/update-settings', authMiddleware, async (req: AuthenticatedRequest
     res.json({ success: true, applied: settings });
   } catch (error) {
     console.error('[Training] Update settings error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to update settings') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Failed to update settings') });
   }
 });
 
@@ -598,6 +606,7 @@ router.post('/update-settings', authMiddleware, async (req: AuthenticatedRequest
 router.post('/save-dataset', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { savePath, datasetName } = req.body;
+    if (refuseIfNotText(res, { savePath, datasetName })) return;
     const asked = (typeof savePath === 'string' && savePath.trim()) || `./datasets/${datasetFileName(datasetName)}.json`;
     const resolvedPath = /\.json$/i.test(asked) ? asked : `${asked}.json`; // as the engine writes it
 
@@ -605,7 +614,7 @@ router.post('/save-dataset', authMiddleware, async (req: AuthenticatedRequest, r
     res.json({ status: await saveDataset(resolvedPath, datasetName ?? DEFAULT_DATASET), path: resolvedPath });
   } catch (error) {
     console.error('[Training] Save dataset error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to save dataset') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Failed to save dataset') });
   }
 });
 
@@ -613,10 +622,11 @@ router.post('/save-dataset', authMiddleware, async (req: AuthenticatedRequest, r
 router.post('/load-tensors', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { tensorDir } = req.body;
+    if (refuseIfNotText(res, { tensorDir })) return;
     res.json({ status: await describeTensors(tensorDir ?? './datasets/preprocessed_tensors') });
   } catch (error) {
     console.error('[Training] Load tensors error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to load training dataset') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Failed to load training dataset') });
   }
 });
 
@@ -742,7 +752,7 @@ router.post('/pause', authMiddleware, async (_req: AuthenticatedRequest, res: Re
     res.json({ status: paused ? 'Pause requested' : 'No training run to pause', paused });
   } catch (error) {
     console.error('[Training] Pause error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to pause training') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Failed to pause training') });
   }
 });
 
@@ -762,7 +772,7 @@ router.post('/restart-pipeline', authMiddleware, async (_req: AuthenticatedReque
     res.json({ status: 'Pipeline relancé', pipeline: pipelineManager.getStatus() });
   } catch (error) {
     console.error('[Training] Restart pipeline error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to restart pipeline') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Failed to restart pipeline') });
   }
 });
 
@@ -770,11 +780,12 @@ router.post('/restart-pipeline', authMiddleware, async (_req: AuthenticatedReque
 router.post('/export', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { exportPath, loraOutputDir } = req.body;
+    if (refuseIfNotText(res, { exportPath, loraOutputDir })) return;
 
     // A copy of files: it works while the engine is stopped for training (it used to go through the engine).
     const result = await exportLora({
       baseDir: engineFolder(),
-      exportPath: typeof exportPath === 'string' ? exportPath : '', // blank: named after the dataset
+      exportPath: exportPath ?? '', // blank: named after the dataset
       loraOutputDir: loraOutputDir ?? './lora_output',
     });
 
@@ -791,7 +802,7 @@ router.post('/export', authMiddleware, async (req: AuthenticatedRequest, res: Re
       return;
     }
     console.error('[Training] Export LoRA error:', error);
-    res.status(500).json({ error: trainingErrorMessage(error, 'Failed to export LoRA') });
+    res.status(engineErrorStatus(error)).json({ error: trainingErrorMessage(error, 'Failed to export LoRA') });
   }
 });
 
