@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.10.6 (1 January 2027)
 
 ### Fixed
 - **LoRA training: Prodigy was never used.** Its library was in no installer, and AdamW took its place without a word, with the rate of 1 meant for Prodigy. The installers now bring it; without it the training stops and says why. **A LoRA trained with "prodigy" before this version was made with AdamW: train it again.**
