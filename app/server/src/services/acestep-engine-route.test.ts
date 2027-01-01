@@ -123,6 +123,22 @@ describe('a generation through the engine route', () => {
     expect(await send('', false, { taskType: 'complete', style, completeTrackClasses: ['drums', 'vocals'] })).toEqual([style, '[verse]\nla la', 'fr']);
   });
 
+  it('tells how many songs are missing when the engine made fewer than asked', async () => {
+    const outDir = mkdtempSync(path.join(os.tmpdir(), 'engine-out-'));
+    cleanup.push(outDir);
+    const made = async (batchSize: number) => {
+      const songs = ['a.flac', 'b.flac'].map((name) => path.join(outDir, name));
+      for (const song of songs) writeFileSync(song, 'song bytes');
+      reply = { audio_paths: songs, files: songs, generation_info: '', status: 'ok', seed: '1,2', lrcs: [], scores: [] };
+      const { jobId } = await generateMusicViaAPI({ customMode: true, style: 'pop', lyrics: '', audioFormat: 'flac', batchSize } as any);
+      const { result } = await finished(jobId);
+      cleanup.push(...result!.audioUrls.map((url) => path.join(AUDIO_DIR, path.basename(url))));
+      return [result!.made, result!.asked];
+    };
+    expect(await made(4)).toEqual([2, 4]);
+    expect(await made(2)).toEqual([undefined, undefined]);
+  });
+
   it('fails with the engine\'s words', async () => {
     reply = new Error('The engine refused the generation: missing: shift');
     const { jobId } = await generateMusicViaAPI({ taskType: 'text2music', style: 'pop', lyrics: '', duration: 30 } as any);

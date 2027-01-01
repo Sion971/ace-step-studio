@@ -2,6 +2,7 @@
 // the request to the server, the polling of each job until it is done, failed or cancelled, the cover made after the
 // audio, and the jobs picked up again after a reload. Moved from App.tsx as it was
 // (docs/superpowers/plans/2026-12-04-app-split.md, task 3).
+import { fillTemplate } from '../utils/fillTemplate';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Song, GenerationParams, View } from '../types';
 import { generateApi, getCoverUrl } from '../services/api';
@@ -456,6 +457,8 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
           // the next reload. Ask again every 2 s, as the polling does.
           if (!(await refreshSongsList())) retryRefreshUntilShown();
           if (status.coverPending) watchCover(jobId);
+          const { made, asked } = status.result;
+          if (made && asked) showToastRef.current(fillTemplate(tRef.current('fewerSongsMade'), { made, asked }), 'info');
 
           if (window.innerWidth < 768) {
             setMobileShowList(true);

@@ -351,6 +351,9 @@ export interface GenerationJob {
   created_at?: string;
   result?: {
     audioUrls: string[];
+    /** Both only when the card made fewer songs than asked for. */
+    made?: number;
+    asked?: number;
     bpm?: number;
     duration?: number;
     keyScale?: string;

@@ -59,7 +59,7 @@ beforeEach(() => {
     down: false,
     status: { state: 'ready', activeModel: TURBO, connected: true, activeLmModel: '', activeLmBackend: 'pt' },
     models: { models: [{ name: TURBO, is_active: true, is_preloaded: true }], lm_models: [{ name: LM17, downloaded: true }, { name: LM06, downloaded: true }] },
-    limits: { max_duration_with_lm: 600, max_duration_without_lm: 300 },
+    limits: { max_duration_with_lm: 600, max_duration_without_lm: 300, max_songs_with_lm: 2, max_songs_without_lm: 4 },
     downloads: [],
   };
   applyLmSettings.mockReset();
@@ -176,6 +176,50 @@ describe('the language model follows the engine', () => {
     expect(applyButton()!.disabled).toBe(false); // the switch status is cleared
     await act(async () => { vi.advanceTimersByTime(15100); });
     expect(container.textContent).not.toContain('Could not load LM 0.6B');
+  });
+});
+
+describe('the number of variations follows what the card takes', () => {
+  const slider = () => container.querySelector<HTMLInputElement>(`input[type="range"][aria-label="${en.variations}"]`)!;
+  const button = () => Array.from(container.querySelectorAll('button')).find(b => b.textContent?.startsWith(en.createButton))!.textContent;
+
+  it('4 asked, 2 at once with the language model: the slider, the button and the request say 2, and why', async () => {
+    const onGenerate = await render();
+    await poll();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider(), '4');
+      slider().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(button()).toContain('(4 ');
+    server.status = { ...server.status, activeLmModel: LM17 };
+    await poll();
+    expect([slider().max, slider().value]).toEqual(['2', '2']);
+    expect(button()).toContain('(2 ');
+    expect(container.textContent).toContain('2 songs at once');
+    expect(await generate(onGenerate)).toMatchObject({ batchSize: 2 });
+
+    // Without the language model the card takes the 4 that were asked.
+    server.status = { ...server.status, activeLmModel: '' };
+    await poll();
+    expect([slider().max, slider().value]).toEqual(['4', '4']);
+    expect(container.textContent).not.toContain('songs at once');
+    expect(await generate(onGenerate)).toMatchObject({ batchSize: 4 });
+  });
+
+  it('one song at once: nothing to choose', async () => {
+    server.limits = { ...server.limits, max_songs_with_lm: 1, max_songs_without_lm: 1 };
+    const onGenerate = await render();
+    await poll();
+    expect([slider().value, slider().disabled]).toEqual(['1', true]);
+    expect(container.textContent).toContain('one song at a time');
+    expect(await generate(onGenerate)).toMatchObject({ batchSize: 1 });
+  });
+
+  it('a card that takes more than 4 still offers 4', async () => {
+    server.limits = { ...server.limits, max_songs_with_lm: 8, max_songs_without_lm: 8 };
+    await render();
+    await poll();
+    expect(slider().max).toBe('4');
   });
 });
 

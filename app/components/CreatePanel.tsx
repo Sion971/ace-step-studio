@@ -24,6 +24,7 @@ import { useI18n } from '../context/I18nContext';
 import type { TranslationKey } from '../i18n/translations';
 import { generateApi } from '../services/api';
 import { fillTemplate } from '../utils/fillTemplate';
+import { MAX_VARIATIONS } from '../services/engineLimits';
 import { roomForLyrics } from '../utils/lyricsFit';
 import { EditableSlider } from './EditableSlider';
 import { GenerationStatusPanel } from './GenerationStatusPanel';
@@ -174,7 +175,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // The generation settings: one state object (useGenerationSettings), read and set under their usual names.
   const { settings, setters, apply: applySettingValues, quietly, givenRef } = useGenerationSettings({ vocalLanguage: language });
   const {
-    instrumental, vocalLanguage, vocalGender, bpm, keyScale, timeSignature, duration, batchSize, bulkCount, thinking,
+    instrumental, vocalLanguage, vocalGender, bpm, keyScale, timeSignature, duration, bulkCount, thinking,
     enhance, getLrc, lmTemperature, lmTopK, lmTopP, useAdg, cfgIntervalStart, cfgIntervalEnd, customTimesteps,
     useCotMetas, useCotCaption, useCotLanguage, constrainedDecodingDebug,
     lmBatchChunkSize, trackName, completeTrackClasses, mixWithSource, mixStemLevel, fadeInDuration,
@@ -260,7 +261,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const selectModelRef = useRef<(model: string, options?: { keepSettings?: boolean }) => void>(() => {});
   const {
     selectedModel, setSelectedModel, modelSwitchStatus, setModelSwitchStatus, modelLoadingState, fetchedModels,
-    setFetchedModels, activeMaxDuration,
+    setFetchedModels, activeMaxDuration, maxVariations,
   } = useEngineModel({ lm, selectModel: (model, options) => selectModelRef.current(model, options), isGenerating });
   
 
@@ -630,6 +631,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
 
   // What a click sends: the song's fields and the request of each job, once the pre-flight draft (if any) is known.
   const titled = (name: string) => titleWithTrack(name, taskType, trackName, completeTrackClasses, (track) => trackLabel(track, tf).toLocaleLowerCase(language));
+  // The number asked for is kept: without the language model, or on another card, it can be made again.
+  const batchSize = Math.min(settings.batchSize, maxVariations);
   const prepareRequest = (d: SongDraft | null) => {
     // Priorite : ce que l'utilisateur a ecrit dans le champ, puis le brouillon
     // du pre-vol de ce clic, puis la ref (derniere generation streamee).
@@ -644,7 +647,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     const fields = { ...songOf, effTitle: titled(songOf.effTitle || (isTrackTask(taskType) ? sourceAudioTitle : '')) };
     // Everything the request reads besides the song's fields (see components/generationPayload.ts).
     const payloadState: PayloadState = {
-      ...settings, selectedModel, turboActive, activeLmModel, lmBackend, lmModel, useAiCover, songDescription,
+      ...settings, batchSize, selectedModel, turboActive, activeLmModel, lmBackend, lmModel, useAiCover, songDescription,
       // Read from llmStorage, not from `lastOpenRouterModelId`: a state set during the pre-flight may not be visible yet.
       openrouterModel: (openRouterReady ? llmStorage.getOpenRouter().model : '') || lastOpenRouterModelId,
       randomSeed, referenceAudioUrl, sourceAudioUrl, referenceAudioTitle, sourceAudioTitle, sourceDuration, audioCodes,
@@ -1084,10 +1087,11 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
             label={t('variations')}
             value={batchSize}
             min={1}
-            max={4}
+            max={maxVariations}
             step={1}
+            disabled={maxVariations === 1}
             onChange={setBatchSize}
-            helpText={t('numberOfVariations')}
+            helpText={maxVariations === 1 ? t('variationsOne') : maxVariations < MAX_VARIATIONS ? fillTemplate(t('variationsLimited'), { max: maxVariations }) : t('numberOfVariations')}
             title={tf('hintBatchVariations', 'Creates multiple variations in a single run. More variations = longer total time.')}
           />
         </div>

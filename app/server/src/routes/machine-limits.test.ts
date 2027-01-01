@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 vi.mock('../config/index.js', () => ({ config: { acestep: { apiUrl: 'http://127.0.0.1:9' }, storage: {} } }));
 vi.mock('../middleware/auth.js', () => ({ authMiddleware: (_req: unknown, _res: unknown, next: () => void) => next() }));
 
-let limits: { withLm: number; withoutLm: number } | null = null;
+let limits: { withLm: number; withoutLm: number; songsWithLm: number; songsWithoutLm: number } | null = null;
 vi.mock('../services/pipeline-manager.js', () => ({
   pipelineManager: { getLimits: () => limits, onRestart: () => {}, pauseHealthCheck: () => {}, resumeHealthCheck: () => {} },
 }));
@@ -32,9 +32,9 @@ describe('GET /api/generate/limits', () => {
   });
 
   it("relays the engine's own limits", async () => {
-    limits = { withLm: 480, withoutLm: 600 };
+    limits = { withLm: 480, withoutLm: 600, songsWithLm: 2, songsWithoutLm: 4 };
     const res = await fetch(`${base}/limits`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ max_duration_with_lm: 480, max_duration_without_lm: 600 });
+    expect(await res.json()).toEqual({ max_duration_with_lm: 480, max_duration_without_lm: 600, max_songs_with_lm: 2, max_songs_without_lm: 4 });
   });
 });

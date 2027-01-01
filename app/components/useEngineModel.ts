@@ -7,7 +7,7 @@
 // the one shown.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lmOnDiskFrom } from '../services/lmSwitch';
-import { watchEngineLimits, pickMaxDuration } from '../services/engineLimits';
+import { watchEngineLimits, pickMaxDuration, pickMaxVariations, type EngineLimits } from '../services/engineLimits';
 import type { FetchedModel, ModelLoadingState } from './ModelMenu';
 import type { LmState } from './useLmState';
 import { useI18n } from '../context/I18nContext';
@@ -183,23 +183,15 @@ export function useEngineModel({ lm, selectModel, isGenerating }: Options) {
 
   // The longest song depends on the machine (its GPU memory, and the language model): the server reads it from the
   // engine, which may still be starting. 240 s is only what the slider allows until the engine has answered.
-  const [maxDurationWithLm, setMaxDurationWithLm] = useState(240);
-  const [maxDurationWithoutLm, setMaxDurationWithoutLm] = useState(240);
-  useEffect(() => watchEngineLimits(
-    () => modelsApi.limits(),
-    ({ withLm, withoutLm }) => {
-      setMaxDurationWithLm(withLm);
-      setMaxDurationWithoutLm(withoutLm);
-    },
-  ), []);
+  const [limits, setLimits] = useState<EngineLimits | null>(null);
+  useEffect(() => watchEngineLimits(() => modelsApi.limits(), setLimits), []);
   // The limit follows the language model being loaded in the engine (activeLmModel, polled), not the thinking switch.
-  const activeMaxDuration = pickMaxDuration(
-    { withLm: maxDurationWithLm, withoutLm: maxDurationWithoutLm },
-    lm.serverPollSeen ? !!lm.activeLmModel : null,
-  );
+  const isLmLoaded = lm.serverPollSeen ? !!lm.activeLmModel : null;
+  const activeMaxDuration = pickMaxDuration(limits ?? { withLm: 240, withoutLm: 240 }, isLmLoaded);
+  const maxVariations = pickMaxVariations(limits, isLmLoaded);
 
   return {
     selectedModel, setSelectedModel, modelSwitchStatus, setModelSwitchStatus, modelLoadingState, fetchedModels,
-    setFetchedModels, refreshModels, maxDurationWithLm, maxDurationWithoutLm, activeMaxDuration,
+    setFetchedModels, refreshModels, activeMaxDuration, maxVariations,
   };
 }

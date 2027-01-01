@@ -46,6 +46,15 @@ function pagePackagesEnv(): Record<string, string> {
   return { PYTHONPATH: [packages, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
 }
 
+/** Durations in seconds; songs: how many one run makes at most. "With LM": while a language model is loaded. */
+export interface EngineLimits { withLm: number; withoutLm: number; songsWithLm: number; songsWithoutLm: number }
+const LIMIT_LINES: [keyof EngineLimits, RegExp][] = [
+  ['withLm', /Max Duration \(with LM\):\s*(\d+)s/],
+  ['withoutLm', /Max Duration \(without LM\):\s*(\d+)s/],
+  ['songsWithLm', /Max Batch Size \(with LM\):\s*(\d+)\D/],
+  ['songsWithoutLm', /Max Batch Size \(without LM\):\s*(\d+)\D/],
+];
+
 class PipelineManager {
   private process: ChildProcess | null = null;
   private state: PipelineState = 'stopped';
@@ -66,15 +75,13 @@ class PipelineManager {
   private onRestartCallbacks: Array<() => void> = [];
   private tracker = new DownloadTracker();
   private router = new StdoutRouter();
-  /** Longest song the engine accepts, as it prints it at start-up for this GPU (acestep/gpu_config.py). */
-  private limitWithLm: number | null = null;
-  private limitWithoutLm: number | null = null;
+  /** The longest song and the most songs at once the engine accepts, as it prints them at start-up for this GPU (acestep/gpu_config.py). */
+  private limits: Partial<EngineLimits> = {};
   private stdoutTail = '';
 
-  /** The engine's own duration limits in seconds, or null until it has printed them. */
-  getLimits(): { withLm: number; withoutLm: number } | null {
-    if (this.limitWithLm === null || this.limitWithoutLm === null) return null;
-    return { withLm: this.limitWithLm, withoutLm: this.limitWithoutLm };
+  /** The engine's own limits, or null until it has printed them all. */
+  getLimits(): EngineLimits | null {
+    return LIMIT_LINES.every(([name]) => this.limits[name] !== undefined) ? { ...this.limits } as EngineLimits : null;
   }
 
   /** Register a callback that fires after pipeline restarts (model state reset). */
@@ -297,10 +304,10 @@ class PipelineManager {
   private parseLimits(text: string) {
     const window = this.stdoutTail + text;
     this.stdoutTail = window.slice(-160);
-    const withLm = window.match(/Max Duration \(with LM\):\s*(\d+)s/);
-    const withoutLm = window.match(/Max Duration \(without LM\):\s*(\d+)s/);
-    if (withLm) this.limitWithLm = parseInt(withLm[1], 10);
-    if (withoutLm) this.limitWithoutLm = parseInt(withoutLm[1], 10);
+    for (const [name, line] of LIMIT_LINES) {
+      const read = window.match(line);
+      if (read) this.limits[name] = parseInt(read[1], 10);
+    }
   }
 
   private parseStdout(text: string) {

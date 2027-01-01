@@ -4,6 +4,7 @@
 
 ### Fixed
 - **A disk full while a checkpoint was saved left a damaged one to resume from** (LoRA): its weights were kept, and the training began again at epoch 0, saying "[OK]". A checkpoint now appears once it is whole, and the former one stays the place to resume. A damaged file is refused with the reason.
+- **4 variations asked for, 2 songs made on an 8 GB card**: the page offered 4 on any card, and the engine made what the memory allows without a word. The slider now stops at what the card takes and says why, and a song list shorter than asked is told.
 - Windows: an antivirus reading a checkpoint just written does not stop the training. The Studio tries again for ten seconds, then says that another program holds the files, not that the disk is full.
 - After a pause, the log says "Training Paused" and no longer names the final weights, which were those of an earlier training.
 - Two audio files imported, cropped or recorded in the same millisecond, from two tabs or two devices, no longer share one file.

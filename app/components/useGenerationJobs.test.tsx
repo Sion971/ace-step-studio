@@ -102,6 +102,13 @@ describe('a job followed across a language change', () => {
   });
 });
 
+it('says it when the card made fewer songs than asked', async () => {
+  failAs = { status: 'succeeded', result: { audioUrls: [], asked: 4, made: 1 } };
+  await act(async () => { await jobs.handleGenerate({ customMode: true, style: 'pop', lyrics: '' } as GenerationParams); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  expect(toasts).toEqual(['en:fewerSongsMade']);
+});
+
 describe('a cancel the server did not hear', () => {
   const make = (title: string) => act(async () => { await jobs.handleGenerate({ customMode: true, style: 'pop', lyrics: '', title } as GenerationParams); });
   const poll = () => act(async () => { await vi.advanceTimersByTimeAsync(2000); });

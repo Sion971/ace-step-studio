@@ -10,10 +10,10 @@ describe('watchEngineLimits', () => {
 
   it('reports the engine values as soon as the server has them', async () => {
     const onLimits = vi.fn();
-    const fetchLimits = vi.fn().mockResolvedValue(ok({ max_duration_with_lm: 480, max_duration_without_lm: 600 }));
+    const fetchLimits = vi.fn().mockResolvedValue(ok({ max_duration_with_lm: 480, max_duration_without_lm: 600, max_songs_with_lm: 2, max_songs_without_lm: 4 }));
     watchEngineLimits(fetchLimits, onLimits);
     await vi.advanceTimersByTimeAsync(0);
-    expect(onLimits).toHaveBeenCalledWith({ withLm: 480, withoutLm: 600 });
+    expect(onLimits).toHaveBeenCalledWith({ withLm: 480, withoutLm: 600, songsWithLm: 2, songsWithoutLm: 4 });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(fetchLimits).toHaveBeenCalledTimes(1);
   });
@@ -23,12 +23,12 @@ describe('watchEngineLimits', () => {
     const fetchLimits = vi.fn()
       .mockResolvedValueOnce(notYet())
       .mockRejectedValueOnce(new Error('connection refused'))
-      .mockResolvedValue(ok({ max_duration_with_lm: 240, max_duration_without_lm: 360 }));
+      .mockResolvedValue(ok({ max_duration_with_lm: 240, max_duration_without_lm: 360, max_songs_with_lm: 1, max_songs_without_lm: 1 }));
     watchEngineLimits(fetchLimits, onLimits, { intervalMs: 1000 });
     await vi.advanceTimersByTimeAsync(0);
     expect(onLimits).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(2000);
-    expect(onLimits).toHaveBeenCalledWith({ withLm: 240, withoutLm: 360 });
+    expect(onLimits).toHaveBeenCalledWith({ withLm: 240, withoutLm: 360, songsWithLm: 1, songsWithoutLm: 1 });
     expect(fetchLimits).toHaveBeenCalledTimes(3);
   });
 

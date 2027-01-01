@@ -1,11 +1,16 @@
 /**
- * Longest song the engine accepts. The server learns it from the engine's start-up output, so it is not known for the first
- * seconds after a launch: ask again until it is, then stop.
+ * Longest song and most songs at once the engine accepts. The server learns it from the engine's start-up output, so they are not known for the first
+ * seconds after a launch: ask again until they are, then stop.
  */
 export interface EngineLimits {
   withLm: number;
   withoutLm: number;
+  songsWithLm: number;
+  songsWithoutLm: number;
 }
+
+/** What the page offers on any card. */
+export const MAX_VARIATIONS = 4;
 
 interface WatchOptions {
   intervalMs?: number;
@@ -27,7 +32,12 @@ export function watchEngineLimits(
       if (response.ok) {
         const data = await response.json();
         if (typeof data.max_duration_with_lm === 'number' && typeof data.max_duration_without_lm === 'number') {
-          if (!stopped) onLimits({ withLm: data.max_duration_with_lm, withoutLm: data.max_duration_without_lm });
+          if (!stopped) {
+            onLimits({
+              withLm: data.max_duration_with_lm, withoutLm: data.max_duration_without_lm,
+              songsWithLm: data.max_songs_with_lm ?? MAX_VARIATIONS, songsWithoutLm: data.max_songs_without_lm ?? MAX_VARIATIONS,
+            });
+          }
           return;
         }
       }
@@ -49,6 +59,12 @@ export function watchEngineLimits(
  * screen: its duration field takes the "with LM" maximum as soon as the model is loaded (acestep/ui/gradio/events/generation/
  * service_init.py), and refuses a longer song even when thinking is off. Until the server has said which, assume the lower.
  */
-export function pickMaxDuration(limits: EngineLimits, lmLoaded: boolean | null): number {
+export function pickMaxDuration(limits: Pick<EngineLimits, 'withLm' | 'withoutLm'>, lmLoaded: boolean | null): number {
   return lmLoaded === false ? limits.withoutLm : limits.withLm;
+}
+
+/** The variations one run can make. Above it, the engine made fewer songs and only wrote it in its log. */
+export function pickMaxVariations(limits: EngineLimits | null, lmLoaded: boolean | null): number {
+  if (!limits) return MAX_VARIATIONS;
+  return Math.max(1, Math.min(MAX_VARIATIONS, lmLoaded === false ? limits.songsWithoutLm : limits.songsWithLm));
 }

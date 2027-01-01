@@ -5,7 +5,7 @@ import { hardwareCard, type GpuBackend } from '../services/hardware-mode.js';
 
 const router = Router();
 
-// Longest duration the engine accepts for this machine (it depends on the GPU's memory, and on the language model).
+// Longest duration, and most songs at once, the engine accepts for this machine (they depend on the GPU's memory, and on the language model).
 // The interface asks for it before it lets the duration slider go up; 503 while the engine has not printed it yet.
 router.get('/limits', async (_req, res: Response) => {
   const { pipelineManager } = await import('../services/pipeline-manager.js');
@@ -14,7 +14,10 @@ router.get('/limits', async (_req, res: Response) => {
     res.status(503).json({ error: 'The engine has not reported its limits yet' });
     return;
   }
-  res.json({ max_duration_with_lm: limits.withLm, max_duration_without_lm: limits.withoutLm });
+  res.json({
+    max_duration_with_lm: limits.withLm, max_duration_without_lm: limits.withoutLm,
+    max_songs_with_lm: limits.songsWithLm, max_songs_without_lm: limits.songsWithoutLm,
+  });
 });
 
 // GPU/System info endpoint - uses nvidia-smi for real data (cached 2s)

@@ -114,6 +114,8 @@ export async function prepareAudioPath(audioUrl: string | undefined): Promise<st
   return null;
 }
 
+const songsAsked = (params: GenerationParams) => Math.min(Math.max(params.batchSize ?? 1, 1), 16);
+
 /**
  * The named fields of the engine's generation route (generation.FIELDS in acestep/studio_api/generation.py; the names of
  * the page's generate button in generation_run_wiring.py, which the engine still runs).
@@ -165,7 +167,7 @@ async function buildGenerationRequest(params: GenerationParams): Promise<Record<
     seed: String(params.seed ?? -1),
     reference_audio: referenceAudio,
     audio_duration: audioDuration,
-    batch_size_input: Math.min(Math.max(params.batchSize ?? 1, 1), 16),
+    batch_size_input: songsAsked(params),
     src_audio: sourceAudio,
     text2music_audio_code_string: params.audioCodes || '',
     repainting_start: params.repaintingStart ?? 0.0,
@@ -274,6 +276,9 @@ export interface GenerationResult {
   audioUrls: string[];
   /** Lego / Complete with a mix: how many of the first audioUrls are the new track alone (the mixes follow). */
   stemCount?: number;
+  /** The songs made and those asked for, when the engine made fewer (the card's memory). */
+  made?: number;
+  asked?: number;
   duration: number;
   bpm?: number;
   keyScale?: string;
@@ -533,6 +538,9 @@ async function processGenerationViaEngine(
     throw new Error(`The engine returned no audio files. Status: ${genStatus || 'unknown'}. Details: ${genDetails || 'none'}`);
   }
 
+  const asked = songsAsked(params);
+  const fewer = audioPaths.length < asked ? { made: audioPaths.length, asked } : {};
+
   // Copy the songs to local storage
   const audioUrls: string[] = [];
   let actualDuration = 0;
@@ -591,6 +599,7 @@ async function processGenerationViaEngine(
   job.result = {
     audioUrls,
     stemCount,
+    ...fewer,
     duration: finalDuration,
     bpm: metas.bpm || params.bpm,
     keyScale: metas.keyScale || params.keyScale,
