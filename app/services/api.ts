@@ -867,6 +867,8 @@ export const trainingApi = {
   }, token: string): Promise<{
     status: string;
     message?: string;
+    /** Songs not in the tensors: neither labelled nor edited. */
+    leftOut?: string[];
     output_files?: number;
   }> => api('/api/training/preprocess', { method: 'POST', body: params, token }),
 

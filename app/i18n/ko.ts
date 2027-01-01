@@ -908,6 +908,7 @@ export const ko = {
     labeled: '라벨됨',
     saveDataset: '데이터셋 저장',
     preprocessDescription: '빠른 훈련을 위해 데이터셋을 사전 계산된 텐서로 변환 (모델 로드 필요)',
+    preprocessLeftOut: "훈련에서 제외됨: {{count}}곡({{names}}). 라벨링도 편집도 되지 않은 곡입니다. 라벨을 붙이거나, 열어서 저장한 다음 다시 전처리하세요.",
     preprocess: '전처리',
     preprocessedDataset: '전처리된 데이터셋',
     loraSettings: 'LoRA 설정',

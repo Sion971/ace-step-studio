@@ -251,9 +251,9 @@ class EngineWorkTests(Case):
                 time.sleep(0.05)
                 self.assertEqual(seen, [])
             thread.join(5)
-            self.assertEqual(out, ["✅ Preprocessed 1/1 samples"])
+            self.assertEqual(out, [{"status": "✅ Preprocessed 1/1 samples", "left_out": ["two.mp3"]}])
         self.assertEqual(seen, [(2, "/out", "lokr")])
-        self.assertTrue(self.data.preprocess(self.dit, os.path.join(self.dir, "none.json"), "/out", "LoRA").startswith("❌ Dataset not found"))
+        self.assertTrue(self.data.preprocess(self.dit, os.path.join(self.dir, "none.json"), "/out", "LoRA")["status"].startswith("❌ Dataset not found"))
 
 
     def prepared(self, path):
@@ -265,7 +265,16 @@ class EngineWorkTests(Case):
             return [], "✅ Preprocessed 1/1 samples"
 
         with mock.patch("acestep.training.dataset_builder.DatasetBuilder.preprocess_to_tensors", work):
-            return seen, self.data.preprocess(self.dit, path, "/out", "LoRA")
+            return seen, self.data.preprocess(self.dit, path, "/out", "LoRA")["status"]
+
+    def test_preprocessing_names_the_songs_it_leaves_out(self):
+        # A song nobody labelled nor edited is not trained on: "2/2" said that all were there.
+        songs = [a_song(self.dir, "one.mp3", caption="pop"), a_song(self.dir, "two.mp3", caption=""), a_song(self.dir, "three.mp3", caption="folk")]
+        songs[1]["labeled"] = False
+        self.write(songs)
+        with mock.patch("acestep.training.dataset_builder.DatasetBuilder.preprocess_to_tensors", return_value=([], "✅ Preprocessed 2/2 samples")):
+            out = self.data.preprocess(self.dit, self.path, "/out", "LoRA")
+        self.assertEqual(out, {"status": "✅ Preprocessed 2/2 samples", "left_out": ["two.mp3"]})
 
     def test_preprocessing_writes_first_what_was_not_saved(self):
         # The file was read again over the labels and the edits in hand: they were lost without a word.

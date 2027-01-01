@@ -917,6 +917,7 @@ export const en = {
     saveDataset: 'Save Dataset',
     preprocessToTensors: 'Preprocess to Tensors',
     preprocessDescription: 'Converts dataset to pre-computed tensors for fast training (requires model loaded)',
+    preprocessLeftOut: "Left out of the training: {{count}} ({{names}}). These songs are neither labeled nor edited. Label them, or open and save them, then preprocess again.",
     preprocess: 'Preprocess',
     preprocessedDataset: 'Preprocessed Dataset',
     loraSettings: 'LoRA Settings',

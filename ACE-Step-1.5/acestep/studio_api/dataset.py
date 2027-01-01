@@ -130,8 +130,8 @@ class StudioDataset:
                 self._unsaved = self._builder is not None  # also when it stopped halfway
         return {"status": status, "table": _table(rows)}
 
-    def preprocess(self, dit_handler, path: str, output_dir: str, mode: str) -> str:
-        """Make the training tensors of a dataset file; returns the status.
+    def preprocess(self, dit_handler, path: str, output_dir: str, mode: str) -> Dict[str, Any]:
+        """Make the training tensors of a dataset file; returns the status, and the songs left out: neither labelled nor edited.
 
         What the dataset in hand has not saved is written first when it is that file. Another file leaves it in hand.
         """
@@ -140,8 +140,9 @@ class StudioDataset:
                 if self._unsaved and _same_file(path, self._path):
                     status = self._save(self._path, self._builder.metadata.name)
                     if self._unsaved:
-                        return status
+                        return {"status": status, "left_out": []}
             status, builder = dataset_actions.load_dataset_file(path)
             if not (builder and builder.samples):
-                return status
-            return dataset_actions.preprocess_dataset(output_dir, mode, dit_handler, builder)
+                return {"status": status, "left_out": []}
+            return {"status": dataset_actions.preprocess_dataset(output_dir, mode, dit_handler, builder),
+                    "left_out": [s.filename for s in builder.samples if not s.labeled]}

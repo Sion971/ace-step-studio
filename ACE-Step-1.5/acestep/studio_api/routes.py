@@ -201,4 +201,4 @@ def dataset_preprocess(request: Request, body: DatasetPreprocess):
     """Start making the training tensors of a dataset file. Answer: ``{"task_id": ...}``."""
     data, dit_handler = request.app.state.studio_dataset, _handlers(request)[0]
     return {"task_id": tasks.start(
-        "preprocess", lambda: {"status": data.preprocess(dit_handler, body.path, body.output_dir, body.mode)})}
+        "preprocess", lambda: data.preprocess(dit_handler, body.path, body.output_dir, body.mode))}

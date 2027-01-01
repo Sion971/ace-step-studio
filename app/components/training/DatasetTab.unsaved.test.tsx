@@ -18,6 +18,7 @@ let sampleStatus = '✅ Updated';
 let saveStatus = 'saved';
 let refused = false;
 let unsaved = false;
+let leftOut: string[] = [];
 vi.mock('../../services/api', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../services/api')>();
   return { ...original, trainingApi: {
@@ -28,7 +29,7 @@ vi.mock('../../services/api', async (importOriginal) => {
     updateSettings: said('settings', () => ({ success: true })),
     saveSample: said('sample', () => ({ status: sampleStatus })),
     saveDataset: said('save', (p) => ({ status: saveStatus, path: p.savePath })),
-    preprocess: said('preprocess', () => ({ status: 'done', message: 'done' })),
+    preprocess: said('preprocess', () => ({ status: 'done', message: 'done', leftOut })),
     getSamplePreview: said('preview', () => ({ ...held.sample, caption: 'read again' })),
   } };
 });
@@ -47,7 +48,7 @@ describe('dataset tab: what is not saved yet', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => { root.render(<DatasetTab token="tok" t={(k: string) => (k === 'errorWith' ? '{{message}}' : k)} markStep={() => {}} />); });
+    await act(async () => { root.render(<DatasetTab token="tok" t={(k: string) => (k === 'errorWith' ? '{{message}}' : k === 'preprocessLeftOut' ? 'left out: {{count}} ({{names}})' : k)} markStep={() => {}} />); });
     calls.length = 0;
   });
   afterEach(() => { act(() => root.unmount()); container.remove(); });
@@ -62,6 +63,18 @@ describe('dataset tab: what is not saved yet', () => {
   const preprocessPath = () => container.querySelector('input[placeholder="./datasets/my_lora_dataset.json"]') as HTMLInputElement;
   const names = () => calls.map(([name]) => name);
   const boxes = () => [...container.querySelectorAll('input[type="checkbox"].w-4')] as HTMLInputElement[]; // the dataset's, the song's
+
+  it('Preprocess names the songs left out, neither labelled nor edited', async () => {
+    leftOut = ['two.wav'];
+    await click('preprocess');
+    expect(container.textContent).toContain('left out: 1 (two.wav)');
+    leftOut = ['1', '2', '3', '4', '5', '6', '7'];
+    await click('preprocess');
+    expect(container.textContent).toContain('left out: 7 (1, 2, 3, 4, 5, …)');
+    leftOut = [];
+    await click('preprocess');
+    expect(container.textContent).not.toContain('left out');
+  });
 
   it('Preprocess sends the settings and the fields on screen first', async () => {
     await type(caption(), 'slow gospel');

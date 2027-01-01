@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory() as d:
     said = [data.load(path)["status"], data.edit(0, "rock", "", "Caption", "la", 90, "", "4", "fr", False)["status"]]
     data.settings("tag", "prepend", False, 0)
     said += [data.save(path, "mine"), data.label(dit, lm, False, False, False, False)["status"],
-             data.preprocess(dit, path, d + "/out", "LoRA"), tensors_info(d)]
+             data.preprocess(dit, path, d + "/out", "LoRA")["status"], tensors_info(d)]
 print("DONE", ["Loaded dataset" in said[0], "Updated" in said[1], "saved" in said[2], said[3], said[4], "No .pt" in said[5]])
 """
 

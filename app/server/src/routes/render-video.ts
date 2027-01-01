@@ -7,6 +7,8 @@ import path from 'path';
 import os from 'os';
 import { pipeline } from 'stream/promises';
 import { fileURLToPath } from 'url';
+import { config } from '../config/index.js';
+import { localAudioFile } from '../services/local-audio.js';
 import { buildMasteringFilter, parseMasteringSettings } from '../services/mastering.js';
 import type { WordSource } from '../services/video-words.js';
 import { buildSimpleVideoArgs, loudnessFilter, loudnessMeasureArgs, lrcToAss, parseLoudnorm, type LoudnessMeasure, type SimpleLyricsStyle } from '../services/simple-video.js';
@@ -176,14 +178,6 @@ async function measureLoudness(ffmpegPath: string, audioPath: string, mastering:
   }
 }
 
-/** The song's file on disk for an audio URL of this Studio ("/audio/..."), or null. */
-function localAudioFile(audioUrl: unknown): string | null {
-  if (typeof audioUrl !== 'string' || !audioUrl.startsWith('/audio/')) return null;
-  const root = path.resolve(__dirname, '../../public');
-  const file = path.resolve(root, '.' + decodeURIComponent(audioUrl.split('?')[0]));
-  return file.startsWith(root + path.sep) && existsSync(file) ? file : null;
-}
-
 // "Cover + lyrics": one still picture from the browser, looped by ffmpeg under the song with the lyrics burnt in as
 // subtitles. No frame is drawn in the browser, so a whole song takes seconds instead of minutes.
 router.post('/simple', async (req: Request, res: Response) => {
@@ -207,7 +201,8 @@ router.post('/simple', async (req: Request, res: Response) => {
     const stillFile = `still.${match[1] === 'png' ? 'png' : 'jpg'}`;
     await writeFile(path.join(dir, stillFile), Buffer.from(match[2], 'base64'));
     const ffmpegPath = await findFfmpeg();
-    const audioFile = localAudioFile(audioUrl);
+    const songFile = localAudioFile(audioUrl, config.storage.audioDir);
+    const audioFile = songFile && existsSync(songFile) ? songFile : null;
     if (!audioFile) console.warn(`[Render] simple: no audio file for audioUrl="${audioUrl}" — silent video.`);
     let assFile: string | null = null;
     let lyricsBurned = false;

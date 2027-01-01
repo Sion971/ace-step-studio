@@ -909,6 +909,7 @@ export const ja = {
   labeled: 'ラベル付き',
   saveDataset: 'データセットを保存',
   preprocessDescription: 'データセットを事前計算されたテンソルに変換して高速トレーニング（モデルのロードが必要）',
+  preprocessLeftOut: "トレーニングから除外：{{count}}曲（{{names}}）。ラベル付けも編集もされていない曲です。ラベルを付けるか、開いて保存してから、もう一度前処理してください。",
   preprocess: '前処理',
   preprocessedDataset: '前処理済みデータセット',
   loraSettings: 'LoRA設定',

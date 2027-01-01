@@ -999,6 +999,7 @@ export const fr = {
     saveDataset: 'Enregistrer le jeu de données',
     preprocessToTensors: 'Prétraiter en Tenseurs',
     preprocessDescription: 'Convertit le jeu de données en tenseurs pré-calculés pour un entraînement rapide (nécessite le modèle chargé)',
+    preprocessLeftOut: "Laissées de côté pour l'entraînement : {{count}} ({{names}}). Ces chansons ne sont ni étiquetées ni modifiées. Étiquetez-les, ou ouvrez-les et enregistrez-les, puis relancez le prétraitement.",
     preprocess: 'Prétraiter',
     preprocessedDataset: 'Jeu de données prétraité',
     loraSettings: 'Paramètres du LoRA',

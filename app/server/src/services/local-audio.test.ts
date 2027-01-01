@@ -10,6 +10,7 @@ const DIR = path.resolve('/srv/studio/public/audio');
 describe('localAudioFile', () => {
   it('finds the file behind a Studio audio URL, relative or on the Studio address', () => {
     expect(localAudioFile('/audio/reference-tracks/u1/1.mp3', DIR)).toBe(path.join(DIR, 'reference-tracks/u1/1.mp3'));
+    expect(localAudioFile('/audio/u1/1.mp3?v=2', DIR)).toBe(path.join(DIR, 'u1/1.mp3'));
     expect(localAudioFile('http://localhost:3001/audio/songs/a%20b.flac', DIR)).toBe(path.join(DIR, 'songs/a b.flac'));
   });
 

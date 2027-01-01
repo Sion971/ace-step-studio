@@ -88,7 +88,7 @@ export const labelDataset = (o: { skipMetas: boolean; formatLyrics: boolean; tra
     skip_metas: o.skipMetas, format_lyrics: o.formatLyrics, transcribe_lyrics: o.transcribeLyrics, only_unlabeled: o.onlyUnlabeled,
   }, { apiUrl: config.acestep.apiUrl, what: 'labelling' });
 
-/** Makes the training tensors of a dataset file; returns the engine's status. */
-export const preprocessDataset = async (path: string, outputDir: string, mode: 'LoRA' | 'LoKr') =>
-  (await runEngineTask<{ status: string }>('/v1/studio/dataset/preprocess', { path, output_dir: outputDir, mode },
-    { apiUrl: config.acestep.apiUrl, what: 'preprocessing' })).status;
+/** Makes the training tensors of a dataset file; returns the engine's status, and the songs left out (neither labelled nor edited). */
+export const preprocessDataset = (path: string, outputDir: string, mode: 'LoRA' | 'LoKr') =>
+  runEngineTask<{ status: string; left_out?: string[] }>('/v1/studio/dataset/preprocess', { path, output_dir: outputDir, mode },
+    { apiUrl: config.acestep.apiUrl, what: 'preprocessing' });

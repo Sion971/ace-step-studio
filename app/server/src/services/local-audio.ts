@@ -9,7 +9,7 @@ import { rmdir, stat, unlink } from 'node:fs/promises';
 
 export function localAudioFile(audioUrl: unknown, audioDir: string): string | null {
   if (typeof audioUrl !== 'string' || !audioUrl) return null;
-  let pathname = audioUrl;
+  let pathname = audioUrl.split('?')[0];
   if (/^https?:\/\//i.test(audioUrl)) {
     try { pathname = new URL(audioUrl).pathname; } catch { return null; }
   }
