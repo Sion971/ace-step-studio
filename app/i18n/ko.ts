@@ -1539,6 +1539,8 @@ export const ko = {
     cfgRatio: "CFG 드롭아웃",
     trainingSchedulerType: "학습률 스케줄",
     warmupSteps: "워밍업 스텝",
+    warmupHint: "워밍업은 학습 단계의 최대 10%입니다. 더 큰 값은 줄어들며, 실제 사용된 값은 로그에 표시됩니다.",
+    prodigyHint: "Prodigy는 학습률을 스스로 찾습니다. 1로 두세요. 이때 스케줄은 일정합니다.",
     attentionType: "대상 어텐션 레이어",
     resumeCheckpoint: "체크포인트에서 이어서 시작",
     restartPipeline: "서버 다시 시작",

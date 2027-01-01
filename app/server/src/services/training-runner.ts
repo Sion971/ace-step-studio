@@ -52,7 +52,6 @@ export interface TrainingParams {
   gradientAccumulation?: number;
   epochs?: number;
   seed?: number;
-  shift?: number;
   saveEvery?: number;
   resumeCheckpoint?: string | null;
   warmupSteps?: number;
@@ -278,8 +277,8 @@ class TrainingRunner {
     } else {
       if (p.rank != null) args.push('--rank', String(p.rank));
       if (p.alpha != null) args.push('--alpha', String(p.alpha));
+      if (p.dropout != null) args.push('--dropout', String(p.dropout)); // a LoKr has none
     }
-    if (p.dropout != null) args.push('--dropout', String(p.dropout));
 
     // Entraînement
     if (p.learningRate != null) args.push('--lr', String(p.learningRate));
@@ -289,7 +288,6 @@ class TrainingRunner {
     }
     if (p.epochs != null) args.push('--epochs', String(p.epochs));
     if (p.seed != null) args.push('--seed', String(p.seed));
-    if (p.shift != null) args.push('--shift', String(p.shift));
     if (p.saveEvery != null) args.push('--save-every', String(p.saveEvery));
     if (p.resumeCheckpoint) args.push('--resume-from', p.resumeCheckpoint);
     // Valeurs verifiees ici : train.py les refuserait avec un message d'argparse peu lisible pour l'utilisateur.

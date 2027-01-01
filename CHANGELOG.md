@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **LoRA training: Prodigy was never used.** Its library was in no installer, and AdamW took its place without a word, with the rate of 1 meant for Prodigy. The installers now bring it; without it the training stops and says why. **A LoRA trained with "prodigy" before this version was made with AdamW: train it again.**
+- Choosing Prodigy sets the learning rate to 1, and the former rate comes back with another optimizer.
+- Resuming a training with another optimizer than that of the checkpoint is refused with the reason.
+- LoRA training: "Shift" is gone, and "Dropout" is shown for a LoRA only: they changed nothing.
+- The warmup is a tenth of the training at most: the page says so, and the log gives the number of steps used.
+- Top-K and Top-P are used when the engine's language model writes or improves lyrics. They stopped at the server.
+
 ## 3.10.5 (1 January 2027)
 
 ### Fixed

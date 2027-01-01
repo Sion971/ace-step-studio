@@ -64,6 +64,11 @@ class ConstraintsFileTests(unittest.TestCase):
             missing = [n for n in names if _norm(n) not in pins and n != "pytest"]
             self.assertEqual(missing, [], where)
 
+    def test_the_optimizer_prodigy_is_installed(self):
+        # Offered by the training screen, and never installed: AdamW took its place without a word.
+        for name in ("install.sh", "install.bat"):
+            self.assertIn("prodigyopt", _package_line((ROOT / name).read_text(encoding="utf-8"), 'uv pip install "transformers'), name)
+
     def test_the_pins_keep_the_bounds_the_installers_set(self):
         # transformers 5.24 with huggingface-hub 1.x, checked on an RTX 5060 under Linux and Windows (same songs, bit
         # for bit, as 4.57.6 / hub 0.36.2).

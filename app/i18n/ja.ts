@@ -1540,6 +1540,8 @@ export const ja = {
     cfgRatio: "CFG ドロップアウト",
     trainingSchedulerType: "学習率スケジュール",
     warmupSteps: "ウォームアップステップ",
+    warmupHint: "ウォームアップは学習ステップの最大 10% です。それより長い値は短縮され、実際の値はログに表示されます。",
+    prodigyHint: "Prodigy は学習率を自動で決めます。1 のままにしてください。スケジュールは一定になります。",
     attentionType: "対象のアテンション層",
     resumeCheckpoint: "チェックポイントから再開",
     restartPipeline: "サーバーを再起動",

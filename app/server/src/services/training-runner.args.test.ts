@@ -42,6 +42,12 @@ describe('train.py arguments', () => {
     expect(argsOf({ streamBlocks: false, adapterType: 'lokr' })).not.toContain('--stream-blocks');
   });
 
+  it('sends nothing that changes nothing: no shift, and no dropout for a LoKr', () => {
+    expect(argsOf({ shift: 5 } as never)).not.toContain('--shift');
+    expect(valueOf(argsOf({ dropout: 0.2 }), '--dropout')).toBe('0.2');
+    expect(argsOf({ adapterType: 'lokr', dropout: 0.2 })).not.toContain('--dropout');
+  });
+
   it('keeps the global options before the subcommand', () => {
     const a = argsOf({ cfgRatio: 0.15 });
     expect(a.slice(0, 3)).toEqual(['--yes', '--plain', 'fixed']);

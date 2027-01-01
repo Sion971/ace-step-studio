@@ -1554,6 +1554,8 @@ export const en = {
     cfgRatio: "CFG dropout",
     trainingSchedulerType: "Learning-rate schedule",
     warmupSteps: "Warmup steps",
+    warmupHint: "The warmup takes at most 10% of the training steps: a longer one is shortened, and the log gives the number used.",
+    prodigyHint: "Prodigy finds the learning rate by itself: leave it at 1. The schedule is then constant.",
     attentionType: "Attention layers targeted",
     resumeCheckpoint: "Resume from a checkpoint",
     restartPipeline: "Restart the server",

@@ -2,6 +2,8 @@
 import contextlib
 import io
 import os
+import shutil
+import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -147,6 +149,30 @@ class WholeRunTests(unittest.TestCase):
         code, out = self.run_fixed("--adapter-type", "lokr", "--epochs", "2", "--resume-from", last)
         self.assertEqual(code, 1)
         self.assertIn("cannot resume from", out)
+
+    def test_prodigy_trains_and_resumes_as_prodigy(self):
+        folder = os.path.join(self.dir, "out", "checkpoints")
+        saved = lambda epoch: os.path.join(folder, next(f for f in os.listdir(folder) if f.startswith(f"epoch_{epoch}")))
+        for adapter in (("--rank", "4"), ("--adapter-type", "lokr")):
+            with self.subTest(adapter=adapter):
+                prodigy = (*adapter, "--optimizer-type", "prodigy", "--lr", "1")
+                code, out = self.run_fixed(*prodigy, "--epochs", "2")
+                self.assertEqual(code, 0, out)
+                self.assertIn("Scheduler: constant", out)
+                code, out = self.run_fixed(*prodigy, "--epochs", "3", "--resume-from", saved(2))
+                self.assertEqual(code, 0, out)
+                # The state of one means nothing to the other: a "prodigy" run of before was made with AdamW.
+                code, out = self.run_fixed(*adapter, "--epochs", "4", "--resume-from", saved(3))
+                self.assertEqual(code, 1)
+                self.assertRegex(out, r"\[FAIL\] Training failed: .*prodigy.*adamw.*same")
+                shutil.rmtree(os.path.join(self.dir, "out"))
+
+    def test_prodigy_without_its_library_stops_before_the_model_is_loaded(self):
+        with mock.patch.dict(sys.modules, {"prodigyopt": None}):
+            code, out = self.run_fixed("--rank", "4", "--epochs", "1", "--optimizer-type", "prodigy")
+        self.assertEqual(code, 1)
+        self.assertRegex(out, r"prodigyopt")
+        self.assertNotIn("Loading model", out)
 
     def test_a_run_that_fails_does_not_end_as_a_success(self):
         for more, reason in ((("--rank", "0"), "positive integer"), (("--rank", "4", "--lr", "1e30"), "diverged")):

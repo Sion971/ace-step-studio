@@ -24,6 +24,7 @@ from acestep.training.lokr_utils import (
     save_lokr_weights,
     load_lokr_weights,
 )
+from acestep.training_v2.optim import saved_optimizer
 from acestep.training_v2.ui import TrainingUpdate
 
 logger = logging.getLogger(__name__)
@@ -328,6 +329,13 @@ def check_epochs_left(start_epoch: int, max_epochs: int) -> None:
         raise ValueError(f"it is at epoch {start_epoch} and {max_epochs} are asked: nothing left to train, ask for more epochs")
 
 
+def check_same_optimizer(state: dict, optimizer: Any) -> None:
+    """The state of one optimizer means nothing to another: the run broke at its first step, or went on without its state."""
+    was, now = saved_optimizer(state), type(getattr(optimizer, "optimizer", optimizer)).__name__.lower()
+    if was and was != now:
+        raise ValueError(f"it was made with the optimizer {was}, and {now} is asked: the optimizer must be the same")
+
+
 def resume_checkpoint(
     trainer: Any,
     resume_path: str,
@@ -377,6 +385,7 @@ def resume_checkpoint(
             epoch = state.get("epoch", 0)
             step = state.get("global_step", 0)
             if "optimizer_state_dict" in state:
+                check_same_optimizer(state["optimizer_state_dict"], optimizer)
                 optimizer.load_state_dict(state["optimizer_state_dict"])
             if "scheduler_state_dict" in state:
                 scheduler.load_state_dict(state["scheduler_state_dict"])
@@ -417,6 +426,7 @@ def resume_checkpoint(
                 else torch.load(aw_path, map_location=module.device, weights_only=True)
             )
             load_lora_state(module.model.decoder, state_dict)
+            check_same_optimizer(optimizer.state_dict(), optimizer)  # the one just loaded
 
             start_epoch = ckpt_info["epoch"]
             g_step = ckpt_info["global_step"]

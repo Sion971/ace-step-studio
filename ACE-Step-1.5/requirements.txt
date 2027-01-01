@@ -41,6 +41,7 @@ modelscope
 # Training dependencies (required for LoRA/LoKr training)
 peft>=0.18.0
 lycoris-lora
+prodigyopt>=1.1.2
 lightning>=2.0.0
 tensorboard>=2.0.0
 

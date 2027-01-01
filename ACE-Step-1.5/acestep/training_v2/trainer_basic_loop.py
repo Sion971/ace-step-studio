@@ -18,7 +18,7 @@ from typing import Any, Dict, Generator, List, Optional, Tuple
 
 import torch
 
-from acestep.training_v2.optim import build_optimizer, build_scheduler
+from acestep.training_v2.optim import build_optimizer, build_scheduler, schedule_info
 from acestep.training_v2.tensorboard_utils import TrainingLogger
 from acestep.training_v2.trainer_helpers import check_epochs_left, configure_memory_features, save_checkpoint, save_final
 from acestep.training_v2.pause_request import paused_message, should_pause
@@ -136,6 +136,10 @@ def run_basic_training_loop(
         warmup_steps=cfg.warmup_steps,
         lr=cfg.learning_rate,
         optimizer_type=optimizer_type,
+    )
+
+    yield TrainingUpdate(
+        0, 0.0, f"[INFO] {schedule_info(optimizer_type, getattr(cfg, 'scheduler_type', 'cosine'), total_steps, cfg.warmup_steps)}", kind="info",
     )
 
     # -- Training memory features (same as Fabric path) ----------------

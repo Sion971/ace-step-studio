@@ -712,7 +712,6 @@ export interface TrainingParams {
   gradientAccumulation?: number;
   epochs?: number;
   seed?: number;
-  shift?: number;
   saveEvery?: number;
   resumeCheckpoint?: string | null;
 

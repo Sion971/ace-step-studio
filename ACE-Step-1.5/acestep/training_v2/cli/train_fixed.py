@@ -106,6 +106,13 @@ def run_fixed(args: argparse.Namespace) -> int:
             handle_error(ValueError(problem), context="Dataset and model do not match", show_traceback=False)
             return 1
 
+        from acestep.training_v2.optim import missing_library
+
+        problem = missing_library(train_cfg.optimizer_type)
+        if problem:
+            handle_error(RuntimeError(problem), context="Optimizer", show_traceback=False)
+            return 1
+
         unmarked = unmarked_message(train_cfg.dataset_dir)
         if unmarked:
             show_warning(unmarked)

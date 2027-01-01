@@ -82,6 +82,7 @@ async function fetchEngineState(): Promise<string | null> {
 
 const MODEL_VARIANTS = ['base', 'sft', 'turbo', 'xl_base', 'xl_sft', 'xl_turbo'];
 const OPTIMIZERS = ['adamw8bit', 'adamw', 'adafactor', 'prodigy'];
+const PRODIGY_RATE = 1;
 const PRECISIONS = ['bf16', 'fp16', 'fp32', 'auto'];
 const DEFAULT_PRESET = 'default';
 
@@ -192,7 +193,6 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
     gradientAccumulation: 4,
     epochs: 100,
     seed: 42,
-    shift: 3.0,
     saveEvery: 10,
     resumeCheckpoint: '',
     warmupSteps: DEFAULT_PRESET_VALUES.warmupSteps,
@@ -222,10 +222,27 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
     setParams(p => ({ ...p, [key]: value }));
   }, []);
 
+  /** Prodigy takes a rate of 1 and finds the real one; with that of the others it learns next to nothing, and they are ruined by 1. */
+  const rateBeforeProdigyRef = useRef(DEFAULT_PRESET_VALUES.learningRate);
+  const setOptimizer = (optimizerType: string) => {
+    touchedRef.current = true;
+    if (optimizerType === 'prodigy' && params.optimizerType !== 'prodigy') rateBeforeProdigyRef.current = params.learningRate;
+    setParams(p => ({
+      ...p, optimizerType,
+      learningRate: optimizerType === 'prodigy' ? PRODIGY_RATE
+        : p.optimizerType === 'prodigy' && p.learningRate === PRODIGY_RATE ? rateBeforeProdigyRef.current : p.learningRate,
+    }));
+  };
+
   const applyPreset = useCallback((id: string) => {
     const values: Partial<PresetValues> | undefined = id === DEFAULT_PRESET ? DEFAULT_PRESET_VALUES : findPreset(id)?.values;
     if (!values) return;
-    setParams(p => ({ ...p, ...values }));
+    setParams(p => {
+      const next = { ...p, ...values };
+      if (next.optimizerType !== 'prodigy') return next;
+      rateBeforeProdigyRef.current = next.learningRate;
+      return { ...next, learningRate: PRODIGY_RATE };
+    });
     setPresetId(id);
   }, []);
 
@@ -558,11 +575,14 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
               value={params.alpha} min={4} max={512} step={4}
               onChange={v => set('alpha', v)}
             />
-            <ParamSlider
-              label={t('dropout') || 'Dropout'}
-              value={params.dropout} min={0} max={0.5} step={0.05}
-              onChange={v => set('dropout', v)}
-            />
+            {/* LyCORIS has no dropout for a LoKr: it changed nothing. */}
+            {params.adapterType === 'lora' && (
+              <ParamSlider
+                label={t('dropout') || 'Dropout'}
+                value={params.dropout} min={0} max={0.5} step={0.05}
+                onChange={v => set('dropout', v)}
+              />
+            )}
             <p className="text-[10px] text-zinc-500 leading-relaxed">
               {t('rankHint') ||
                 'Rang faible (8–16) = moins de surapprentissage sur petit dataset. Alpha ≈ 2× le rang.'}
@@ -637,16 +657,8 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
                   className={`w-20 ${INPUT_CLASS} disabled:opacity-50`}
                 />
               </FieldRow>
-              <FieldRow label={t('shift') || 'Shift'}>
-                <input
-                  type="number" step={0.5} min={1} max={5}
-                  value={params.shift}
-                  onChange={e => set('shift', parseFloat(e.target.value) || 3)}
-                  disabled={isActive}
-                  className={`w-20 ${INPUT_CLASS} disabled:opacity-50`}
-                />
-              </FieldRow>
             </div>
+            <p className="text-[10px] text-zinc-500 leading-relaxed">{t('warmupHint')}</p>
           </div>
         </Section>
       </div>
@@ -657,7 +669,7 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
           <FieldRow label={t('optimizer') || 'Optimiseur'}>
             <select
               value={params.optimizerType}
-              onChange={e => set('optimizerType', e.target.value)}
+              onChange={e => setOptimizer(e.target.value)}
               disabled={isActive}
               className={`flex-1 ${INPUT_CLASS} disabled:opacity-50`}
             >
@@ -675,6 +687,7 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
             </select>
           </FieldRow>
         </div>
+        {params.optimizerType === 'prodigy' && <p className="text-[10px] text-zinc-500 mt-1.5 leading-relaxed">{t('prodigyHint')}</p>}
 
         <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2">
           <label className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">

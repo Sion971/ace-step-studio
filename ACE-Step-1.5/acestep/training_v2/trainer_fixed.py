@@ -25,7 +25,7 @@ from typing import Any, Dict, Generator, Optional, Tuple
 
 import torch
 import torch.nn as nn
-from acestep.training_v2.optim import build_optimizer, build_scheduler
+from acestep.training_v2.optim import build_optimizer, build_scheduler, schedule_info
 from acestep.training.data_module import PreprocessedDataModule
 
 # V2 modules
@@ -377,7 +377,7 @@ class FixedLoRATrainer:
             optimizer_type=optimizer_type,
         )
         if is_main:
-            yield TrainingUpdate(0, 0.0, f"[INFO] Scheduler: {scheduler_type}", kind="info")
+            yield TrainingUpdate(0, 0.0, f"[INFO] {schedule_info(optimizer_type, scheduler_type, total_steps, cfg.warmup_steps)}", kind="info")
 
         # -- Training memory features ----------------------------------------
         if getattr(cfg, "gradient_checkpointing", True):

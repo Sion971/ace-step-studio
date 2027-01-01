@@ -81,6 +81,37 @@ describe('training tab presets', () => {
     expect(smallCard()).toBe(false);
   });
 
+  const choose = async (option: string) => {
+    const select = [...container.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === option))!;
+    await act(async () => { select.value = option; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  };
+  const rate = () => (container.querySelector('input[step="0.00001"]') as HTMLInputElement).value;
+
+  it('shows no option without an effect: no shift, and a dropout for a LoRA only', async () => {
+    serve(undefined);
+    await render();
+    const text = () => container.textContent ?? '';
+    expect(text()).not.toMatch(/shift/i);
+    expect(text()).toContain('dropout');
+    await choose('lokr');
+    expect(text()).not.toContain('dropout');
+    expect(text()).toContain('warmupHint');
+  });
+
+  it('Prodigy takes a rate of 1, says so, and gives the former rate back', async () => {
+    serve(undefined);
+    await render();
+    await choose('high_quality');
+    expect(container.textContent).not.toContain('prodigyHint');
+    await choose('prodigy');
+    expect(rate()).toBe('1');
+    expect(container.textContent).toContain('prodigyHint');
+    await choose('quick_test'); // a preset that leaves the optimizer alone
+    expect(rate()).toBe('1');
+    await choose('adamw');
+    expect(rate()).toBe('0.0001');
+  });
+
   it('shows the new options', async () => {
     serve(undefined);
     await render();

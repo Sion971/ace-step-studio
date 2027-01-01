@@ -944,6 +944,8 @@ export const fr = {
     cfgRatio: "Dropout CFG",
     trainingSchedulerType: "Courbe du taux d'apprentissage",
     warmupSteps: "Pas d'échauffement",
+    warmupHint: "L'échauffement prend au plus 10 % des pas de l'entraînement : une valeur plus grande est réduite, et le journal indique le nombre utilisé.",
+    prodigyHint: "Prodigy trouve lui-même le taux d'apprentissage : laissez-le à 1. La planification est alors constante.",
     attentionType: "Couches d'attention ciblées",
     copyPath: 'Copier le chemin',
     restartPipeline: 'Relancer le serveur',

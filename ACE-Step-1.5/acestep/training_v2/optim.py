@@ -8,7 +8,7 @@ Supported optimizers:
     adamw       -- torch.optim.AdamW (default, fused on CUDA)
     adamw8bit   -- bitsandbytes.optim.AdamW8bit (optional dep)
     adafactor   -- transformers.optimization.Adafactor
-    prodigy     -- prodigyopt.Prodigy (optional dep, auto-tunes LR)
+    prodigy     -- prodigyopt.Prodigy (auto-tunes LR; refused without its library)
 
 Supported schedulers:
     cosine              -- warmup + CosineAnnealingLR (single smooth decay)
@@ -21,7 +21,7 @@ Supported schedulers:
 from __future__ import annotations
 
 import logging
-from typing import Iterable
+from typing import Any, Dict, Iterable, Optional
 
 import torch
 from torch.optim import AdamW
@@ -34,6 +34,51 @@ from torch.optim.lr_scheduler import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def missing_library(optimizer_type: str) -> Optional[str]:
+    """Why this optimizer cannot be used, or None. Prodigy has no stand-in: AdamW with its rate of 1 ruins the adapter."""
+    if optimizer_type.lower().strip() != "prodigy":
+        return None
+    try:
+        import prodigyopt  # noqa: F401
+    except ImportError:
+        return ("The optimizer prodigy needs the Python package prodigyopt, which is not installed: run the installer again "
+                "(install.sh or install.bat), or choose another optimizer")
+    return None
+
+
+def saved_optimizer(state: Dict[str, Any]) -> Optional[str]:
+    """The optimizer a ``state_dict`` comes from; None for one that has not made a step, when it does not tell."""
+    group = (state.get("param_groups") or [{}])[0]
+    if "d0" in group:
+        return "prodigy"
+    if "scale_parameter" in group:
+        return "adafactor"
+    first = next(iter((state.get("state") or {}).values()), {})
+    # bitsandbytes saves its "state1" inside a dict of its own.
+    return "adamw8bit" if {"state1", "__bnb_optimizer_quant_state__"} & set(first) else "adamw" if "exp_avg" in first else None
+
+
+def warmup_length(warmup_steps: int, total_steps: int) -> int:
+    """The warmup applied: a tenth of the run at most."""
+    return min(warmup_steps, max(1, total_steps // 10))
+
+
+def _schedule_for(optimizer_type: str, scheduler_type: str) -> str:
+    """Prodigy finds its rate by itself: the schedule is then constant."""
+    scheduler_type = scheduler_type.lower().strip()
+    if optimizer_type == "prodigy" and scheduler_type not in ("constant", "constant_with_warmup"):
+        return "constant"
+    return scheduler_type
+
+
+def schedule_info(optimizer_type: str, scheduler_type: str, total_steps: int, warmup_steps: int) -> str:
+    """What ``build_scheduler`` applies, for the log: it may not be what was asked."""
+    used, warmup = _schedule_for(optimizer_type, scheduler_type), warmup_length(warmup_steps, total_steps)
+    text = f"Scheduler: {used}" + (f" ({scheduler_type} asked: prodigy finds its rate by itself)" if used != scheduler_type else "")
+    text += f". Warmup: {warmup} steps"
+    return text + (f" ({warmup_steps} asked: at most a tenth of the {total_steps} steps)" if warmup != warmup_steps else "")
 
 
 # ---------------------------------------------------------------------------
@@ -49,7 +94,7 @@ def build_optimizer(
 ) -> torch.optim.Optimizer:
     """Create an optimizer from a string key.
 
-    Falls back to AdamW when an optional dependency is missing.
+    Falls back to AdamW when an optional dependency is missing, except for Prodigy (see ``missing_library``).
     """
     optimizer_type = optimizer_type.lower().strip()
 
@@ -83,22 +128,18 @@ def build_optimizer(
             optimizer_type = "adamw"
 
     if optimizer_type == "prodigy":
-        try:
-            from prodigyopt import Prodigy
-            logger.info(
-                "[Side-Step] Using Prodigy optimizer (adaptive LR -- set LR=1.0 for best results)"
-            )
-            return Prodigy(
-                params,
-                lr=lr if lr != 1e-4 else 1.0,  # Default to 1.0 for Prodigy
-                weight_decay=weight_decay,
-            )
-        except ImportError:
-            logger.warning(
-                "[Side-Step] prodigyopt not installed -- falling back to AdamW. "
-                "Install with: pip install prodigyopt>=1.1.2"
-            )
-            optimizer_type = "adamw"
+        problem = missing_library(optimizer_type)
+        if problem:
+            raise RuntimeError(problem)
+        from prodigyopt import Prodigy
+        logger.info(
+            "[Side-Step] Using Prodigy optimizer (adaptive LR -- set LR=1.0 for best results)"
+        )
+        return Prodigy(
+            params,
+            lr=lr if lr != 1e-4 else 1.0,  # Default to 1.0 for Prodigy
+            weight_decay=weight_decay,
+        )
 
     # Default: AdamW
     kwargs = {"lr": lr, "weight_decay": weight_decay}
@@ -130,18 +171,8 @@ def build_scheduler(
     When the optimizer is Prodigy, defaults to constant schedule
     (Prodigy manages LR internally).
     """
-    scheduler_type = scheduler_type.lower().strip()
-
-    # Prodigy handles its own LR -- force constant
-    if optimizer_type == "prodigy" and scheduler_type not in ("constant", "constant_with_warmup"):
-        logger.info(
-            "[Side-Step] Prodigy optimizer detected -- overriding scheduler to 'constant' "
-            "(Prodigy adapts LR internally)"
-        )
-        scheduler_type = "constant"
-
-    # Clamp warmup to avoid exceeding total
-    warmup_steps = min(warmup_steps, max(1, total_steps // 10))
+    scheduler_type = _schedule_for(optimizer_type, scheduler_type)
+    warmup_steps = warmup_length(warmup_steps, total_steps)
 
     warmup_sched = LinearLR(
         optimizer,

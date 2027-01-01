@@ -694,7 +694,7 @@ fi
 uv pip install "transformers>=5.24.1,<5.25" "huggingface-hub>=1.33,<2.0" "diffusers==0.43.0" python-multipart matplotlib \
     scipy soundfile loguru einops accelerate fastapi "opentelemetry-api<1.46" diskcache "uvicorn[standard]" \
     numba vector-quantize-pytorch "torchao>=0.18.0,<0.19.0" toml "peft>=0.18.0,<1.0" modelscope \
-    tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora safetensors \
+    tensorboard typer-slim hf_transfer hf_xet lightning lycoris-lora prodigyopt safetensors \
     xxhash "pytorch-wavelets>=1.3.0" "pywavelets>=1.9.0" "bitsandbytes>=0.50.0"
 
 if [ -d "ACE-Step-1.5" ]; then

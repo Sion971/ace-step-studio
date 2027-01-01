@@ -91,6 +91,7 @@ pathspec==1.1.1
 peft==0.22.0
 pillow==12.3.0
 pluggy==1.6.0
+prodigyopt==1.1.2
 propcache==0.5.4
 protobuf==7.36.2
 psutil==7.2.2

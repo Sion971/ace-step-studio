@@ -279,6 +279,7 @@ async def create_sample_from_query(request: Request):
             temperature=temperature,
             use_constrained_decoding=True,
             user_metadata=_chosen_metadata(body.get("param_obj")),
+            **_chosen_sampling(body),
         )
         if not metadata:
             return _wrap_response(None, code=500, error=status or "Failed to create sample")
@@ -449,6 +450,17 @@ def _chosen_metadata(given: Any) -> Optional[Dict[str, Any]]:
     return chosen or None
 
 
+def _chosen_sampling(body: Dict[str, Any]) -> Dict[str, Any]:
+    """Top-K and Top-P of the request; None (off) when left out, 0 or unreadable."""
+    chosen: Dict[str, Any] = {"top_k": None, "top_p": None}
+    for name, kind in (("top_k", int), ("top_p", float)):
+        try:
+            chosen[name] = kind(body.get(name) or 0) or None
+        except (TypeError, ValueError, OverflowError):
+            pass
+    return chosen
+
+
 @router.post("/format_input")
 async def format_input(request: Request, authorization: Optional[str] = Header(None)):
     """Format and enhance lyrics/caption via LLM"""
@@ -480,6 +492,7 @@ async def format_input(request: Request, authorization: Optional[str] = Header(N
             user_metadata=_chosen_metadata(body.get("param_obj")),
             temperature=temperature,
             use_constrained_decoding=True,
+            **_chosen_sampling(body),
         )
 
         if not result.success:

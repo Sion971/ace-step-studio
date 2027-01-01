@@ -70,7 +70,7 @@ router.get('/random-description', authMiddleware, async (_req: AuthenticatedRequ
 // that endpoint requires user-provided lyrics and forces "[Instrumental]" if they're empty.
 router.post('/create-sample', authMiddleware, blockWhileTraining, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { query, instrumental, vocalLanguage, lmTemperature, bpm, duration, keyScale, timeSignature } = req.body;
+    const { query, instrumental, vocalLanguage, lmTemperature, lmTopK, lmTopP, bpm, duration, keyScale, timeSignature } = req.body;
 
     if (!query) {
       res.status(400).json({ error: 'query (song description) is required' });
@@ -86,6 +86,8 @@ router.post('/create-sample', authMiddleware, blockWhileTraining, async (req: Au
         vocal_language: vocalLanguage || null,
         param_obj: chosenSettings({ bpm, duration, keyScale, timeSignature }), // the lyrics are written for this length, this tempo
         temperature: lmTemperature ?? 0.85,
+        top_k: lmTopK,
+        top_p: lmTopP,
       }),
     });
     if (!r.ok) {
@@ -140,6 +142,8 @@ router.post('/format', authMiddleware, blockWhileTraining, async (req: Authentic
           lyrics: lyrics || '',
           param_obj: paramObj,
           temperature: temperature ?? 0.85,
+          top_k: topK,
+          top_p: topP,
         }),
       });
       if (!r.ok) {

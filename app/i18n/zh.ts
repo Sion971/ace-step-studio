@@ -1539,6 +1539,8 @@ export const zh = {
     cfgRatio: "CFG 丢弃率",
     trainingSchedulerType: "学习率调度",
     warmupSteps: "预热步数",
+    warmupHint: "预热最多占训练步数的 10%：更大的数值会被缩短，日志中会显示实际使用的步数。",
+    prodigyHint: "Prodigy 会自行确定学习率：请保持为 1。此时学习率调度为恒定。",
     attentionType: "目标注意力层",
     resumeCheckpoint: "从检查点继续",
     restartPipeline: "重启服务器",

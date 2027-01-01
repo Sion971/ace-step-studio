@@ -40,6 +40,9 @@ it('writes a song from a description, and keeps an unknown language unknown', as
   expect(asked[0].body.param_obj).toEqual({});
   await post('create-sample', { query: 'soul', bpm: 84, duration: 120, keyScale: 'A minor', timeSignature: '3', vocalLanguage: 'fr' });
   expect(asked[1].body).toMatchObject({ vocal_language: 'fr', param_obj: { bpm: 84, duration: 120, key: 'A minor', time_signature: '3' } });
+  expect(asked[0].body).not.toHaveProperty('top_k');
+  await post('create-sample', { query: 'soul', lmTopK: 40, lmTopP: 0.9 });
+  expect(asked[2].body).toMatchObject({ top_k: 40, top_p: 0.9 }); // the page sent them, and they stopped here
   expect((await post('create-sample', {})).status).toBe(400);
   answer = { status: 500, body: 'no' };
   expect((await post('create-sample', { query: 'x' })).status).toBe(500);
@@ -51,7 +54,8 @@ it('improves a style and lyrics, keeping what the engine does not give', async (
     .toMatchObject({ caption: 'warm soul', lyrics: 'la', bpm: 80, key_scale: 'C major', vocal_language: 'unknown' });
   expect(asked[0].route).toBe('/format_input');
   expect(asked[0].body.param_obj).toEqual({ bpm: 80, key: 'C major' }); // they were prepared and not sent
-  await post('format', { caption: 'soul', duration: 120, timeSignature: '3', vocalLanguage: 'fr' });
+  await post('format', { caption: 'soul', duration: 120, timeSignature: '3', vocalLanguage: 'fr', topK: 40, topP: 0.9 });
+  expect(asked[1].body).toMatchObject({ top_k: 40, top_p: 0.9 });
   expect(asked[1].body.param_obj).toEqual({ duration: 120, time_signature: '3', language: 'fr' });
   expect((await post('format', {})).status).toBe(400);
 });
