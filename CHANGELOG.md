@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.10.7 (1 January 2027)
 
 ### Fixed
 - **A disk full while a checkpoint was saved left a damaged one to resume from** (LoRA): its weights were kept, and the training began again at epoch 0, saying "[OK]". A checkpoint now appears once it is whole, and the former one stays the place to resume. A damaged file is refused with the reason.
