@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.10.5 (1 January 2027)
 
 ### Fixed
 - **A song cancelled or failed stayed in the details and in the player**, without any audio; liking it gave a server error. It now leaves them with its card. A finished song is still replaced by the real one.
