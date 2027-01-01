@@ -13,7 +13,7 @@ import type { GenerationParams, Song } from '../types';
 import type { SongDraft } from '../services/llm/types';
 import { OpenRouterProvider } from '../services/llm/openrouter';
 import { generateApi } from '../services/api';
-import { lmLanguage, sampleToDraft } from '../services/localDraft';
+import { bpmFromText, lmLanguage, sampleToDraft } from '../services/localDraft';
 import { llmStorage } from '../services/llm/storage';
 import { createHandoffBarrier } from '../services/handoffBarrier';
 import { jobSeed, type JobSlot } from './generationPayload';
@@ -38,6 +38,9 @@ export interface GenerateClickOptions {
   vocalLanguage: string;
   instrumental: boolean;
   duration: number;
+  bpm: number;
+  keyScale: string;
+  timeSignature: string;
   thinking: boolean;
   lmTemperature: number;
   lmTopK: number;
@@ -80,7 +83,7 @@ export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
   const {
     blocked, preflightWillRun, localPreflightWillRun, payloadValidWithoutDraft, token, bulkCount, setBulkCount,
     randomSeed, seed, title, style, lyrics, songDescription, selectedModel, vocalLanguage, instrumental, duration,
-    thinking, lmTemperature, lmTopK, lmTopP, setLastOpenRouterModelId,
+    bpm, keyScale, timeSignature, thinking, lmTemperature, lmTopK, lmTopP, setLastOpenRouterModelId,
     prepareRequest, onGenerate, incrementPendingClicks, decrementPendingClicks, createTempSongForClick,
     removeTempSongForClick, updateTempSongForClick, registerPreflightAbort, unregisterPreflightAbort,
     waitForJobsToDrain,
@@ -173,6 +176,12 @@ export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
     try {
     // Pré-vol : style ET paroles vides + une description à développer (voir `preflightWillRun` dans CreatePanel).
     const isLocal = !preflightWillRun && localPreflightWillRun;
+    // The lyrics are written for the tempo, key and time signature chosen, as for the length.
+    const chosen = {
+      bpm: (bpm > 0 ? bpm : bpmFromText(songDescription)) || undefined,
+      keyScale: keyScale || undefined,
+      timeSignature: timeSignature || undefined,
+    };
     if (preflightWillRun) {
       // 90 s: generous for a thinking model; OpenRouter sometimes hangs, and the card with it.
       const written = await writeFirst('OR', 'stageOpenRouterConnecting', 90_000, (signal) => new OpenRouterProvider().generate(
@@ -182,6 +191,7 @@ export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
           language: vocalLanguage || 'en',
           instrumental,
           durationSec: duration > 0 ? duration : undefined,
+          ...chosen,
           thinking,
         },
         {
@@ -199,6 +209,8 @@ export function useGenerateClick(options: GenerateClickOptions): GenerateClick {
         query: songDescription,
         instrumental,
         vocalLanguage: lmLanguage(vocalLanguage),
+        duration: duration > 0 ? duration : undefined,
+        ...chosen,
         lmTemperature,
         lmTopK: lmTopK > 0 ? lmTopK : undefined,
         lmTopP,

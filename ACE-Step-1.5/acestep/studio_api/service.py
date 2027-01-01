@@ -122,6 +122,7 @@ class EngineService:
             before = self._asked()
             wanted = {**before, **changes}
             keeps_lm = self._keeps_lm(before, wanted)
+            was_sure = self._lm_sure
             if not keeps_lm:
                 self._lm_sure = False
             status, _ = load_models(
@@ -130,11 +131,17 @@ class EngineService:
             models_changed()
             if self._dit.model is None:
                 raise ServiceError(str(status).strip().split("\n")[0])
-            with self._guard:
-                self._settings = wanted
             if keeps_lm:
                 status = f"{status}\n✅ 5Hz LM kept: {wanted['lm_model_path']}"
             elif wanted["init_llm"]:
-                self._lm_sure = "✅ 5Hz LM" in status
+                if "✅ 5Hz LM" in status:
+                    self._lm_sure = True
+                elif self._llm.llm_initialized:  # refused before the former one left
+                    wanted.update({name: before[name] for name in ("init_llm", "lm_model_path", "backend")})
+                    self._lm_sure = was_sure
+                else:  # none is left: not tried again at each change of the DiT
+                    wanted["init_llm"] = False
+            with self._guard:
+                self._settings = wanted
             status = f"{status}\n{card_limits(self._llm, get_global_gpu_config())[2]}"
         return {"status": status, "settings": self._as_loaded(wanted)}

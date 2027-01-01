@@ -40,6 +40,11 @@ describe('buildGenerate', () => {
     expect(msgs[1].role).toBe('user');
   });
 
+  it('tells the tempo, key and time signature chosen, and nothing of those on auto', () => {
+    expect(buildGenerate({ ...input, bpm: 84, keyScale: 'A minor', timeSignature: '3' })[1].content).toMatch(/bpm: 84\nkeyScale: A minor\ntimeSignature: 3$/);
+    expect(buildGenerate(input)[1].content).not.toMatch(/bpm|keyScale|timeSignature/);
+  });
+
   it('uses DEFAULT_GENERATE_PROMPT as system when no override', () => {
     const msgs = buildGenerate(input);
     expect(msgs[0].content).toBe(DEFAULT_GENERATE_PROMPT);

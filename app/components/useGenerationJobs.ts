@@ -6,7 +6,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Song, GenerationParams, View } from '../types';
 import { generateApi, getCoverUrl } from '../services/api';
 import { parseServerDate } from '../utils/serverDate';
-import { buildGenerationRequest, enrichFromSample } from './generationRequest';
+import { buildGenerationRequest } from './generationRequest';
 import type { ToastType } from './Toast';
 import type { TranslationKey } from '../i18n/translations';
 import { jobsApi } from '../services/jobsApi';
@@ -583,36 +583,7 @@ const createTempSongForClick = useCallback((descriptionPreview: string, ditModel
     const leave = () => { if (activeJobsRef.current.size === 0) setIsGenerating(false); };
 
     try {
-      // Simple mode: LLM generates caption + lyrics + metadata from description
-      let enrichedParams = { ...params };
-      if (!params.customMode && params.songDescription && token) {
-        try {
-          // Use the i18n KEY here (SongList does t(song.stage)) so the label
-          // tracks language switches mid-generation. Storing the resolved
-          // string would freeze the label in the locale active at click time.
-          setSongs(prev => prev.map(s => s.id === tempId ? { ...s, stage: 'writingLyricsAndStyle' } : s));
-          const sample = await generateApi.createSample({
-            query: params.songDescription,
-            instrumental: params.instrumental,
-            vocalLanguage: params.vocalLanguage,
-          }, token);
-          if (sample.caption) {
-            enrichedParams = enrichFromSample(enrichedParams, sample);
-            setSongs(prev => prev.map(s => s.id === tempId ? { ...s, title: String(sample.caption || '').slice(0, 50) || s.title, style: String(sample.caption || '') } : s));
-          }
-        } catch (err) {
-          // create_sample failed — block generation, remove temp song.
-          // Release the pending-click slot so the N/10 badge doesn't stick.
-          console.error('[Simple] create_sample failed:', err);
-          dropCards(s => s.id === tempId);
-          showToast(t('llmUnavailable'), 'error');
-          setIsGenerating(false);
-          decrementPendingClicks(1);
-          return;
-        }
-      }
-
-      const job = await generateApi.startGeneration(buildGenerationRequest(params, enrichedParams, workspaceId), token);
+      const job = await generateApi.startGeneration(buildGenerationRequest(params, workspaceId), token);
 
       if (cancel?.aborted) {
         // The server knows the job only now: it is stopped there, and not followed here.

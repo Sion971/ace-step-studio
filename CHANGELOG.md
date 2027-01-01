@@ -37,6 +37,9 @@
 - The LoRA panel says the quantization is off when the engine loaded the model without it (`torchao` missing), and no longer refuses a LoRA for it.
 - "Thinking" comes back when a LoRA is taken off after the page was reloaded, or went while it was closed.
 - A double click on "Start training" starts one training. The second one stopped the engine again and ended on an error.
+- **The Studio showed a language model that was not running.** One that does not load (damaged file, not enough memory) is now reported with its reason; the page shows the model the engine really has, or none, and a song no longer bears the name of a model that did not run. Half-loaded, it leaves the card.
+- **"Generate from scratch" and the Simple view ignored the settings**: the lyrics are now written for the length, tempo, key and time signature chosen, with the engine's language model and with OpenRouter. A tempo written in the description counts too.
+- The options "Autogen", "Format Caption" and "Allow LM Batch" are gone: nothing read them.
 
 ## 3.10.4 (31 December 2026)
 

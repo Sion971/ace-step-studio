@@ -19,7 +19,7 @@ function setup(over: Partial<AiAssistOptions> = {}) {
     useOpenRouter: false, languageToWrite: 'fr', token: 'tok', style: 'calm gospel, Rhodes', lyrics: '[Verse]\nmy words',
     settings: DEFAULT_GENERATION_SETTINGS, lmModel: 'acestep-5Hz-lm-1.7B', lmBackend: 'pt',
     setStyle: vi.fn(), setLyrics: vi.fn(), setBpm: vi.fn(), setDuration: vi.fn(), setKeyScale: vi.fn(),
-    setTimeSignature: vi.fn(), setIsFormatCaption: vi.fn(), setLastOpenRouterModelId: vi.fn(), t: (key: string) => key,
+    setTimeSignature: vi.fn(), setLastOpenRouterModelId: vi.fn(), t: (key: string) => key,
     ...over,
   };
   let api!: ReturnType<typeof useAiAssist>;
@@ -42,7 +42,8 @@ describe('useAiAssist (local language model)', () => {
     expect(h.options.setDuration).toHaveBeenCalledWith(150);
     expect(h.options.setKeyScale).toHaveBeenCalledWith('A minor');
     expect(h.options.setTimeSignature).toHaveBeenCalledWith('4'); // the value of the menu, not "4/4"
-    expect(createSample.mock.calls[0][0]).toMatchObject({ query: 'calm gospel, Rhodes', instrumental: false });
+    expect(createSample.mock.calls[0][0]).toMatchObject({ query: 'calm gospel, Rhodes', instrumental: false, bpm: 84 }); // and the lyrics are made for it
+    expect(createSample.mock.calls[0][0].duration).toBeUndefined();
     h.unmount();
   });
 
@@ -84,12 +85,11 @@ describe('useAiAssist (local language model)', () => {
     h.unmount();
   });
 
-  it('Format style: rewrites the caption and marks it as formatted', async () => {
+  it('Format style: rewrites the caption', async () => {
     formatInput.mockResolvedValue({ caption: 'formatted caption', lyrics: '' });
     const h = setup();
     await act(async () => { await h.api().handleFormat('style'); });
     expect(h.options.setStyle).toHaveBeenCalledWith('formatted caption');
-    expect(h.options.setIsFormatCaption).toHaveBeenCalledWith(true);
     expect(formatInput.mock.calls[0][0]).toMatchObject({ caption: 'calm gospel, Rhodes', lmModel: 'acestep-5Hz-lm-1.7B' });
     h.unmount();
   });

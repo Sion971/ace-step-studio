@@ -21,7 +21,7 @@ function setup(over: Partial<GenerateClickOptions> = {}) {
   const options: GenerateClickOptions = {
     blocked: false, preflightWillRun: false, localPreflightWillRun: false, payloadValidWithoutDraft: true,
     token: 'tok', bulkCount: 1, setBulkCount: vi.fn(), randomSeed: false, seed: 42, title: 'Song', style: 'piano',
-    lyrics: '', songDescription: '', selectedModel: 'turbo', vocalLanguage: 'fr', instrumental: false, duration: -1,
+    lyrics: '', songDescription: '', selectedModel: 'turbo', vocalLanguage: 'fr', instrumental: false, duration: -1, bpm: 0, keyScale: '', timeSignature: '',
     thinking: false, lmTemperature: 0.8, lmTopK: 0, lmTopP: 0.9,
     setLastOpenRouterModelId: vi.fn(),
     prepareRequest: vi.fn((draft) => (job: JobSlot) => ({ title: `${draft?.caption ?? 'typed'}#${job.index}`, seed: job.seed, _tempId: job.tempId }) as never),
@@ -90,6 +90,23 @@ describe('useGenerateClick', () => {
     await h.click();
     expect(order).toEqual(['drained', 'lm']);
     expect(h.calls).toContain('sent lm caption#0');
+    h.unmount();
+  });
+
+  it('the lyrics are written for the settings chosen, by either writer; a tempo in the description counts too', async () => {
+    createSample.mockResolvedValue({ caption: 'c', lyrics: 'l' });
+    orGenerate.mockResolvedValue({ caption: 'c', lyrics: 'l' });
+    const chosen = { songDescription: 'rain, 90-94 BPM', duration: 120, keyScale: 'A minor', timeSignature: '3' };
+    for (const over of [{ localPreflightWillRun: true }, { preflightWillRun: true }]) {
+      const h = setup({ ...chosen, ...over });
+      await h.click();
+      h.unmount();
+    }
+    expect(createSample.mock.calls[0][0]).toMatchObject({ bpm: 92, duration: 120, keyScale: 'A minor', timeSignature: '3' });
+    expect(orGenerate.mock.calls[0][0]).toMatchObject({ bpm: 92, durationSec: 120, keyScale: 'A minor', timeSignature: '3' });
+    const h = setup({ ...chosen, bpm: 70, localPreflightWillRun: true });
+    await h.click();
+    expect(createSample.mock.calls[1][0].bpm).toBe(70);
     h.unmount();
   });
 

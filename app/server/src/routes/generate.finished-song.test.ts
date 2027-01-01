@@ -91,6 +91,19 @@ describe('a finished song', () => {
     expect(readdirSync(audioDir).filter((f) => f.startsWith('job_'))).toEqual([]);
   }, 20000);
 
+  it('bears the name of the language model that ran, not of the one asked for', async () => {
+    const { loaded } = await import('../services/loaded-models.js');
+    const before = { ...loaded };
+    for (const [n, lm] of ['acestep-5Hz-lm-0.6B', ''].entries()) {
+      Object.assign(loaded, { lm, lmBackend: 'pt' });
+      answers[n] = made(`lm${n}.mp3`);
+      const id = await create(`lm ${n}`, { lmModel: 'acestep-5Hz-lm-4B', lmBackend: 'vllm' });
+      await until(() => row(id).status === 'succeeded');
+      expect([songsNamed(`lm ${n}`)[0].lm_model, songsNamed(`lm ${n}`)[0].lm_backend]).toEqual(lm ? [lm, 'pt'] : [null, null]);
+    }
+    Object.assign(loaded, before);
+  }, 20000);
+
   it('is stored once, and the page that asks (several times) is told where it is', async () => {
     answers[0] = made('b.flac');
     const id = await create('watched', { audioFormat: 'flac' });

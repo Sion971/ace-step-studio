@@ -35,6 +35,15 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(app.state.studio_service.current()["config_path"], launch_params()["config_path"])
         self.assertEqual(app.state._active_dit_model, launch_params()["config_path"])
 
+    def test_health_names_the_language_model_that_runs(self):
+        from fastapi.testclient import TestClient
+
+        llm = FakeLm()
+        client = TestClient(server.create_app(FakeDit(), llm, init_params=launch_params()))
+        for llm.current_model_name, llm.llm_initialized in (("acestep-5Hz-lm-1.7B", True), (None, False)):
+            told = client.get("/health").json()["data"]
+            self.assertEqual((told["lm_model"], told["lm_initialized"]), (llm.current_model_name, llm.llm_initialized))
+
     def test_the_ready_line_comes_once_the_port_answers(self):
         port, out = _free_port(), io.StringIO()
         with redirect_stdout(out):

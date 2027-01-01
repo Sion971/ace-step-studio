@@ -1,4 +1,4 @@
-"""/format_input, the route behind the Studio's "Enhance" buttons."""
+"""/format_input and /v1/create_sample_from_query, behind the Studio's "Enhance" and "Generate from scratch" buttons."""
 
 import unittest
 from types import SimpleNamespace
@@ -32,6 +32,33 @@ class FormatInputTests(unittest.TestCase):
         for given in (None, {}, "not json", [1], {"bpm": 0, "duration": -1, "key": "", "time_signature": "", "language": "unknown"},
                       {"bpm": "fast", "duration": "long", "time_signature": "N/A"}):
             self.assertIsNone(self.ask({"prompt": "soul", "param_obj": given}), given)
+
+
+class CreateSampleTests(unittest.TestCase):
+    def test_the_settings_chosen_hold_the_language_model(self):
+        """Lyrics written from nothing did not know the length of the song."""
+        from acestep.llm_inference import LLMHandler
+
+        handler = LLMHandler()
+        handler.llm_initialized = True
+        seen = []
+
+        def generate(cfg, **_kw):
+            seen.append(cfg["user_metadata"])
+            return "<think>\nbpm: 84\n</think>\n[Verse]\nla", "ok"
+
+        handler.build_formatted_prompt_for_inspiration = lambda **_kw: "prompt"
+        handler.generate_from_formatted_prompt = generate
+        app = FastAPI()
+        app.state.llm_handler = handler
+        app.include_router(router)
+        client = TestClient(app)
+        client.post("/v1/create_sample_from_query", json={"query": "soul", "vocal_language": "fr", "param_obj": {
+            "bpm": 84, "duration": 120, "key": "A minor", "time_signature": "3"}})
+        client.post("/v1/create_sample_from_query", json={"query": "soul", "vocal_language": "fr"})
+        client.post("/v1/create_sample_from_query", json={"query": "soul"})
+        self.assertEqual(seen, [
+            {"bpm": 84, "duration": 120, "keyscale": "A minor", "timesignature": "3", "language": "fr"}, {"language": "fr"}, None])
 
 
 if __name__ == "__main__":

@@ -37,6 +37,9 @@ it('writes a song from a description, and keeps an unknown language unknown', as
   answer = { status: 200, body: { data: { caption: 'soul', lyrics: 'la', bpm: 90 } } };
   expect((await post('create-sample', { query: 'a soul song' })).body).toMatchObject({ caption: 'soul', lyrics: 'la', bpm: 90, vocalLanguage: '' });
   expect(asked[0]).toMatchObject({ route: '/v1/create_sample_from_query', body: { query: 'a soul song', instrumental: false } });
+  expect(asked[0].body.param_obj).toEqual({});
+  await post('create-sample', { query: 'soul', bpm: 84, duration: 120, keyScale: 'A minor', timeSignature: '3', vocalLanguage: 'fr' });
+  expect(asked[1].body).toMatchObject({ vocal_language: 'fr', param_obj: { bpm: 84, duration: 120, key: 'A minor', time_signature: '3' } });
   expect((await post('create-sample', {})).status).toBe(400);
   answer = { status: 500, body: 'no' };
   expect((await post('create-sample', { query: 'x' })).status).toBe(500);

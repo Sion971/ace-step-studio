@@ -2,49 +2,18 @@
 // generateApi.startGeneration sends only the fields listed in buildGenerationRequest: a field the panel sets but the
 // list forgets is dropped without a word. The last case reads every field of a real panel payload.
 import { describe, expect, it } from 'vitest';
-import { buildGenerationRequest, enrichFromSample, type LocalSampleReply } from './generationRequest';
+import { buildGenerationRequest } from './generationRequest';
 import { buildGenerationPayload, songFields, type PayloadState } from './generationPayload';
 import { DEFAULT_GENERATION_SETTINGS } from '../utils/generationSettings';
 import type { GenerationParams } from '../types';
 
-const SIMPLE: GenerationParams = { customMode: false, songDescription: 'a calm lofi beat', vocalLanguage: 'fr', instrumental: false, style: '', lyrics: '' } as GenerationParams;
-const SAMPLE: LocalSampleReply = {
-  caption: 'lofi beat, mellow keys', lyrics: '[Verse]\nla nuit', bpm: 84, duration: 95, keyScale: 'A minor',
-  vocalLanguage: 'en', timeSignature: '4', instrumental: false, status: 'ok',
-};
-
-describe('enrichFromSample: the Simple view, written out by the engine\'s language model', () => {
-  it('turns the description into a custom song with the model\'s style, words and metadata', () => {
-    expect(enrichFromSample(SIMPLE, SAMPLE)).toMatchObject({
-      customMode: true, style: 'lofi beat, mellow keys', lyrics: '[Verse]\nla nuit', instrumental: false,
-      vocalLanguage: 'en', bpm: 84, duration: 95, keyScale: 'A minor', timeSignature: '4', thinking: true, isFormatCaption: true,
-      songDescription: 'a calm lofi beat',
-    });
-  });
-
-  it('leaves to the engine what the model did not give: no tempo, length, key or time; the language asked', () => {
-    const e = enrichFromSample(SIMPLE, { ...SAMPLE, lyrics: '', bpm: 0, duration: 0, keyScale: '', timeSignature: '', vocalLanguage: '' });
-    expect(e).toMatchObject({ lyrics: '', vocalLanguage: 'fr' });
-    expect([e.bpm, e.duration, e.keyScale, e.timeSignature]).toEqual([undefined, undefined, undefined, undefined]);
-  });
-});
-
 describe('buildGenerationRequest: what is sent', () => {
-  const params = { ...SIMPLE, inferenceSteps: 8, seed: 42, thinking: false, isFormatCaption: false, _tempId: 'temp_1' } as GenerationParams;
+  const params = { customMode: true, style: 'lofi', lyrics: '', inferenceSteps: 8, seed: 42, thinking: false, _tempId: 'temp_1' } as GenerationParams;
 
-  it('sends the song as enriched, the settings as asked, the card and the workspace open at the click', () => {
-    const r = buildGenerationRequest(params, enrichFromSample(params, SAMPLE), 'w1');
-    expect(r).toMatchObject({
-      customMode: true, style: 'lofi beat, mellow keys', songDescription: 'a calm lofi beat', bpm: 84,
-      inferenceSteps: 8, seed: 42, thinking: true, isFormatCaption: true, workspaceId: 'w1',
-    });
-  });
-
-  it('without enrichment, keeps the panel\'s own thinking and caption flags; a length of 0 or less means "let the engine pick"', () => {
-    const r = buildGenerationRequest({ ...params, duration: -1 }, { ...params, duration: -1 }, undefined);
-    expect(r).toMatchObject({ customMode: false, thinking: false, isFormatCaption: false });
-    expect(r.duration).toBeUndefined();
-    expect(r.workspaceId).toBeUndefined();
+  it('sends what the panel set and the workspace open at the click; a length of 0 or less means "let the engine pick"', () => {
+    expect(buildGenerationRequest({ ...params, duration: 95 }, 'w1')).toMatchObject({ style: 'lofi', inferenceSteps: 8, seed: 42, thinking: false, duration: 95, workspaceId: 'w1' });
+    const r = buildGenerationRequest({ ...params, duration: -1 }, undefined);
+    expect([r.duration, r.workspaceId]).toEqual([undefined, undefined]);
   });
 
   it('every field the Create panel sets reaches the request', () => {
@@ -59,7 +28,7 @@ describe('buildGenerationRequest: what is sent', () => {
     const fields = songFields({ style: 'pop', lyrics: '[Verse]\nla', title: 'T' }, state, null,
       { style: '', lyrics: '', title: '', bpm: 0, keyScale: '', timeSignature: '', duration: -1 });
     const panel = buildGenerationPayload(state, fields, { index: 0, count: 1, seed: 7 });
-    const sent = buildGenerationRequest(panel, panel, 'w1');
+    const sent = buildGenerationRequest(panel, 'w1');
     const dropped = Object.keys(panel).filter(k => (panel as any)[k] !== undefined && !(k in sent));
     expect(dropped).toEqual([]);
   });

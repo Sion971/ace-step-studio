@@ -226,12 +226,8 @@ async def health_check(request: Request):
     lm_initialized = False
     offload_to_cpu = getattr(dit_handler, 'offload_to_cpu', False)
     if llm_handler:
-        lm_initialized = getattr(llm_handler, 'llm', None) is not None
-        lm_model = getattr(llm_handler, 'current_model_name', None)
-        if not lm_model:
-            lm_model = getattr(llm_handler, 'model_path', None)
-            if lm_model:
-                lm_model = os.path.basename(str(lm_model).rstrip("/\\"))
+        lm_initialized = bool(getattr(llm_handler, 'llm_initialized', False))
+        lm_model = getattr(llm_handler, 'current_model_name', None) if lm_initialized else None
         lm_backend = getattr(llm_handler, 'llm_backend', None) or 'pt'
 
     # VRAM optimization flags
@@ -282,6 +278,7 @@ async def create_sample_from_query(request: Request):
             vocal_language=vocal_language,
             temperature=temperature,
             use_constrained_decoding=True,
+            user_metadata=_chosen_metadata(body.get("param_obj")),
         )
         if not metadata:
             return _wrap_response(None, code=500, error=status or "Failed to create sample")
@@ -425,7 +422,7 @@ async def query_result(request: Request, authorization: Optional[str] = Header(N
 
 
 def _chosen_metadata(given: Any) -> Optional[Dict[str, Any]]:
-    """The settings of ``param_obj`` (an object, or its JSON) that hold ``format_sample``; None when all are on auto."""
+    """The settings of ``param_obj`` (an object, or its JSON) that hold the language model; None when all are on auto."""
     if isinstance(given, str):
         try:
             given = json.loads(given)

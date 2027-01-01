@@ -44,7 +44,7 @@ const Host = () => {
   create = useGenerateClick({
     ...jobs, blocked: false, preflightWillRun: options.writer === 'openrouter', localPreflightWillRun: options.writer === 'local',
     payloadValidWithoutDraft: true, token: 'tok', bulkCount: options.bulkCount, setBulkCount: () => {}, randomSeed: true, seed: -1, title: '',
-    style: 'typed style', lyrics: '', songDescription: 'rain', selectedModel: 'turbo', vocalLanguage: 'fr', instrumental: false, duration: -1,
+    style: 'typed style', lyrics: '', songDescription: 'rain', selectedModel: 'turbo', vocalLanguage: 'fr', instrumental: false, duration: -1, bpm: 0, keyScale: '', timeSignature: '',
     thinking: false, lmTemperature: 1, lmTopK: 0, lmTopP: 1, setLastOpenRouterModelId: () => {},
     prepareRequest: () => (job) => ({ customMode: true, style: 's', lyrics: '', title: `song ${job.index}`, _tempId: job.tempId }) as GenerationParams,
     onGenerate: jobs.handleGenerate,

@@ -181,8 +181,8 @@ async function keepSongs(job: JobRow, result: GenerationResult, models: LoadedMo
         JSON.stringify([]),
         JSON.stringify(paramsWithSeed(params, result.seeds, i)),
         models.dit || params.ditModel || null,
-        models.lm || params.lmModel || null,
-        models.lmBackend || params.lmBackend || null,
+        models.lm || null, // not the one asked for: it may not have loaded
+        (models.lm && models.lmBackend) || null,
         result.generationTime || null,
         result.lrcData?.[i] || null,
         params.openrouterModel || null,

@@ -13,6 +13,18 @@ const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 
 const router = Router();
 
+/** What the user chose holds the language model (`param_obj` of the engine's routes); what is on auto is left to it. */
+function chosenSettings({ bpm, duration, keyScale, timeSignature, vocalLanguage }:
+  { bpm?: number; duration?: number; keyScale?: string; timeSignature?: string; vocalLanguage?: string }): Record<string, unknown> {
+  return {
+    ...(bpm && bpm > 0 ? { bpm } : {}),
+    ...(duration && duration > 0 ? { duration } : {}),
+    ...(keyScale ? { key: keyScale } : {}),
+    ...(timeSignature ? { time_signature: timeSignature } : {}),
+    ...(vocalLanguage ? { language: vocalLanguage } : {}),
+  };
+}
+
 // GET /api/generate/random-description
 // Les exemples du moteur (ACE-Step-1.5/.../examples/example_*.json) sont
 // multilingues : un tirage peut renvoyer une description en chinois ou en
@@ -58,7 +70,7 @@ router.get('/random-description', authMiddleware, async (_req: AuthenticatedRequ
 // that endpoint requires user-provided lyrics and forces "[Instrumental]" if they're empty.
 router.post('/create-sample', authMiddleware, blockWhileTraining, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { query, instrumental, vocalLanguage, lmTemperature } = req.body;
+    const { query, instrumental, vocalLanguage, lmTemperature, bpm, duration, keyScale, timeSignature } = req.body;
 
     if (!query) {
       res.status(400).json({ error: 'query (song description) is required' });
@@ -72,6 +84,7 @@ router.post('/create-sample', authMiddleware, blockWhileTraining, async (req: Au
         query,
         instrumental: instrumental ?? false,
         vocal_language: vocalLanguage || null,
+        param_obj: chosenSettings({ bpm, duration, keyScale, timeSignature }), // the lyrics are written for this length, this tempo
         temperature: lmTemperature ?? 0.85,
       }),
     });
@@ -113,13 +126,7 @@ router.post('/format', authMiddleware, blockWhileTraining, async (req: Authentic
       return;
     }
 
-    // What the user chose holds the language model; the rest is left to it.
-    const paramObj: Record<string, unknown> = {};
-    if (bpm && bpm > 0) paramObj.bpm = bpm;
-    if (duration && duration > 0) paramObj.duration = duration;
-    if (keyScale) paramObj.key = keyScale;
-    if (timeSignature) paramObj.time_signature = timeSignature;
-    if (vocalLanguage) paramObj.language = vocalLanguage;
+    const paramObj = chosenSettings({ bpm, duration, keyScale, timeSignature, vocalLanguage });
 
     // Call FastAPI /format_input (upstream replaced Gradio /format_caption + /format_lyrics
     // with a single endpoint that returns caption + lyrics + metadata in one call).

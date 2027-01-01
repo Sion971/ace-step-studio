@@ -149,7 +149,7 @@ describe('buildGenerationPayload: one job of a click', () => {
   it('asks for lyric timing only when there are words to sing, and LM features only with a language model', () => {
     expect(build({ getLrc: true }).getLrc).toBe(true);
     expect(build({ getLrc: true, instrumental: true }).getLrc).toBe(false);
-    expect(build({ thinking: true, enhance: true, activeLmModel: '' })).toMatchObject({ thinking: false, enhance: false });
+    expect(build({ thinking: true, enhance: true, activeLmModel: '' })).toMatchObject({ thinking: false, enhance: false, lmModel: undefined, lmBackend: undefined }); // nor its name on the song
   });
 
   it('sends the fades only when set, and a local AI cover with a prompt', () => {
@@ -176,8 +176,8 @@ describe('Reuse reads back what the request sent', () => {
     // Values different from the defaults, in a track task so the track fields are sent.
     const changed = {
       cfgIntervalStart: 0.1, cfgIntervalEnd: 0.9, customTimesteps: '0.9,0.5,0', useCotMetas: false, useCotCaption: false,
-      useCotLanguage: false, autogen: true, constrainedDecodingDebug: true, allowLmBatch: false,
-      lmBatchChunkSize: 4, isFormatCaption: true, trackName: 'drums', completeTrackClasses: 'bass, keys',
+      useCotLanguage: false, constrainedDecodingDebug: true,
+      lmBatchChunkSize: 4, trackName: 'drums', completeTrackClasses: 'bass, keys',
       mixWithSource: true, mixStemLevel: 60,
     };
     const lego = build({ ...changed, taskType: 'lego', audioMode: 'lego' });

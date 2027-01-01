@@ -215,8 +215,8 @@ async function buildGenerationRequest(params: GenerationParams): Promise<Record<
     use_cot_caption: useCot ? (params.useCotCaption ?? true) : false,
     use_cot_language: useCot ? (params.useCotLanguage ?? true) : false,
     constrained_decoding_debug: params.constrainedDecodingDebug ?? false,
-    allow_lm_batch: params.allowLmBatch ?? true,
-    // Nothing in the Studio reads a score: the engine asks for the two all the same.
+    // Read by nothing (the batch, "autogen_checkbox" below), or computed for nobody (the scores): the engine's request has them all the same.
+    allow_lm_batch: true,
     auto_score: false,
     // No lyric timing without words to sing (an instrumental): the engine would run an alignment pass for nothing.
     auto_lrc: (params.getLrc ?? false) && hasSungLyrics(lyrics),
@@ -242,7 +242,7 @@ async function buildGenerationRequest(params: GenerationParams): Promise<Record<
     flow_edit_n_min: params.flowEditNMin ?? 0.0,
     flow_edit_n_max: params.flowEditNMax ?? 1.0,
     flow_edit_n_avg: params.flowEditNAvg ?? 1,
-    autogen_checkbox: params.autogen ?? false,
+    autogen_checkbox: false,
   };
 }
 

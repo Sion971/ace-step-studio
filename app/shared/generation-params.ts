@@ -62,9 +62,7 @@ export interface GenerationParams {
   useCotMetas?: boolean;
   useCotCaption?: boolean;
   useCotLanguage?: boolean;
-  isFormatCaption?: boolean;
   constrainedDecodingDebug?: boolean;
-  allowLmBatch?: boolean;
   lmBatchChunkSize?: number;
   /** OpenRouter model that wrote the words or the style: kept on the song. */
   openrouterModel?: string | null;
@@ -117,7 +115,6 @@ export interface GenerationParams {
   normalizationDb?: number;
   fadeInDuration?: number;
   fadeOutDuration?: number;
-  autogen?: boolean;
   getLrc?: boolean;
   /** `ai`: the server makes a cover from `prompt` once the audio is done (GPU only). */
   cover?: { ai: boolean; seedMode?: 'song' | 'random'; prompt?: string };
@@ -131,13 +128,13 @@ export const GENERATION_FIELDS: Record<keyof GenerationParams, true> = {
   shift: true, useAdg: true, cfgIntervalStart: true, cfgIntervalEnd: true, customTimesteps: true, samplerMode: true, schedulerType: true,
   velocityNormThreshold: true, velocityEmaFactor: true, latentShift: true, latentRescale: true, lmTemperature: true, lmCfgScale: true, lmTopK: true,
   lmTopP: true, lmNegativePrompt: true, lmBackend: true, lmModel: true, useCotMetas: true, useCotCaption: true, useCotLanguage: true,
-  isFormatCaption: true, constrainedDecodingDebug: true, allowLmBatch: true, lmBatchChunkSize: true, openrouterModel: true, taskType: true,
+  constrainedDecodingDebug: true, lmBatchChunkSize: true, openrouterModel: true, taskType: true,
   referenceAudioUrl: true, sourceAudioUrl: true, referenceAudioTitle: true, sourceAudioTitle: true, audioCodes: true, instruction: true,
   audioCoverStrength: true, coverNoiseStrength: true, repaintingStart: true, repaintingEnd: true, repaintMode: true, repaintStrength: true,
   trackName: true, completeTrackClasses: true, mixWithSource: true, mixStemLevel: true, dcwEnabled: true, dcwMode: true, dcwScaler: true,
   dcwHighScaler: true, dcwWavelet: true, retakeSeed: true, retakeVariance: true, flowEditMorph: true, flowEditSourceCaption: true,
   flowEditSourceLyrics: true, flowEditNMin: true, flowEditNMax: true, flowEditNAvg: true, audioFormat: true, mp3Bitrate: true, mp3SampleRate: true,
-  enableNormalization: true, normalizationDb: true, fadeInDuration: true, fadeOutDuration: true, autogen: true,
+  enableNormalization: true, normalizationDb: true, fadeInDuration: true, fadeOutDuration: true,
   getLrc: true, cover: true,
 };
 

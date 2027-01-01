@@ -176,16 +176,16 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   const {
     instrumental, vocalLanguage, vocalGender, bpm, keyScale, timeSignature, duration, batchSize, bulkCount, thinking,
     enhance, getLrc, lmTemperature, lmTopK, lmTopP, useAdg, cfgIntervalStart, cfgIntervalEnd, customTimesteps,
-    useCotMetas, useCotCaption, useCotLanguage, autogen, constrainedDecodingDebug, allowLmBatch,
-    lmBatchChunkSize, isFormatCaption, trackName, completeTrackClasses, mixWithSource, mixStemLevel, fadeInDuration,
+    useCotMetas, useCotCaption, useCotLanguage, constrainedDecodingDebug,
+    lmBatchChunkSize, trackName, completeTrackClasses, mixWithSource, mixStemLevel, fadeInDuration,
     fadeOutDuration, retakeEnabled,
   } = settings;
   const {
     setInstrumental, setVocalLanguage, setVocalGender, setBpm, setKeyScale, setTimeSignature, setDuration, setBatchSize,
     setBulkCount, setGuidanceScale, setThinking, setEnhance, setGetLrc, setInferenceSteps, setShift, setUseAdg,
     setSamplerMode, setSchedulerType, setDcwEnabled, setAudioCoverStrength, setCoverNoiseStrength, setCfgIntervalStart,
-    setCfgIntervalEnd, setCustomTimesteps, setUseCotMetas, setUseCotCaption, setUseCotLanguage, setAutogen,
-    setConstrainedDecodingDebug, setAllowLmBatch, setLmBatchChunkSize, setIsFormatCaption,
+    setCfgIntervalEnd, setCustomTimesteps, setUseCotMetas, setUseCotCaption, setUseCotLanguage,
+    setConstrainedDecodingDebug, setLmBatchChunkSize,
     setTrackName, setCompleteTrackClasses, setMixWithSource, setMixStemLevel, setFadeInDuration, setFadeOutDuration,
     setRetakeEnabled,
   } = setters;
@@ -502,7 +502,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     orRunning,
   } = useAiAssist({
     useOpenRouter: assistByOpenRouter, token, style, lyrics, settings, lmModel, lmBackend,
-    setStyle, setLyrics, setBpm, setDuration, setKeyScale, setTimeSignature, setIsFormatCaption,
+    setStyle, setLyrics, setBpm, setDuration, setKeyScale, setTimeSignature,
     setLastOpenRouterModelId, t, languageToWrite: languageToWrite(vocalLanguage, style, language, t),
   });
 
@@ -660,7 +660,8 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     blocked: Boolean(descriptionCannotBeUsed || coverModeMissingSource || trackModeBlock),
     preflightWillRun, localPreflightWillRun, payloadValidWithoutDraft, token,
     bulkCount, setBulkCount, randomSeed, seed, title: title && titled(title), style: sentStyle, lyrics: sentLyrics, songDescription, selectedModel,
-    vocalLanguage: instrumental ? vocalLanguage : languageToWrite(vocalLanguage, songDescription, language, t), instrumental, duration, thinking, lmTemperature, lmTopK, lmTopP,
+    vocalLanguage: instrumental ? vocalLanguage : languageToWrite(vocalLanguage, songDescription, language, t), instrumental, duration, bpm, keyScale, timeSignature,
+    thinking, lmTemperature, lmTopK, lmTopP,
     setLastOpenRouterModelId, prepareRequest, onGenerate,
     incrementPendingClicks, decrementPendingClicks, createTempSongForClick, removeTempSongForClick,
     updateTempSongForClick, registerPreflightAbort, unregisterPreflightAbort, waitForJobsToDrain,
@@ -670,21 +671,18 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // currently uploading for — see uploadReferenceTrack.
   const isUploadingModalTarget = audioModalTarget === 'source' ? isUploadingSource : isUploadingReference;
 
-  // Regroupement pour CotDebugToggles — dix booléens uniformes, un seul
-  // callback plutôt que dix props onChange individuelles.
+  // Regroupement pour CotDebugToggles — six booléens uniformes, un seul
+  // callback plutôt que six props onChange individuelles.
   const cotDebugValues: CotDebugTogglesValues = {
-    useAdg, allowLmBatch, useCotMetas, useCotCaption, useCotLanguage,
-    autogen, constrainedDecodingDebug, isFormatCaption, getLrc,
+    useAdg, useCotMetas, useCotCaption, useCotLanguage,
+    constrainedDecodingDebug, getLrc,
   };
   const cotDebugSetters: Record<keyof CotDebugTogglesValues, () => void> = {
     useAdg: () => setUseAdg(!useAdg),
-    allowLmBatch: () => setAllowLmBatch(!allowLmBatch),
     useCotMetas: () => setUseCotMetas(!useCotMetas),
     useCotCaption: () => setUseCotCaption(!useCotCaption),
     useCotLanguage: () => setUseCotLanguage(!useCotLanguage),
-    autogen: () => setAutogen(!autogen),
     constrainedDecodingDebug: () => setConstrainedDecodingDebug(!constrainedDecodingDebug),
-    isFormatCaption: () => setIsFormatCaption(!isFormatCaption),
     getLrc: () => setGetLrc(!getLrc),
   };
   const handleCotDebugToggle = (key: keyof CotDebugTogglesValues) => cotDebugSetters[key]();

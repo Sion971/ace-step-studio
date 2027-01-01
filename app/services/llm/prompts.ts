@@ -25,6 +25,8 @@ export function buildGenerate(input: SongDraftInput, systemOverride?: string): C
   if (input.durationSec !== undefined && input.durationSec !== null) {
     userLines.push(`durationSec hint: ${input.durationSec}`);
   }
+  // Chosen by the user.
+  for (const name of ['bpm', 'keyScale', 'timeSignature'] as const) if (input[name]) userLines.push(`${name}: ${input[name]}`);
   return [
     { role: 'system', content: resolveSystem(systemOverride, DEFAULT_GENERATE_PROMPT) },
     { role: 'user', content: userLines.join('\n') },

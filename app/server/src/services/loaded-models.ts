@@ -8,8 +8,7 @@ import { startupLmModel } from './lm-startup.js';
 
 export interface LoadedModels { dit: string; lm: string; lmBackend: string }
 
-/** What the launcher starts the engine with. The engine's /health does not report its LM (its handler never records the name), so
- *  until a switch the app shows this one, not a hard-coded 0.6B. */
+/** What the launcher starts the engine with. Shown until the engine's /health says what really runs. */
 export function startupModels(env: NodeJS.ProcessEnv = process.env): LoadedModels {
   const isWithoutLm = env.INIT_LLM === 'false';
   return {

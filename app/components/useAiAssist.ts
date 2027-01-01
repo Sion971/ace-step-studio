@@ -31,7 +31,6 @@ export interface AiAssistOptions {
   setDuration: Setter<number>;
   setKeyScale: Setter<string>;
   setTimeSignature: Setter<string>;
-  setIsFormatCaption: Setter<boolean>;
   setLastOpenRouterModelId: Setter<string | null>;
   t: (key: TranslationKey) => string;
   /** The language of lyrics written from nothing: the one chosen, or on Auto the page's. */
@@ -41,7 +40,7 @@ export interface AiAssistOptions {
 export function useAiAssist(options: AiAssistOptions) {
   const {
     useOpenRouter, token, style, lyrics, settings, lmModel, lmBackend, setStyle, setLyrics, setBpm, setDuration,
-    setKeyScale, setTimeSignature, setIsFormatCaption, setLastOpenRouterModelId, t, languageToWrite,
+    setKeyScale, setTimeSignature, setLastOpenRouterModelId, t, languageToWrite,
   } = options;
   const { bpm, duration, keyScale, timeSignature, vocalLanguage, instrumental, thinking, lmTemperature, lmTopK, lmTopP } = settings;
   /** Only where it is on auto. "3/4" and "6/8" are kept as the menu's "3" and "6": it showed "Auto" for them, sent all the same. */
@@ -118,6 +117,9 @@ export function useAiAssist(options: AiAssistOptions) {
         language: languageToWrite,
         instrumental: target === 'style' ? instrumental : false,
         durationSec: duration > 0 ? duration : undefined,
+        bpm: bpm > 0 ? bpm : undefined,
+        keyScale: keyScale || undefined,
+        timeSignature: timeSignature || undefined,
         thinking,
       });
       return;
@@ -130,6 +132,10 @@ export function useAiAssist(options: AiAssistOptions) {
         query: style,
         instrumental: target === 'style' ? instrumental : false,
         vocalLanguage: languageToWrite,
+        bpm: bpm > 0 ? bpm : undefined,
+        duration: duration > 0 ? duration : undefined,
+        keyScale: keyScale || undefined,
+        timeSignature: timeSignature || undefined,
         lmTemperature,
         lmTopK: lmTopK > 0 ? lmTopK : undefined,
         lmTopP,
@@ -227,7 +233,6 @@ export function useAiAssist(options: AiAssistOptions) {
           if (result.duration && result.duration > 0 && duration <= 0) setDuration(result.duration);
           if (result.key_scale && !keyScale) setKeyScale(result.key_scale);
           fillTimeSignature(result.time_signature, timeSignature);
-          if (target === 'style') setIsFormatCaption(true);
         } else {
           console.error('Format failed:', result.error || result.status_message);
           alert(result.error || result.status_message || t('formatFailedInit'));

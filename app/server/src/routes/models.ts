@@ -35,11 +35,14 @@ router.get('/model-status', async (_req, res: Response) => {
       const health = await r.json() as any;
       const data = health?.data || health;
       // Sync model info from Gradio on every poll
+      // null: none, unless one is being loaded.
+      const isLoading = ['loading', 'unloading'].includes(modelLoadingStatus.state);
       if (data.dit_model) loaded.dit = data.dit_model;
-      else if (data.dit_model === null && !['loading', 'unloading'].includes(modelLoadingStatus.state)) loaded.dit = '';
+      else if (data.dit_model === null && !isLoading) loaded.dit = '';
       // Back from a crash: the page follows the engine on "ready" only, and kept showing the model from before.
       if (data.dit_model && modelLoadingStatus.state === 'idle') modelLoadingStatus = { state: 'ready', model: data.dit_model };
       if (data.lm_model) loaded.lm = data.lm_model;
+      else if (data.lm_model === null && !isLoading) loaded.lm = '';
       if (data.lm_backend) loaded.lmBackend = data.lm_backend;
       // VRAM optimization flags
       if (data.offload_to_cpu !== undefined) activeOffloadToCpu = data.offload_to_cpu;
@@ -76,6 +79,12 @@ import('../services/pipeline-manager.js').then(({ pipelineManager }) => {
     setGenerationInProgress(false);
   });
 }).catch(() => {});
+
+/** Why the language model did not load, from the engine's status; null when it did, or was not asked for. The engine goes on without it. */
+const lmFailure = (status: string): string | null => {
+  const reason = /^❌ *(.+)$/m.exec(status)?.[1];
+  return !reason || status.includes('✅ 5Hz LM') ? null : reason.replace(/^Error initializing 5Hz LM: */, '');
+};
 
 // Hot-swap the model in the engine, POST /v1/studio/service (no process restart)
 router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: AuthenticatedRequest, res: Response) => {
@@ -159,10 +168,16 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
       console.log(`[Model] INT8 quantization on again: ${model} does not fit this card without it`);
     }
     if (vae) saveVaeChoice(vae);
+    const lmError = lmFailure(statusMessage);
 
     loaded.dit = model;
-    if (lmModel) loaded.lm = lmModel;
-    if (lmBackend) loaded.lmBackend = lmBackend;
+    if (lmError) {
+      // The former one when it was refused before that one left, else none.
+      console.error(`[Model] The language model did not load: ${lmError}`);
+      const health = await engineFetch('/health', { signal: AbortSignal.timeout(5000) }).then((r) => r.json()).catch(() => null) as { data?: { lm_model?: string | null } } | null;
+      if (health?.data) loaded.lm = health.data.lm_model ?? '';
+    } else if (lmModel) loaded.lm = lmModel;
+    if (lmBackend && !lmError) loaded.lmBackend = lmBackend;
     console.log(`[Model] Active: DiT=${loaded.dit}, LM=${loaded.lm} (${loaded.lmBackend})`);
     modelLoadingStatus = { state: 'ready', model };
 
@@ -173,7 +188,12 @@ router.post('/switch-model', authMiddleware, blockWhileTraining, async (req: Aut
     const { reapplyLoraAfterReload } = await import('../services/lora-state.js');
     const lora = await reapplyLoraAfterReload(ditChanging);
     pipelineManager.resumeHealthCheck();
-    res.json({ success: true, model, result: statusMessage, lora });
+    if (lmError && lmModel) {
+      const rest = ditChanging ? ` (${model} is loaded)` : '';
+      res.status(500).json({ error: `${lmModel} did not load: ${lmError}${rest}`, lora });
+      return;
+    }
+    res.json({ success: true, model, result: statusMessage, lora, ...(lmError ? { lmError } : {}) });
   } catch (error: any) {
     console.error(`[Model] Switch failed:`, error);
     modelLoadingStatus = { state: 'error', model: error.message };

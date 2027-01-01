@@ -6,6 +6,9 @@ export interface SongDraftInput {
   language: string;        // 'en', 'ru', 'zh', 'ja', 'ko', etc. — same values as today's vocalLanguage
   instrumental: boolean;
   durationSec?: number;    // user hint
+  bpm?: number;
+  keyScale?: string;
+  timeSignature?: string;
   /**
    * If true, hint the OpenRouter model to use reasoning / extended thinking.
    * Forwarded as `reasoning: { effort: 'medium' }` in the request body — honored

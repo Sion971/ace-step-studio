@@ -9,6 +9,7 @@ import traceback
 import time
 import random
 import warnings
+import weakref
 from typing import Optional, Dict, Any, Tuple, List, Union
 from contextlib import contextmanager
 
@@ -74,6 +75,10 @@ def _warn_if_prerelease_python():
         )
 
 
+# Loaded when no name is given.
+DEFAULT_LM = "acestep-5Hz-lm-1.7B"
+
+
 class LLMHandler:
     """5Hz LM Handler for audio code generation"""
 
@@ -88,6 +93,8 @@ class LLMHandler:
         self.llm_tokenizer = None
         self.llm_initialized = False
         self.llm_backend = None
+        # The folder name of the model loaded, for /health; None without one.
+        self.current_model_name: Optional[str] = None
         self.max_model_len = 4096
         self.device = "cpu"
         self.dtype = torch.float32
@@ -156,6 +163,7 @@ class LLMHandler:
         nano-vLLM engine's exit() raised: its weights, KV cache, CUDA graphs or workers may still be held, so
         initialize() must not build a second engine on top of it (upstream #1311 / #1349).
         """
+        self.current_model_name = None
         try:
             if self.llm_backend == "vllm" and getattr(self, "llm", None) is not None:
                 exit_ok = True
@@ -645,7 +653,19 @@ class LLMHandler:
         else:
             return [formatted_prompts], is_batch
 
-    def initialize(
+    def initialize(self, checkpoint_dir: str, lm_model_path: str, *args, **kwargs) -> Tuple[str, bool]:
+        """Load a 5Hz LM (see ``_load_lm``) and keep its name. When it does not load, the former one goes on if it was not
+        released yet; else no LM is left, not even half of the new one on the card."""
+        former = self.llm
+        status, loaded = self._load_lm(checkpoint_dir, lm_model_path, *args, **kwargs)
+        if loaded:
+            self.current_model_name = os.path.basename(str(lm_model_path or DEFAULT_LM).rstrip("/\\"))
+        elif self.llm is not None and self.llm is not former:
+            del former
+            self.unload()
+        return status, loaded
+
+    def _load_lm(
         self,
         checkpoint_dir: str,
         lm_model_path: str,
@@ -671,7 +691,7 @@ class LLMHandler:
         try:
             # The model path is checked before anything is released: a wrong path keeps the loaded LM.
             if lm_model_path is None:
-                lm_model_path = "acestep-5Hz-lm-1.7B"
+                lm_model_path = DEFAULT_LM
                 logger.info(f"[initialize] lm_model_path is None, using default: {lm_model_path}")
 
             full_lm_model_path = os.path.join(checkpoint_dir, lm_model_path)
@@ -2196,6 +2216,22 @@ class LLMHandler:
             add_generation_prompt=True,
         )
 
+    @staticmethod
+    def _chosen_constraints(user_metadata: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        """The fields of ``user_metadata`` (bpm, duration, keyscale, timesignature, language) that hold the model; None without any."""
+        chosen: Dict[str, Any] = {}
+        for name in ("bpm", "duration"):
+            try:
+                number = int((user_metadata or {}).get(name) or 0)
+            except (ValueError, TypeError):
+                continue
+            if number > 0:
+                chosen[name] = number
+        chosen.update({name: value for name in ("keyscale", "timesignature", "language") if (value := (user_metadata or {}).get(name))})
+        if chosen:
+            logger.info(f"Using user-provided metadata constraints: {chosen}")
+        return chosen or None
+
     def create_sample_from_query(
         self,
         query: str,
@@ -2207,6 +2243,7 @@ class LLMHandler:
         repetition_penalty: float = 1.0,
         use_constrained_decoding: bool = True,
         constrained_decoding_debug: bool = False,
+        user_metadata: Optional[Dict[str, Any]] = None,
     ) -> Tuple[Dict[str, Any], str]:
         """
         Create a complete music sample from a user's natural language query.
@@ -2226,6 +2263,7 @@ class LLMHandler:
             repetition_penalty: Repetition penalty (1.0 = no penalty)
             use_constrained_decoding: Whether to use FSM-based constrained decoding
             constrained_decoding_debug: Whether to enable debug logging
+            user_metadata: What the user chose (bpm, duration, keyscale, timesignature): the song is written for it
 
         Returns:
             Tuple of (metadata_dict, status_message)
@@ -2260,14 +2298,8 @@ class LLMHandler:
         )
         logger.debug(f"Formatted prompt for inspiration: {formatted_prompt}")
 
-        # Build user_metadata if vocal_language is specified and is not "unknown"
-        user_metadata = None
-        skip_language = False
-        if vocal_language and vocal_language.strip() and vocal_language.strip().lower() != "unknown":
-            # Use the specified language for constrained decoding
-            user_metadata = {"language": vocal_language.strip()}
-            # skip_language = True  # Skip language generation since we're injecting it
-            logger.info(f"Using user-specified language: {vocal_language.strip()}")
+        language = (vocal_language or "").strip()
+        user_metadata = self._chosen_constraints({**(user_metadata or {}), "language": "" if language.lower() == "unknown" else language})
 
         # Generate using constrained decoding (inspiration phase)
         # Similar to understand mode - generate metadata first (CoT), then lyrics
@@ -2280,7 +2312,7 @@ class LLMHandler:
                 "top_p": top_p,
                 "repetition_penalty": repetition_penalty,
                 "target_duration": None,  # No duration constraint
-                "user_metadata": user_metadata,  # Inject language if specified
+                "user_metadata": user_metadata,  # What was chosen
                 "skip_caption": False,  # Generate caption
                 "skip_language": False,
                 "skip_genres": False,  # Generate genres
@@ -2449,36 +2481,7 @@ class LLMHandler:
         )
         logger.debug(f"Formatted prompt for format: {formatted_prompt}")
 
-        # Build constrained decoding metadata from user_metadata
-        constrained_metadata = None
-        if user_metadata:
-            constrained_metadata = {}
-            if user_metadata.get('bpm') is not None:
-                try:
-                    bpm_val = int(user_metadata['bpm'])
-                    if bpm_val > 0:
-                        constrained_metadata['bpm'] = bpm_val
-                except (ValueError, TypeError):
-                    pass
-            if user_metadata.get('duration') is not None:
-                try:
-                    dur_val = int(user_metadata['duration'])
-                    if dur_val > 0:
-                        constrained_metadata['duration'] = dur_val
-                except (ValueError, TypeError):
-                    pass
-            if user_metadata.get('keyscale'):
-                constrained_metadata['keyscale'] = user_metadata['keyscale']
-            if user_metadata.get('timesignature'):
-                constrained_metadata['timesignature'] = user_metadata['timesignature']
-            if user_metadata.get('language'):
-                constrained_metadata['language'] = user_metadata['language']
-
-            # Only use if we have at least one field
-            if not constrained_metadata:
-                constrained_metadata = None
-            else:
-                logger.info(f"Using user-provided metadata constraints: {constrained_metadata}")
+        constrained_metadata = self._chosen_constraints(user_metadata)
 
         # Generate using constrained decoding (format phase)
         # Similar to understand/inspiration mode - generate metadata first (CoT), then formatted lyrics

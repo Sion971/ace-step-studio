@@ -139,7 +139,6 @@ const KEYS = [
   'formatFailed',
   'signInToUpload',
   'signInFirst',
-  'llmUnavailable',
   'shareMadeWith',
   'shareMadeWithFree',
   'shareJustCreated',

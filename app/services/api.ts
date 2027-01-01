@@ -408,6 +408,11 @@ export const generateApi = {
     lmTemperature?: number;
     lmTopK?: number;
     lmTopP?: number;
+    /** What is chosen; left out: on auto. */
+    bpm?: number;
+    duration?: number;
+    keyScale?: string;
+    timeSignature?: string;
   }, token: string): Promise<{
     caption: string;
     lyrics: string;

@@ -99,11 +99,8 @@ export const GENERATION_SETTINGS = {
   useCotMetas: { kind: 'boolean', song: 'always', file: 'use_cot_metas' },
   useCotCaption: { kind: 'boolean', song: 'always', file: 'use_cot_caption' },
   useCotLanguage: { kind: 'boolean', song: 'always', file: 'use_cot_language' },
-  autogen: { kind: 'boolean', song: 'always' },
   constrainedDecodingDebug: { kind: 'boolean', song: 'always', file: 'constrained_decoding_debug' },
-  allowLmBatch: { kind: 'boolean', song: 'always', file: 'allow_lm_batch' },
   lmBatchChunkSize: { kind: 'number', song: 'always', file: 'lm_batch_chunk_size' },
-  isFormatCaption: { kind: 'boolean', song: 'always' },
   trackName: { kind: 'string', song: 'always' },
   completeTrackClasses: { kind: 'string', song: 'always', list: true },
   mixWithSource: { kind: 'boolean', song: 'always' },
@@ -169,11 +166,8 @@ export interface GenerationSettings {
   useCotMetas: boolean;
   useCotCaption: boolean;
   useCotLanguage: boolean;
-  autogen: boolean;
   constrainedDecodingDebug: boolean;
-  allowLmBatch: boolean;
   lmBatchChunkSize: number;
-  isFormatCaption: boolean;
   trackName: string;
   completeTrackClasses: string;
   mixWithSource: boolean;
@@ -252,11 +246,8 @@ export const DEFAULT_GENERATION_SETTINGS: GenerationSettings = {
   useCotMetas: true,
   useCotCaption: true,
   useCotLanguage: true,
-  autogen: false,
   constrainedDecodingDebug: false,
-  allowLmBatch: true,
   lmBatchChunkSize: 8,
-  isFormatCaption: false,
   trackName: '',
   completeTrackClasses: '',
   // Lego / Complete: the engine renders only the new track; the server also makes a mix with the source.
