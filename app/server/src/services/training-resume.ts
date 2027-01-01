@@ -2,7 +2,7 @@
 //
 // Where an unfinished training can go on from, kept next to the database: the Studio closed after a pause, a training that failed
 // or a power cut left nothing to tell the next one, which then began an empty adapter.
-import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
+import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import path from 'node:path';
 import { config } from '../config/index.js';
 import { isCheckpointOf } from './lora-export.js';
@@ -20,15 +20,21 @@ export function keepResumePoint(checkpoint: string | null, adapterType: AdapterT
       return;
     }
     mkdirSync(path.dirname(file), { recursive: true });
+    const note = JSON.stringify({ checkpoint, adapterType });
     // Written for good, then put in place: a power cut leaves the old note or the new one.
     const fd = openSync(`${file}.tmp`, 'w');
     try {
-      writeSync(fd, JSON.stringify({ checkpoint, adapterType }));
+      writeSync(fd, note);
       fsyncSync(fd);
     } finally {
       closeSync(fd);
     }
-    renameSync(`${file}.tmp`, file);
+    try {
+      renameSync(`${file}.tmp`, file);
+    } catch { // Windows, while another program (an antivirus) reads one of them
+      writeFileSync(file, note);
+      rmSync(`${file}.tmp`, { force: true });
+    }
   } catch (error) {
     console.warn('[Training] Could not note where to resume from:', error);
   }

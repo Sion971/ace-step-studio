@@ -117,6 +117,38 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.dirname(self.dir)), ["epoch_4"])
         self.assertNotIn("old", os.listdir(self.dir))
 
+    def held(self, times):
+        """Windows refuses to rename a folder while another program reads in it (an antivirus, just after the write)."""
+        from acestep.training_v2 import trainer_helpers
+        rename, clock = trainer_helpers.Path.rename, SimpleNamespace(now=0.0, tries=0)
+
+        def refuse(path, target):
+            clock.tries += 1
+            if clock.tries <= times:
+                raise PermissionError(13, "Access is denied")
+            return rename(path, target)
+
+        def sleep(seconds):
+            clock.now += seconds
+        for patch in (mock.patch.object(trainer_helpers.Path, "rename", refuse),
+                      mock.patch.object(trainer_helpers, "time", SimpleNamespace(monotonic=lambda: clock.now, sleep=sleep), create=True)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        return clock
+
+    def test_a_folder_held_for_a_moment_does_not_stop_the_run(self):
+        clock = self.held(5)
+        self.saved()
+        self.assertEqual(os.listdir(os.path.dirname(self.dir)), ["epoch_4"])
+        self.assertEqual(clock.tries, 6)
+
+    def test_a_folder_held_for_good_is_told_as_such(self):
+        clock = self.held(10 ** 6)
+        with self.assertRaisesRegex(RuntimeError, "not saved.*another program.*antivirus.*denied") as told:
+            self.saved()
+        self.assertNotIn("disk full", str(told.exception))
+        self.assertTrue(10 <= clock.now < 11, clock.now)
+
     def test_a_damaged_checkpoint_is_refused(self):
         # It said "[OK] Resumed from epoch 0" and trained the weights of epoch 4 all over again.
         for name in ("training_state.pt", "adapter_model.safetensors"):

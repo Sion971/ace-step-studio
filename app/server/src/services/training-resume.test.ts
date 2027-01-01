@@ -2,9 +2,18 @@
 //
 // A paused training was forgotten with the Studio closed: the next start began an empty LoRA. A node script stands in for train.py.
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+
+const disk = vi.hoisted(() => ({ isHeld: false }));
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>();
+  return { ...fs, renameSync: (from: string, to: string) => {
+    if (disk.isHeld) throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+    fs.renameSync(from, to);
+  } };
+});
 
 const dir = mkdtempSync(path.join(tmpdir(), 'training-resume-'));
 process.env.DATABASE_PATH = path.join(dir, 'data', 'test.db');
@@ -92,6 +101,14 @@ it('Stop gives up a run started from nothing, and keeps the place of one resumed
   expect(await resumeFrom()).toBeNull();
   await run(going, { resumeCheckpoint: at }, stopOnce('epoch 4'));
   expect(await resumeFrom()).toBe(at);
+});
+
+it('the place is noted although another program holds the file (an antivirus, on Windows)', async () => {
+  const at = checkpoint(4);
+  disk.isHeld = true;
+  try { await run(PAUSE(4)); } finally { disk.isHeld = false; }
+  expect(await resumeFrom()).toBe(at);
+  expect(readdirSync(path.join(dir, 'data'))).not.toContain('training-resume.json.tmp');
 });
 
 it('a checkpoint deleted, or a file that cannot be read, gives nothing', async () => {

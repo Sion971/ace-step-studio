@@ -13,8 +13,9 @@ import logging
 import os
 import random
 import shutil
+import time
 from pathlib import Path
-from typing import Any, Generator, Optional, Tuple
+from typing import Any, Callable, Generator, Optional, Tuple
 
 import torch
 import torch.nn as nn
@@ -215,11 +216,14 @@ def save_checkpoint(
         _write_checkpoint(trainer, optimizer, scheduler, epoch, global_step, str(unfinished))
         for file in unfinished.rglob("*"):
             if file.is_file():
-                with open(file, "rb+") as written:
-                    os.fsync(written.fileno())
+                _once_free(lambda file=file: _to_disk(file))
         if folder.exists():
-            shutil.rmtree(folder)
-        unfinished.rename(folder)
+            _once_free(lambda: shutil.rmtree(folder))
+        _once_free(lambda: unfinished.rename(folder))
+    except PermissionError as exc:
+        shutil.rmtree(unfinished, ignore_errors=True)
+        raise RuntimeError(f"the checkpoint of epoch {epoch} was not saved: another program (an antivirus?) holds its files, or the "
+                           f"folder cannot be written ({exc})") from exc
     except Exception as exc:
         shutil.rmtree(unfinished, ignore_errors=True)
         raise RuntimeError(f"the checkpoint of epoch {epoch} was not saved, is the disk full? ({exc})") from exc
@@ -228,6 +232,25 @@ def save_checkpoint(
 
 
 _UNFINISHED = ".unfinished-"
+_HELD_SECONDS = 10
+
+
+def _once_free(action: Callable[[], Any]) -> None:
+    """Windows refuses to rename or delete what another program reads, and an antivirus reads a file just after its write."""
+    give_up = time.monotonic() + _HELD_SECONDS
+    while True:
+        try:
+            action()
+            return
+        except PermissionError:
+            if time.monotonic() >= give_up:
+                raise
+            time.sleep(0.25)
+
+
+def _to_disk(file: Path) -> None:
+    with open(file, "rb+") as written:
+        os.fsync(written.fileno())
 
 
 def _write_checkpoint(trainer: Any, optimizer: Any, scheduler: Any, epoch: int, global_step: int, ckpt_dir: str) -> None:
