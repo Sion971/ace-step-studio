@@ -1564,6 +1564,7 @@ export const fr = {
     pauseTrainingPending: "Pause demandée…",
     pauseTrainingHint: "S'arrête à la fin de l'époque en cours en enregistrant un checkpoint ; « Reprendre l'entraînement » repart de là plus tard.",
     resumeTraining: "Reprendre l'entraînement",
+    trainingResumeHint: "Un entraînement inachevé peut continuer depuis son dernier checkpoint. Pour repartir de zéro, videz le champ « Reprendre depuis un checkpoint ».",
     trainPauseFailed: "Échec de la pause",
     trainRestartFailed: "Échec du redémarrage",
 

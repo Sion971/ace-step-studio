@@ -1485,6 +1485,7 @@ export const zh = {
     pauseTrainingPending: "已请求暂停…",
     pauseTrainingHint: "在当前轮次结束时保存检查点并停止；之后点击“继续训练”从该检查点继续。",
     resumeTraining: "继续训练",
+    trainingResumeHint: "未完成的训练可以从最后一个检查点继续。要从头开始，请清空“从检查点继续”一栏。",
     trainPauseFailed: "暂停失败",
     trainRestartFailed: "重启失败",
 

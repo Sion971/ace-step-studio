@@ -1485,6 +1485,7 @@ export const ko = {
     pauseTrainingPending: "일시정지 요청됨…",
     pauseTrainingHint: "현재 에포크가 끝나면 체크포인트를 저장하고 멈춥니다. 나중에 \"훈련 재개\"로 이어서 진행합니다.",
     resumeTraining: "훈련 재개",
+    trainingResumeHint: "끝나지 않은 훈련을 마지막 체크포인트에서 이어갈 수 있습니다. 처음부터 다시 시작하려면 「체크포인트에서 이어서 시작」 칸을 비우세요.",
     trainPauseFailed: "일시정지에 실패했습니다",
     trainRestartFailed: "다시 시작에 실패했습니다",
 

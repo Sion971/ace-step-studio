@@ -1500,6 +1500,7 @@ export const en = {
     pauseTrainingPending: "Pause requested…",
     pauseTrainingHint: "Stops after the current epoch and saves a checkpoint; \"Resume training\" carries on from it later.",
     resumeTraining: "Resume training",
+    trainingResumeHint: "An unfinished training can go on from its last checkpoint. To start again from nothing, empty the \"Resume from a checkpoint\" field.",
     trainPauseFailed: "Failed to pause",
     trainRestartFailed: "Failed to restart",
 

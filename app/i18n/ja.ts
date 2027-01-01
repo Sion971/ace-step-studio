@@ -1486,6 +1486,7 @@ export const ja = {
     pauseTrainingPending: "一時停止を要求しました…",
     pauseTrainingHint: "現在のエポック終了時にチェックポイントを保存して停止します。後で「トレーニングを再開」でそこから続けられます。",
     resumeTraining: "トレーニングを再開",
+    trainingResumeHint: "完了していないトレーニングを最後のチェックポイントから続けられます。最初からやり直すには、「チェックポイントから再開」の欄を空にしてください。",
     trainPauseFailed: "一時停止に失敗しました",
     trainRestartFailed: "再起動に失敗しました",
 

@@ -746,6 +746,8 @@ export interface TrainingStatus {
   lastEpochSec: number | null;
   etaSec: number | null;
   lastCheckpoint: string | null;
+  /** Checkpoint an unfinished training can go on from; null while one runs. */
+  resumeFrom?: string | null;
   trainableParams: number | null;
   elapsedSec: number | null;
   metrics: { epoch: number; loss: number }[];

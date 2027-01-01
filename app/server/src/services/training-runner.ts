@@ -17,6 +17,8 @@ import { spawn, ChildProcess } from 'child_process';
 import { existsSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
+import { engineFolder } from './engine-folder.js';
+import { keepResumePoint, readResumePoint } from './training-resume.js';
 import { work } from './work.js';
 
 /* ---------------------------------------------------------------------------
@@ -86,6 +88,8 @@ export interface TrainingStatus {
   lastEpochSec: number | null;
   etaSec: number | null;
   lastCheckpoint: string | null;
+  /** Checkpoint an unfinished training can go on from (also one of before the Studio was closed); null while one runs. */
+  resumeFrom: string | null;
   trainableParams: number | null;
   elapsedSec: number | null;
   metrics: TrainingMetricPoint[];
@@ -180,6 +184,9 @@ class TrainingRunner {
   /** After Stop, how long the run gets to end by itself. */
   killAfterMs = 8000;
   private pausedAt: string | null = null;
+  private adapterType: 'lora' | 'lokr' = 'lora';
+  /** What the current run was resumed from. */
+  private resumedFrom: string | null = null;
 
   /* -- État --------------------------------------------------------------- */
 
@@ -216,6 +223,7 @@ class TrainingRunner {
       lastEpochSec: this.lastEpochSec,
       etaSec: this.computeEta(),
       lastCheckpoint: this.lastCheckpoint,
+      resumeFrom: this.isRunning() ? null : readResumePoint(engineFolder()),
       trainableParams: this.trainableParams,
       elapsedSec: this.startedAt ? Math.round((Date.now() - this.startedAt) / 1000) : null,
       metrics: this.metrics,
@@ -331,6 +339,9 @@ class TrainingRunner {
     const args = [trainScript, ...this.buildArgs(params)];
 
     this.reset(params.epochs ?? 0);
+    this.adapterType = params.adapterType === 'lokr' ? 'lokr' : 'lora';
+    this.resumedFrom = params.resumeCheckpoint || null;
+    keepResumePoint(this.resumedFrom, this.adapterType);
     this.state = 'starting';
     this.message = "Démarrage de l'entraînement...";
     this.appendLog(`$ ${pythonPath} ${args.join(' ')}\n`);
@@ -364,16 +375,20 @@ class TrainingRunner {
       this.clearPauseFile();
       if (this.stdoutTail) this.parseLine(this.stdoutTail); // the last line, when nothing ends it
       this.stdoutTail = '';
-      if (this.endStopping() || signal === 'SIGTERM') {
+      const wasStopped = this.endStopping();
+      // Given up with Stop: back to where it was resumed from, if it was. A failure keeps the last checkpoint noted.
+      if (wasStopped) keepResumePoint(this.resumedFrom, this.adapterType);
+      if (wasStopped || signal === 'SIGTERM') {
         this.state = 'stopped';
         this.lastError = null;
         this.message = 'Entraînement arrêté';
       } else if (code === 0 && this.pausedAt) {
         this.state = 'paused';
-        this.lastCheckpoint = this.pausedAt;
+        this.saveCheckpoint(this.pausedAt);
         this.message = `En pause après l'époque ${this.epoch}/${this.totalEpochs} — reprise possible depuis le checkpoint`;
       } else if (code === 0) {
         this.state = 'completed';
+        keepResumePoint(null, this.adapterType);
         this.message = this.outputPath
           ? `Entraînement terminé — adaptateur : ${this.outputPath}`
           : 'Entraînement terminé';
@@ -396,6 +411,12 @@ class TrainingRunner {
     this.stdoutTail = lines.pop() ?? '';   // fragment incomplet conservé
 
     for (const line of lines) this.parseLine(line);
+  }
+
+  /** Noted on the disk at once: a run cut by a power failure can go on from it. */
+  private saveCheckpoint(checkpoint: string): void {
+    this.lastCheckpoint = checkpoint;
+    keepResumePoint(checkpoint, this.adapterType);
   }
 
   private parseLine(line: string): void {
@@ -429,14 +450,14 @@ class TrainingRunner {
 
     const mCkptAt = RE_CHECKPOINT_AT.exec(line);
     if (mCkptAt) {
-      this.lastCheckpoint = mCkptAt[1];
+      this.saveCheckpoint(mCkptAt[1]);
       return;
     }
 
     // Checkpoint intermédiaire — informatif, ne remplace pas outputPath
     const mCkpt = RE_CHECKPOINT.exec(line);
     if (mCkpt) {
-      this.lastCheckpoint = mCkpt[1];
+      this.saveCheckpoint(mCkpt[1]);
       return;
     }
 

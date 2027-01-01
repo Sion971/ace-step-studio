@@ -7,6 +7,8 @@ import { mkdtempSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 
+process.env.DATABASE_PATH = path.join(mkdtempSync(path.join(tmpdir(), 'runner-data-')), 'test.db'); // where the place to resume is noted
+
 describe('training runner onFinish', () => {
   let dir: string;
   beforeEach(() => { dir = mkdtempSync(path.join(tmpdir(), 'runner-finish-')); });

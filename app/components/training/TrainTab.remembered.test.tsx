@@ -57,9 +57,32 @@ it('keeps the settings when the tab is left, and resumes with them', async () =>
   expect(first).toMatchObject({ schedulerType: 'linear', adapterType: 'lokr', outputDir: './mine', learningRate: 0.0003, resumeCheckpoint: null });
   leave();
 
-  status = { ...status, state: 'paused', lastCheckpoint: 'mine/checkpoints/epoch_4' };
+  status = { ...status, state: 'paused', resumeFrom: 'mine/checkpoints/epoch_4' };
   await open();
   expect(await start()).toEqual({ ...first, resumeCheckpoint: 'mine/checkpoints/epoch_4' });
+});
+
+it.each(['idle', 'error', 'stopped'])('proposes to resume what was left unfinished (%s), and starts from nothing once the field is emptied', async (state) => {
+  status = { ...status, state, resumeFrom: 'out/epoch_4' };
+  await open();
+  expect(container.textContent).toContain('resumeTraining');
+  expect(container.textContent).toContain('trainingResumeHint');
+  type(field('out/epoch_4'), '');
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); }); // it does not come back by itself
+  expect(container.textContent).toContain('startTraining');
+  expect(container.textContent).not.toContain('trainingResumeHint');
+  expect(await start()).toMatchObject({ resumeCheckpoint: null });
+});
+
+it('a training that ended leaves nothing to resume in the field', async () => {
+  status = { ...status, state: 'paused', resumeFrom: 'out/epoch_4' };
+  await open();
+  for (const state of ['running', 'completed']) {
+    status = { ...status, state, resumeFrom: null };
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+  }
+  expect(field('out/epoch_4')).toBeUndefined();
+  expect(container.textContent).toContain('startTraining');
 });
 
 it('does not keep the checkpoint resumed: the next LoRA would start from the former one', async () => {

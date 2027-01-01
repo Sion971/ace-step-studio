@@ -21,6 +21,8 @@ const t = setInterval(() => {
 }, 20);
 `;
 
+process.env.DATABASE_PATH = path.join(mkdtempSync(path.join(tmpdir(), 'runner-data-')), 'test.db'); // where the place to resume is noted
+
 describe('training runner pause', () => {
   let dir: string;
   beforeEach(() => { dir = mkdtempSync(path.join(tmpdir(), 'runner-pause-')); });

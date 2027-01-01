@@ -9,6 +9,8 @@
 - LoRA training: "Shift" is gone, and "Dropout" is shown for a LoRA only: they changed nothing.
 - **Resuming a training with more epochs spoiled the learning rate**: the curve of the first run came back with the checkpoint. Cosine rose again to its peak, and linear stayed near zero. The curve is now the one of the whole training, at the step where it resumes. **A LoRA extended with cosine, cosine_restarts or linear before this version is worth training again.**
 - **The training tab forgot its settings when it was left.** A run paused, then resumed after a song was made, went on with 100 epochs, the default rate and folder. They are now kept in the browser; the checkpoint to resume is not, so the next LoRA starts from nothing. "Export" proposes the folder of the training.
+- **A paused training was forgotten when the Studio was closed**, and the next start began an empty LoRA. The last checkpoint is now noted on the disk, and "Resume from" finds it again, also after a power cut or a server killed.
+- **A failed training lost its place too when the tab was left.** The page now proposes to resume it, as after a pause. To start again from nothing, empty "Resume from": the button then says "Start".
 - **A resumed training drew the chance of its first epochs again**: same order of the songs, same noise, same instants. It now draws its own, by the seed and the epoch resumed.
 - Resuming with another alpha is refused with the reason: it multiplied the strength of what was already learned.
 - **A training with 0 warmup steps kept a tenth of its learning rate from start to end.**

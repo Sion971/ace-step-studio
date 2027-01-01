@@ -50,7 +50,7 @@ describe('training tab pause', () => {
     expect((container.querySelector('[data-testid="train-pause"]') as HTMLButtonElement).disabled).toBe(true);
     expect(container.textContent).toContain('pauseTrainingPending');
 
-    status = { ...status, state: 'paused', pauseRequested: false, epoch: 4, lastCheckpoint: 'lora_output/checkpoints/epoch_4_loss_0.5000' };
+    status = { ...status, state: 'paused', pauseRequested: false, epoch: 4, resumeFrom: 'lora_output/checkpoints/epoch_4_loss_0.5000' };
     await tick();
     expect(container.querySelector('[data-testid="train-pause"]')).toBeNull();
     const inputs = Array.from(container.querySelectorAll('input')) as HTMLInputElement[];

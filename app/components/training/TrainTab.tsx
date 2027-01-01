@@ -48,6 +48,8 @@ interface TrainingStatus {
   lastEpochSec: number | null;
   etaSec: number | null;
   lastCheckpoint: string | null;
+  /** Checkpoint an unfinished training can go on from; null while one runs. */
+  resumeFrom?: string | null;
   trainableParams: number | null;
   elapsedSec: number | null;
   metrics: { epoch: number; loss: number }[];
@@ -300,10 +302,11 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
   const logRef = useRef<HTMLPreElement>(null);
   const logLines = useMemo(() => markLogLines(status?.log ?? ''), [status?.log]);
   const markedRef = useRef(false);
-  /** Checkpoint already put into "Resume from" after a pause (so a later edit of the field is not overwritten). */
-  const pausedFilledRef = useRef<string | null>(null);
+  /** Checkpoint already put into "Resume from" (so a later edit of the field is not overwritten). */
+  const offeredRef = useRef<string | null>(null);
 
   const isActive = status ? ACTIVE_STATES.includes(status.state) : false;
+  const isResuming = !isActive && !!status?.resumeFrom && !!params.resumeCheckpoint.trim();
 
   /* -- 5.3 Polling -------------------------------------------------------- */
   /**
@@ -332,11 +335,16 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
           engineStateRef.current = engine;
           setEngineState(engine);
         }
-        // Paused: the checkpoint it stopped on goes into "Resume from", so "Resume" carries on from there.
-        if (s.state === 'paused' && s.lastCheckpoint && pausedFilledRef.current !== s.lastCheckpoint) {
-          pausedFilledRef.current = s.lastCheckpoint;
-          const ckpt = s.lastCheckpoint;
+        // Paused, failed, or cut with the Studio: the last checkpoint goes into "Resume from", so "Resume" carries on from there.
+        const offered = offeredRef.current;
+        if (s.resumeFrom && s.resumeFrom !== offered) {
+          const ckpt = s.resumeFrom;
+          offeredRef.current = ckpt;
           setParams(p => (p.resumeCheckpoint === ckpt ? p : { ...p, resumeCheckpoint: ckpt }));
+        } else if (s.state === 'completed' && offered) {
+          // Gone to its end: the next one does not start from there.
+          offeredRef.current = null;
+          setParams(p => (p.resumeCheckpoint === offered ? { ...p, resumeCheckpoint: '' } : p));
         }
         if (s.state === 'completed' && !markedRef.current) {
           markedRef.current = true;
@@ -772,6 +780,7 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
       </Section>
 
       {/* ---- Contrôles ---- */}
+      {isResuming && <p className="text-xs text-amber-600 dark:text-amber-400">{t('trainingResumeHint')}</p>}
       <div className="flex gap-2">
         {!isActive ? (
           <button
@@ -781,7 +790,7 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
             className="disabled:opacity-60 flex-1 py-2.5 bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2"
           >
             <Play size={16} />
-            {status?.state === 'paused' && params.resumeCheckpoint.trim()
+            {isResuming
               ? (t('resumeTraining') || "Reprendre l'entraînement")
               : (t('startTraining') || "Lancer l'entraînement")}
           </button>
