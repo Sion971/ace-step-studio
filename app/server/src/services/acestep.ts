@@ -139,11 +139,13 @@ async function buildGenerationRequest(params: GenerationParams): Promise<Record<
 
   const useCot = isEnhance || isThinking;
   // Duration left on "auto": without the language model the engine falls back to 120 s, too short for long lyrics (it skips words). The
-  // length is then estimated from the lyrics. A cover or a repaint takes the length of its source, and the language model chooses its own.
+  // length is then estimated from the lyrics. A cover or a repaint takes the length of its source, and the language model chooses its own,
+  // unless its metadata are switched off.
+  const lmChoosesLength = useCot && (params.useCotMetas ?? true);
   const wantsAutoDuration = !(params.duration && params.duration > 0);
   const isSourceTask = params.taskType === 'cover' || params.taskType === 'audio2audio' || params.taskType === 'repaint' || isTrackTask(params.taskType);
   let audioDuration = params.duration && params.duration > 0 ? params.duration : -1;
-  if (wantsAutoDuration && !useCot && !isSourceTask && !params.instrumental && process.env.STUDIO_AUTO_DURATION !== 'off') {
+  if (wantsAutoDuration && !lmChoosesLength && !isSourceTask && !params.instrumental && process.env.STUDIO_AUTO_DURATION !== 'off') {
     const limits = pipelineManager.getLimits();
     const estimate = estimateDurationFromLyrics(lyrics, { bpm: params.bpm, maxSeconds: Math.min(limits?.withoutLm ?? 240, 300) });
     if (estimate !== null) {

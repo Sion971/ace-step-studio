@@ -123,6 +123,18 @@ describe('a generation through the engine route', () => {
     expect(await send('', false, { taskType: 'complete', style, completeTrackClasses: ['drums', 'vocals'] })).toEqual([style, '[verse]\nla la', 'fr']);
   });
 
+  it('estimates the length from the lyrics when the language model is not to choose it', async () => {
+    const lyrics = Array.from({ length: 40 }, (_, i) => `Une ligne chantée numéro ${i}`).join('\n');
+    const length = async (more: object) => {
+      reply = new Error('enough');
+      await finished((await generateMusicViaAPI({ customMode: true, style: 'pop', lyrics, thinking: true, ...more } as any)).jobId);
+      return sent.at(-1)!.audio_duration as number;
+    };
+    expect(await length({})).toBe(-1); // it chooses it
+    expect(await length({ useCotMetas: false })).toBeGreaterThan(60);
+    expect(await length({ useCotMetas: false, duration: 200 })).toBe(200);
+  });
+
   it('tells how many songs are missing when the engine made fewer than asked', async () => {
     const outDir = mkdtempSync(path.join(os.tmpdir(), 'engine-out-'));
     cleanup.push(outDir);

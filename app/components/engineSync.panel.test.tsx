@@ -196,6 +196,7 @@ describe('the number of variations follows what the card takes', () => {
     expect([slider().max, slider().value]).toEqual(['2', '2']);
     expect(button()).toContain('(2 ');
     expect(container.textContent).toContain('2 songs at once');
+    expect(container.textContent).toContain('Custom view'); // the Simple view has no advanced settings
     expect(await generate(onGenerate)).toMatchObject({ batchSize: 2 });
 
     // Without the language model the card takes the 4 that were asked.
