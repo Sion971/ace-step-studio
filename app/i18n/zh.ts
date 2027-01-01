@@ -909,6 +909,8 @@ export const zh = {
     saveDataset: '保存数据集',
     preprocessDescription: '将数据集转换为预计算张量以加速训练（需要加载模型）',
     preprocessLeftOut: "未纳入训练：{{count}} 首（{{names}}）。这些歌曲既未标注也未编辑。请标注它们，或打开并保存，然后重新预处理。",
+    preprocessCut: "在 4 分钟处截断：{{count}} 首（{{names}}）。训练每首歌曲最多使用 4 分钟。请删除 4:00 之后演唱的歌词，或将歌曲分成两个文件。",
+    preprocessUndescribed: "没有描述：{{count}} 首（{{names}}）。训练无法得知这些歌曲是什么样的。请填写描述，或为数据集设置“自定义激活标签”，然后重新预处理。",
     preprocess: '预处理',
     preprocessedDataset: '预处理数据集',
     loraSettings: 'LoRA 设置',

@@ -8,6 +8,7 @@ tiling to cap peak VRAM on long audio.
 """
 
 import os
+from dataclasses import replace
 from typing import List, Tuple
 
 import torch
@@ -20,7 +21,7 @@ from .preprocess_encoder import run_encoder
 from .preprocess_lyrics import encode_lyrics
 from .preprocess_manifest import save_manifest
 from .preprocess_text import build_text_prompt, encode_text
-from .preprocess_utils import select_genre_indices
+from .preprocess_utils import MAX_TRAINING_SECONDS, length_heard, select_genre_indices
 from .preprocess_vae import tiled_vae_encode
 from acestep.training.model_signature import model_signature
 from acestep.debug_utils import (
@@ -51,7 +52,7 @@ class PreprocessMixin:
         self,
         dit_handler,
         output_dir: str,
-        max_duration: float = 240.0,
+        max_duration: float = MAX_TRAINING_SECONDS,
         preprocess_mode: str = "lora",
         progress_callback=None,
         skip_existing: bool = False,
@@ -135,6 +136,8 @@ class PreprocessMixin:
                 audio, _ = load_audio_stereo(sample.audio_path, target_sample_rate, max_duration)
                 debug_end_verbose_for("dataset", f"load_audio_stereo[{i}]", t0)
                 debug_log_verbose_for("dataset", f"audio shape={tuple(audio.shape)} dtype={audio.dtype}")
+                # The prompt tells the length of what is learned: a longer song is cut.
+                sample = replace(sample, duration=length_heard(sample.duration, audio.shape[-1] / target_sample_rate))
                 audio = audio.unsqueeze(0)
 
                 # -- VAE encode (tiled, with CPU offloading) -------------------

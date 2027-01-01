@@ -86,6 +86,22 @@ describe('pipelineManager.shutdown / stopForTraining', () => {
     expect(done.done).toBe(true);
   });
 
+  it('a second Ctrl+C waits for the engine too, and SIGKILL still comes', async () => {
+    await load();
+    const proc = fakeProcess();
+    manager.process = proc;
+    void manager.shutdown();
+    await vi.advanceTimersByTimeAsync(1000);
+    const again = settled(manager.shutdown()); // the Studio exits once it is done
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(again.done).toBe(false);
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(proc.kill).toHaveBeenCalledWith('SIGKILL');
+    proc.emit('exit', null, 'SIGKILL');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(again.done).toBe(true);
+  });
+
   it('never hangs: returns a few seconds after SIGKILL even without an exit event', async () => {
     await load();
     const proc = fakeProcess();

@@ -78,6 +78,8 @@ class PipelineManager {
   /** The longest song and the most songs at once the engine accepts, as it prints them at start-up for this GPU (acestep/gpu_config.py). */
   private limits: Partial<EngineLimits> = {};
   private stdoutTail = '';
+  /** The end of the last engine asked to stop: a second Ctrl+C waits for it too, or nothing would be left to force it. */
+  private ending: Promise<void> = Promise.resolve();
 
   /** The engine's own limits, or null until it has printed them all. */
   getLimits(): EngineLimits | null {
@@ -582,7 +584,7 @@ class PipelineManager {
     this.clearStartupTimer();
     const proc = this.process;          // capture : évite de tuer un futur process
     this.process = null;
-    if (!proc?.pid) return Promise.resolve();
+    if (!proc?.pid) return this.ending;
     if (proc.exitCode != null || proc.signalCode != null) return Promise.resolve();
 
     // A process started here leads its own group (engineSpawnOptions): the signal goes to the group, the engine's children
@@ -612,12 +614,13 @@ class PipelineManager {
     } catch {
       // Process may already be dead
     }
-    return exited.finally(() => {
+    this.ending = exited.finally(() => {
       if (killTimer) clearTimeout(killTimer);
       if (maxTimer) clearTimeout(maxTimer);
       // The engine is gone; a child still in its group (one that ignored SIGTERM) would keep memory or the card.
       if (group) { try { process.kill(-pid, 'SIGKILL'); } catch { /* the group is empty */ } }
     });
+    return this.ending;
   }
 
 /** Arrêt temporaire (entraînement LoRA) : libère la VRAM, restart possible. */

@@ -918,6 +918,8 @@ export const en = {
     preprocessToTensors: 'Preprocess to Tensors',
     preprocessDescription: 'Converts dataset to pre-computed tensors for fast training (requires model loaded)',
     preprocessLeftOut: "Left out of the training: {{count}} ({{names}}). These songs are neither labeled nor edited. Label them, or open and save them, then preprocess again.",
+    preprocessCut: "Cut at 4 minutes: {{count}} ({{names}}). The training takes no more of a song. Remove the lyrics sung after 4:00, or split the song into two files.",
+    preprocessUndescribed: "Without a description: {{count}} ({{names}}). The training does not know what these songs sound like. Fill in their description, or give the dataset a \"Custom Activation Tag\", then preprocess again.",
     preprocess: 'Preprocess',
     preprocessedDataset: 'Preprocessed Dataset',
     loraSettings: 'LoRA Settings',

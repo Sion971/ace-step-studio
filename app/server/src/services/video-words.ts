@@ -2,7 +2,7 @@
 //
 // The words heard in a song, with their times, for the word-by-word karaoke of the Video Studio. In order:
 //   1. an imported audio: the words its analysis kept (no Whisper run);
-//   2. a song whose words were already heard for a video: the file "<audio>.words.json" next to it;
+//   2. a song whose words were already heard, for a video or to time its lyrics: the file "<audio>.words.json" next to it;
 //   3. otherwise Whisper hears the song once (about half a minute), and its words are kept in that file for the next videos.
 // No words (Whisper not installed, a training running, nothing sung...): the karaoke splits each line evenly, as before.
 import { readFile, writeFile } from 'fs/promises';
@@ -14,7 +14,7 @@ import { songVocalLanguage } from './song-fields.js';
 import { hearSong, isWorthHearingAgain } from './song-words.js';
 import { wordsCacheFile } from './words-file.js';
 import { trainingRunner } from './training-runner.js';
-import type { transcribeWordsWithWhisper, WhisperWords } from './whisper.js';
+import { whisperModel, type transcribeWordsWithWhisper, type WhisperWords } from './whisper.js';
 
 export type WordSource = 'analysis' | 'cache' | 'whisper' | 'none';
 
@@ -26,8 +26,9 @@ export const storageKeyOf = (audioUrl: string): string => decodeURIComponent(aud
 export async function findHeardWords(
   audioUrl: string,
   audioFile: string,
-  opts: { whisper: boolean; signal?: AbortSignal; transcribe?: typeof transcribeWordsWithWhisper },
-): Promise<{ words: TimedWord[]; source: WordSource }> {
+  /** `sameModel`: words heard by another Whisper model than the one in use are heard again. */
+  opts: { whisper: boolean; sameModel?: boolean; signal?: AbortSignal; transcribe?: typeof transcribeWordsWithWhisper },
+): Promise<{ words: TimedWord[]; source: WordSource; /** Whisper listened, and heard no word. */ isSilent?: boolean }> {
   // 1. An import analysed with Whisper.
   try {
     const track = await pool.query('SELECT analysis FROM reference_tracks WHERE storage_key = $1', [storageKeyOf(audioUrl)]);
@@ -50,7 +51,8 @@ export async function findHeardWords(
   let before: WhisperWords | undefined;
   try {
     const cached = JSON.parse(await readFile(wordsCacheFile(audioFile), 'utf8'));
-    if (Array.isArray(cached?.words) && cached.words.length) {
+    const isAsked = !opts.sameModel || cached?.model === whisperModel();
+    if (isAsked && Array.isArray(cached?.words) && cached.words.length) {
       const words = expandWords(cached.words);
       if (!mayListen || cached.isFinal || !isWorthHearingAgain(lyrics, words)) return { words, source: 'cache' };
       before = { words, language: String(cached.language || '') };
@@ -61,11 +63,11 @@ export async function findHeardWords(
   if (!mayListen) return { words: [], source: 'none' };
   try {
     const heard = await hearSong(await readFile(audioFile), path.basename(audioFile), { language, lyrics, signal: opts.signal, before, transcribe: opts.transcribe });
-    if (!heard?.words.length) return { words: [], source: 'none' };
-    await writeFile(wordsCacheFile(audioFile), JSON.stringify({ language: heard.language, words: compactWords(heard.words), isFinal: heard.isFinal }), 'utf8').catch(() => {});
+    if (!heard?.words.length) return { words: [], source: 'none', isSilent: !!heard };
+    await writeFile(wordsCacheFile(audioFile), JSON.stringify({ language: heard.language, words: compactWords(heard.words), isFinal: heard.isFinal, model: whisperModel() }), 'utf8').catch(() => {});
     return { words: heard.words, source: 'whisper' };
   } catch (error) {
-    console.warn('[Render] simple: Whisper could not hear the words, karaoke by even split:', error instanceof Error ? error.message : error);
+    console.warn('[Whisper] could not hear the words:', error instanceof Error ? error.message : error);
     return { words: [], source: 'none' };
   }
 }

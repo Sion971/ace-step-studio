@@ -48,6 +48,20 @@ def tensors_info(path: str) -> str:
     return dataset_actions.load_training_dataset(path)
 
 
+def _told(status: str, builder=None) -> Dict[str, Any]:
+    """The answer of ``StudioDataset.preprocess``."""
+    from acestep.training.dataset_builder_modules.preprocess_utils import MAX_TRAINING_SECONDS
+
+    samples = builder.samples if builder else []
+    used = [s for s in samples if s.labeled]
+    return {
+        "status": status,
+        "left_out": [s.filename for s in samples if not s.labeled],
+        "cut": [s.filename for s in used if s.duration and s.duration > MAX_TRAINING_SECONDS + 1],
+        "undescribed": [s.filename for s in used if not s.get_training_prompt(builder.metadata.tag_position).strip()],
+    }
+
+
 class StudioDataset:
     """One dataset at a time. The quick actions do not wait for the engine; labelling and preprocessing take its lock."""
 
@@ -131,7 +145,8 @@ class StudioDataset:
         return {"status": status, "table": _table(rows)}
 
     def preprocess(self, dit_handler, path: str, output_dir: str, mode: str) -> Dict[str, Any]:
-        """Make the training tensors of a dataset file; returns the status, and the songs left out: neither labelled nor edited.
+        """Make the training tensors of a dataset file; returns the status, and the songs to tell about: ``left_out`` (neither
+        labelled nor edited), ``cut`` (longer than the training takes) and ``undescribed`` (nothing says what they sound like).
 
         What the dataset in hand has not saved is written first when it is that file. Another file leaves it in hand.
         """
@@ -140,9 +155,8 @@ class StudioDataset:
                 if self._unsaved and _same_file(path, self._path):
                     status = self._save(self._path, self._builder.metadata.name)
                     if self._unsaved:
-                        return {"status": status, "left_out": []}
+                        return _told(status)
             status, builder = dataset_actions.load_dataset_file(path)
             if not (builder and builder.samples):
-                return {"status": status, "left_out": []}
-            return {"status": dataset_actions.preprocess_dataset(output_dir, mode, dit_handler, builder),
-                    "left_out": [s.filename for s in builder.samples if not s.labeled]}
+                return _told(status)
+            return _told(dataset_actions.preprocess_dataset(output_dir, mode, dit_handler, builder), builder)

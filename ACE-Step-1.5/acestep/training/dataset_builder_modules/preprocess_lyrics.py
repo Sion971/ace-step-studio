@@ -1,12 +1,18 @@
 import torch
 
+# As when a song is made (conditioning_text.py). It was 512: the end of long lyrics was sung in the audio and missing from the words.
+MAX_LYRIC_TOKENS = 2048
+# Short lyrics keep this room.
+MIN_LYRIC_TOKENS = 512
+
 
 def encode_lyrics(text_encoder, text_tokenizer, lyrics: str, device, dtype):
     """Encode lyrics into hidden states."""
+    length = len(text_tokenizer(lyrics, max_length=MAX_LYRIC_TOKENS, truncation=True).input_ids)
     lyric_inputs = text_tokenizer(
         lyrics,
         padding="max_length",
-        max_length=512,
+        max_length=max(MIN_LYRIC_TOKENS, length),
         truncation=True,
         return_tensors="pt",
     )

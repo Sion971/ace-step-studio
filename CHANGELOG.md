@@ -7,6 +7,11 @@
 - **4 variations asked for, 2 songs made on an 8 GB card**: the page offered 4 on any card, and the engine made what the memory allows without a word. The slider now stops at what the card takes and says why, and a song list shorter than asked is told.
 - **No song with "Use CoT Metas" unticked** and tempo, key, time signature and length all on auto (`'NoneType' object has no attribute 'items'`). It is made, and its length is estimated from the lyrics, since the language model no longer chooses it.
 - **LoRA dataset: a song neither labeled nor edited was left out of the training without a word**: "2/2" for 3 songs. "Preprocess" now names the songs left out, and says why.
+- **LoRA dataset, songs over 4 minutes: cut without a word, while the training was told their full length.** The length told is now the one learned, and "Preprocess" names the songs cut.
+- **LoRA dataset: long lyrics were cut at 512 tokens**, a quarter of what is read when a song is made. They are now read like there. **Preprocess a dataset with long lyrics or long songs again.**
+- "Preprocess" names the songs without a description.
+- Whisper listens to a song once: the words heard to time the lyrics serve the karaoke video and the score.
+- Two Ctrl+C in a row no longer close the Studio before the engine has ended.
 - **The "Cover + lyrics" video had no sound when `AUDIO_DIR` is set**: it looked for the song in the usual folder.
 - Windows: an antivirus reading a checkpoint just written does not stop the training. The Studio tries again for ten seconds, then says that another program holds the files, not that the disk is full.
 - After a pause, the log says "Training Paused" and no longer names the final weights, which were those of an earlier training.

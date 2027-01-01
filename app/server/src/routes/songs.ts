@@ -1,4 +1,6 @@
 import { generateUUID } from '../db/sqlite.js';
+import { existsSync } from 'node:fs';
+import { config } from '../config/index.js';
 import { cleanTitle } from '../services/song-title.js';
 import { Router, Response } from 'express';
 import multer from 'multer';
@@ -12,9 +14,11 @@ import { getStorageProvider } from '../services/storage/factory.js';
 import { updateMp3Cover } from '../services/id3-tagger.js';
 import { aiCover, AiCoverError } from '../services/ai-cover.js';
 import { findWhisperExecutable } from '../services/whisper.js';
-import { hearSong, MIN_HEARD_SHARE } from '../services/song-words.js';
+import { MIN_HEARD_SHARE } from '../services/song-words.js';
+import { findHeardWords } from '../services/video-words.js';
+import { localAudioFile } from '../services/local-audio.js';
 import { alignLyrics } from '../services/lyrics-align.js';
-import { audioKeyFromUrl, songVocalLanguage } from '../services/song-fields.js';
+import { songVocalLanguage } from '../services/song-fields.js';
 import { blockWhileTraining } from '../middleware/training-busy.js';
 import { trashSong } from '../services/song-trash.js';
 import { work } from '../services/work.js';
@@ -460,17 +464,16 @@ router.post('/:id/realign-lyrics', authMiddleware, blockWhileTraining, async (re
       res.status(503).json({ error: 'Whisper is not installed: run the installer again, or pip install openai-whisper in the Studio environment.', code: 'NO_WHISPER' });
       return;
     }
-    const key = audioKeyFromUrl(song.audio_url);
-    const storage = getStorageProvider();
-    if (!key || !storage.read) {
+    const file = localAudioFile(song.audio_url, config.storage.audioDir);
+    if (!file || !existsSync(file)) {
       res.status(422).json({ error: 'The audio file of this song cannot be read here.', code: 'NO_AUDIO' });
       return;
     }
-    const audio = await storage.read(key);
     const language = songVocalLanguage(song.generation_params);
     const started = Date.now();
-    const heard = await hearSong(audio, key, { language, lyrics });
-    if (!heard) {
+    // Its words are kept beside the audio: a karaoke video or a score does not listen again.
+    const heard = await findHeardWords(song.audio_url, file, { whisper: true, sameModel: true });
+    if (heard.source === 'none' && !heard.isSilent) {
       res.status(502).json({ error: 'Whisper failed on this song (see the server terminal).', code: 'WHISPER_FAILED' });
       return;
     }
@@ -478,7 +481,7 @@ router.post('/:id/realign-lyrics', authMiddleware, blockWhileTraining, async (re
     const share = result.totalWords ? result.matchedWords / result.totalWords : 0;
     const heardLines = result.lines.filter((l) => !l.isSection && l.heard).length;
     const sungLines = result.lines.filter((l) => !l.isSection).length;
-    console.log(`[Lyrics] realigned "${req.params.id}" with Whisper in ${((Date.now() - started) / 1000).toFixed(1)} s: ${result.matchedWords}/${result.totalWords} words, ${heardLines}/${sungLines} lines heard (language ${language || 'auto'} -> ${heard.language || '?'})`);
+    console.log(`[Lyrics] realigned "${req.params.id}" with Whisper (${heard.source}) in ${((Date.now() - started) / 1000).toFixed(1)} s: ${result.matchedWords}/${result.totalWords} words, ${heardLines}/${sungLines} lines heard (language ${language || 'auto'})`);
     if (share < MIN_HEARD_SHARE) {
       res.status(422).json({
         error: `Whisper recognised only ${result.matchedWords} of ${result.totalWords} words of the lyrics: the synchronised lyrics were left as they were.`,

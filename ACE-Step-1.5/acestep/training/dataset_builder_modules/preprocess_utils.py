@@ -3,6 +3,14 @@ from typing import List, Set
 
 from .models import AudioSample
 
+# What the training takes of a song, in seconds.
+MAX_TRAINING_SECONDS = 240.0
+
+
+def length_heard(told: float, heard: float) -> float:
+    """The length written in the prompt: the one of the dataset, unless it is unknown or longer than what was read."""
+    return told if told and told <= heard + 1 else round(heard)
+
 
 def select_genre_indices(samples: List[AudioSample], genre_ratio: int) -> Set[int]:
     """Select indices that should use genre, based on ratio."""

@@ -869,6 +869,10 @@ export const trainingApi = {
     message?: string;
     /** Songs not in the tensors: neither labelled nor edited. */
     leftOut?: string[];
+    /** Longer than the 4 minutes the training takes. */
+    cut?: string[];
+    /** Neither a description nor a trigger word. */
+    undescribed?: string[];
     output_files?: number;
   }> => api('/api/training/preprocess', { method: 'POST', body: params, token }),
 

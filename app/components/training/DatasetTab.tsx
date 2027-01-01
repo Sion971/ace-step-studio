@@ -142,7 +142,8 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
   const [preprocessOutputDir, setPreprocessOutputDir] = useState(initialTensorFolder);
   const [preprocessing, setPreprocessing] = useState(false);
   const [preprocessStatus, setPreprocessStatus] = useState('');
-  const [leftOut, setLeftOut] = useState<string[]>([]);
+  /** What to know of the songs just preprocessed: a text and the names it is about. */
+  const [songNotes, setSongNotes] = useState<Array<{ text: 'preprocessLeftOut' | 'preprocessCut' | 'preprocessUndescribed'; names: string[] }>>([]);
 
   const audioPreviewUrl = useMemo(() => {
     if (!currentSample?.audio) return undefined;
@@ -560,7 +561,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     const path = preprocessDatasetPath || savePath || datasetPath;
     setPreprocessing(true);
     setPreprocessStatus(t('preprocessing') || 'Prétraitement en cours...');
-    setLeftOut([]);
+    setSongNotes([]);
     try {
       if (path === heldRef.current.path) await sendEdits(); // the engine then writes the file before it reads it
       const result = await trainingApi.preprocess({
@@ -568,7 +569,11 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
         outputDir: preprocessOutputDir,
       }, token);
       setPreprocessStatus(safeString(result.message || result.status));
-      setLeftOut(result.leftOut ?? []);
+      setSongNotes([
+        { text: 'preprocessLeftOut' as const, names: result.leftOut ?? [] },
+        { text: 'preprocessCut' as const, names: result.cut ?? [] },
+        { text: 'preprocessUndescribed' as const, names: result.undescribed ?? [] },
+      ].filter(({ names }) => names.length > 0));
       markStep('preprocess');
     } catch (error) {
       setPreprocessStatus(diskFullText(error, t) ?? fillTemplate(t('errorWith'), { message: error instanceof Error ? error.message : safeString(error) }));
@@ -887,11 +892,11 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
                 {preprocessing ? (t('preprocessing') || 'Prétraitement...') : (t('preprocess') || 'Prétraiter')}
               </button>
               {preprocessStatus && <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1.5 break-words">{preprocessStatus}</p>}
-              {leftOut.length > 0 && (
-                <p role="alert" className="text-xs text-amber-600 dark:text-amber-400 mt-1.5 break-words">
-                  {fillTemplate(t('preprocessLeftOut'), { count: leftOut.length, names: leftOut.slice(0, 5).join(', ') + (leftOut.length > 5 ? ', …' : '') })}
+              {songNotes.map(({ text, names }) => (
+                <p key={text} role="alert" className="text-xs text-amber-600 dark:text-amber-400 mt-1.5 break-words">
+                  {fillTemplate(t(text), { count: names.length, names: names.slice(0, 5).join(', ') + (names.length > 5 ? ', …' : '') })}
                 </p>
-              )}
+              ))}
             </Section>
           </div>
         </>

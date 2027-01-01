@@ -196,6 +196,7 @@ def _pass1_light(
     )
     from acestep.training.dataset_builder_modules.preprocess_text import encode_text
     from acestep.training.dataset_builder_modules.preprocess_lyrics import encode_lyrics
+    from acestep.training.dataset_builder_modules.preprocess_utils import length_heard
 
     dtype = _resolve_dtype(precision)
 
@@ -242,6 +243,7 @@ def _pass1_light(
             try:
                 # 1. Load audio (stereo, 48 kHz)
                 audio, _sr = load_audio_stereo(str(af), _TARGET_SR, max_duration)
+                heard = audio.shape[-1] / _TARGET_SR
                 audio = audio.unsqueeze(0).to(device=device, dtype=vae.dtype)
 
                 # 2. VAE encode (tiled for long audio)
@@ -258,6 +260,7 @@ def _pass1_light(
 
                 # 3. Text encode
                 sm = sample_meta.get(af.name, {})
+                sm = {**sm, "duration": length_heard(sm.get("duration", 0), heard)}
                 caption = sm.get("caption", af.stem)
                 lyrics = sm.get("lyrics", "[Instrumental]")
 

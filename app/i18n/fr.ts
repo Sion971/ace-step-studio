@@ -1000,6 +1000,8 @@ export const fr = {
     preprocessToTensors: 'Prétraiter en Tenseurs',
     preprocessDescription: 'Convertit le jeu de données en tenseurs pré-calculés pour un entraînement rapide (nécessite le modèle chargé)',
     preprocessLeftOut: "Laissées de côté pour l'entraînement : {{count}} ({{names}}). Ces chansons ne sont ni étiquetées ni modifiées. Étiquetez-les, ou ouvrez-les et enregistrez-les, puis relancez le prétraitement.",
+    preprocessCut: "Coupées à 4 minutes : {{count}} ({{names}}). L'entraînement ne prend pas plus d'une chanson. Retirez les paroles chantées après 4:00, ou partagez la chanson en deux fichiers.",
+    preprocessUndescribed: "Sans description : {{count}} ({{names}}). L'entraînement ne sait pas à quoi ressemblent ces chansons. Remplissez leur description, ou donnez un « Tag d’activation personnalisé » au jeu de données, puis relancez le prétraitement.",
     preprocess: 'Prétraiter',
     preprocessedDataset: 'Jeu de données prétraité',
     loraSettings: 'Paramètres du LoRA',

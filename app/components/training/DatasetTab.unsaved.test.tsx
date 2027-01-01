@@ -19,6 +19,8 @@ let saveStatus = 'saved';
 let refused = false;
 let unsaved = false;
 let leftOut: string[] = [];
+let cut: string[] = [];
+let undescribed: string[] = [];
 vi.mock('../../services/api', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../services/api')>();
   return { ...original, trainingApi: {
@@ -29,7 +31,7 @@ vi.mock('../../services/api', async (importOriginal) => {
     updateSettings: said('settings', () => ({ success: true })),
     saveSample: said('sample', () => ({ status: sampleStatus })),
     saveDataset: said('save', (p) => ({ status: saveStatus, path: p.savePath })),
-    preprocess: said('preprocess', () => ({ status: 'done', message: 'done', leftOut })),
+    preprocess: said('preprocess', () => ({ status: 'done', message: 'done', leftOut, cut, undescribed })),
     getSamplePreview: said('preview', () => ({ ...held.sample, caption: 'read again' })),
   } };
 });
@@ -48,7 +50,7 @@ describe('dataset tab: what is not saved yet', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => { root.render(<DatasetTab token="tok" t={(k: string) => (k === 'errorWith' ? '{{message}}' : k === 'preprocessLeftOut' ? 'left out: {{count}} ({{names}})' : k)} markStep={() => {}} />); });
+    await act(async () => { root.render(<DatasetTab token="tok" t={(k: string) => (k === 'errorWith' ? '{{message}}' : k === 'preprocessLeftOut' ? 'left out: {{count}} ({{names}})' : k === 'preprocessCut' ? 'cut: {{names}}' : k === 'preprocessUndescribed' ? 'no words: {{names}}' : k)} markStep={() => {}} />); });
     calls.length = 0;
   });
   afterEach(() => { act(() => root.unmount()); container.remove(); });
@@ -74,6 +76,13 @@ describe('dataset tab: what is not saved yet', () => {
     leftOut = [];
     await click('preprocess');
     expect(container.textContent).not.toContain('left out');
+  });
+
+  it('Preprocess names the songs cut at 4 minutes, and those without a description', async () => {
+    [cut, undescribed] = [['long.wav'], ['empty.wav']];
+    try { await click('preprocess'); } finally { [cut, undescribed] = [[], []]; }
+    expect(container.textContent).toContain('cut: long.wav');
+    expect(container.textContent).toContain('no words: empty.wav');
   });
 
   it('Preprocess sends the settings and the fields on screen first', async () => {

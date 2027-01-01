@@ -251,7 +251,7 @@ class EngineWorkTests(Case):
                 time.sleep(0.05)
                 self.assertEqual(seen, [])
             thread.join(5)
-            self.assertEqual(out, [{"status": "✅ Preprocessed 1/1 samples", "left_out": ["two.mp3"]}])
+            self.assertEqual(out, [{"status": "✅ Preprocessed 1/1 samples", "left_out": ["two.mp3"], "cut": [], "undescribed": []}])
         self.assertEqual(seen, [(2, "/out", "lokr")])
         self.assertTrue(self.data.preprocess(self.dit, os.path.join(self.dir, "none.json"), "/out", "LoRA")["status"].startswith("❌ Dataset not found"))
 
@@ -274,7 +274,14 @@ class EngineWorkTests(Case):
         self.write(songs)
         with mock.patch("acestep.training.dataset_builder.DatasetBuilder.preprocess_to_tensors", return_value=([], "✅ Preprocessed 2/2 samples")):
             out = self.data.preprocess(self.dit, self.path, "/out", "LoRA")
-        self.assertEqual(out, {"status": "✅ Preprocessed 2/2 samples", "left_out": ["two.mp3"]})
+        self.assertEqual(out, {"status": "✅ Preprocessed 2/2 samples", "left_out": ["two.mp3"], "cut": [], "undescribed": []})
+
+    def test_preprocessing_names_the_songs_cut_and_those_without_a_description(self):
+        self.write([a_song(self.dir, "one.mp3", duration=275), a_song(self.dir, "two.mp3", duration=240, caption="", custom_tag="", prompt_override=None),
+                    a_song(self.dir, "three.mp3", duration=300, labeled=False), a_song(self.dir, "four.mp3", caption="", custom_tag="tag", prompt_override=None)])
+        with mock.patch("acestep.training.dataset_builder.DatasetBuilder.preprocess_to_tensors", return_value=([], "ok")):
+            out = self.data.preprocess(self.dit, self.path, "/out", "LoRA")
+        self.assertEqual(out, {"status": "ok", "left_out": ["three.mp3"], "cut": ["one.mp3"], "undescribed": ["two.mp3"]})
 
     def test_preprocessing_writes_first_what_was_not_saved(self):
         # The file was read again over the labels and the edits in hand: they were lost without a word.
