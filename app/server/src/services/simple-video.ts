@@ -36,7 +36,10 @@ export interface LrcEntry { time: number; text: string }
 
 /** A line stays on screen at most this long when the next one is far (an instrumental break). */
 export const MAX_HOLD_S = 10;
+/** The last line, when the song ends with it. */
 const MIN_HOLD_S = 0.8;
+/** Lines that the engine puts at the same instant come one after the other, this far apart. */
+const MIN_GAP_S = 0.3;
 
 const TIME_RE = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
 
@@ -122,11 +125,17 @@ export function karaokeTextFromWords(text: string, lineStart: number, starts: nu
 
 /** The ASS subtitle file for the lyrics of the video. */
 export function lrcToAss(lrc: string, o: AssOptions): string {
-  const lines = parseLrcEntries(lrc);
-  // When each line stops being shown: the next line, the end of the song, or MAX_HOLD_S at most.
+  const lines: LrcEntry[] = [];
+  for (const line of parseLrcEntries(lrc)) {
+    const before = lines.at(-1);
+    lines.push(before ? { ...line, time: Math.max(line.time, before.time + MIN_GAP_S) } : line);
+  }
+  // When each line stops being shown: the next line (two at once are written over each other), the end of the song, or
+  // MAX_HOLD_S at most.
   const ends = lines.map((line, i) => {
     const next = lines[i + 1];
-    const limit = next ? next.time : o.duration && o.duration > line.time ? o.duration : line.time + MAX_HOLD_S;
+    if (next) return Math.min(next.time, line.time + MAX_HOLD_S);
+    const limit = o.duration && o.duration > line.time ? o.duration : line.time + MAX_HOLD_S;
     return Math.max(line.time + MIN_HOLD_S, Math.min(limit, line.time + MAX_HOLD_S));
   });
   const wordStarts = o.style === 'karaoke' && o.heardWords?.length ? wordStartsPerLine(lines, ends, o.heardWords) : [];

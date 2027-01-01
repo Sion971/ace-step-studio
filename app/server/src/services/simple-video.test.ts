@@ -33,6 +33,28 @@ describe('lrcToAss', () => {
     expect(d[0]).toContain('Dans la vallée sombre, je ne crains rien');
   });
 
+  // [start, end] in hundredths of a second of the lines of a style, in order.
+  const shown = (ass: string, style: string) => dialogues(ass).filter((l) => l.includes(`,${style},,`)).map((l) => l.split(',').slice(1, 3)
+    .map((t) => { const [h, m, s] = t.split(':').map(Number); return Math.round((h * 3600 + m * 60 + s) * 100); }));
+
+  it.each(['line', 'karaoke'] as const)('never shows two lines at once, however fast they come (%s)', (style) => {
+    const lrc = '[00:01.00]Un\n[00:01.40]Deux\n[00:01.90]Trois\n[00:05.00]Quatre';
+    const ass = lrcToAss(lrc, { width: 1280, height: 720, style, nextLine: true, duration: 20 });
+    expect(shown(ass, 'Lyric')).toEqual([[100, 140], [140, 190], [190, 500], [500, 1500]]);
+    expect(shown(ass, 'Next')).toEqual([[100, 140], [140, 190], [190, 500]]);
+  });
+
+  it('lines put at the same instant come one after the other, and the next ones keep their time', () => {
+    const lrc = '[00:00.00]Un\n[00:00.00]Deux\n[00:00.10]Trois\n[00:04.00]Quatre';
+    const ass = lrcToAss(lrc, { width: 1280, height: 720, style: 'line', nextLine: false, duration: 20 });
+    expect(shown(ass, 'Lyric')).toEqual([[0, 30], [30, 60], [60, 400], [400, 1400]]);
+  });
+
+  it('a last line at the very end of the song is still shown', () => {
+    const ass = lrcToAss('[00:09.90]Fin', { width: 1280, height: 720, style: 'line', nextLine: false, duration: 10 });
+    expect(shown(ass, 'Lyric')).toEqual([[990, 1070]]);
+  });
+
   it('does not keep a line on screen through a long instrumental break', () => {
     const d = dialogues(lrcToAss(LRC, { width: 1920, height: 1080, style: 'line', nextLine: false, duration: 90 }));
     // 28.55 -> next line at 70 s: the line goes after MAX_HOLD_S.

@@ -12,6 +12,7 @@
 - "Preprocess" names the songs without a description.
 - Whisper listens to a song once: the words heard to time the lyrics serve the karaoke video and the score.
 - Two Ctrl+C in a row no longer close the Studio before the engine has ended.
+- **"Cover + lyrics" video: lines of lyrics were written over each other** when two began less than 0.8 s apart. A line now goes when the next one comes, and lines put at the same instant follow each other.
 - **The "Cover + lyrics" video had no sound when `AUDIO_DIR` is set**: it looked for the song in the usual folder.
 - Windows: an antivirus reading a checkpoint just written does not stop the training. The Studio tries again for ten seconds, then says that another program holds the files, not that the disk is full.
 - After a pause, the log says "Training Paused" and no longer names the final weights, which were those of an earlier training.
