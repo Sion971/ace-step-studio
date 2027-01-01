@@ -736,13 +736,7 @@ export const ru = {
     lyricsSection: 'ТЕКСТ',
 
     // Languages
-    japanese: 'Японский',
-    spanish: 'Испанский',
-    german: 'Немецкий',
     french: 'Французский',
-    portuguese: 'Португальский',
-    russian: 'Русский',
-    korean: 'Корейский',
 
     // Task Types
     audio2audio: 'Аудио → Аудио',

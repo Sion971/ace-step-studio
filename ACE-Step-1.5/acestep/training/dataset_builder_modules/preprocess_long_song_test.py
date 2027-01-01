@@ -18,8 +18,9 @@ class LongSongTests(unittest.TestCase):
     def prompt_and_file(self, seconds):
         """The prompt the text encoder gets for a song of 275 s of which `seconds` were read, and the tensors' metadata."""
         prompts, files = [], []
+        self.lyrics = []
         builder = type("Builder", (preprocess.PreprocessMixin,), {})()
-        builder.samples = [AudioSample(id="a", filename="a.mp3", caption="pop", lyrics="la", duration=275, labeled=True)]
+        builder.samples = [AudioSample(id="a", filename="a.mp3", caption="pop", lyrics="la", language="fr", duration=275, labeled=True)]
         builder.metadata = DatasetMetadata()
         model = torch.nn.Linear(1, 1)
         model.dtype = torch.float32
@@ -35,7 +36,7 @@ class LongSongTests(unittest.TestCase):
                 mock.patch.object(preprocess, "load_audio_stereo", return_value=(torch.zeros(2, seconds * RATE), RATE)), \
                 mock.patch.object(preprocess, "tiled_vae_encode", return_value=one), \
                 mock.patch.object(preprocess, "encode_text", encode_text), \
-                mock.patch.object(preprocess, "encode_lyrics", return_value=(one, one)), \
+                mock.patch.object(preprocess, "encode_lyrics", lambda _enc, _tok, text, *_: (self.lyrics.append(text), (one, one))[1]), \
                 mock.patch.object(preprocess, "run_encoder", return_value=(one, one)), \
                 mock.patch.object(preprocess, "build_context_latents", return_value=one), \
                 mock.patch.object(preprocess, "model_signature", return_value={}), \
@@ -49,6 +50,10 @@ class LongSongTests(unittest.TestCase):
         prompt, metadata = self.prompt_and_file(240)
         self.assertIn("- duration: 240 seconds", prompt)
         self.assertEqual(metadata["duration"], 240)
+
+    def test_the_lyrics_are_learned_with_their_language(self):
+        self.prompt_and_file(240)
+        self.assertEqual(self.lyrics, ["# Languages\nfr\n\n# Lyric\nla<|endoftext|>"])
 
     def test_the_dataset_keeps_the_length_of_the_file(self):
         self.assertIn("- duration: 275 seconds", self.prompt_and_file(275)[0])

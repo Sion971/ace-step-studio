@@ -45,10 +45,10 @@ class AudioSample:
     def from_dict(cls, data: Dict[str, Any]) -> "AudioSample":
         """Create from dictionary.
 
-        Handles backward compatibility for datasets without raw_lyrics/formatted_lyrics/genre.
+        Handles backward compatibility for datasets without raw_lyrics/formatted_lyrics/genre. A null field counts as left out.
         """
         valid_keys = {f.name for f in cls.__dataclass_fields__.values()}
-        filtered_data = {k: v for k, v in data.items() if k in valid_keys}
+        filtered_data = {k: v for k, v in data.items() if k in valid_keys and v is not None}
         return cls(**filtered_data)
 
     def get_full_caption(self, tag_position: str = "prepend") -> str:

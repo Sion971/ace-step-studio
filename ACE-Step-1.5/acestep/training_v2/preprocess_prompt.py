@@ -38,8 +38,8 @@ def build_simple_prompt(
     """
     from acestep.constants import DEFAULT_DIT_INSTRUCTION, SFT_GEN_PROMPT
 
-    caption = meta.get("caption", "")
-    genre = meta.get("genre", "")
+    caption = meta.get("caption") or ""
+    genre = meta.get("genre") or ""
     override = meta.get("prompt_override")
     tag = meta.get("custom_tag", "")
 

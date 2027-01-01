@@ -754,13 +754,7 @@ export const fr = {
     lyricsSection: 'PAROLES',
 
     // Languages
-    japanese: 'Japonais',
-    spanish: 'Espagnol',
-    german: 'Allemand',
     french: 'Français',
-    portuguese: 'Portugais',
-    russian: 'Russe',
-    korean: 'Coréen',
 
     // Task Types
     audio2audio: 'Audio → Audio',

@@ -732,13 +732,7 @@ export const zh = {
     lyricsSection: '歌词',
 
     // Languages
-    japanese: '日语',
-    spanish: '西班牙语',
-    german: '德语',
     french: '法语',
-    portuguese: '葡萄牙语',
-    russian: '俄语',
-    korean: '韩语',
 
     // Task Types
     audio2audio: '音频 → 音频',

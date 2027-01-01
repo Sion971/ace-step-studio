@@ -123,6 +123,26 @@ describe('a generation through the engine route', () => {
     expect(await send('', false, { taskType: 'complete', style, completeTrackClasses: ['drums', 'vocals'] })).toEqual([style, '[verse]\nla la', 'fr']);
   });
 
+  it('asks for an instrumental with the word the engine reads, not with empty lyrics', async () => {
+    mkdirSync(AUDIO_DIR, { recursive: true });
+    const srcName = `engine-route-instrumental-${Date.now()}.mp3`;
+    writeFileSync(path.join(AUDIO_DIR, srcName), 'source');
+    cleanup.push(path.join(AUDIO_DIR, srcName));
+    const source = { ditModel: 'acestep-v15-xl-base', sourceAudioUrl: `/audio/${srcName}` };
+    const send = async (params: object) => {
+      reply = new Error('stop here');
+      await finished((await generateMusicViaAPI({ customMode: true, instrumental: true, style: 'pop', lyrics: '[verse]\nla la', vocalLanguage: 'fr', ...params } as any)).jobId);
+      const { lyrics, vocal_language, auto_lrc } = sent.at(-1)!;
+      return [lyrics, vocal_language, auto_lrc];
+    };
+    expect(await send({ getLrc: true })).toEqual(['[Instrumental]', 'unknown', false]);
+    expect(await send({ taskType: 'cover', ...source })).toEqual(['[Instrumental]', 'unknown', false]);
+    // One track of a song: no text at all, as before.
+    expect((await send({ taskType: 'lego', trackName: 'drums', ...source }))[0]).toBe('');
+    expect((await send({ taskType: 'lego', trackName: 'vocals', ...source }))[0]).toBe('');
+    expect((await send({ instrumental: false }))).toEqual(['[verse]\nla la', 'fr', false]);
+  });
+
   it('estimates the length from the lyrics when the language model is not to choose it', async () => {
     const lyrics = Array.from({ length: 40 }, (_, i) => `Une ligne chantée numéro ${i}`).join('\n');
     const length = async (more: object) => {

@@ -740,13 +740,7 @@ export const en = {
     lyricsSection: 'LYRICS',
 
     // Languages
-    japanese: 'Japanese',
-    spanish: 'Spanish',
-    german: 'German',
     french: 'French',
-    portuguese: 'Portuguese',
-    russian: 'Russian',
-    korean: 'Korean',
 
     // Task Types
     audio2audio: 'Audio → Audio',

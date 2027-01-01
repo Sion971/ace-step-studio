@@ -170,6 +170,9 @@ SFT_GEN_PROMPT = """# Instruction
 {}<|endoftext|>
 """
 
+# The language and the lyrics, as the lyric encoder reads them: when a song is made and when a LoRA learns one.
+LYRIC_PROMPT = "# Languages\n{}\n\n# Lyric\n{}<|endoftext|>"
+
 
 # ==============================================================================
 # GPU Memory Configuration Constants

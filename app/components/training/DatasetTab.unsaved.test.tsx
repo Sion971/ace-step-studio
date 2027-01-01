@@ -37,6 +37,7 @@ vi.mock('../../services/api', async (importOriginal) => {
 });
 
 import { DatasetTab } from './DatasetTab';
+import { VOCAL_LANGUAGE_KEYS } from '../VocalSettings';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -78,6 +79,21 @@ describe('dataset tab: what is not saved yet', () => {
     await type(bpm(), '');
     await click('preprocess');
     expect(calls.filter(([name]) => name === 'sample').at(-1)![1]).toMatchObject({ bpm: null });
+  });
+
+  it('offers the languages of the Create tab, and shows one it does not know as it is', async () => {
+    const list = () => [...container.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'instrumental')) as HTMLSelectElement;
+    const values = [...list().options].map((o) => o.value);
+    expect(values.slice(0, 2)).toEqual(['instrumental', 'unknown']);
+    expect([...values].sort()).toEqual(['instrumental', ...VOCAL_LANGUAGE_KEYS.map((l) => l.value)].sort());
+    const show = async (language: string) => {
+      held.sample.language = language;
+      await act(async () => { root.render(<DatasetTab key={language} token="tok" t={(k: string) => k} markStep={() => {}} />); });
+      held.sample.language = 'instrumental';
+      return list().selectedOptions[0].textContent;
+    };
+    expect(await show('ht')).toBe('vocalHaitianCreole');
+    expect(await show('gcf')).toBe('gcf'); // it read "Instrumental"
   });
 
   it('Preprocess names the songs left out, neither labelled nor edited', async () => {

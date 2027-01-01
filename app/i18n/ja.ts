@@ -733,13 +733,7 @@ export const ja = {
   lyricsSection: '歌詞',
 
   // Languages
-  japanese: '日本語',
-  spanish: 'スペイン語',
-  german: 'ドイツ語',
   french: 'フランス語',
-  portuguese: 'ポルトガル語',
-  russian: 'ロシア語',
-  korean: '韓国語',
 
   // Task Types
   audio2audio: 'オーディオ → オーディオ',

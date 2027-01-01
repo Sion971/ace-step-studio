@@ -18,7 +18,7 @@ from .models import AudioSample
 from .preprocess_audio import load_audio_stereo
 from .preprocess_context import build_context_latents
 from .preprocess_encoder import run_encoder
-from .preprocess_lyrics import encode_lyrics
+from .preprocess_lyrics import encode_lyrics, lyrics_text
 from .preprocess_manifest import save_manifest
 from .preprocess_text import build_text_prompt, encode_text
 from .preprocess_utils import MAX_TRAINING_SECONDS, length_heard, select_genre_indices
@@ -189,7 +189,9 @@ class PreprocessMixin:
                         f"text_attention_mask shape={tuple(text_attention_mask.shape)}",
                     )
 
-                    lyrics = sample.lyrics if sample.lyrics else "[Instrumental]"
+                    lyrics = lyrics_text(sample.lyrics, sample.language)
+                    if i == 0:
+                        logger.info(f"lyrics_text:\n{lyrics}")
                     t0 = debug_start_verbose_for("dataset", f"encode_lyrics[{i}]")
                     lyric_hidden_states, lyric_attention_mask = encode_lyrics(
                         text_encoder, text_tokenizer, lyrics, device, dtype

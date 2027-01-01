@@ -8,6 +8,7 @@ import { savePathForName } from './datasetPaths';
 import { initialTensorFolder, rememberTensorFolder } from './tensorFolder';
 import { formatTimeSignature } from '../../services/timeSignature';
 import type { TranslationKey } from '../../i18n/translations';
+import { VOCAL_LANGUAGE_KEYS } from '../VocalSettings';
 import { failureText } from '../../services/request';
 
 type PipelineStepKey = 'upload' | 'edit' | 'save' | 'preprocess' | 'train' | 'export';
@@ -16,24 +17,17 @@ interface DataframeRow {
   [key: string]: unknown;
 }
 
+/** The languages of the Create tab: a LoRA learns the lyrics with theirs. */
 const LANGUAGES: Array<{ value: string; labelKey: TranslationKey }> = [
   { value: 'instrumental', labelKey: 'instrumental' },
-  { value: 'en', labelKey: 'english' },
-  { value: 'zh', labelKey: 'chinese' },
-  { value: 'ja', labelKey: 'japanese' },
-  { value: 'ko', labelKey: 'korean' },
-  { value: 'es', labelKey: 'spanish' },
-  { value: 'fr', labelKey: 'french' },
-  { value: 'de', labelKey: 'german' },
-  { value: 'pt', labelKey: 'portuguese' },
-  { value: 'ru', labelKey: 'russian' },
   { value: 'unknown', labelKey: 'unknown' },
+  ...VOCAL_LANGUAGE_KEYS.filter((l) => l.value !== 'unknown').map((l) => ({ value: l.value, labelKey: l.key })),
 ];
 
-/** The editable fields of a sample as one string, to tell whether they were changed since loading or saving. */
 /** A tempo nobody gave stays unknown: 120 was written in its place, and learned. */
 const tempoOf = (value: unknown): number | null => parseInt(safeString(value)) || null;
 
+/** The editable fields of a sample as one string, to tell whether they were changed since loading or saving. */
 const fieldsKey = (f: { caption: string; genre: string; promptOverride: string; lyrics: string; bpm: number | null; key: string; timeSig: string; language: string; instrumental: boolean }) => JSON.stringify(f);
 
 const TIME_SIGS = ['', '2', '3', '4', '6', 'N/A'];
@@ -847,6 +841,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
                 <div>
                   <label className="text-[11px] text-zinc-500 mb-0.5 block">{t('language')}</label>
                   <select value={editLanguage} onChange={e => setEditLanguage(e.target.value)} className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200">
+                    {!LANGUAGES.some((l) => l.value === editLanguage) && <option value={editLanguage}>{editLanguage}</option>}
                     {LANGUAGES.map(l => <option key={l.value} value={l.value}>{t(l.labelKey)}</option>)}
                   </select>
                 </div>

@@ -732,13 +732,7 @@ export const ko = {
     lyricsSection: '가사',
 
     // Languages
-    japanese: '일본어',
-    spanish: '스페인어',
-    german: '독일어',
     french: '프랑스어',
-    portuguese: '포르투갈어',
-    russian: '러시아어',
-    korean: '한국어',
 
     // Task Types
     audio2audio: '오디오 → 오디오',

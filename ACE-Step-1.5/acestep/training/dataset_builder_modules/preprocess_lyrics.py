@@ -1,9 +1,18 @@
 import torch
 
+from acestep.constants import LYRIC_PROMPT, VALID_LANGUAGES
+
 # As when a song is made (conditioning_text.py). It was 512: the end of long lyrics was sung in the audio and missing from the words.
 MAX_LYRIC_TOKENS = 2048
 # Short lyrics keep this room.
 MIN_LYRIC_TOKENS = 512
+
+
+def lyrics_text(lyrics, language) -> str:
+    """The lyrics as the model reads them when a song is made, their language first. They were learned without it."""
+    code = str(language or "").strip().lower().split("-")[0]
+    words = lyrics if (lyrics or "").strip() else "[Instrumental]"
+    return LYRIC_PROMPT.format(code if code in VALID_LANGUAGES else "unknown", words)
 
 
 def encode_lyrics(text_encoder, text_tokenizer, lyrics: str, device, dtype):

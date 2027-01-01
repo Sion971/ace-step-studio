@@ -195,7 +195,7 @@ def _pass1_light(
         load_audio_stereo,
     )
     from acestep.training.dataset_builder_modules.preprocess_text import encode_text
-    from acestep.training.dataset_builder_modules.preprocess_lyrics import encode_lyrics
+    from acestep.training.dataset_builder_modules.preprocess_lyrics import encode_lyrics, lyrics_text
     from acestep.training.dataset_builder_modules.preprocess_utils import length_heard
 
     dtype = _resolve_dtype(precision)
@@ -262,7 +262,7 @@ def _pass1_light(
                 sm = sample_meta.get(af.name, {})
                 sm = {**sm, "duration": length_heard(sm.get("duration", 0), heard)}
                 caption = sm.get("caption", af.stem)
-                lyrics = sm.get("lyrics", "[Instrumental]")
+                lyrics = sm.get("lyrics") or "[Instrumental]"
 
                 # Build text prompt using dataset-level tag_position and genre_ratio
                 use_genre = i in genre_indices
@@ -275,7 +275,7 @@ def _pass1_light(
                         text_enc, tokenizer, text_prompt, device, dtype
                     )
                     lyric_hs, lyric_mask = encode_lyrics(
-                        text_enc, tokenizer, lyrics, device, dtype
+                        text_enc, tokenizer, lyrics_text(lyrics, sm.get("language")), device, dtype
                     )
 
                 # 4. Save intermediate

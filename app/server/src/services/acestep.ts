@@ -125,7 +125,9 @@ async function buildGenerationRequest(params: GenerationParams): Promise<Record<
   const prompt = params.customMode || params.taskType === 'extract' ? caption : (params.songDescription || caption);
   // Checked here too: a song made again, a settings file or the API can still bring lyrics.
   const isSilent = isVoicelessTrack(params.taskType, params.trackName, params.completeTrackClasses);
-  const lyrics = params.instrumental || isSilent ? '' : (params.lyrics || '');
+  // The engine reads the lyrics, not the box: left empty, they do not say that nobody sings. A track of a song has no text for that.
+  const isInstrumental = Boolean(params.instrumental) && !isTrackTask(params.taskType);
+  const lyrics = isInstrumental ? '[Instrumental]' : params.instrumental || isSilent ? '' : (params.lyrics || '');
   const isThinking = params.thinking ?? false;
   const isEnhance = params.enhance ?? false;
 
@@ -162,7 +164,7 @@ async function buildGenerationRequest(params: GenerationParams): Promise<Record<
     bpm: params.bpm && params.bpm > 0 ? params.bpm : 0,
     key_scale: params.keyScale || '',
     time_signature: params.timeSignature || '',
-    vocal_language: isSilent ? 'unknown' : params.vocalLanguage || 'en',
+    vocal_language: isSilent || isInstrumental ? 'unknown' : params.vocalLanguage || 'en',
     inference_steps: Math.min(params.inferenceSteps ?? 8, isTurbo ? 20 : 200),
     guidance_scale: params.guidanceScale ?? 7.0,
     random_seed_checkbox: params.randomSeed !== false,

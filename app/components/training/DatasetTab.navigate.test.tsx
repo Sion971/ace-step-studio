@@ -52,7 +52,7 @@ describe('dataset tab: moving between samples', () => {
     expect(button('fr:previous')).toBeTruthy();
     expect(button('fr:next')).toBeTruthy();
     const options = [...container.querySelectorAll('option')].map((o) => o.textContent);
-    expect(options).toContain('fr:english');
+    expect(options).toContain('fr:vocalEnglish');
     expect(options).toContain('fr:instrumental');
     expect(options).not.toContain('English');
   });
