@@ -78,14 +78,12 @@ class AudioSample:
         return self.genre
 
     def get_training_prompt(self, tag_position: str = "prepend", use_genre: bool = False) -> str:
-        """Get the prompt to use for training."""
-        if self.prompt_override == "genre":
-            return self.get_full_genre(tag_position)
-        if self.prompt_override == "caption":
-            return self.get_full_caption(tag_position)
-        if use_genre:
-            return self.get_full_genre(tag_position)
-        return self.get_full_caption(tag_position)
+        """Get the prompt to use for training: the genre or the caption, and the other one when it is empty."""
+        wants_genre = self.prompt_override == "genre" or (use_genre and self.prompt_override != "caption")
+        chosen, other = (self.genre, self.caption) if wants_genre else (self.caption, self.genre)
+        if not chosen.strip() and other.strip():
+            wants_genre = not wants_genre
+        return self.get_full_genre(tag_position) if wants_genre else self.get_full_caption(tag_position)
 
     def has_raw_lyrics(self) -> bool:
         """Check if sample has user-provided raw lyrics from .txt file."""

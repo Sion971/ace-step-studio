@@ -66,6 +66,20 @@ describe('dataset tab: what is not saved yet', () => {
   const names = () => calls.map(([name]) => name);
   const boxes = () => [...container.querySelectorAll('input[type="checkbox"].w-4')] as HTMLInputElement[]; // the dataset's, the song's
 
+  it('a song without a known tempo keeps none: the LoRA learned 120', async () => {
+    const bpm = () => container.querySelector('input[placeholder="auto"][type="number"]') as HTMLInputElement;
+    expect(bpm().value).toBe('');
+    await type(caption(), 'slow gospel');
+    await click('preprocess');
+    expect(calls[1]).toMatchObject(['sample', { bpm: null }]);
+    await type(bpm(), '92');
+    await click('preprocess');
+    expect(calls.filter(([name]) => name === 'sample').at(-1)![1]).toMatchObject({ bpm: 92 });
+    await type(bpm(), '');
+    await click('preprocess');
+    expect(calls.filter(([name]) => name === 'sample').at(-1)![1]).toMatchObject({ bpm: null });
+  });
+
   it('Preprocess names the songs left out, neither labelled nor edited', async () => {
     leftOut = ['two.wav'];
     await click('preprocess');

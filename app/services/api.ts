@@ -903,7 +903,8 @@ export const trainingApi = {
     genre: string;
     promptOverride: string;
     lyrics: string;
-    bpm: number;
+    /** Null: not known. */
+    bpm: number | null;
     key: string;
     timeSignature: string;
     language: string;

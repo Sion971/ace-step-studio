@@ -570,7 +570,7 @@ router.post('/save-sample', authMiddleware, async (req: AuthenticatedRequest, re
       genre: genre ?? '',
       prompt_override: promptOverride ?? 'Use Global Ratio',
       lyrics: lyrics ?? '',
-      bpm: bpm ?? 120,
+      bpm: bpm ?? null,
       key_scale: key ?? '',
       time_signature: timeSignature ?? '',
       language: language ?? 'instrumental',

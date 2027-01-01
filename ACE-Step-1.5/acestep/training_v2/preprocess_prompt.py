@@ -44,12 +44,9 @@ def build_simple_prompt(
     tag = meta.get("custom_tag", "")
 
     # Decide caption vs genre (mirrors AudioSample.get_training_prompt)
-    if override == "genre":
-        text = genre
-    elif override == "caption" or not use_genre:
-        text = caption
-    else:
-        text = genre or caption
+    wants_genre = override == "genre" or (use_genre and override != "caption")
+    chosen, other = (genre, caption) if wants_genre else (caption, genre)
+    text = chosen if chosen.strip() else other
 
     # Apply custom_tag (mirrors AudioSample.get_full_caption / get_full_genre)
     if tag:

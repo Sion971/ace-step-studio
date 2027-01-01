@@ -9,6 +9,8 @@
 - **LoRA dataset: a song neither labeled nor edited was left out of the training without a word**: "2/2" for 3 songs. "Preprocess" now names the songs left out, and says why.
 - **LoRA dataset, songs over 4 minutes: cut without a word, while the training was told their full length.** The length told is now the one learned, and "Preprocess" names the songs cut.
 - **LoRA dataset: long lyrics were cut at 512 tokens**, a quarter of what is read when a song is made. They are now read like there. **Preprocess a dataset with long lyrics or long songs again.**
+- **LoRA dataset: a song whose tempo was not known was saved, and learned, at 120.** The field now stays empty ("auto"). Songs already saved keep their 120: empty the field of those it is wrong for.
+- **LoRA dataset: with a genre ratio, a song without a genre was learned without its description.** When one of the two is empty, the other is used.
 - "Preprocess" names the songs without a description.
 - Whisper listens to a song once: the words heard to time the lyrics serve the karaoke video and the score.
 - Two Ctrl+C in a row no longer close the Studio before the engine has ended.

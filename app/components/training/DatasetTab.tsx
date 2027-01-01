@@ -31,7 +31,10 @@ const LANGUAGES: Array<{ value: string; labelKey: TranslationKey }> = [
 ];
 
 /** The editable fields of a sample as one string, to tell whether they were changed since loading or saving. */
-const fieldsKey = (f: { caption: string; genre: string; promptOverride: string; lyrics: string; bpm: number; key: string; timeSig: string; language: string; instrumental: boolean }) => JSON.stringify(f);
+/** A tempo nobody gave stays unknown: 120 was written in its place, and learned. */
+const tempoOf = (value: unknown): number | null => parseInt(safeString(value)) || null;
+
+const fieldsKey = (f: { caption: string; genre: string; promptOverride: string; lyrics: string; bpm: number | null; key: string; timeSig: string; language: string; instrumental: boolean }) => JSON.stringify(f);
 
 const TIME_SIGS = ['', '2', '3', '4', '6', 'N/A'];
 
@@ -121,7 +124,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
   const [editGenre, setEditGenre] = useState('');
   const [editPromptOverride, setEditPromptOverride] = useState('Use Global Ratio');
   const [editLyrics, setEditLyrics] = useState('');
-  const [editBpm, setEditBpm] = useState(120);
+  const [editBpm, setEditBpm] = useState<number | null>(null);
   const [editKey, setEditKey] = useState('');
   const [editTimeSig, setEditTimeSig] = useState('');
   const [editDuration, setEditDuration] = useState(0);
@@ -160,7 +163,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
       genre: safeString(sample.genre),
       promptOverride: safeString(sample.promptOverride || 'Use Global Ratio'),
       lyrics: safeString(sample.lyrics),
-      bpm: typeof sample.bpm === 'number' ? sample.bpm : (parseInt(safeString(sample.bpm)) || 120),
+      bpm: tempoOf(sample.bpm),
       key: safeString(sample.key),
       timeSig: safeString(sample.timeSignature),
       language: safeString(sample.language || 'instrumental'),
@@ -170,7 +173,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
     setEditGenre(safeString(sample.genre));
     setEditPromptOverride(safeString(sample.promptOverride || 'Use Global Ratio'));
     setEditLyrics(safeString(sample.lyrics));
-    setEditBpm(typeof sample.bpm === 'number' ? sample.bpm : (parseInt(safeString(sample.bpm)) || 120));
+    setEditBpm(tempoOf(sample.bpm));
     setEditKey(safeString(sample.key));
     setEditTimeSig(safeString(sample.timeSignature));
     setEditDuration(typeof sample.duration === 'number' ? sample.duration : (parseFloat(safeString(sample.duration)) || 0));
@@ -823,7 +826,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="text-[11px] text-zinc-500 mb-0.5 block">BPM</label>
-                  <input type="number" value={editBpm} onChange={e => setEditBpm(parseInt(e.target.value) || 0)} className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200" />
+                  <input type="number" aria-label="BPM" value={editBpm ?? ''} placeholder={t('auto')} onChange={e => setEditBpm(tempoOf(e.target.value))} className="w-full bg-zinc-50 dark:bg-black/20 border border-zinc-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-200" />
                 </div>
                 <div>
                   <label className="text-[11px] text-zinc-500 mb-0.5 block">{t('key')}</label>

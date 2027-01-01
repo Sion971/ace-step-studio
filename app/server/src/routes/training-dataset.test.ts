@@ -192,6 +192,9 @@ describe('editing, labelling and saving', () => {
     answers = { 'dataset/edit': { status: '✅ Updated', table } };
     const r = await post('save-sample', { sampleIdx: 2, caption: 'c', genre: 'g', promptOverride: 'Caption', lyrics: 'l', bpm: 90, key: 'A minor', timeSignature: '3', language: 'sv', instrumental: false });
     expect(r.body).toEqual({ dataframe: table, status: '✅ Updated' });
+    await post('save-sample', { sampleIdx: 2, bpm: null });
+    await post('save-sample', { sampleIdx: 2 });
+    expect(seen.slice(1).map((s) => (s.body as { bpm: unknown }).bpm)).toEqual([null, null]); // unknown, not 120
     expect(seen[0].body).toEqual({ index: 2, caption: 'c', genre: 'g', prompt_override: 'Caption', lyrics: 'l', bpm: 90, key_scale: 'A minor', time_signature: '3', language: 'sv', instrumental: false });
   });
 
