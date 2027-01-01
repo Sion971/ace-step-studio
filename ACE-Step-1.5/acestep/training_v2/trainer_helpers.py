@@ -8,8 +8,10 @@ configuration, and module wrapper introspection -- extracted from
 
 from __future__ import annotations
 
+import json
 import logging
 import os
+import random
 from pathlib import Path
 from typing import Any, Generator, Optional, Tuple
 
@@ -323,6 +325,12 @@ def load_lora_state(decoder: nn.Module, state_dict: dict) -> None:
     set_peft_model_state_dict(decoder, state_dict)
 
 
+def _peft_alpha(decoder: nn.Module) -> Any:
+    while hasattr(decoder, "_forward_module"):
+        decoder = decoder._forward_module
+    return decoder.peft_config["default"].lora_alpha
+
+
 def check_epochs_left(start_epoch: int, max_epochs: int) -> None:
     """A run with no epoch left to do would end as a finished training, having learned nothing."""
     if start_epoch >= max_epochs:
@@ -344,14 +352,35 @@ def resume_checkpoint(
     """Resume from a checkpoint directory. Returns (start_epoch, global_step), or None for weights without a training state.
 
     Raises when the weights cannot be taken back: starting again from nothing would look like a resumed run.
-    The optimizer takes back its state, but not its rate: see ``resume_schedule``.
+    The optimizer takes back its state, but not its rate (see ``resume_schedule``) nor its weight decay: those asked now hold.
     """
     own = getattr(optimizer, "optimizer", optimizer)  # Fabric's wrapper keeps the groups from before the load
-    asked = [{name: group[name] for name in ("lr", "initial_lr") if name in group} for group in own.param_groups]
+    asked = [{name: group[name] for name in ("lr", "initial_lr", "weight_decay") if name in group} for group in own.param_groups]
     resumed = yield from _resume_state(trainer, resume_path, optimizer)
     for group, rates in zip(own.param_groups, asked):
         group.update(rates)
     return resumed
+
+
+def seed_run(seed: int, start_epoch: int = 0) -> None:
+    """The chance of a run: the order of the songs, the noise, the instants. A resumed run has its own, or it would draw those of
+    epochs 1, 2, 3 again."""
+    torch.manual_seed(seed + start_epoch)  # the cards too
+    random.seed(seed + start_epoch)
+
+
+def check_same_alpha(was: Any, now: Any) -> None:
+    """Alpha multiplies the weights: another one changes the strength of what is already learned."""
+    if was is not None and now is not None and float(was) != float(now):
+        raise ValueError(f"it was made with alpha {was:g}, and alpha {now:g} is asked: alpha must be the same")
+
+
+def _lokr_settings(weights_path: str) -> dict:
+    """The settings ``save_adapter_flat`` wrote with LoKr weights; empty for a file without them."""
+    from safetensors import safe_open
+
+    with safe_open(weights_path, framework="pt") as weights:
+        return json.loads((weights.metadata() or {}).get("lokr_config") or "{}")
 
 
 def resume_schedule(scheduler: Any, start_epoch: int, steps_per_epoch: int, max_epochs: int) -> TrainingUpdate:
@@ -402,6 +431,8 @@ def _resume_state(
             raise ValueError("it was made with another rank or other LoKr settings: they must be the same") from exc
         if mismatch:
             raise ValueError("its weights are not those of this LoKr: the attention type and the model must be the same")
+        was = _lokr_settings(str(lokr_weights_path))
+        check_same_alpha(was.get("linear_alpha"), module.adapter_config.linear_alpha)
         if state_path.exists():
             state = torch.load(
                 str(state_path), map_location=module.device, weights_only=False
@@ -447,6 +478,11 @@ def _resume_state(
                 else torch.load(aw_path, map_location=module.device, weights_only=True)
             )
             load_lora_state(module.model.decoder, state_dict)
+            config_path = os.path.join(adapter_path, "adapter_config.json")
+            if os.path.exists(config_path):
+                with open(config_path, encoding="utf-8") as f:
+                    was = json.load(f).get("lora_alpha")
+                check_same_alpha(was, _peft_alpha(module.model.decoder))
             check_same_optimizer(optimizer.state_dict(), optimizer)  # the one just loaded
 
             start_epoch = ckpt_info["epoch"]

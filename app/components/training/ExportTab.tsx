@@ -2,6 +2,7 @@ import React, { useState, useCallback } from 'react';
 import { Download, Loader2 } from 'lucide-react';
 import { trainingApi } from '../../services/api';
 import { Section, FieldRow } from './TrainingUIComponents';
+import { trainingOutputFolder } from './trainingSettings';
 import type { TranslationKey } from '../../i18n/translations';
 
 type PipelineStepKey = 'upload' | 'edit' | 'save' | 'preprocess' | 'train' | 'export';
@@ -14,7 +15,7 @@ interface ExportTabProps {
 
 export const ExportTab: React.FC<ExportTabProps> = ({ token, t, markStep }) => {
   const [exportPath, setExportPath] = useState('');
-  const [exportOutputDir, setExportOutputDir] = useState('./lora_output');
+  const [exportOutputDir, setExportOutputDir] = useState(trainingOutputFolder);
   const [exportStatus, setExportStatus] = useState('');
   const [exporting, setExporting] = useState(false);
 

@@ -8,6 +8,9 @@
 - Resuming a training with another optimizer than that of the checkpoint is refused with the reason.
 - LoRA training: "Shift" is gone, and "Dropout" is shown for a LoRA only: they changed nothing.
 - **Resuming a training with more epochs spoiled the learning rate**: the curve of the first run came back with the checkpoint. Cosine rose again to its peak, and linear stayed near zero. The curve is now the one of the whole training, at the step where it resumes. **A LoRA extended with cosine, cosine_restarts or linear before this version is worth training again.**
+- **The training tab forgot its settings when it was left.** A run paused, then resumed after a song was made, went on with 100 epochs, the default rate and folder. They are now kept in the browser; the checkpoint to resume is not, so the next LoRA starts from nothing. "Export" proposes the folder of the training.
+- **A resumed training drew the chance of its first epochs again**: same order of the songs, same noise, same instants. It now draws its own, by the seed and the epoch resumed.
+- Resuming with another alpha is refused with the reason: it multiplied the strength of what was already learned.
 - **A training with 0 warmup steps kept a tenth of its learning rate from start to end.**
 - Another learning rate chosen when resuming is used. The former one was kept without a word. The log gives the rate the training resumes at.
 - Seven addresses of the server answer 400 instead of 500 to a request that makes no sense, and the audio analysis answers 404 for a missing file.

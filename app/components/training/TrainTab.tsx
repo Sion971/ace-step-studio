@@ -21,6 +21,7 @@ import { watchEngine } from '../../services/engineStatus';
 import { fillTemplate } from '../../utils/fillTemplate';
 import { markLogLines } from './logLines';
 import { initialTensorFolder, rememberedTensorFolder, rememberTensorFolder } from './tensorFolder';
+import { DEFAULT_OUTPUT_FOLDER, rememberedSettings, rememberSettings, withRemembered } from './trainingSettings';
 import {
   ATTENTION_TYPES, DEFAULT_PRESET_VALUES, SCHEDULER_TYPES, TRAINING_PRESETS, findPreset, presetForVram, smallCardByDefault, type PresetValues,
 } from '../../services/training-presets';
@@ -173,12 +174,13 @@ const LossChart: React.FC<{ points: { epoch: number; loss: number }[]; ariaLabel
 export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
 
   /* -- 5.1 Paramètres ----------------------------------------------------- */
-  const [params, setParams] = useState(() => ({
+  const [kept] = useState(rememberedSettings); // from an earlier visit of the tab
+  const [params, setParams] = useState(() => withRemembered({
     // Données / modèle
     checkpointDir: './checkpoints',
     modelVariant: 'base',
     tensorDir: initialTensorFolder(),
-    outputDir: './lora_output',
+    outputDir: DEFAULT_OUTPUT_FOLDER,
 
     // Adaptateur
     adapterType: 'lora' as 'lora' | 'lokr',
@@ -210,12 +212,12 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
     // Le serveur Gradio garde le DiT résident (~6,8 Go). Sur une carte 8 Go
     // l'entraînement ne passe pas sans l'arrêter.
     freeVram: true,
-  }));
+  }, kept));
 
   // Préréglage : choisi tout seul selon la mémoire de la carte, tant que l'utilisateur n'a rien touché.
-  const [presetId, setPresetId] = useState<string>(DEFAULT_PRESET);
+  const [presetId, setPresetId] = useState<string>(kept?.presetId ?? DEFAULT_PRESET);
   const [detectedVram, setDetectedVram] = useState<number | null>(null);
-  const touchedRef = useRef(false);
+  const touchedRef = useRef(kept !== null);
 
   const set = useCallback(<K extends keyof typeof params>(key: K, value: typeof params[K]) => {
     touchedRef.current = true;
@@ -223,7 +225,12 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
   }, []);
 
   /** Prodigy takes a rate of 1 and finds the real one; with that of the others it learns next to nothing, and they are ruined by 1. */
-  const rateBeforeProdigyRef = useRef(DEFAULT_PRESET_VALUES.learningRate);
+  const rateBeforeProdigyRef = useRef(kept?.rateBeforeProdigy ?? DEFAULT_PRESET_VALUES.learningRate);
+  // What the user chose or started with, not what the tab proposes for the card.
+  const remember = useCallback(() => {
+    if (touchedRef.current) rememberSettings({ params, presetId, rateBeforeProdigy: rateBeforeProdigyRef.current });
+  }, [params, presetId]);
+  useEffect(remember, [remember]);
   const setOptimizer = (optimizerType: string) => {
     touchedRef.current = true;
     if (optimizerType === 'prodigy' && params.optimizerType !== 'prodigy') rateBeforeProdigyRef.current = params.learningRate;
@@ -380,6 +387,8 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
     isStartingRef.current = true;
     setIsStarting(true);
     setActionError('');
+    touchedRef.current = true;
+    remember();
     try {
       await trainingApi.startTraining({
         ...params,
@@ -400,7 +409,7 @@ export const TrainTab: React.FC<TrainTabProps> = ({ token, t, markStep }) => {
       isStartingRef.current = false;
       setIsStarting(false);
     }
-  }, [token, params, t]);
+  }, [token, params, t, remember]);
 
   const handlePause = useCallback(async () => {
     if (!token) return;

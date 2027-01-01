@@ -67,6 +67,13 @@ class ResumeTests(unittest.TestCase):
         for name, value in before.items():
             self.assertTrue(torch.equal(value, after[name]), name)
 
+    def test_the_weight_decay_asked_is_the_one_used(self):
+        self.saved()
+        trainer, _, optimizer, _ = self.trainer()
+        optimizer.param_groups[0]["weight_decay"] = 0.5
+        self.resume(trainer, optimizer)
+        self.assertEqual(optimizer.param_groups[0]["weight_decay"], 0.5)
+
     def test_a_checkpoint_of_another_size_or_kind_is_refused(self):
         self.saved()
         trainer, _, optimizer, _ = self.trainer(rank=4)
@@ -169,6 +176,45 @@ class WholeRunTests(unittest.TestCase):
                     code, out = self.run_fixed(*run, "--lr", "0.001", "--epochs", "10", "--resume-from", last)
                     self.assertAlmostEqual(float(re.search(r"Learning rate: (\S+) at", out).group(1)), rate / 10, places=5)
                     shutil.rmtree(os.path.join(self.dir, "out"))
+
+    def checkpoint(self, epoch):
+        folder = os.path.join(self.dir, "out", "checkpoints")
+        return os.path.join(folder, next(f for f in os.listdir(folder) if f.startswith(f"epoch_{epoch}_")))
+
+    def test_the_epochs_resumed_draw_their_own_chance(self):
+        """Same seed set again at each resume: the songs, the noise and the instants of epochs 1, 2, 3 came back."""
+        from acestep.training_v2 import fixed_lora_module
+        drawn, draw = [], fixed_lora_module.sample_timesteps
+
+        def noted(*args, **kw):
+            out = draw(*args, **kw)
+            drawn.append((out[0] if isinstance(out, tuple) else out).flatten()[0].item())
+            return out
+
+        with mock.patch.object(fixed_lora_module, "sample_timesteps", noted):
+            for adapter in (("--rank", "4"), ("--adapter-type", "lokr")):
+                with self.subTest(adapter=adapter):
+                    runs = []
+                    for more in (("--epochs", "1"), ("--epochs", "2", "--resume-from", 1), ("--epochs", "3", "--resume-from", 2),
+                                 ("--epochs", "3", "--resume-from", 2)):
+                        drawn.clear()
+                        code, out = self.run_fixed(*adapter, *(self.checkpoint(m) if isinstance(m, int) else m for m in more))
+                        self.assertEqual(code, 0, out)
+                        runs.append(tuple(drawn))
+                    self.assertEqual(len(set(runs[:3])), 3, runs)
+                    self.assertEqual(runs[2], runs[3])  # the seed still decides
+                    shutil.rmtree(os.path.join(self.dir, "out"))
+
+    def test_another_alpha_is_refused(self):
+        """It multiplies what is already learned: from 8 to 32, a LoRA four times as strong."""
+        for adapter, alpha in ((("--rank", "4"), "--alpha"), (("--adapter-type", "lokr", "--lokr-linear-dim", "4", "--lokr-linear-alpha", "8"), "--lokr-linear-alpha")):
+            with self.subTest(adapter=adapter):
+                code, out = self.run_fixed(*adapter, "--epochs", "1")
+                self.assertEqual(code, 0, out)
+                code, out = self.run_fixed(*adapter, alpha, "32", "--epochs", "2", "--resume-from", self.checkpoint(1))
+                self.assertEqual(code, 1)
+                self.assertRegex(out, r"\[FAIL\] Training failed: .*alpha 8.*alpha 32.*same")
+                shutil.rmtree(os.path.join(self.dir, "out"))
 
     def test_prodigy_trains_and_resumes_as_prodigy(self):
         folder = os.path.join(self.dir, "out", "checkpoints")

@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import logging
 import math
-import random
 import sys
 import time
 from pathlib import Path
@@ -50,6 +49,7 @@ from acestep.training_v2.trainer_helpers import (
     save_adapter_flat,
     save_checkpoint,
     save_final,
+    seed_run,
     verify_saved_adapter,
 )
 from acestep.training_v2.trainer_basic_loop import run_basic_training_loop
@@ -120,10 +120,7 @@ class FixedLoRATrainer:
                 return
 
             # -- Seed -------------------------------------------------------
-            torch.manual_seed(cfg.seed)
-            random.seed(cfg.seed)
-            if torch.cuda.is_available():
-                torch.cuda.manual_seed_all(cfg.seed)
+            seed_run(cfg.seed)
 
             # -- Build module -----------------------------------------------
             device = torch.device(cfg.device)
@@ -438,6 +435,7 @@ class FixedLoRATrainer:
                 if resumed is not None:
                     start_epoch, global_step = resumed
                 check_epochs_left(start_epoch, cfg.max_epochs)
+                seed_run(cfg.seed, start_epoch)
                 placed = resume_schedule(scheduler, start_epoch, steps_per_epoch, cfg.max_epochs)
                 if is_main:
                     yield placed
