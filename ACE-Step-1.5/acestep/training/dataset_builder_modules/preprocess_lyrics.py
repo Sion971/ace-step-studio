@@ -21,6 +21,16 @@ def has_words(lyrics) -> bool:
     return bool(re.search(r"\w", re.sub(r"\[[^\]]*\]", "", lyrics or "")))
 
 
+# A voice without words: "mmm", "ooh", "ahaha", "la la la", "doo doo", "hey".
+_SOUND = re.compile(r"h*(?:a[ah]*|o[ouh]*|e[eh]*|u[uh]*)|h*[ue]*m+h*m*|(?:[ln][aà]+|d(?:a+|oo+|u+))+|h?e+y+|w+h?o+a*h*|yeah+", re.I)
+
+
+def only_sounds(lyrics) -> bool:
+    """Is it a humming? It has no language to choose."""
+    words = re.findall(r"\w+", re.sub(r"\[[^\]]*\]", "", lyrics or ""))
+    return bool(words) and all(_SOUND.fullmatch(word) for word in words)
+
+
 def lyrics_text(lyrics, language) -> str:
     """The lyrics as the model reads them when a song is made, their language first. They were learned without it."""
     words = lyrics if (lyrics or "").strip() else "[Instrumental]"

@@ -905,7 +905,7 @@ export const ko = {
     preprocessCut: "4분에서 잘린 곡: {{count}}곡({{names}}). 훈련에는 곡당 4분까지만 사용됩니다. 4:00 이후의 가사를 지우거나 곡을 두 파일로 나누세요.",
     preprocessUndescribed: "설명이 없는 곡: {{count}}곡({{names}}). 훈련이 어떤 곡인지 알 수 없습니다. 설명을 입력하거나 데이터셋에 「커스텀 활성화 태그」를 지정한 다음 다시 전처리하세요.",
     preprocessNoLanguage: "가사의 언어가 없는 곡: {{count}}곡({{names}}). 곡을 만들 때는 언어가 지정되지만, 이 가사는 「unknown」으로 학습됩니다. 언어를 선택한 다음 다시 전처리하세요.",
-    preprocessWordless: "노래가 있다고 표시되었지만 가사가 없는 곡: {{count}}곡({{names}}). 연주곡으로 학습됩니다. 가사를 쓰거나, 노래가 없다면 「연주곡」을 선택한 다음 다시 전처리하세요.",
+    preprocessWordless: "노래가 있다고 표시되었지만 가사가 없는 곡: {{count}}곡({{names}}). 연주곡으로 학습됩니다. 가사를 쓰거나(허밍이면 들리는 대로: 「Mmm mmm」, 「Ooh ooh」), 노래가 없다면 「연주곡」을 선택한 다음 다시 전처리하세요.",
     aiWriteFailed: "아무것도 쓰지 못했습니다. 언어 모델이 로드되었는지 확인한 후 다시 시도하세요.",
     recordingLoseConfirm: "이 녹음은 저장되지 않았습니다. 닫고 버리시겠습니까?",
     deleteWorkspace: "워크스페이스 삭제",

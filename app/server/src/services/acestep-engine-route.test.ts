@@ -123,6 +123,24 @@ describe('a generation through the engine route', () => {
     expect(await send('', false, { taskType: 'complete', style, completeTrackClasses: ['drums', 'vocals'] })).toEqual([style, '[verse]\nla la', 'fr']);
   });
 
+  // Its plan was the one of another song, 143 BPM in E major over a source of 70: the engine played the brass on it, and did not read the source.
+  it('asks nothing of the language model for a track of a song: the source is what it is played on', async () => {
+    mkdirSync(AUDIO_DIR, { recursive: true });
+    const srcName = `engine-route-thinking-${Date.now()}.mp3`;
+    writeFileSync(path.join(AUDIO_DIR, srcName), 'source');
+    cleanup.push(path.join(AUDIO_DIR, srcName));
+    const asked = async (params: object) => {
+      reply = new Error('stop here');
+      await finished((await generateMusicViaAPI({ customMode: true, style: 'pop', lyrics: '', thinking: true, enhance: true, ditModel: 'acestep-v15-xl-base', ...params } as any)).jobId);
+      const body = sent.at(-1)!;
+      return [body.think_checkbox, body.use_cot_metas, body.use_cot_caption, body.use_cot_language];
+    };
+    for (const taskType of ['lego', 'complete', 'extract']) {
+      expect(await asked({ taskType, trackName: 'brass', completeTrackClasses: ['brass'], sourceAudioUrl: `/audio/${srcName}` }), taskType).toEqual([false, false, false, false]);
+    }
+    expect(await asked({})).toEqual([true, true, true, true]);
+  });
+
   it('asks for an instrumental with the word the engine reads, not with empty lyrics', async () => {
     mkdirSync(AUDIO_DIR, { recursive: true });
     const srcName = `engine-route-instrumental-${Date.now()}.mp3`;

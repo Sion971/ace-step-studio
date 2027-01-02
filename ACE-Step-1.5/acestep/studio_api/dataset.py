@@ -50,7 +50,7 @@ def tensors_info(path: str) -> str:
 
 def _told(status: str, builder=None) -> Dict[str, Any]:
     """The answer of ``StudioDataset.preprocess``."""
-    from acestep.training.dataset_builder_modules.preprocess_lyrics import has_words, language_code
+    from acestep.training.dataset_builder_modules.preprocess_lyrics import has_words, language_code, only_sounds
     from acestep.training.dataset_builder_modules.preprocess_utils import MAX_TRAINING_SECONDS
 
     samples = builder.samples if builder else []
@@ -60,7 +60,7 @@ def _told(status: str, builder=None) -> Dict[str, Any]:
         "left_out": [s.filename for s in samples if not s.labeled],
         "cut": [s.filename for s in used if s.duration and s.duration > MAX_TRAINING_SECONDS + 1],
         "undescribed": [s.filename for s in used if not s.get_training_prompt(builder.metadata.tag_position).strip()],
-        "no_language": [s.filename for s in used if has_words(s.lyrics) and language_code(s.language) == "unknown"],
+        "no_language": [s.filename for s in used if has_words(s.lyrics) and not only_sounds(s.lyrics) and language_code(s.language) == "unknown"],
         "wordless": [s.filename for s in used if not s.is_instrumental and not has_words(s.lyrics)],
     }
 

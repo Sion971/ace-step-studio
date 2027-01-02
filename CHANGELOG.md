@@ -7,13 +7,14 @@
 - The recorder asks before it closes on a recording that is not saved.
 
 ### Fixed
+- **Lego and Complete with "Thinking" on did not listen to the source**: the language model planned another song (143 BPM in E major, say), and the track was played on that one. It is no longer asked anything for them, as for Extract. **Make again the tracks that did not fit their song.**
 - **Instrumental, with a style written and a description left in its box**: the language model wrote from that description and imposed its tempo, key and length. It no longer does.
 - **Lego: no mix with the original when the region was drawn up to the very end of the song**, one time in two: its length was rounded to whole seconds.
 - **Format loaded a second language model on the card when the engine could not answer**, without a time limit: an 8 GB card could run out of memory. It now says why it failed.
 - "Generate" (style, lyrics) with the local language model said nothing when it failed.
 - **Whisper's model, when the Studio was closed just as its download ended: refused (416) at every try** until the file was deleted by hand.
 - A transcription of an import given up in the page went on, and kept the card, to its end.
-- "Preprocess" names the songs marked as sung that have no words: they are learned as instrumentals.
+- "Preprocess" names the songs marked as sung that have no words: they are learned as instrumentals. For a humming, write what is heard ("Mmm mmm"): it is then not said to lack a language.
 - **A model merged or baked under a name of your own could be taken for another kind**: "my-turbo-mix" was run as a Turbo, without CFG. What the name lacks ("-merge", "-turbo", "-base") is now added. For a model made earlier, rename its folder in `checkpoints`.
 - Imports no longer have a heart, a link to share or a page: the server knows none for them, and they led to "song not found".
 - Search: the cross and a click on a genre left the search typed just before to come back.

@@ -294,6 +294,14 @@ class EngineWorkTests(Case):
             out = self.data.preprocess(self.dit, self.path, "/out", "LoRA")
         self.assertEqual(out["no_language"], ["unknown.mp3", "empty.mp3", "other.mp3"])
 
+    def test_a_humming_is_neither_without_words_nor_without_a_language(self):
+        # No language has a "mmm mmm": "Preprocess" asked to choose one.
+        sung = {"hum.mp3": "[Verse]\nMmm mmm, mmm", "ah.mp3": "ah aha ahaha\nah aha ahaha", "mixed.mp3": "Ooh ooh la la\nMwen la"}
+        self.write([a_song(self.dir, name, lyrics=lyrics, language="unknown", is_instrumental=False) for name, lyrics in sung.items()])
+        with mock.patch("acestep.training.dataset_builder.DatasetBuilder.preprocess_to_tensors", return_value=([], "ok")):
+            out = self.data.preprocess(self.dit, self.path, "/out", "LoRA")
+        self.assertEqual((out["no_language"], out["wordless"]), (["mixed.mp3"], []))
+
     def test_preprocessing_names_the_sung_songs_without_words(self):
         # A voice whose lyrics say "[Instrumental]" taught the LoRA to sing where no words are asked for.
         self.write([a_song(self.dir, "sung.mp3", lyrics="[Verse]\nMwen la", is_instrumental=False), a_song(self.dir, "voice.mp3", lyrics="[Instrumental]", is_instrumental=False),

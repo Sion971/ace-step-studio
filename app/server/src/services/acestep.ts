@@ -128,8 +128,10 @@ async function buildGenerationRequest(params: GenerationParams): Promise<Record<
   // The engine reads the lyrics, not the box: left empty, they do not say that nobody sings. A track of a song has no text for that.
   const isInstrumental = Boolean(params.instrumental) && !isTrackTask(params.taskType);
   const lyrics = isInstrumental ? '[Instrumental]' : params.instrumental || isSilent ? '' : (params.lyrics || '');
-  const isThinking = params.thinking ?? false;
-  const isEnhance = params.enhance ?? false;
+  // For one track of a song, the language model plans another song, with its own tempo and key; the engine then plays the track on that plan
+  // and does not read the source (Lego and Complete; it asks nothing of it for Extract).
+  const isThinking = (params.thinking ?? false) && !isTrackTask(params.taskType);
+  const isEnhance = (params.enhance ?? false) && !isTrackTask(params.taskType);
 
   const referenceAudio = await prepareAudioPath(params.referenceAudioUrl);
   const sourceAudio = await prepareAudioPath(params.sourceAudioUrl);

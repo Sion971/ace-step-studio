@@ -905,7 +905,7 @@ export const zh = {
     preprocessCut: "在 4 分钟处截断：{{count}} 首（{{names}}）。训练每首歌曲最多使用 4 分钟。请删除 4:00 之后演唱的歌词，或将歌曲分成两个文件。",
     preprocessUndescribed: "没有描述：{{count}} 首（{{names}}）。训练无法得知这些歌曲是什么样的。请填写描述，或为数据集设置“自定义激活标签”，然后重新预处理。",
     preprocessNoLanguage: "歌词没有语言：{{count}} 首（{{names}}）。训练时会记为“unknown”，而创作歌曲时会带上语言。请为这些歌曲选择语言，然后重新预处理。",
-    preprocessWordless: "标记为有人声但没有歌词的歌曲：{{count}} 首（{{names}}）。训练时会当作纯音乐。请填写歌词；如果没有人声，请勾选“纯音乐”，然后重新预处理。",
+    preprocessWordless: "标记为有人声但没有歌词的歌曲：{{count}} 首（{{names}}）。训练时会当作纯音乐。请填写歌词（如果是哼唱，写下听到的声音：“Mmm mmm”“Ooh ooh”）；如果没有人声，请勾选“纯音乐”，然后重新预处理。",
     aiWriteFailed: "未能写出内容。请确认语言模型已加载，然后重试。",
     recordingLoseConfirm: "此录音尚未保存。要关闭并丢弃它吗？",
     deleteWorkspace: "删除工作区",
