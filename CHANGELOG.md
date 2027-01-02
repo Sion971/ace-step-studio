@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.10.8 (1 January 2027)
 
 ### Added
 - **An empty workspace can be deleted**, from its card in Library > Workspaces. One that still holds songs is kept, and says so.
