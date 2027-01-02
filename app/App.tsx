@@ -261,7 +261,7 @@ function AppContent() {
   // (components/useLibraryActions.ts).
   const {
     refreshSongsList, toggleLike, handleDeleteSong, handleDeleteSongs, handleDeleteReferenceTrack, forgetSongs,
-    handleSelectWorkspace, handleBackToWorkspaces, handleClearWorkspaceFilter, handleRenameWorkspace,
+    handleSelectWorkspace, handleBackToWorkspaces, handleClearWorkspaceFilter, handleRenameWorkspace, handleDeleteWorkspace,
     handlePlaylistDeleted, applyCoverUpdate,
   } = useLibraryActions({
     token, t, songs, setSongs, likedSongIds, setLikedSongIds, setPlaylists, setReferenceTracks, selectedSong,
@@ -411,6 +411,7 @@ function AppContent() {
             }}
             onSelectPlaylist={(p) => handleNavigateToPlaylist(p.id)}
             onSelectWorkspace={handleSelectWorkspace}
+            onDeleteWorkspace={handleDeleteWorkspace}
             onAddToPlaylist={openAddToPlaylistModal}
             onAddToWorkspace={openAddToWorkspaceModal}
             onCoverSong={handleCoverSong}

@@ -17,7 +17,7 @@ import { DEFAULT_GENERATION_SETTINGS } from '../utils/generationSettings';
 function setup(over: Partial<AiAssistOptions> = {}) {
   const options: AiAssistOptions = {
     useOpenRouter: false, languageToWrite: 'fr', token: 'tok', style: 'calm gospel, Rhodes', lyrics: '[Verse]\nmy words',
-    settings: DEFAULT_GENERATION_SETTINGS, lmModel: 'acestep-5Hz-lm-1.7B', lmBackend: 'pt',
+    settings: DEFAULT_GENERATION_SETTINGS,
     setStyle: vi.fn(), setLyrics: vi.fn(), setBpm: vi.fn(), setDuration: vi.fn(), setKeyScale: vi.fn(),
     setTimeSignature: vi.fn(), setLastOpenRouterModelId: vi.fn(), t: (key: string) => key,
     ...over,
@@ -45,6 +45,21 @@ describe('useAiAssist (local language model)', () => {
     expect(createSample.mock.calls[0][0]).toMatchObject({ query: 'calm gospel, Rhodes', instrumental: false, bpm: 84 }); // and the lyrics are made for it
     expect(createSample.mock.calls[0][0].duration).toBeUndefined();
     h.unmount();
+  });
+
+  it.each([['generate', 'aiWriteFailed'], ['format', 'formatFailedInit']] as const)('says so when it fails (%s), with the reason', async (what, text) => {
+    const said = vi.fn();
+    vi.stubGlobal('alert', said);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    createSample.mockRejectedValue(new Error('no language model'));
+    formatInput.mockRejectedValue(new Error('no language model'));
+    const h = setup();
+    await act(async () => { await (what === 'generate' ? h.api().handleAiGenerate('style') : h.api().handleFormat('lyrics')); });
+    expect(said.mock.calls).toEqual([[`${text}\n\nno language model`]]);
+    expect(h.api().isGenStyleActive || h.api().isFmtLyricsActive).toBe(false);
+    h.unmount();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('Generate needs text in the style field to start from', async () => {
@@ -90,7 +105,7 @@ describe('useAiAssist (local language model)', () => {
     const h = setup();
     await act(async () => { await h.api().handleFormat('style'); });
     expect(h.options.setStyle).toHaveBeenCalledWith('formatted caption');
-    expect(formatInput.mock.calls[0][0]).toMatchObject({ caption: 'calm gospel, Rhodes', lmModel: 'acestep-5Hz-lm-1.7B' });
+    expect(formatInput.mock.calls[0][0]).toMatchObject({ caption: 'calm gospel, Rhodes' });
     h.unmount();
   });
 });

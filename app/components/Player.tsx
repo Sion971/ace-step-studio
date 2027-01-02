@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { ShareModal, ModalSlot } from './lazyModals';
+import { isImport } from '../services/uploadSong';
 import { Song } from '../types';
 import { Play, Pause, SkipBack, SkipForward, Repeat, Shuffle, Download, Heart, MoreVertical, Volume2, VolumeX, Maximize2, Repeat1, Video, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -78,6 +79,7 @@ export const Player: React.FC<PlayerProps> = ({
     const [shareModalOpen, setShareModalOpen] = useState(false);
     const [showSpeedMenu, setShowSpeedMenu] = useState(false);
     const speedMenuRef = useRef<HTMLDivElement>(null);
+    const imported = isImport(currentSong?.id);
 
     // Close fullscreen on Escape key
     useEffect(() => {
@@ -172,7 +174,7 @@ export const Player: React.FC<PlayerProps> = ({
                                 <h2
                                     onClick={() => {
                                         setIsFullscreen(false);
-                                        onNavigateToSong?.(currentSong.id);
+                                        if (!imported) onNavigateToSong?.(currentSong.id);
                                     }}
                                     className="text-xl font-bold text-zinc-900 dark:text-white truncate"
                                 >
@@ -182,12 +184,14 @@ export const Player: React.FC<PlayerProps> = ({
                                     {currentSong.creator || t('unknownArtist')}
                                 </p>
                             </div>
-                            <button aria-label={t('btnLike')} aria-pressed={isLiked}
-                                onClick={onToggleLike}
-                                className={`p-2 tap-highlight-none ${isLiked ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400 dark:text-white/50'}`}
-                            >
-                                <Heart size={24} fill={isLiked ? "currentColor" : "none"} />
-                            </button>
+                            {!imported && (
+                                <button aria-label={t('btnLike')} aria-pressed={isLiked}
+                                    onClick={onToggleLike}
+                                    className={`p-2 tap-highlight-none ${isLiked ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400 dark:text-white/50'}`}
+                                >
+                                    <Heart size={24} fill={isLiked ? "currentColor" : "none"} />
+                                </button>
+                            )}
                         </div>
                     </div>
 
@@ -366,12 +370,14 @@ export const Player: React.FC<PlayerProps> = ({
 
                     {/* Mobile Controls - compact */}
                     <div className="flex items-center gap-1 flex-shrink-0">
-                        <button aria-label={t('btnLike')} aria-pressed={isLiked}
-                            onClick={onToggleLike}
-                            className={`p-2 tap-highlight-none ${isLiked ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400'}`}
-                        >
-                            <Heart size={20} fill={isLiked ? "currentColor" : "none"} />
-                        </button>
+                        {!imported && (
+                            <button aria-label={t('btnLike')} aria-pressed={isLiked}
+                                onClick={onToggleLike}
+                                className={`p-2 tap-highlight-none ${isLiked ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400'}`}
+                            >
+                                <Heart size={20} fill={isLiked ? "currentColor" : "none"} />
+                            </button>
+                        )}
                         <button aria-label={t('previous')}
                             onClick={onPrevious}
                             className="p-2 text-zinc-700 dark:text-zinc-300 tap-highlight-none"
@@ -438,9 +444,9 @@ export const Player: React.FC<PlayerProps> = ({
                                 <h2
                                     onClick={() => {
                                         setIsFullscreen(false);
-                                        onNavigateToSong?.(currentSong.id);
+                                        if (!imported) onNavigateToSong?.(currentSong.id);
                                     }}
-                                    className="text-2xl lg:text-3xl font-bold text-zinc-900 dark:text-white truncate cursor-pointer hover:underline"
+                                    className={`text-2xl lg:text-3xl font-bold text-zinc-900 dark:text-white truncate ${imported ? '' : 'cursor-pointer hover:underline'}`}
                                 >
                                     {currentSong.title}
                                 </h2>
@@ -565,12 +571,14 @@ export const Player: React.FC<PlayerProps> = ({
 
                             {/* Extra Actions */}
                             <div className="flex items-center justify-center gap-4 text-zinc-400 dark:text-white/50">
-                                <button aria-label={t('btnLike')} aria-pressed={isLiked}
-                                    onClick={onToggleLike}
-                                    className={`p-3 rounded-full hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors ${isLiked ? 'text-pink-600 dark:text-pink-500' : ''}`}
-                                >
-                                    <Heart size={22} fill={isLiked ? "currentColor" : "none"} />
-                                </button>
+                                {!imported && (
+                                    <button aria-label={t('btnLike')} aria-pressed={isLiked}
+                                        onClick={onToggleLike}
+                                        className={`p-3 rounded-full hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors ${isLiked ? 'text-pink-600 dark:text-pink-500' : ''}`}
+                                    >
+                                        <Heart size={22} fill={isLiked ? "currentColor" : "none"} />
+                                    </button>
+                                )}
                                 <button
                                     onClick={onOpenVideo}
                                     className="p-3 rounded-full hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors"
@@ -660,19 +668,21 @@ export const Player: React.FC<PlayerProps> = ({
                     </div>
                     <div className="overflow-hidden min-w-0">
                         <h4
-                            onClick={() => onNavigateToSong?.(currentSong.id)}
-                            className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white truncate cursor-pointer hover:underline"
+                            onClick={() => { if (!imported) onNavigateToSong?.(currentSong.id); }}
+                            className={`text-xs sm:text-sm font-bold text-zinc-900 dark:text-white truncate ${imported ? '' : 'cursor-pointer hover:underline'}`}
                         >
                             {currentSong.title}
                         </h4>
                         <p className="text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-400 truncate hover:underline cursor-pointer">{currentSong.creator || t('unknownArtist')}</p>
                     </div>
-                    <button aria-label={t('btnLike')} aria-pressed={isLiked}
-                        onClick={onToggleLike}
-                        className={`ml-1 sm:ml-2 transition-colors flex-shrink-0 hidden sm:block ${isLiked ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400 hover:text-zinc-900 dark:hover:text-white'}`}
-                    >
-                        <Heart size={18} fill={isLiked ? "currentColor" : "none"} />
-                    </button>
+                    {!imported && (
+                        <button aria-label={t('btnLike')} aria-pressed={isLiked}
+                            onClick={onToggleLike}
+                            className={`ml-1 sm:ml-2 transition-colors flex-shrink-0 hidden sm:block ${isLiked ? 'text-pink-600 dark:text-pink-500' : 'text-zinc-400 hover:text-zinc-900 dark:hover:text-white'}`}
+                        >
+                            <Heart size={18} fill={isLiked ? "currentColor" : "none"} />
+                        </button>
+                    )}
                 </div>
 
                 {/* Controls */}

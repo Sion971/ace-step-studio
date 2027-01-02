@@ -31,4 +31,18 @@ describe('saving one\'s profile', () => {
     await act(async () => { save.click(); });
     expect(update).toHaveBeenCalledWith({ bio: 'hi' }, 'tok');
   });
+
+  it('a framing given up goes back to the one kept, the very top included', async () => {
+    localStorage.setItem('ace-bannerPos:dan', '0');
+    vi.mocked(usersApi.getProfile).mockResolvedValue({ user: { id: 'dan', username: 'dan', bio: '', avatar_url: null, banner_url: '/audio/b.jpg', created_at: '2026-01-01' } } as never);
+    await act(async () => { root.render(<I18nProvider><UserProfile username="dan" onBack={vi.fn()} onPlaySong={vi.fn()} /></I18nProvider>); });
+    const banner = () => [...container.querySelectorAll<HTMLElement>('[style]')].map((e) => e.style.backgroundPosition).find(Boolean)!;
+    const button = (text: string) => [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === text || b.title === text)!;
+    expect(banner()).toContain('0%');
+    const before = banner();
+    await act(async () => { button(en.reframeBanner).click(); });
+    await act(async () => { button(en.cancel).click(); });
+    expect(banner()).toBe(before);
+    localStorage.clear();
+  });
 });

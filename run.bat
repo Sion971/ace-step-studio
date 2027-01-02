@@ -79,12 +79,7 @@ if /i "%~1"=="--quit-on-close" (
     shift
     goto :parse_args
 )
-if /i "%~1"=="--port" (
-    set "WEB_PORT=%~2"
-    shift
-    shift
-    goto :parse_args
-)
+if /i "%~1"=="--port" goto :take_port
 if /i "%~1"=="--mode" (
     set "HW_MODE_ARG=%~2"
     shift
@@ -95,6 +90,24 @@ if /i "%~1"=="--help" goto :show_help
 if /i "%~1"=="-h" goto :show_help
 echo Unknown option: %~1
 echo Use --help for the list of options.
+pause
+exit /b 1
+
+:take_port
+set "WEB_PORT=%~2"
+if not defined WEB_PORT goto :bad_port
+REM What is left without its digits: nothing for a number.
+set "PORT_REST="
+for /f "delims=0123456789" %%c in ("%WEB_PORT%") do set "PORT_REST=%%c"
+if defined PORT_REST goto :bad_port
+if %WEB_PORT% LSS 1 goto :bad_port
+if %WEB_PORT% GTR 65535 goto :bad_port
+shift
+shift
+goto :parse_args
+
+:bad_port
+echo Option --port: a port number is expected, for instance --port 3005.
 pause
 exit /b 1
 

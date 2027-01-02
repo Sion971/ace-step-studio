@@ -354,9 +354,19 @@ router.patch('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Resp
 router.delete('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
     try {
         // Verify playlist ownership
-        const playlistCheck = await pool.query('SELECT user_id FROM playlists WHERE id = $1', [req.params.id]);
+        const playlistCheck = await pool.query('SELECT user_id, kind FROM playlists WHERE id = $1', [req.params.id]);
         if (playlistCheck.rows.length === 0) return res.status(404).json({ error: 'Playlist not found' });
         if (playlistCheck.rows[0].user_id !== req.user!.id) return res.status(403).json({ error: 'Access denied' });
+
+        // Emptied first, so that no song changes place without its owner knowing.
+        if (playlistCheck.rows[0].kind === 'workspace') {
+            const { rows } = await pool.query(
+                `SELECT (SELECT COUNT(*) FROM library_playlist_songs WHERE playlist_id = $1)
+                      + (SELECT COUNT(*) FROM library_playlist_tracks WHERE playlist_id = $2) AS held`,
+                [req.params.id, req.params.id]
+            );
+            if (Number(rows[0].held) > 0) return res.status(409).json({ error: 'This workspace still holds songs', code: 'workspace_not_empty' });
+        }
 
         await pool.query('DELETE FROM playlists WHERE id = $1', [req.params.id]);
         res.json({ success: true });

@@ -1,6 +1,6 @@
 // services/audio-duration.ts
 //
-// The length of an audio file, in whole seconds. ffprobe answers first; if it cannot be run (on Windows, Smart App Control can refuse
+// The length of an audio file. ffprobe answers first; if it cannot be run (on Windows, Smart App Control can refuse
 // ffprobe.exe for a while after the install, while ffmpeg.exe already starts) the Python of the engine answers instead, through soundfile,
 // which is the library that wrote the file in the first place. Never throws: 0 means "unknown".
 
@@ -38,10 +38,14 @@ function parseSeconds(text: string): number | null {
 
 let warnedFfprobe = false;
 
-export async function getAudioDuration(filePath: string, probes: DurationProbes = systemProbes): Promise<number> {
+/** In whole seconds, as the library keeps it. */
+export const getAudioDuration = async (filePath: string, probes: DurationProbes = systemProbes): Promise<number> => Math.round(await exactSeconds(filePath, probes));
+
+/** As it is, to compare a moment of the sound with its end. */
+export async function exactSeconds(filePath: string, probes: DurationProbes = systemProbes): Promise<number> {
   try {
     const seconds = parseSeconds(await probes.ffprobe(filePath));
-    if (seconds !== null) return Math.round(seconds);
+    if (seconds !== null) return seconds;
   } catch (error) {
     if (!warnedFfprobe) {
       warnedFfprobe = true;
@@ -51,7 +55,7 @@ export async function getAudioDuration(filePath: string, probes: DurationProbes 
   }
   try {
     const seconds = parseSeconds(await probes.python(filePath));
-    if (seconds !== null) return Math.round(seconds);
+    if (seconds !== null) return seconds;
   } catch {
     // Nothing could read the file: the length stays unknown.
   }

@@ -20,6 +20,7 @@ import hashlib
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 
 
@@ -34,6 +35,25 @@ def is_whole(file, digest):
         return hashlib.file_digest(f, "sha256").hexdigest() == digest
 
 
+def fetch_rest(url, part, what):
+    """Telecharge ce qui manque au fichier ``part``."""
+    have = os.path.getsize(part) if os.path.isfile(part) else 0
+    say(what + (f", from {have / 1e6:.0f} MB on" if have else "") + ". Only once.")
+    request = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
+    try:
+        source = urllib.request.urlopen(request, timeout=60)
+    except urllib.error.HTTPError as e:
+        if e.code != 416:
+            raise
+        os.remove(part)  # plus long que le vrai fichier : rien a en garder
+        return fetch_rest(url, part, what)
+    with source:
+        # Un site qui ne sait pas reprendre renvoie tout (200) : le debut est refait.
+        with open(part, "ab" if have and source.status == 206 else "wb") as out:
+            while chunk := source.read(1 << 20):
+                out.write(chunk)
+
+
 def fetch_model(url, root, in_memory):
     """whisper._download : le fichier prend son nom une fois entier, et un telechargement coupe continue ou il en etait."""
     os.makedirs(root, exist_ok=True)
@@ -41,15 +61,9 @@ def fetch_model(url, root, in_memory):
     file = os.path.join(root, name)
     if not is_whole(file, digest):
         part = file + ".part"
-        have = os.path.getsize(part) if os.path.isfile(part) else 0
         why = f"is damaged ({os.path.getsize(file) / 1e6:.0f} MB)" if os.path.isfile(file) else "is not here yet"
-        say(f"the model {why}: fetching {name}" + (f", from {have / 1e6:.0f} MB on" if have else "") + ". Only once.")
-        request = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
-        with urllib.request.urlopen(request, timeout=60) as source:
-            # Un site qui ne sait pas reprendre renvoie tout (200) : le debut est refait.
-            with open(part, "ab" if have and source.status == 206 else "wb") as out:
-                while chunk := source.read(1 << 20):
-                    out.write(chunk)
+        if not is_whole(part, digest):  # entier : le Studio a ete ferme juste avant qu'il prenne son nom
+            fetch_rest(url, part, f"the model {why}: fetching {name}")
         if not is_whole(part, digest):
             os.remove(part)
             if os.path.isfile(file):

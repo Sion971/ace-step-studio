@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Song } from '../types';
 import { songsApi } from '../services/api';
+import { isImport } from '../services/uploadSong';
 import type { ToastType } from './Toast';
 import type { TranslationKey } from '../i18n/translations';
 
@@ -341,7 +342,7 @@ export function useAudioPlayer({ songs, setSongs, selectedSong, setSelectedSong,
       setSelectedSong(updatedSong);
       setIsPlaying(true);
       setSongs(prev => prev.map(s => s.id === song.id ? updatedSong : s));
-      songsApi.trackPlay(song.id, token).catch(err => console.error('Failed to track play:', err));
+      if (!isImport(song.id)) songsApi.trackPlay(song.id, token).catch(err => console.error('Failed to track play:', err));
     } else {
       togglePlay();
     }

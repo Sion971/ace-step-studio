@@ -1,7 +1,9 @@
 (function ( w, d, PKAE ) {
 'use strict';
 
-setTimeout(function () {
+setTimeout(function welcome () {
+	// At a first opening, the other scripts of the editor can take longer to come than this one.
+	if (!PKAE.ui || !PKAE.ui.InteractionHandler) return void setTimeout (welcome, 100);
 	if (/(^|[?&])skipintro=1(&|$)/.test (w.location.search)) return ;
 	var scroll_hint = 0;
 	var showScrollHint = function () {

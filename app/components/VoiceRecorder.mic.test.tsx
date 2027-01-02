@@ -36,6 +36,7 @@ describe('voice recorder: the microphone', () => {
       stop() { this.state = 'inactive'; setTimeout(() => this.onstop?.(), 0); } // like a browser: the end comes later
     }
     vi.stubGlobal('MediaRecorder', FakeRecorder);
+    vi.stubGlobal('confirm', () => true);
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -100,5 +101,37 @@ describe('voice recorder: the microphone', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(container.textContent).toContain('Erreur réseau.');
     expect(container.querySelector('audio')).not.toBeNull();
+  });
+
+  const recordOnce = async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }));
+    await open();
+    await act(async () => { micButton().click(); });
+    await act(async () => { grant(fakeStream()); });
+  };
+  const stopIt = async () => { await act(async () => { micButton().click(); await new Promise((r) => setTimeout(r, 5)); }); };
+
+  it('recorded again with the microphone refused: the former recording is still there', async () => {
+    await recordOnce();
+    await stopIt();
+    expect(container.querySelector('audio')).not.toBeNull();
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockRejectedValue(new DOMException('no', 'NotAllowedError'));
+    await act(async () => { container.querySelector('.lucide-rotate-ccw')!.closest('button')!.click(); });
+    expect(container.textContent).toContain('refuse');
+    expect(container.querySelector('audio')).not.toBeNull(); // "Save" had nothing to save
+  });
+
+  it('asks before a recording is lost', async () => {
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    await recordOnce();
+    await act(async () => { closeButton().click(); });
+    expect((recorders[0] as { state: string }).state).toBe('recording');
+    await stopIt();
+    await act(async () => { closeButton().click(); });
+    expect([ask.mock.calls.length, container.querySelector('audio') !== null]).toEqual([2, true]);
+    ask.mockReturnValue(true);
+    await act(async () => { closeButton().click(); });
+    expect(container.querySelector('audio')).toBeNull();
   });
 });

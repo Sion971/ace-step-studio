@@ -251,7 +251,7 @@ class EngineWorkTests(Case):
                 time.sleep(0.05)
                 self.assertEqual(seen, [])
             thread.join(5)
-            self.assertEqual(out, [{"status": "✅ Preprocessed 1/1 samples", "left_out": ["two.mp3"], "cut": [], "undescribed": [], "no_language": []}])
+            self.assertEqual(out, [{"status": "✅ Preprocessed 1/1 samples", "left_out": ["two.mp3"], "cut": [], "undescribed": [], "no_language": [], "wordless": []}])
         self.assertEqual(seen, [(2, "/out", "lokr")])
         self.assertTrue(self.data.preprocess(self.dit, os.path.join(self.dir, "none.json"), "/out", "LoRA")["status"].startswith("❌ Dataset not found"))
 
@@ -274,14 +274,14 @@ class EngineWorkTests(Case):
         self.write(songs)
         with mock.patch("acestep.training.dataset_builder.DatasetBuilder.preprocess_to_tensors", return_value=([], "✅ Preprocessed 2/2 samples")):
             out = self.data.preprocess(self.dit, self.path, "/out", "LoRA")
-        self.assertEqual(out, {"status": "✅ Preprocessed 2/2 samples", "left_out": ["two.mp3"], "cut": [], "undescribed": [], "no_language": []})
+        self.assertEqual(out, {"status": "✅ Preprocessed 2/2 samples", "left_out": ["two.mp3"], "cut": [], "undescribed": [], "no_language": [], "wordless": []})
 
     def test_preprocessing_names_the_songs_cut_and_those_without_a_description(self):
         self.write([a_song(self.dir, "one.mp3", duration=275), a_song(self.dir, "two.mp3", duration=240, caption="", custom_tag="", prompt_override=None),
                     a_song(self.dir, "three.mp3", duration=300, labeled=False), a_song(self.dir, "four.mp3", caption="", custom_tag="tag", prompt_override=None)])
         with mock.patch("acestep.training.dataset_builder.DatasetBuilder.preprocess_to_tensors", return_value=([], "ok")):
             out = self.data.preprocess(self.dit, self.path, "/out", "LoRA")
-        self.assertEqual(out, {"status": "ok", "left_out": ["three.mp3"], "cut": ["one.mp3"], "undescribed": ["two.mp3"], "no_language": []})
+        self.assertEqual(out, {"status": "ok", "left_out": ["three.mp3"], "cut": ["one.mp3"], "undescribed": ["two.mp3"], "no_language": [], "wordless": []})
 
     def test_preprocessing_names_the_sung_songs_without_a_language(self):
         sung = "[Verse]\nMwen la"
@@ -293,6 +293,15 @@ class EngineWorkTests(Case):
         with mock.patch("acestep.training.dataset_builder.DatasetBuilder.preprocess_to_tensors", return_value=([], "ok")):
             out = self.data.preprocess(self.dit, self.path, "/out", "LoRA")
         self.assertEqual(out["no_language"], ["unknown.mp3", "empty.mp3", "other.mp3"])
+
+    def test_preprocessing_names_the_sung_songs_without_words(self):
+        # A voice whose lyrics say "[Instrumental]" taught the LoRA to sing where no words are asked for.
+        self.write([a_song(self.dir, "sung.mp3", lyrics="[Verse]\nMwen la", is_instrumental=False), a_song(self.dir, "voice.mp3", lyrics="[Instrumental]", is_instrumental=False),
+                    a_song(self.dir, "empty.mp3", lyrics="", is_instrumental=False), a_song(self.dir, "band.mp3", lyrics="[Instrumental]", is_instrumental=True),
+                    a_song(self.dir, "left.mp3", lyrics="", is_instrumental=False, labeled=False)])
+        with mock.patch("acestep.training.dataset_builder.DatasetBuilder.preprocess_to_tensors", return_value=([], "ok")):
+            out = self.data.preprocess(self.dit, self.path, "/out", "LoRA")
+        self.assertEqual(out["wordless"], ["voice.mp3", "empty.mp3"])
 
     def test_preprocessing_writes_first_what_was_not_saved(self):
         # The file was read again over the labels and the edits in hand: they were lost without a word.

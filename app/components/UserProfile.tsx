@@ -358,8 +358,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, onBack, onPl
                                     </button>
                                     <button
                                         onClick={() => {
-                                            const stored = Number(localStorage.getItem(bannerPosKey));
-                                            setBannerPosY(Number.isFinite(stored) && stored > 0 ? stored : BANNER_POS_DEFAULT);
+                                            setBannerPosY(storedBannerPos(bannerPosKey));
                                             setIsFramingBanner(false);
                                         }}
                                         className="bg-black/60 hover:bg-black/80 text-white text-xs px-3 py-2 rounded-full"

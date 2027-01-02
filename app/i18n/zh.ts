@@ -710,7 +710,6 @@ export const zh = {
     time: '拍号',
 
     // CreatePanel - Errors
-    formatFailed: '格式化失败',
     deleteSongConfirm: "将“{title}”移到回收站？30 天内可在“音乐库 > 回收站”中恢复。",
     profileUpdateFailed: '更新个人资料失败',
 
@@ -906,6 +905,13 @@ export const zh = {
     preprocessCut: "在 4 分钟处截断：{{count}} 首（{{names}}）。训练每首歌曲最多使用 4 分钟。请删除 4:00 之后演唱的歌词，或将歌曲分成两个文件。",
     preprocessUndescribed: "没有描述：{{count}} 首（{{names}}）。训练无法得知这些歌曲是什么样的。请填写描述，或为数据集设置“自定义激活标签”，然后重新预处理。",
     preprocessNoLanguage: "歌词没有语言：{{count}} 首（{{names}}）。训练时会记为“unknown”，而创作歌曲时会带上语言。请为这些歌曲选择语言，然后重新预处理。",
+    preprocessWordless: "标记为有人声但没有歌词的歌曲：{{count}} 首（{{names}}）。训练时会当作纯音乐。请填写歌词；如果没有人声，请勾选“纯音乐”，然后重新预处理。",
+    aiWriteFailed: "未能写出内容。请确认语言模型已加载，然后重试。",
+    recordingLoseConfirm: "此录音尚未保存。要关闭并丢弃它吗？",
+    deleteWorkspace: "删除工作区",
+    deleteWorkspaceConfirm: "要删除工作区“{name}”吗？",
+    workspaceNotEmpty: "此工作区中还有歌曲：请先移走或移出它们，然后再删除。",
+    failedToDeleteWorkspace: "无法删除工作区。",
     preprocess: '预处理',
     preprocessedDataset: '预处理数据集',
     loraSettings: 'LoRA 设置',

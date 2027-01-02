@@ -11,6 +11,7 @@ import { llmStorage } from '../services/llm/storage';
 import { generateApi } from '../services/api';
 import { timeSignatureChoice } from '../services/timeSignature';
 import type { TranslationKey } from '../i18n/translations';
+import { failureText } from '../services/request';
 import { cleanText } from '../utils/cleanText';
 import type { GenerationSettings } from '../utils/generationSettings';
 
@@ -23,8 +24,6 @@ export interface AiAssistOptions {
   lyrics: string;
   settings: Pick<GenerationSettings, 'bpm' | 'duration' | 'keyScale' | 'timeSignature' | 'vocalLanguage' | 'instrumental'
     | 'thinking' | 'lmTemperature' | 'lmTopK' | 'lmTopP'>;
-  lmModel: string;
-  lmBackend: string;
   setStyle: Setter<string>;
   setLyrics: Setter<string>;
   setBpm: Setter<number>;
@@ -39,7 +38,7 @@ export interface AiAssistOptions {
 
 export function useAiAssist(options: AiAssistOptions) {
   const {
-    useOpenRouter, token, style, lyrics, settings, lmModel, lmBackend, setStyle, setLyrics, setBpm, setDuration,
+    useOpenRouter, token, style, lyrics, settings, setStyle, setLyrics, setBpm, setDuration,
     setKeyScale, setTimeSignature, setLastOpenRouterModelId, t, languageToWrite,
   } = options;
   const { bpm, duration, keyScale, timeSignature, vocalLanguage, instrumental, thinking, lmTemperature, lmTopK, lmTopP } = settings;
@@ -47,6 +46,12 @@ export function useAiAssist(options: AiAssistOptions) {
   const fillTimeSignature = (found: unknown, chosen: string) => {
     const value = timeSignatureChoice(found);
     if (value && !chosen) setTimeSignature(value);
+  };
+
+  /** What failed, then why. */
+  const tellFailure = (what: 'aiWriteFailed' | 'formatFailedInit', err: unknown) => {
+    const why = failureText(err, t, '');
+    alert(why ? `${t(what)}\n\n${why}` : t(what));
   };
 
   const [isFormattingStyle, setIsFormattingStyle] = useState(false);
@@ -150,8 +155,10 @@ export function useAiAssist(options: AiAssistOptions) {
       if (sample.duration && sample.duration > 0 && duration <= 0) setDuration(sample.duration);
       if (sample.keyScale && !keyScale) setKeyScale(sample.keyScale);
       fillTimeSignature(sample.timeSignature, timeSignature);
-    } catch (e) { console.error('Generate failed:', e); }
-    finally {
+    } catch (err) {
+      console.error('Generate failed:', err);
+      tellFailure('aiWriteFailed', err);
+    } finally {
       if (target === 'lyrics') setIsGeneratingLyrics(false);
       else setIsGeneratingStyle(false);
     }
@@ -200,8 +207,6 @@ export function useAiAssist(options: AiAssistOptions) {
           temperature: lmTemperature,
           topK: lmTopK > 0 ? lmTopK : undefined,
           topP: lmTopP,
-          lmModel: lmModel || 'acestep-5Hz-lm-0.6B',
-          lmBackend: lmBackend || 'pt',
           vocalLanguage: vocalLanguage || undefined,
         }, token);
         if (result.lyrics) setLyrics(result.lyrics);
@@ -221,8 +226,6 @@ export function useAiAssist(options: AiAssistOptions) {
           temperature: lmTemperature,
           topK: lmTopK > 0 ? lmTopK : undefined,
           topP: lmTopP,
-          lmModel: lmModel || 'acestep-5Hz-lm-0.6B',
-          lmBackend: lmBackend || 'pt',
           vocalLanguage: vocalLanguage || undefined,
         }, token);
 
@@ -240,7 +243,7 @@ export function useAiAssist(options: AiAssistOptions) {
       }
     } catch (err) {
       console.error('Format error:', err);
-      alert(t('formatFailed'));
+      tellFailure('formatFailedInit', err);
     } finally {
       if (target === 'style') {
         setIsFormattingStyle(false);

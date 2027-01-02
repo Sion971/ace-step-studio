@@ -13,6 +13,7 @@ import { ScoreTool } from './ScoreTool';
 import { RequestError } from '../services/request';
 import { toolsApi, type LoraEntry, type ModelEntry, type ToolName, type ToolStatus } from '../services/toolsApi';
 import { fillTemplate } from '../utils/fillTemplate';
+import { sameKind } from '../shared/models';
 
 type ToolTab = 'score' | 'bf16' | 'merge' | 'bake' | 'bench';
 
@@ -328,7 +329,7 @@ const MergeTool: React.FC = () => {
   const autoOutputName = modelAName && modelBName
     ? `${modelAName.replace(/\//g, '-')}-merge-${modelBName.replace(/\//g, '-').replace('acestep-v15-', '')}-a${alpha.toFixed(2)}`
     : '';
-  const finalOutputName = outputName.trim() || autoOutputName;
+  const finalOutputName = sameKind(outputName.trim() || autoOutputName, 'merge');
 
   const handleStart = () => {
     if (modelA && modelB) void start({ modelA: modelA.path, modelB: modelB.path, outputDir: `${checkpointsDir}/${finalOutputName}`, alpha, method });
@@ -436,7 +437,7 @@ const BakeLoRATool: React.FC = () => {
   const autoOutputName = baseModelName && loraName
     ? `${baseModelName.replace(/\//g, '-')}-${loraName}-s${strength.toFixed(1)}`
     : '';
-  const finalOutputName = outputName.trim() || autoOutputName;
+  const finalOutputName = sameKind(outputName.trim() || autoOutputName, baseModelName);
 
   const handleStart = () => {
     if (baseModel && lora) void start({ basePath: baseModel.path, loraPath: lora.path, outputDir: `${checkpointsDir}/${finalOutputName}`, strength });

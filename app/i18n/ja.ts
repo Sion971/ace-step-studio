@@ -711,7 +711,6 @@ export const ja = {
   time: '拍子',
 
   // CreatePanel - Errors
-  formatFailed: 'フォーマットに失敗しました',
   deleteSongConfirm: "「{title}」をごみ箱に移動しますか？30日間は「ライブラリ > ごみ箱」から元に戻せます。",
   profileUpdateFailed: 'プロフィールの更新に失敗しました',
 
@@ -907,6 +906,13 @@ export const ja = {
   preprocessCut: "4分で切り取られた曲：{{count}}曲（{{names}}）。トレーニングで使うのは1曲につき4分までです。4:00以降の歌詞を削除するか、曲を2つのファイルに分けてください。",
   preprocessUndescribed: "説明のない曲：{{count}}曲（{{names}}）。どのような曲かがトレーニングに伝わりません。説明を入力するか、データセットに「カスタム活性化タグ」を設定してから、もう一度前処理してください。",
   preprocessNoLanguage: "歌詞の言語が未設定：{{count}}曲（{{names}}）。曲の生成時には言語が指定されますが、これらは「unknown」として学習されます。言語を選んでから、もう一度前処理してください。",
+  preprocessWordless: "歌ありとされているのに歌詞がない曲：{{count}}曲（{{names}}）。インストゥルメンタルとして学習されます。歌詞を入力するか、歌がない場合は「インストゥルメンタル」にチェックを入れてから、もう一度前処理してください。",
+  aiWriteFailed: "何も書けませんでした。言語モデルが読み込まれているか確認して、もう一度お試しください。",
+  recordingLoseConfirm: "この録音は保存されていません。閉じて破棄しますか？",
+  deleteWorkspace: "ワークスペースを削除",
+  deleteWorkspaceConfirm: "ワークスペース「{name}」を削除しますか？",
+  workspaceNotEmpty: "このワークスペースにはまだ曲があります。移動するか外してから削除してください。",
+  failedToDeleteWorkspace: "ワークスペースを削除できませんでした。",
   preprocess: '前処理',
   preprocessedDataset: '前処理済みデータセット',
   loraSettings: 'LoRA設定',

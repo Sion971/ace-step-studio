@@ -140,7 +140,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
   const [preprocessing, setPreprocessing] = useState(false);
   const [preprocessStatus, setPreprocessStatus] = useState('');
   /** What to know of the songs just preprocessed: a text and the names it is about. */
-  const [songNotes, setSongNotes] = useState<Array<{ text: 'preprocessLeftOut' | 'preprocessCut' | 'preprocessUndescribed' | 'preprocessNoLanguage'; names: string[] }>>([]);
+  const [songNotes, setSongNotes] = useState<Array<{ text: 'preprocessLeftOut' | 'preprocessCut' | 'preprocessUndescribed' | 'preprocessNoLanguage' | 'preprocessWordless'; names: string[] }>>([]);
 
   const audioPreviewUrl = useMemo(() => {
     if (!currentSample?.audio) return undefined;
@@ -571,6 +571,7 @@ export const DatasetTab: React.FC<DatasetTabProps> = ({ token, t, markStep }) =>
         { text: 'preprocessCut' as const, names: result.cut ?? [] },
         { text: 'preprocessUndescribed' as const, names: result.undescribed ?? [] },
         { text: 'preprocessNoLanguage' as const, names: result.noLanguage ?? [] },
+        { text: 'preprocessWordless' as const, names: result.wordless ?? [] },
       ].filter(({ names }) => names.length > 0));
       markStep('preprocess');
     } catch (error) {

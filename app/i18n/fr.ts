@@ -730,7 +730,6 @@ export const fr = {
     time: 'Temps',
 
     // CreatePanel - Errors
-    formatFailed: 'Échec du formatage',
     deleteSongConfirm: "Mettre « {title} » à la corbeille ? Vous pourrez la restaurer pendant 30 jours, dans Bibliothèque > Corbeille.",
     profileUpdateFailed: 'Échec de la mise à jour du profil',
 
@@ -997,6 +996,13 @@ export const fr = {
     preprocessCut: "Coupées à 4 minutes : {{count}} ({{names}}). L'entraînement ne prend pas plus d'une chanson. Retirez les paroles chantées après 4:00, ou partagez la chanson en deux fichiers.",
     preprocessUndescribed: "Sans description : {{count}} ({{names}}). L'entraînement ne sait pas à quoi ressemblent ces chansons. Remplissez leur description, ou donnez un « Tag d’activation personnalisé » au jeu de données, puis relancez le prétraitement.",
     preprocessNoLanguage: "Paroles sans langue : {{count}} ({{names}}). Elles sont apprises comme « unknown », alors qu'une chanson est créée avec sa langue. Choisissez la langue de ces chansons, puis relancez le prétraitement.",
+    preprocessWordless: "Chansons marquées comme chantées, mais sans paroles : {{count}} ({{names}}). Elles sont apprises comme des instrumentales. Écrivez leurs paroles, ou cochez « Instrumental » si personne n'y chante, puis relancez le prétraitement.",
+    aiWriteFailed: "Rien n'a pu être écrit. Vérifiez que le modèle de langue est chargé, puis réessayez.",
+    recordingLoseConfirm: "Cet enregistrement n'est pas sauvegardé. Fermer et le perdre ?",
+    deleteWorkspace: "Supprimer l'espace de travail",
+    deleteWorkspaceConfirm: "Supprimer l'espace de travail « {name} » ?",
+    workspaceNotEmpty: "Cet espace de travail contient encore des chansons : déplacez-les ou retirez-les, puis supprimez-le.",
+    failedToDeleteWorkspace: "L'espace de travail n'a pas pu être supprimé.",
     preprocess: 'Prétraiter',
     preprocessedDataset: 'Jeu de données prétraité',
     loraSettings: 'Paramètres du LoRA',

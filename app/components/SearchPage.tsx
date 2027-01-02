@@ -144,7 +144,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
     }
 
     if (!value.trim()) {
-      lastSearchRef.current++;
+      lastSearchRef.current++; // the one on its way is not shown
       setSearching(false);
       setSearchResults(null);
       return;
@@ -156,6 +156,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   };
 
   const handleGenreClick = (genre: string) => {
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     setSearchQuery(genre);
     void performSearch(genre);
   };
@@ -207,7 +208,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
               <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 text-pink-500 animate-spin" size={18} />
             ) : searchQuery && (
               <button aria-label={t('btnClear')}
-                onClick={() => { setSearchQuery(''); setSearchResults(null); }}
+                onClick={() => handleSearchChange('')}
                 className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-white"
               >
                 <X size={18} />

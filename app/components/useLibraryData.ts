@@ -3,8 +3,8 @@
 // App.tsx as it was (docs/superpowers/plans/2026-12-04-app-split.md, task 5). What changes them is in useLibraryActions.
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Song, Playlist, View } from '../types';
-import { songsApi, playlistsApi } from '../services/api';
-import { toSong } from '../services/songMapper';
+import { playlistsApi } from '../services/api';
+import { librarySongs } from '../services/librarySongs';
 import { sortByName } from '../utils/sortByName';
 import { coverSongFromImport } from './coverPrefill';
 import { importsApi, type ImportedTrack } from '../services/importsApi';
@@ -89,32 +89,14 @@ export function useLibraryData({ token, isAuthenticated, currentView }: LibraryD
     if (!isAuthenticated || !token) return;
 
     try {
-      // One conversion for every list (services/songMapper.ts).
-      const mapSong = toSong;
-
-      // Load my songs (always works)
-      const mySongsRes = await songsApi.getMySongs(token);
-      const mySongs = mySongsRes.songs.map(mapSong);
-
-      // Load liked songs (may fail — don't block)
-      let likedSongs: Song[] = [];
-      try {
-        const likedSongsRes = await songsApi.getLikedSongs(token);
-        likedSongs = (likedSongsRes.songs || []).map(mapSong);
-      } catch {}
-
-      const songsMap = new Map<string, Song>();
-      // Liked first, then my songs overwrite — my songs have full data (lrc, bpm, etc)
-      [...likedSongs, ...mySongs].forEach(s => songsMap.set(s.id, s));
+      const { songs: loadedSongs, liked } = await librarySongs(token);
 
       setSongs(prev => {
         const generatingSongs = prev.filter(s => s.isGenerating);
-        const loadedSongs = Array.from(songsMap.values());
         return [...generatingSongs, ...loadedSongs];
       });
 
-      const likedIds = new Set(likedSongs.map(s => s.id));
-      setLikedSongIds(likedIds);
+      setLikedSongIds(new Set((liked ?? []).map(s => s.id)));
 
     } catch (error) {
       console.error('Failed to load songs:', error);

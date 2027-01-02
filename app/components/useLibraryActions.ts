@@ -5,7 +5,9 @@
 import React, { useCallback } from 'react';
 import { Song, Playlist, View } from '../types';
 import { songsApi, playlistsApi } from '../services/api';
-import { toSong } from '../services/songMapper';
+import { RequestError } from '../services/request';
+import { librarySongs } from '../services/librarySongs';
+import { isImport } from '../services/uploadSong';
 import { withFreshCover } from '../utils/freshCover';
 import type { ToastType } from './Toast';
 import type { TranslationKey } from '../i18n/translations';
@@ -64,8 +66,7 @@ export function useLibraryActions({
   const refreshSongsList = useCallback(async (): Promise<boolean> => {
     if (!token) return false;
     try {
-      const response = await songsApi.getMySongs(token);
-      const loadedSongs: Song[] = response.songs.map(toSong);
+      const { songs: loadedSongs, mine } = await librarySongs(token);
 
       // Preserve any generating songs that aren't in the loaded list
       setSongs(prev => {
@@ -91,8 +92,8 @@ export function useLibraryActions({
       // If the current selection was a temp/generating song, replace it with newest real song
       const current = selectedSongRef.current;
       // An import is not in this list, and stays (it used to be replaced by the song just made).
-      if (current?.isGenerating || (current && !current.id.startsWith('upload_') && !loadedSongs.some(s => s.id === current.id))) {
-        setSelectedSong(loadedSongs[0] ?? null);
+      if (current?.isGenerating || (current && !isImport(current.id) && !loadedSongs.some(s => s.id === current.id))) {
+        setSelectedSong(mine[0] ?? null);
       }
       return true;
     } catch (error) {
@@ -102,8 +103,8 @@ export function useLibraryActions({
   }, [token, selectedSongRef, setCurrentSong, setSelectedSong, setSongs]);
 
   const toggleLike = async (songId: string) => {
-    // A song being made is not known to the server yet (cards of useGenerationJobs.ts).
-    if (!token || /^(temp|job)_/.test(songId)) return;
+    // A song being made is not known to the server yet (cards of useGenerationJobs.ts), and an import has no heart.
+    if (!token || /^(temp|job)_/.test(songId) || isImport(songId)) return;
 
     const isLiked = likedSongIds.has(songId);
 
@@ -285,6 +286,27 @@ export function useLibraryActions({
     }
   };
 
+  /** An empty one only: the server refuses the others. */
+  const handleDeleteWorkspace = (workspace: Playlist) => {
+    if (!token) return;
+    setConfirmDialog({
+      title: t('deleteWorkspace'),
+      message: t('deleteWorkspaceConfirm').replace('{name}', workspace.name),
+      onConfirm: async () => {
+        setConfirmDialog(null);
+        try {
+          await playlistsApi.delete(workspace.id, token);
+          if (activeWorkspaceFilter?.id === workspace.id) handleClearWorkspaceFilter();
+          handlePlaylistDeleted(workspace.id);
+        } catch (error) {
+          console.error('Failed to delete workspace:', error);
+          const isHeld = error instanceof RequestError && error.code === 'workspace_not_empty';
+          showToast(t(isHeld ? 'workspaceNotEmpty' : 'failedToDeleteWorkspace'), 'error');
+        }
+      },
+    });
+  };
+
   // Retire une playlist supprimee de l'etat local — sans ceci, la carte
   // restait visible dans la grille apres suppression (App.tsx n'etait
   // jamais prevenu), et un clic dessus tentait de rouvrir un id qui
@@ -316,6 +338,6 @@ export function useLibraryActions({
 
   return {
     refreshSongsList, toggleLike, handleDeleteSong, handleDeleteSongs, handleDeleteReferenceTrack, forgetSongs, handleSelectWorkspace,
-    handleBackToWorkspaces, handleClearWorkspaceFilter, handleRenameWorkspace, handlePlaylistDeleted, applyCoverUpdate,
+    handleBackToWorkspaces, handleClearWorkspaceFilter, handleRenameWorkspace, handleDeleteWorkspace, handlePlaylistDeleted, applyCoverUpdate,
   };
 }

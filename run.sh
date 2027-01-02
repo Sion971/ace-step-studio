@@ -57,7 +57,13 @@ while [[ $# -gt 0 ]]; do
         --gradio-only) GRADIO_ONLY=true; shift ;;
         --no-browser)  NO_BROWSER=true; shift ;;
         --quit-on-close) QUIT_ON_CLOSE=true; shift ;;
-        --port)        WEB_PORT="$2"; shift 2 ;;
+        --port)
+            if [[ ! "${2:-}" =~ ^[0-9]{1,5}$ ]] || (( 10#$2 < 1 || 10#$2 > 65535 )); then
+                echo "Option --port : un numéro de port attendu, de 1 à 65535 (ex. --port 3005)."
+                exit 1
+            fi
+            WEB_PORT="$2"; shift 2
+            ;;
         --mode)
             case "${2:-}" in
                 normal|flux|stream) HW_MODE_ARG="$2"; shift 2 ;;

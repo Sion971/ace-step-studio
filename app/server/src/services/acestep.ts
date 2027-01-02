@@ -7,7 +7,7 @@ import os from 'os';
 import { localAudioFile, isInsideAny, removeEngineOutput, studioAudioPath } from './local-audio.js';
 
 import { config } from '../config/index.js';
-import { getAudioDuration } from './audio-duration.js';
+import { exactSeconds, getAudioDuration } from './audio-duration.js';
 import { estimateDurationFromLyrics } from './lyrics-duration.js';
 import { describeGenerationArgs } from './generation-log.js';
 import { buildTrackInstruction, isTrackTask, isVoicelessTrack, validateTrackTask } from './track-tasks.js';
@@ -569,7 +569,7 @@ async function processGenerationViaEngine(
   // Lego / Complete : the engine returns only the NEW track. A second file mixes it with the source audio.
   if (params.sourceAudioUrl && isTrackTask(params.taskType)) {
     const sourcePath = resolveAudioPath(params.sourceAudioUrl);
-    const sourceDuration = existsSync(sourcePath) ? await getAudioDuration(sourcePath) : 0;
+    const sourceDuration = existsSync(sourcePath) ? await exactSeconds(sourcePath) : 0;
     const skipReason = mixSkipReason(params, sourceDuration);
     if (skipReason) console.log(`[Mix] no mix made: ${skipReason}`);
     if (shouldMix(params, sourceDuration)) {

@@ -154,3 +154,19 @@ describe('the space bar', () => {
     box.remove();
   });
 });
+
+it('an import played is not counted: the server has no plays for it', async () => {
+  let player: ReturnType<typeof useAudioPlayer>;
+  const ListHost = () => {
+    player = useAudioPlayer({ songs: [], setSongs: () => {}, selectedSong: null, setSelectedSong: () => {}, setShowRightSidebar: () => {}, token: 'tok', showToast: () => {}, t: (k) => k });
+    return null;
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+  root = createRoot(document.createElement('div'));
+  await act(async () => { root.render(<ListHost />); });
+  const played = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.endsWith('/play'));
+  await act(async () => { player.playSong({ id: 'upload_t1', title: 'i', audioUrl: '/audio/i.mp3' } as never); });
+  expect(played()).toEqual([]);
+  await act(async () => { player.playSong({ id: 's1', title: 's', audioUrl: '/audio/s.mp3' } as never); });
+  expect(played()).toHaveLength(1);
+});

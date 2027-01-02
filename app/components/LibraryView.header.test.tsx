@@ -19,7 +19,7 @@ describe('the tabs of the library', () => {
   const render = () => act(() => root.render(
     <I18nProvider>
       <LibraryView
-        allSongs={[]} likedSongs={[]} playlists={[]} workspaces={[]} referenceTracks={[]}
+        allSongs={[]} likedSongs={[]} playlists={[]} workspaces={[]} referenceTracks={[]} onDeleteWorkspace={vi.fn()}
         onPlaySong={vi.fn()} onCreatePlaylist={vi.fn()} onCreateWorkspace={vi.fn()} onSelectPlaylist={vi.fn()} onSelectWorkspace={vi.fn()} onAddToPlaylist={vi.fn()} onAddToWorkspace={vi.fn()}
         onCoverSong={vi.fn()} onUseAsReference={vi.fn()} onOpenVideo={vi.fn()} onReusePrompt={vi.fn()} onDeleteSong={vi.fn()} onDeleteReferenceTrack={vi.fn()} onSongsRestored={vi.fn()} player={{ isPlaying: false, volume: 1, pause: vi.fn() }}
       />
@@ -56,4 +56,24 @@ describe('the tabs of the library', () => {
     expect(bar.querySelectorAll('button').length).toBe(6);
     expect(bar.compareDocumentPosition(container.querySelector('.space-y-1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+});
+
+it('a workspace can be deleted from its card, without opening it', () => {
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const open = vi.fn();
+  const remove = vi.fn();
+  const workspace = { id: 'w1', name: 'Demos' } as never;
+  act(() => root.render(
+    <I18nProvider>
+      <LibraryView
+        allSongs={[]} likedSongs={[]} playlists={[]} workspaces={[workspace]} referenceTracks={[]} initialTab="workspaces" onDeleteWorkspace={remove}
+        onPlaySong={vi.fn()} onCreatePlaylist={vi.fn()} onCreateWorkspace={vi.fn()} onSelectPlaylist={vi.fn()} onSelectWorkspace={open} onAddToPlaylist={vi.fn()} onAddToWorkspace={vi.fn()}
+        onCoverSong={vi.fn()} onUseAsReference={vi.fn()} onOpenVideo={vi.fn()} onReusePrompt={vi.fn()} onDeleteSong={vi.fn()} onDeleteReferenceTrack={vi.fn()} onSongsRestored={vi.fn()} player={{ isPlaying: false, volume: 1, pause: vi.fn() }}
+      />
+    </I18nProvider>,
+  ));
+  act(() => { container.querySelector('.lucide-trash-2')!.closest('button')!.click(); });
+  expect([remove.mock.calls, open.mock.calls]).toEqual([[[workspace]], []]);
+  act(() => root.unmount());
 });

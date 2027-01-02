@@ -143,5 +143,20 @@ export const isPureBaseModel = (id?: string): boolean => {
   return name.includes('base') && !name.includes('turbo') && !name.includes('sft') && !name.includes('merge');
 };
 
+const kindOf = (id: string) => (isTurboModel(id) ? 'turbo' : isPureBaseModel(id) ? 'base' : 'other');
+
+/**
+ * A name typed for a model made from `source` ("merge" for a merge): the Studio reads the steps, the CFG and the tasks in the names, so
+ * what the typed one lacks is added to it.
+ */
+export function sameKind(name: string, source: string): string {
+  const merged = name.includes('merge') ? name : `${name}-merge`;
+  if (!name || source.includes('merge')) return name && merged;
+  const kind = kindOf(source);
+  if (kindOf(name) === kind) return name;
+  const named = `${name}-${kind}`;
+  return kind !== 'other' && kindOf(named) === kind ? named : merged;
+}
+
 /** "9.3 GB", "~18.8 GB" when it was not measured. */
 export const sizeLabel = ({ bytes, approx }: DiskSize): string => `${approx ? '~' : ''}${Number((bytes / 1e9).toFixed(1))} GB`;

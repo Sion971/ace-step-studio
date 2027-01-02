@@ -718,7 +718,6 @@ export const en = {
     time: 'Time',
 
     // CreatePanel - Errors
-    formatFailed: 'Format failed',
     deleteSongConfirm: "Move \"{title}\" to the bin? You can restore it for 30 days, in Library > Bin.",
     profileUpdateFailed: 'Failed to update profile',
 
@@ -915,6 +914,13 @@ export const en = {
     preprocessCut: "Cut at 4 minutes: {{count}} ({{names}}). The training takes no more of a song. Remove the lyrics sung after 4:00, or split the song into two files.",
     preprocessUndescribed: "Without a description: {{count}} ({{names}}). The training does not know what these songs sound like. Fill in their description, or give the dataset a \"Custom Activation Tag\", then preprocess again.",
     preprocessNoLanguage: "Lyrics without a language: {{count}} ({{names}}). They are learned as \"unknown\", while a song is made with its language. Choose the language of these songs, then preprocess again.",
+    preprocessWordless: "Songs marked as sung but without words: {{count}} ({{names}}). They are learned as instrumentals. Write their lyrics, or tick \"Instrumental\" if nobody sings, then preprocess again.",
+    aiWriteFailed: "Nothing could be written. Check that the language model is loaded, then try again.",
+    recordingLoseConfirm: "This recording is not saved. Close and lose it?",
+    deleteWorkspace: "Delete the workspace",
+    deleteWorkspaceConfirm: "Delete the workspace \"{name}\"?",
+    workspaceNotEmpty: "This workspace still holds songs: move them to another one, or take them out of it, then delete it.",
+    failedToDeleteWorkspace: "The workspace could not be deleted.",
     preprocess: 'Preprocess',
     preprocessedDataset: 'Preprocessed Dataset',
     loraSettings: 'LoRA Settings',

@@ -9,6 +9,7 @@ import { LORA_DIR } from '../services/library-paths.js';
 import { loraState, setLoraState } from '../services/lora-state.js';
 import { trashLora } from '../services/lora-trash.js';
 import { work } from '../services/work.js';
+import { engineDownMessage, engineErrorMessage } from '../services/engine-error.js';
 import { describeLoadFailure } from '../services/lora-engine-status.js';
 import { isStreamMode, loraNeedsStreamMode, xlLoraRefusalMessage } from '../services/hardware-mode.js';
 import { SMALL_GPU_QUANTIZATION_MESSAGE } from '../services/lora-text.js';
@@ -62,7 +63,7 @@ router.post('/load', authMiddleware, refuseDuringSong, async (req: Authenticated
     res.json({ message: status, lora_path, loaded: true, scale: loraState.scale });
   } catch (error) {
     console.error('[LoRA] Load error:', error);
-    res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to load LoRA' });
+    res.status(500).json({ error: engineDownMessage(error) ?? engineErrorMessage(error, 'Failed to load LoRA') });
   }
 });
 
@@ -76,7 +77,7 @@ router.post('/unload', authMiddleware, refuseDuringSong, async (_req: Authentica
     res.json({ message: status });
   } catch (error) {
     console.error('[LoRA] Unload error:', error);
-    res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to unload LoRA' });
+    res.status(500).json({ error: engineDownMessage(error) ?? engineErrorMessage(error, 'Failed to unload LoRA') });
   }
 });
 
@@ -97,7 +98,7 @@ router.post('/scale', authMiddleware, refuseDuringSong, async (req: Authenticate
     res.json({ message: status, scale });
   } catch (error) {
     console.error('[LoRA] Scale error:', error);
-    res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to set LoRA scale' });
+    res.status(500).json({ error: engineDownMessage(error) ?? engineErrorMessage(error, 'Failed to set LoRA scale') });
   }
 });
 
@@ -114,7 +115,7 @@ router.post('/toggle', authMiddleware, refuseDuringSong, async (req: Authenticat
     res.json({ message: status, active: useLoRA });
   } catch (error) {
     console.error('[LoRA] Toggle error:', error);
-    res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to toggle LoRA' });
+    res.status(500).json({ error: engineDownMessage(error) ?? engineErrorMessage(error, 'Failed to toggle LoRA') });
   }
 });
 
@@ -160,7 +161,7 @@ router.post('/toggle-quantization', authMiddleware, refuseDuringSong, async (req
     res.json({ message: status, quantization_enabled: isQuantized, lora_auto_unloaded: loraAutoUnloaded });
   } catch (error) {
     console.error('[LoRA] Toggle quantization error:', error);
-    res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to toggle quantization' });
+    res.status(500).json({ error: engineDownMessage(error) ?? engineErrorMessage(error, 'Failed to toggle quantization') });
   }
 });
 
@@ -177,7 +178,7 @@ router.get('/quantization-status', authMiddleware, async (_req: AuthenticatedReq
     res.json({ quantization_enabled: (await readEngineSettings()).quantization });
   } catch (error) {
     console.error('[LoRA] Quantization status error:', error);
-    res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to read quantization status' });
+    res.status(500).json({ error: engineDownMessage(error) ?? engineErrorMessage(error, 'Failed to read quantization status') });
   }
 });
 
@@ -195,7 +196,7 @@ router.get('/available', authMiddleware, async (_req: AuthenticatedRequest, res:
     res.json({ loras: listAvailableLoras(LORA_DIR) });
   } catch (error) {
     console.error('[LoRA] Available list error:', error);
-    res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to list available LoRAs' });
+    res.status(500).json({ error: engineDownMessage(error) ?? engineErrorMessage(error, 'Failed to list available LoRAs') });
   }
 });
 
@@ -217,7 +218,7 @@ router.delete('/available/:name', authMiddleware, (req: AuthenticatedRequest, re
     else res.status(404).json({ error: 'LoRA not found' });
   } catch (error) {
     console.error('[LoRA] Delete error:', error);
-    res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to delete the LoRA' });
+    res.status(500).json({ error: engineDownMessage(error) ?? engineErrorMessage(error, 'Failed to delete the LoRA') });
   }
 });
 

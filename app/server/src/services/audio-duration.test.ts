@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { getAudioDuration, holdsAudio, type DurationProbes } from './audio-duration.js';
+import { getAudioDuration, holdsAudio, type DurationProbes, exactSeconds } from './audio-duration.js';
+import { shouldMix } from './track-mix.js';
 
 const refuses = async (): Promise<never> => {
   throw new Error('Command failed: ffprobe');
@@ -56,4 +57,12 @@ describe('holdsAudio', () => {
     expect(await holdsAudio('/x', fails('ENOENT'))).toBeNull();
     expect(await holdsAudio('/x', fails(null))).toBeNull(); // too long
   });
+});
+
+it('exactSeconds gives the length as it is: a Lego region up to the end of a song of 200.6 s was short of its 201', async () => {
+  const probes = { ffprobe: async () => '200.6\n', python: async () => '1' };
+  expect(await exactSeconds('a.mp3', probes)).toBe(200.6);
+  expect(shouldMix({ taskType: 'lego', mixWithSource: true, repaintingStart: 0, repaintingEnd: 200.6 }, await exactSeconds('a.mp3', probes))).toBe(true);
+  const down = async () => { throw new Error('no'); };
+  expect(await exactSeconds('a.mp3', { ffprobe: down, python: down })).toBe(0);
 });

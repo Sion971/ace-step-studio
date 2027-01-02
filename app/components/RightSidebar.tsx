@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { SongDropdownMenu } from './SongDropdownMenu';
 import { saveSongAudio } from '../utils/downloadSong';
+import { isImport } from '../services/uploadSong';
 import { AlbumCover } from './AlbumCover';
 import { formatTimeSignature } from '../services/timeSignature';
 import { openInStudio, songItem } from './openInStudio';
@@ -204,8 +205,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                             <div className="flex items-center gap-2 flex-1">
                                 {!isEditingTitle ? (
                                     <h2
-                                        onClick={() => onNavigateToSong?.(song.id)}
-                                        className="text-2xl font-bold text-zinc-900 dark:text-white leading-tight tracking-tight cursor-pointer hover:underline"
+                                        onClick={isImport(song.id) ? undefined : () => onNavigateToSong?.(song.id)}
+                                        className={`text-2xl font-bold text-zinc-900 dark:text-white leading-tight tracking-tight ${isImport(song.id) ? '' : 'cursor-pointer hover:underline'}`}
                                     >
                                         {song.title}
                                     </h2>
@@ -356,13 +357,17 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ song, onClose, onOpe
                     {/* Icon Actions Row */}
                     <div className="flex items-center justify-between px-2 py-2">
                         <div className="flex items-center gap-6">
-                            <ActionButton
-                                icon={<Heart size={22} fill={isLiked ? 'currentColor' : 'none'} />}
-                                label={String(song.likeCount || 0)}
-                                active={isLiked}
-                                onClick={() => onToggleLike?.(song.id)}
-                            />
-                            <ActionButton icon={<Share2 size={22} />} onClick={() => setShareModalOpen(true)} />
+                            {!isImport(song.id) && (
+                                <>
+                                    <ActionButton
+                                        icon={<Heart size={22} fill={isLiked ? 'currentColor' : 'none'} />}
+                                        label={String(song.likeCount || 0)}
+                                        active={isLiked}
+                                        onClick={() => onToggleLike?.(song.id)}
+                                    />
+                                    <ActionButton icon={<Share2 size={22} />} onClick={() => setShareModalOpen(true)} />
+                                </>
+                            )}
                         </div>
                         <div className="flex items-center gap-2">
                             <button

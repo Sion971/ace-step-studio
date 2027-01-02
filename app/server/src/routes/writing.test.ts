@@ -5,10 +5,13 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 const asked: { route: string; body: Record<string, unknown> }[] = [];
-let answer: { status: number; body: unknown };
+let answer: { status: number; body: unknown } | null;
+const started = vi.hoisted(() => vi.fn());
+vi.mock('child_process', async (orig) => ({ ...(await orig<object>()), spawn: (...args: unknown[]) => { started(...args); throw new Error('started'); } }));
 vi.mock('../services/engine-door.js', () => ({
   engineFetch: async (route: string, init: RequestInit) => {
     asked.push({ route, body: JSON.parse(String(init.body)) });
+    if (!answer) throw new TypeError('fetch failed');
     return new Response(JSON.stringify(answer.body), { status: answer.status });
   },
 }));
@@ -63,4 +66,18 @@ it('improves a style and lyrics, keeping what the engine does not give', async (
 it('gives an example description', async () => {
   answer = { status: 200, body: { data: { prompt: 'x' } } };
   expect(typeof (await (await fetch(`${base}/random-description`)).json()).description).toBe('string');
+});
+
+// A second Python used to load another language model on the card, without a time limit and beside the songs.
+it('a Format the engine cannot do is told, and nothing else is started', async () => {
+  answer = { status: 503, body: { detail: 'LLM not initialized' } };
+  const refused = await post('format', { lyrics: 'la' });
+  expect(refused.status).toBe(500);
+  expect(refused.body.error).toContain('LLM not initialized');
+  expect(started).not.toHaveBeenCalled();
+});
+
+it.each(['format', 'create-sample'])('%s: an engine that is down is said in words', async (route) => {
+  answer = null;
+  expect((await post(route, { caption: 'soul', query: 'soul' })).body.error).toMatch(/engine is not reachable/);
 });

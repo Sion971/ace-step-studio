@@ -61,6 +61,7 @@ def _told(status: str, builder=None) -> Dict[str, Any]:
         "cut": [s.filename for s in used if s.duration and s.duration > MAX_TRAINING_SECONDS + 1],
         "undescribed": [s.filename for s in used if not s.get_training_prompt(builder.metadata.tag_position).strip()],
         "no_language": [s.filename for s in used if has_words(s.lyrics) and language_code(s.language) == "unknown"],
+        "wordless": [s.filename for s in used if not s.is_instrumental and not has_words(s.lyrics)],
     }
 
 
@@ -148,8 +149,8 @@ class StudioDataset:
 
     def preprocess(self, dit_handler, path: str, output_dir: str, mode: str) -> Dict[str, Any]:
         """Make the training tensors of a dataset file; returns the status, and the songs to tell about: ``left_out`` (neither
-        labelled nor edited), ``cut`` (longer than the training takes), ``undescribed`` (nothing says what they sound like) and
-        ``no_language`` (words learned in an "unknown" language).
+        labelled nor edited), ``cut`` (longer than the training takes), ``undescribed`` (nothing says what they sound like),
+        ``no_language`` (words learned in an "unknown" language) and ``wordless`` (sung, and no words: learned as instrumentals).
 
         What the dataset in hand has not saved is written first when it is that file. Another file leaves it in hand.
         """

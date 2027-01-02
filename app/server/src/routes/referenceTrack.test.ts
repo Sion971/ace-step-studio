@@ -17,6 +17,9 @@ vi.mock('../services/audio-duration.js', () => ({ getAudioDuration: async () => 
 const cropAudio = vi.hoisted(() => vi.fn(async () => Buffer.from('cropped')));
 vi.mock('../services/audio-transcode.js', async (orig) => ({ ...(await orig<object>()), cropAudio }));
 
+const transcribe = vi.hoisted(() => vi.fn());
+vi.mock('../services/whisper.js', async (orig) => ({ ...(await orig<object>()), findWhisperExecutable: () => 'whisper', transcribeWithWhisper: transcribe }));
+
 let db: any;
 let server: http.Server;
 let base = '';
@@ -80,4 +83,23 @@ it('two files imported, or cropped, in the same millisecond are two files', asyn
   await Promise.all([send('a.flac', 'audio/flac'), send('b.flac', 'audio/flac'), crop(), crop()]);
   vi.mocked(Date.now).mockRestore();
   expect([rows(), kept().length]).toEqual([4, 4]);
+});
+
+it('a transcription given up by the page stops Whisper; one read to the end does not', async () => {
+  Object.assign(file, { sound: true, seconds: 10 });
+  await send('a.flac', 'audio/flac');
+  const { id } = db.prepare('SELECT id FROM reference_tracks').get();
+  const ask = (signal?: AbortSignal) => fetch(`${base}/${id}/transcribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal });
+  let heard: AbortSignal | undefined;
+  transcribe.mockImplementation((_b: unknown, _n: unknown, signal: AbortSignal) => { heard = signal; return Promise.resolve('la la'); });
+  expect(await (await ask()).json()).toEqual({ lyrics: 'la la' });
+  await new Promise((r) => setTimeout(r, 20));
+  expect(heard!.aborted).toBe(false);
+  transcribe.mockImplementation((_b: unknown, _n: unknown, signal: AbortSignal) => { heard = signal; return new Promise((_r, no) => signal.addEventListener('abort', () => no(new Error('stopped')))); });
+  const page = new AbortController();
+  const given = ask(page.signal).catch(() => null);
+  await vi.waitFor(() => expect(transcribe).toHaveBeenCalledTimes(2));
+  page.abort();
+  await given;
+  await vi.waitFor(() => expect(heard!.aborted).toBe(true));
 });

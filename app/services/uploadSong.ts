@@ -15,6 +15,9 @@ export interface UploadTrackLike {
   analysis?: AudioAnalysis | null;
 }
 
+/** An import is shown as a song, and is none for the server: no page, no heart, no link, no plays. */
+export const isImport = (id?: string): boolean => Boolean(id?.startsWith('upload_'));
+
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function uploadToSong(track: UploadTrackLike, createdAt: Date = new Date()): Song {

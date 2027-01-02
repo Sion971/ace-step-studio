@@ -4,6 +4,7 @@ import { LoraPanel } from './LoraPanel';
 import { VocalSettings } from './VocalSettings';
 import type { CotDebugTogglesValues } from './CotDebugToggles';
 import { useFavoriteStyle } from './SavedStylesButtons';
+import { canExpandDescription } from '../utils/canExpandDescription';
 import { hasNothingToSend } from '../utils/nothingToSend';
 import { emptyStyleUse } from '../utils/emptyStyle';
 import { VoiceRecorder } from './VoiceRecorder';
@@ -502,7 +503,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
     handleAiGenerate, handleFormat, orHook, isGenLyricsActive, isFmtLyricsActive, isGenStyleActive, isFmtStyleActive,
     orRunning,
   } = useAiAssist({
-    useOpenRouter: assistByOpenRouter, token, style, lyrics, settings, lmModel, lmBackend,
+    useOpenRouter: assistByOpenRouter, token, style, lyrics, settings,
     setStyle, setLyrics, setBpm, setDuration, setKeyScale, setTimeSignature,
     setLastOpenRouterModelId, t, languageToWrite: languageToWrite(vocalLanguage, style, language, t),
   });
@@ -564,8 +565,7 @@ export const CreatePanel: React.FC<CreatePanelProps> = ({
   // writes them); they stay as they are for the Custom view. The title and the quick settings are shown in both, so they count in both.
   const sentStyle = simpleView ? '' : style;
   const sentLyrics = simpleView ? '' : lyrics;
-  // Nor for a track task: with a description left over from another song, Extract had a whole song written, whose style replaced the track asked for.
-  const canExpand = Boolean(songDescription.trim()) && !cleanText(sentLyrics) && !isTrackTask(taskType);
+  const canExpand = canExpandDescription({ description: songDescription, style: sentStyle, lyrics: cleanText(sentLyrics), instrumental, taskType });
   const preflightWillRun = openRouterReady && canExpand;
   // Sans OpenRouter, le LM local du moteur (create_sample) developpe la
   // description a la place, a condition qu'il soit charge.

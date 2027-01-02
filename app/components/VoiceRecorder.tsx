@@ -155,12 +155,11 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ token, onSongCreat
     mediaRecorderRef.current?.stop();
   }, []);
 
+  // The former recording stays until the new one ends: with the microphone refused, nothing was left to save.
   const reRecord = useCallback(() => {
-    revokePreviewUrl();
-    recordedBlobRef.current = null;
     setIsPlayingPreview(false);
     void startRecording();
-  }, [revokePreviewUrl, startRecording]);
+  }, [startRecording]);
 
   const togglePreviewPlayback = useCallback(() => {
     if (!previewAudioRef.current) return;
@@ -199,6 +198,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ token, onSongCreat
   };
 
   const closeModal = () => {
+    if ((step === 'recording' || step === 'preview') && !confirm(tf('recordingLoseConfirm', 'This recording is not saved. Close and lose it?'))) return;
     resetAll();
     setIsOpen(false);
   };

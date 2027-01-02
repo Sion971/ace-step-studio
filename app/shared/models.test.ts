@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_DIT_MODEL, DIT_MODEL_IDS, DIT_MODELS, isPureBaseModel, isTurboModel, LM_MODEL_IDS, LM_MODELS, modelFolder, sizeLabel } from './models';
+import { DEFAULT_DIT_MODEL, DIT_MODEL_IDS, DIT_MODELS, isPureBaseModel, isTurboModel, LM_MODEL_IDS, LM_MODELS, modelFolder, sizeLabel, sameKind } from './models';
 import { getModelDisplayName, MODEL_INFO } from '../utils/modelNames';
 import { en } from '../i18n/en';
 import { buildPlan } from '../server/src/services/download-tracker.js';
@@ -59,5 +59,19 @@ describe('the models, described once', () => {
       const code = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
       expect((code.match(/'(?:\w+\/)?acestep-v15-/g) ?? []).length, file).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe('sameKind: a name typed for a new model', () => {
+  it('keeps what the Studio reads in the names', () => {
+    expect(sameKind('my-mix', 'merge')).toBe('my-mix-merge');
+    expect(sameKind('my-turbo-mix', 'merge')).toBe('my-turbo-mix-merge'); // was run as a Turbo, without CFG
+    expect(sameKind('a-merge-b', 'merge')).toBe('a-merge-b');
+    expect(sameKind('zouk', 'acestep-v15-xl-turbo')).toBe('zouk-turbo'); // was run with the steps and the CFG of a Base
+    expect(sameKind('zouk', 'acestep-v15-xl-base')).toBe('zouk-base'); // Lego, Extract and Complete
+    expect(sameKind('zouk', 'acestep-v15-xl-sft')).toBe('zouk');
+    expect(sameKind('zouk', 'a-merge-turbo-a0.50')).toBe('zouk-merge');
+    expect(sameKind('turbo-zouk', 'acestep-v15-xl-sft')).toBe('turbo-zouk-merge'); // neither a Turbo nor a pure Base
+    expect(sameKind('', 'merge')).toBe('');
   });
 });

@@ -136,7 +136,6 @@ const KEYS = [
   'bestLoss',
   'errorWith',
   'formatFailedInit',
-  'formatFailed',
   'signInToUpload',
   'signInFirst',
   'shareMadeWith',

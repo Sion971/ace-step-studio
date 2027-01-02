@@ -62,6 +62,10 @@ def site():
         def do_GET(self):  # noqa: N802
             start = int((self.headers.get("Range") or "bytes=0-")[6:-1])
             asked.append(start)
+            if start >= len(BODY):  # as the site of the models answers
+                self.send_response(416)
+                self.end_headers()
+                return
             self.send_response(206 if start else 200)
             self.send_header("Content-Length", str(len(BODY) - start))
             self.end_headers()
@@ -99,6 +103,16 @@ def test_a_download_cut_midway_goes_on_from_there(tmp_path, site):
     (tmp_path / "small.pt.part").write_bytes(BODY[:300_000])
     assert Path(fetch(url, tmp_path)).read_bytes() == BODY
     assert asked == [300_000]
+
+
+@pytest.mark.parametrize("more", [b"", b"x"])
+def test_a_download_whole_but_not_named_yet_is_used(tmp_path, site, more):
+    """The Studio closed between the last byte and the renaming: the rest was asked for from the end, and refused (416) every time."""
+    url, asked = site
+    (tmp_path / "small.pt.part").write_bytes(BODY + more)
+    assert Path(fetch(url, tmp_path)).read_bytes() == BODY
+    assert asked == ([len(BODY) + 1, 0] if more else [])
+    assert [f.name for f in tmp_path.iterdir()] == ["small.pt"]
 
 
 def test_a_damaged_file_is_named_and_replaced(tmp_path, site, capsys):

@@ -11,7 +11,7 @@ import { AlbumCover } from './AlbumCover';
 import { songsApi } from '../services/api';
 
 import { parseServerDate } from '../utils/serverDate';
-import { uploadToSong, type UploadTrackLike } from '../services/uploadSong';
+import { isImport, uploadToSong, type UploadTrackLike } from '../services/uploadSong';
 import type { AudioAnalysis } from '../services/audioAnalysis';
 interface SongListProps {
     songs: Song[];
@@ -876,25 +876,29 @@ const SongItem: React.FC<SongItemProps> = ({
                 {/* Actions Row - Hidden while generating */}
                 {!song.isGenerating && (
                     <div className="flex flex-wrap items-center gap-1 pt-2" data-no-drag>
-                        <button
-                            aria-label={t('btnLike')}
-                            aria-pressed={isLiked}
-                            className={`flex items-center gap-1 px-3 py-1.5 rounded-full hover:bg-white/5 transition-colors ${isLiked ? 'text-pink-600 dark:text-pink-500 bg-pink-100 dark:bg-pink-500/10' : 'text-zinc-400 hover:text-black dark:hover:text-white'}`}
-                            onClick={(e) => { e.stopPropagation(); onToggleLike(); }}
-                        >
-                            <ThumbsUp size={16} fill={isLiked ? "currentColor" : "none"} />
-                            {(song.likeCount || 0) > 0 && (
-                                <span className="text-xs font-bold">{song.likeCount}</span>
-                            )}
-                        </button>
+                        {!isImport(song.id) && (
+                            <>
+                                <button
+                                    aria-label={t('btnLike')}
+                                    aria-pressed={isLiked}
+                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-full hover:bg-white/5 transition-colors ${isLiked ? 'text-pink-600 dark:text-pink-500 bg-pink-100 dark:bg-pink-500/10' : 'text-zinc-400 hover:text-black dark:hover:text-white'}`}
+                                    onClick={(e) => { e.stopPropagation(); onToggleLike(); }}
+                                >
+                                    <ThumbsUp size={16} fill={isLiked ? "currentColor" : "none"} />
+                                    {(song.likeCount || 0) > 0 && (
+                                        <span className="text-xs font-bold">{song.likeCount}</span>
+                                    )}
+                                </button>
 
-                        <button
-                            className="p-2 rounded-full hover:bg-zinc-200 dark:hover:bg-white/5 text-zinc-400 hover:text-black dark:hover:text-white transition-colors"
-                            onClick={(e) => { e.stopPropagation(); setShareModalOpen(true); }}
-                            title={t('share')}
-                        >
-                            <Share2 size={16} />
-                        </button>
+                                <button
+                                    className="p-2 rounded-full hover:bg-zinc-200 dark:hover:bg-white/5 text-zinc-400 hover:text-black dark:hover:text-white transition-colors"
+                                    onClick={(e) => { e.stopPropagation(); setShareModalOpen(true); }}
+                                    title={t('share')}
+                                >
+                                    <Share2 size={16} />
+                                </button>
+                            </>
+                        )}
 
                         <button
                             className="p-2 rounded-full hover:bg-zinc-200 dark:hover:bg-white/5 text-zinc-400 hover:text-black dark:hover:text-white transition-colors"

@@ -15,6 +15,7 @@ import {
     Share2
 } from 'lucide-react';
 import { saveSongAudio } from '../utils/downloadSong';
+import { isImport } from '../services/uploadSong';
 import { openInStudio, songItem } from './openInStudio';
 
 interface SongDropdownMenuProps {
@@ -231,11 +232,13 @@ export const SongDropdownMenu: React.FC<SongDropdownMenuProps> = ({
                 onClick={handleDownloadNormalized}
                 disabled={!song.audioUrl}
             />
-            <MenuItem
-                icon={<Share2 size={14} />}
-                label={t('share')}
-                onClick={() => handleAction(onShare)}
-            />
+            {!isImport(song.id) && (
+                <MenuItem
+                    icon={<Share2 size={14} />}
+                    label={t('share')}
+                    onClick={() => handleAction(onShare)}
+                />
+            )}
 
             {/* Owner-only Actions */}
             {isOwner && onDelete && (

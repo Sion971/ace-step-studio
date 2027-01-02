@@ -32,6 +32,7 @@ interface LibraryViewProps {
   // bascule vers l'onglet Creer avec la liste filtree, plutot que d'ouvrir
   // la page PlaylistDetail separee (voir App.tsx, handleSelectWorkspace).
   onSelectWorkspace: (workspace: Playlist) => void;
+  onDeleteWorkspace: (workspace: Playlist) => void;
   onAddToPlaylist: (song: Song) => void;
   // Manquaient completement — les actions correspondantes du menu
   // deroulant etaient silencieusement muettes depuis la Bibliotheque.
@@ -71,6 +72,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     onCreateWorkspace,
     onSelectPlaylist,
     onSelectWorkspace,
+    onDeleteWorkspace,
     onAddToPlaylist,
     onAddToWorkspace,
     onCoverSong,
@@ -310,6 +312,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         ) : (
                             <AlbumCover seed={workspace.id || workspace.name} size="full" className="w-full h-full" />
                         )}
+                        <button
+                            aria-label={t('deleteWorkspace')}
+                            title={t('deleteWorkspace')}
+                            onClick={(e) => { e.stopPropagation(); onDeleteWorkspace(workspace); }}
+                            className="absolute top-1 right-1 p-1.5 rounded-full bg-black/60 text-white hover:bg-red-600 transition-colors lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100"
+                        >
+                            <Trash2 size={14} />
+                        </button>
                     </div>
                     <h3 className="font-bold text-zinc-900 dark:text-white truncate">{workspace.name}</h3>
                     <p className="text-sm text-zinc-500 dark:text-zinc-400 line-clamp-2">{workspace.description || t('byYou')}</p>

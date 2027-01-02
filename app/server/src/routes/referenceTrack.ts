@@ -343,7 +343,8 @@ router.post('/:id/transcribe', authMiddleware, blockWhileTraining, async (req: A
     const buffer = await fs.readFile(audioPath);
     const controller = new AbortController();
 
-    req.on('close', () => controller.abort());
+    // The answer's, not the request's: that one was read to its end already, and says nothing when the page goes away.
+    res.on('close', () => { if (!res.writableFinished) controller.abort(); });
 
     const lyrics = await transcribeWithWhisper(buffer, result.rows[0].filename, controller.signal);
     if (controller.signal.aborted) return;

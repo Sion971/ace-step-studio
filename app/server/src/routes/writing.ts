@@ -5,9 +5,8 @@ import { existsSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { blockWhileTraining } from '../middleware/training-busy.js';
-import { resolvePythonPath } from '../services/acestep.js';
 import { engineFetch } from '../services/engine-door.js';
-import { engineFolder } from '../services/engine-folder.js';
+import { engineDownMessage } from '../services/engine-error.js';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -60,7 +59,7 @@ router.get('/random-description', authMiddleware, async (_req: AuthenticatedRequ
     });
   } catch (error) {
     console.error('Random description error:', error);
-    res.status(500).json({ error: (error as Error).message });
+    res.status(500).json({ error: engineDownMessage(error) ?? (error as Error).message });
   }
 });
 
@@ -114,14 +113,14 @@ router.post('/create-sample', authMiddleware, blockWhileTraining, async (req: Au
     });
   } catch (error) {
     console.error('[CreateSample] Error:', error);
-    res.status(500).json({ error: (error as Error).message });
+    res.status(500).json({ error: engineDownMessage(error) ?? (error as Error).message });
   }
 });
 
 // Format endpoint - uses LLM to enhance style/lyrics
 router.post('/format', authMiddleware, blockWhileTraining, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { caption, lyrics, bpm, duration, keyScale, timeSignature, temperature, topK, topP, lmModel, lmBackend, vocalLanguage } = req.body;
+    const { caption, lyrics, bpm, duration, keyScale, timeSignature, temperature, topK, topP, vocalLanguage } = req.body;
 
     if (!caption && !lyrics) {
       res.status(400).json({ error: 'Caption/style or lyrics is required' });
@@ -132,112 +131,41 @@ router.post('/format', authMiddleware, blockWhileTraining, async (req: Authentic
 
     // Call FastAPI /format_input (upstream replaced Gradio /format_caption + /format_lyrics
     // with a single endpoint that returns caption + lyrics + metadata in one call).
-    try {
-      console.log('[Format] Calling /format_input...');
-      const r = await engineFetch('/format_input', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: caption || '',
-          lyrics: lyrics || '',
-          param_obj: paramObj,
-          temperature: temperature ?? 0.85,
-          top_k: topK,
-          top_p: topP,
-        }),
-      });
-      if (!r.ok) {
-        const text = await r.text().catch(() => '');
-        throw new Error(`/format_input HTTP ${r.status}: ${text.slice(0, 200)}`);
-      }
-      const wrapped: any = await r.json();
-      if (wrapped?.code && wrapped.code !== 200 && wrapped?.error) {
-        throw new Error(wrapped.error);
-      }
-      const d = wrapped?.data ?? wrapped ?? {};
-
-      res.json({
-        caption: d.caption || caption,
-        lyrics: d.lyrics || lyrics || '',
-        bpm: d.bpm || (bpm ?? 0),
-        duration: d.duration || (duration ?? -1),
-        key_scale: d.key_scale || keyScale || '',
-        vocal_language: d.vocal_language || vocalLanguage || 'unknown',
-        time_signature: d.time_signature || timeSignature || '',
-      });
-      return;
-    } catch (gradioErr: any) {
-      console.error('[Format] /format_input failed, falling back to python spawn:', gradioErr?.message);
-    }
-
-    // Fallback: Python spawn (only reached when Gradio is unreachable)
-    const { spawn } = await import('child_process');
-    const ACESTEP_DIR = engineFolder();
-    const FORMAT_SCRIPT = path.join(moduleDir, '../../scripts/format_sample.py');
-    const pythonPath = resolvePythonPath(ACESTEP_DIR);
-
-    const args = [FORMAT_SCRIPT, '--caption', caption, '--json'];
-    if (lyrics) args.push('--lyrics', lyrics);
-    if (bpm && bpm > 0) args.push('--bpm', String(bpm));
-    if (duration && duration > 0) args.push('--duration', String(duration));
-    if (keyScale) args.push('--key-scale', keyScale);
-    if (timeSignature) args.push('--time-signature', timeSignature);
-    if (temperature !== undefined) args.push('--temperature', String(temperature));
-    if (topK && topK > 0) args.push('--top-k', String(topK));
-    if (topP !== undefined) args.push('--top-p', String(topP));
-    if (lmModel) args.push('--lm-model', lmModel);
-    if (lmBackend) args.push('--lm-backend', lmBackend);
-
-    console.log(`[Format] Fallback spawn: ${pythonPath} ${args.join(' ')}`);
-    const result = await new Promise<{ success: boolean; data?: any; error?: string }>((resolve) => {
-      const proc = spawn(pythonPath, args, {
-        cwd: ACESTEP_DIR,
-        env: { ...process.env, ACESTEP_PATH: ACESTEP_DIR },
-      });
-
-      let stdout = '';
-      let stderr = '';
-
-      proc.stdout.on('data', (data) => { stdout += data.toString(); });
-      proc.stderr.on('data', (data) => { stderr += data.toString(); });
-
-      proc.on('close', (code) => {
-        if (code === 0 && stdout) {
-          const lines = stdout.trim().split('\n');
-          let jsonStr = '';
-          for (let i = lines.length - 1; i >= 0; i--) {
-            if (lines[i].startsWith('{')) { jsonStr = lines[i]; break; }
-          }
-          try {
-            const parsed = JSON.parse(jsonStr || stdout);
-            resolve({ success: true, data: parsed });
-          } catch {
-            console.error('[Format] Failed to parse stdout:', stdout.slice(0, 500));
-            resolve({ success: false, error: 'Failed to parse format result' });
-          }
-        } else {
-          console.error(`[Format] Process exited with code ${code}`);
-          if (stdout) console.error('[Format] stdout:', stdout.slice(0, 1000));
-          if (stderr) console.error('[Format] stderr:', stderr.slice(0, 1000));
-          resolve({ success: false, error: stderr || stdout || `Format process exited with code ${code}` });
-        }
-      });
-
-      proc.on('error', (err) => {
-        console.error('[Format] Spawn error:', err.message);
-        resolve({ success: false, error: err.message });
-      });
+    console.log('[Format] Calling /format_input...');
+    const r = await engineFetch('/format_input', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: caption || '',
+        lyrics: lyrics || '',
+        param_obj: paramObj,
+        temperature: temperature ?? 0.85,
+        top_k: topK,
+        top_p: topP,
+      }),
     });
-
-    if (result.success && result.data) {
-      res.json(result.data);
-    } else {
-      console.error('[Format] Python error:', result.error);
-      res.status(500).json({ success: false, error: result.error });
+    if (!r.ok) {
+      const text = await r.text().catch(() => '');
+      throw new Error(`/format_input HTTP ${r.status}: ${text.slice(0, 200)}`);
     }
+    const wrapped: any = await r.json();
+    if (wrapped?.code && wrapped.code !== 200 && wrapped?.error) {
+      throw new Error(wrapped.error);
+    }
+    const d = wrapped?.data ?? wrapped ?? {};
+
+    res.json({
+      caption: d.caption || caption,
+      lyrics: d.lyrics || lyrics || '',
+      bpm: d.bpm || (bpm ?? 0),
+      duration: d.duration || (duration ?? -1),
+      key_scale: d.key_scale || keyScale || '',
+      vocal_language: d.vocal_language || vocalLanguage || 'unknown',
+      time_signature: d.time_signature || timeSignature || '',
+    });
   } catch (error) {
-    console.error('[Format] Route error:', error);
-    res.status(500).json({ error: (error as Error).message });
+    console.error('[Format] Error:', error);
+    res.status(500).json({ error: engineDownMessage(error) ?? (error as Error).message });
   }
 });
 

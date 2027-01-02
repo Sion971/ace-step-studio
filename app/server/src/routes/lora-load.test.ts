@@ -173,3 +173,20 @@ describe('POST /api/lora/load: what the engine answered', () => {
     expect(body.loaded).toBe(true);
   });
 });
+
+it('an engine that is down is said in words, not "fetch failed"', async () => {
+  vi.stubEnv('HW_MODE', 'gpu');
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const down = async () => { throw new TypeError('fetch failed'); };
+  loadLora.mockImplementation(down);
+  const app = express();
+  app.use(express.json());
+  app.use('/api/lora', router);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/lora/load`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lora_path: './lora_output/final' }) });
+  expect((await r.json()).error).toMatch(/engine is not reachable/);
+  server.close();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});

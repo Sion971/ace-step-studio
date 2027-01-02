@@ -388,8 +388,6 @@ export const generateApi = {
     temperature?: number;
     topK?: number;
     topP?: number;
-    lmModel?: string;
-    lmBackend?: string;
     vocalLanguage?: string;
   }, token: string): Promise<{
     caption?: string;
@@ -875,6 +873,8 @@ export const trainingApi = {
     undescribed?: string[];
     /** Lyrics learned in an "unknown" language. */
     noLanguage?: string[];
+    /** Sung, without words: learned as instrumentals. */
+    wordless?: string[];
     output_files?: number;
   }> => api('/api/training/preprocess', { method: 'POST', body: params, token }),
 
